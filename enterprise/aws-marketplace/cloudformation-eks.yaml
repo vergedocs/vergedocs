@@ -165,6 +165,12 @@ Conditions:
     Fn::Equals:
       - Ref: EnableVpcEndpoints
       - "true"
+  CreateMarketplaceMeteringVpcEndpoint:
+    Fn::And:
+      - Condition: CreateVpcEndpoints
+      - Fn::Equals:
+          - Ref: EnableMarketplaceMetering
+          - "1"
 
 Resources:
   # ---------------------------------------------------------------------------
@@ -370,6 +376,22 @@ Resources:
       VpcEndpointType: Gateway
       RouteTableIds:
         - Ref: PrivateRouteTable
+
+  MarketplaceMeteringVpcEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateMarketplaceMeteringVpcEndpoint
+    Properties:
+      VpcId:
+        Ref: AirgapVPC
+      ServiceName:
+        Fn::Sub: "com.amazonaws.${AWS::Region}.metering.marketplace"
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds:
+        - Ref: PrivateSubnet1
+        - Ref: PrivateSubnet2
+      SecurityGroupIds:
+        - Ref: VpcEndpointSecurityGroup
 
   # ---------------------------------------------------------------------------
   # 2. Customer-Managed KMS Key & KMS-Encrypted License/Marketplace Secrets

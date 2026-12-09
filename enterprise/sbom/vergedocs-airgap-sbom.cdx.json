@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:10d97906-fea3-5f0e-9827-d8674b1b761f",
+  "serialNumber": "urn:uuid:d71dc524-f84a-52bd-800f-1658a479f856",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-09T00:00:00Z",
@@ -69,7 +69,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "1df1bdb086e7c2b98d20cb75cf430f66ec3e075d1fb1e8c4404143aa59030968"
+          "content": "8a3a5332a0e33c1195cdb72b99fa30082c3aa7ebc55d37d02231bdff406de886"
         }
       ]
     },
@@ -98,6 +98,62 @@
         {
           "alg": "SHA-256",
           "content": "a8c9c33b0eb47117099b43e7a802139b9b3f1600bbd0615e963c18ebe69e7e62"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "vergedocs-airgap/redactor.py@1.0.0",
+      "name": "vergedocs-airgap/redactor.py",
+      "version": "1.0.0",
+      "scope": "required",
+      "description": "Deterministic in-memory PII, HIPAA, and 1099 TIN redaction engine",
+      "supplier": {
+        "name": "VergeDocs",
+        "url": [
+          "https://vergedocs.com"
+        ]
+      },
+      "licenses": [
+        {
+          "license": {
+            "name": "Commercial (VergeDocs Airgap)"
+          }
+        }
+      ],
+      "purl": "pkg:generic/vergedocs-airgap/redactor.py@1.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8511dd5152df7d8a3c0e758bf0dd3eddb38e24b89a077c5281acd1bcb9ffcbbf"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "vergedocs-airgap/chunker.py@1.0.0",
+      "name": "vergedocs-airgap/chunker.py",
+      "version": "1.0.0",
+      "scope": "required",
+      "description": "Table-preserving token-aware semantic Markdown RAG chunker",
+      "supplier": {
+        "name": "VergeDocs",
+        "url": [
+          "https://vergedocs.com"
+        ]
+      },
+      "licenses": [
+        {
+          "license": {
+            "name": "Commercial (VergeDocs Airgap)"
+          }
+        }
+      ],
+      "purl": "pkg:generic/vergedocs-airgap/chunker.py@1.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "27e0690796b4ab0927f1ddf222301caf63674991819b5b23470f377fb4df1716"
         }
       ]
     },
@@ -552,6 +608,8 @@
       "dependsOn": [
         "vergedocs-airgap/server.py@1.0.0",
         "vergedocs-airgap/extractors.py@1.0.0",
+        "vergedocs-airgap/redactor.py@1.0.0",
+        "vergedocs-airgap/chunker.py@1.0.0",
         "vergedocs-airgap/license_manager.py@1.0.0",
         "vergedocs-airgap/ole2_parser.py@1.0.0",
         "vergedocs-airgap/keygen_cli.py@1.0.0",

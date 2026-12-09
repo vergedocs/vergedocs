@@ -24,6 +24,7 @@ Copyright (c) 2026 VergeDocs — https://vergedocs.com
 from __future__ import annotations
 
 import base64
+import importlib.util
 import io
 import json
 import os
@@ -39,7 +40,8 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from pathlib import Path
+from typing import Any, Mapping
 from urllib.parse import parse_qs, unquote, urlparse
 
 from extractors import (
@@ -1041,6 +1043,58 @@ class VergeDocsRequestHandler(BaseHTTPRequestHandler):
             )
 
 
+def _maybe_register_aws_marketplace(
+    environ: Mapping[str, str] | None = None,
+    *,
+    client: Any = None,
+) -> dict[str, Any]:
+    """Optionally invoke AWS Marketplace RegisterUsage when explicitly enabled.
+
+    Zero-egress default: when ``AWS_MARKETPLACE_METERING`` is unset or anything
+    other than ``"1"``, returns immediately with zero imports and zero outbound
+    network calls.
+    """
+    env = os.environ if environ is None else environ
+    if str(env.get("AWS_MARKETPLACE_METERING", "")).strip() != "1":
+        return {"status": "disabled", "enabled": False}
+
+    try:
+        metering_mod: Any = None
+        if importlib.util.find_spec("metering") is not None:
+            import metering as metering_mod  # type: ignore[import-not-found,no-redef]
+        else:
+            repo_metering = (
+                Path(__file__).resolve().parent.parent
+                / "enterprise"
+                / "aws-marketplace"
+                / "metering.py"
+            )
+            if repo_metering.is_file():
+                spec = importlib.util.spec_from_file_location(
+                    "vergedocs_aws_marketplace_metering", repo_metering
+                )
+                if spec is not None and spec.loader is not None:
+                    metering_mod = importlib.util.module_from_spec(spec)
+                    sys.modules[spec.name] = metering_mod
+                    spec.loader.exec_module(metering_mod)
+
+        if metering_mod is None:
+            return {
+                "status": "unavailable",
+                "enabled": True,
+                "error": "AWS Marketplace metering module is not bundled.",
+            }
+
+        mp_client = metering_mod.MarketplaceMeteringClient(client=client, environ=env)
+        return mp_client.register_usage().to_dict()
+    except Exception as exc:
+        return {
+            "status": "error",
+            "enabled": True,
+            "error": str(exc),
+        }
+
+
 def create_server(
     host: str = "0.0.0.0",
     port: int = 8080,
@@ -1071,6 +1125,23 @@ def main() -> int:
             signal.signal(sig, _handle_shutdown)
         except (ValueError, OSError):
             pass
+
+    metering_result = _maybe_register_aws_marketplace()
+    if metering_result.get("status") != "disabled":
+        sys.stderr.write(
+            json.dumps(
+                {
+                    "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "level": "INFO" if metering_result.get("status") == "registered" else "WARN",
+                    "event": "aws_marketplace_register",
+                    "status": metering_result.get("status"),
+                    "enabled": True,
+                },
+                separators=(",", ":"),
+            )
+            + "\n"
+        )
+        sys.stderr.flush()
 
     lic = server.license_manager.health_status()
     sys.stderr.write(

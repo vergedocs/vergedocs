@@ -7,6 +7,8 @@
 # ---------------------------------------------------------------------------
 FROM python:3.12-slim AS builder
 
+ARG WITH_AWS_METERING=0
+
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONDONTWRITEBYTECODE=1
@@ -17,19 +19,26 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt .
-RUN pip install --upgrade pip && pip install --no-cache-dir -r requirements.txt
+RUN pip install --upgrade pip && pip install --no-cache-dir -r requirements.txt && \
+    if [ "$WITH_AWS_METERING" = "1" ]; then \
+        pip install --no-cache-dir boto3; \
+    fi
 
 # ---------------------------------------------------------------------------
 # Stage 2: Hardened Non-Root Airgap Runtime
-#   WITH_ADAPTERS=0 : Fast smoke/minimal runtime (all 19 formats via native
-#                     pure-Python parsers, zero system binary bloat)
-#   WITH_ADAPTERS=1 : Full enterprise stage with LibreOffice Writer/Draw,
-#                     mdbtools, pst-utils, default-jre-headless, and /opt/mpxj
-#                     optional MPXJ CLI jar hook
+#   WITH_ADAPTERS=0     : Fast smoke/minimal runtime (all 19 formats via native
+#                         pure-Python parsers, zero system binary bloat)
+#   WITH_ADAPTERS=1     : Full enterprise stage with LibreOffice Writer/Draw,
+#                         mdbtools, pst-utils, default-jre-headless, and /opt/mpxj
+#                         optional MPXJ CLI jar hook
+#   WITH_AWS_METERING=0 : Zero-egress default (no boto3 installed in image)
+#   WITH_AWS_METERING=1 : Opt-in AWS Marketplace container build (installs boto3
+#                         for RegisterUsage when AWS_MARKETPLACE_METERING=1)
 # ---------------------------------------------------------------------------
 FROM python:3.12-slim AS runtime
 
 ARG WITH_ADAPTERS=0
+ARG WITH_AWS_METERING=0
 
 LABEL org.opencontainers.image.title="VergeDocs Airgap" \
       org.opencontainers.image.description="Self-hosted zero-egress deterministic document extraction engine for legacy enterprise formats." \

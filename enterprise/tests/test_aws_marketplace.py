@@ -309,6 +309,30 @@ def test_cloudformation_eks_template_valid_and_airgapped() -> None:
         assert resources[subnet_name]["Type"] == "AWS::EC2::Subnet"
         assert resources[subnet_name]["Properties"]["MapPublicIpOnLaunch"] is False
 
+    # Conditional PrivateLink endpoint for AWS Marketplace Metering when opted-in
+    conditions = tpl["Conditions"]
+    assert "CreateVpcEndpoints" in conditions
+    assert "CreateMarketplaceMeteringVpcEndpoint" in conditions
+    metering_cond = conditions["CreateMarketplaceMeteringVpcEndpoint"]["Fn::And"]
+    assert {"Condition": "CreateVpcEndpoints"} in metering_cond
+    assert {"Fn::Equals": [{"Ref": "EnableMarketplaceMetering"}, "1"]} in metering_cond
+
+    metering_vpce = resources["MarketplaceMeteringVpcEndpoint"]
+    assert metering_vpce["Type"] == "AWS::EC2::VPCEndpoint"
+    assert metering_vpce["Condition"] == "CreateMarketplaceMeteringVpcEndpoint"
+    assert metering_vpce["Properties"]["ServiceName"] == {
+        "Fn::Sub": "com.amazonaws.${AWS::Region}.metering.marketplace"
+    }
+    assert metering_vpce["Properties"]["VpcEndpointType"] == "Interface"
+    assert metering_vpce["Properties"]["PrivateDnsEnabled"] is True
+    assert metering_vpce["Properties"]["SubnetIds"] == [
+        {"Ref": "PrivateSubnet1"},
+        {"Ref": "PrivateSubnet2"},
+    ]
+    assert metering_vpce["Properties"]["SecurityGroupIds"] == [
+        {"Ref": "VpcEndpointSecurityGroup"},
+    ]
+
     # KMS Key + KMS-encrypted Secrets Manager Secret
     kms_key = resources["AirgapKmsKey"]
     assert kms_key["Type"] == "AWS::KMS::Key"

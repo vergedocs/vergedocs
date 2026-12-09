@@ -23,6 +23,7 @@ Copyright (c) 2026 VergeDocs — https://vergedocs.com
 from __future__ import annotations
 
 import base64
+import builtins
 import hashlib
 import http.client
 import io
@@ -560,3 +561,60 @@ def test_security_zip_bomb_path_traversal_oversized_and_xss_safety(
     assert xss_hdrs.get("x-content-type-options") == "nosniff"
     assert "application/json" in xss_hdrs.get("content-type", "")
     assert "<script>" not in raw_xss.decode("utf-8")
+
+
+@pytest.mark.parametrize("flag_value", [None, "", "0", "false", "true", "yes"])
+def test_maybe_register_aws_marketplace_is_zero_egress_noop_by_default(
+    monkeypatch: pytest.MonkeyPatch, flag_value: str | None
+) -> None:
+    real_import = builtins.__import__
+
+    def guarded_import(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name in ("boto3", "metering") or name.startswith(("boto3.", "metering.")):
+            raise AssertionError(f"Unexpected import {name!r} when AWS_MARKETPLACE_METERING != '1'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", guarded_import)
+    monkeypatch.setattr(
+        server.importlib.util,
+        "find_spec",
+        lambda name: (_ for _ in ()).throw(AssertionError(f"Unexpected find_spec({name!r})")),
+    )
+
+    env: dict[str, str] = {}
+    if flag_value is not None:
+        env["AWS_MARKETPLACE_METERING"] = flag_value
+
+    mock_client = mock.MagicMock()
+    res = server._maybe_register_aws_marketplace(environ=env, client=mock_client)
+    assert res == {"status": "disabled", "enabled": False}
+    mock_client.register_usage.assert_not_called()
+
+
+def test_maybe_register_aws_marketplace_opt_in_registers_and_never_crashes() -> None:
+    mock_client = mock.MagicMock()
+    mock_client.register_usage.return_value = {"Signature": "sig-optin-001"}
+
+    res = server._maybe_register_aws_marketplace(
+        environ={
+            "AWS_MARKETPLACE_METERING": "1",
+            "AWS_MARKETPLACE_PRODUCT_CODE": "vdairgap123456",
+            "AWS_MARKETPLACE_PUBLIC_KEY_VERSION": "1",
+        },
+        client=mock_client,
+    )
+    assert res["status"] == "registered"
+    assert res["enabled"] is True
+    assert res["product_code"] == "vdairgap123456"
+    mock_client.register_usage.assert_called_once_with(
+        ProductCode="vdairgap123456",
+        PublicKeyVersion=1,
+    )
+
+    # Missing ProductCode when enabled must return error dict safely (never raise)
+    err_res = server._maybe_register_aws_marketplace(
+        environ={"AWS_MARKETPLACE_METERING": "1"},
+        client=mock_client,
+    )
+    assert err_res["status"] == "error"
+    assert err_res["enabled"] is True

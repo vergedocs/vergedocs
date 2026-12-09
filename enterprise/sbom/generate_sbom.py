@@ -33,6 +33,8 @@ DEFAULT_TIMESTAMP = "2026-12-09T00:00:00Z"
 CORE_AIRGAP_MODULES = (
     ("server.py", "Stdlib ThreadingHTTPServer zero-retention extraction API"),
     ("extractors.py", "Deterministic native parsers and ephemeral adapter sandboxes"),
+    ("redactor.py", "Deterministic in-memory PII, HIPAA, and 1099 TIN redaction engine"),
+    ("chunker.py", "Table-preserving token-aware semantic Markdown RAG chunker"),
     ("license_manager.py", "Offline RFC 8032 Ed25519 license verification engine"),
     ("ole2_parser.py", "Pure-Python OLE2 Compound File Binary Format parser"),
     ("keygen_cli.py", "Offline Ed25519 keypair and license verification CLI"),

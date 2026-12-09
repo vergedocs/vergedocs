@@ -1400,6 +1400,7 @@ class TestHttpServerAndZeroRetention(unittest.TestCase):
                     body=xer,
                     headers={"X-Filename": secret_filename, "Content-Length": str(len(xer))},
                 )
+                self._stop_server(srv, thread)
             self.assertEqual(status, 200)
             log_output = captured.getvalue()
             self.assertIn("path=/v1/extract", log_output)
