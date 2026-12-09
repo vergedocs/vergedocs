@@ -1,0 +1,14 @@
+/* VergeDocs Design Tokens — Deep Sovereign Pine & Brushed Silver */
+:root {
+  --vd-pine: #081B14;
+  --vd-cypress: #103226;
+  --vd-steel: #2E5A44;
+  --vd-emerald: #34D399;
+  --vd-silver: #D4DCE0;
+  --vd-platinum: #8E9CA6;
+  --vd-mineral: #F6F8F7;
+  --vd-ink: #0B1411;
+  --vd-border: #CBD5D0;
+  --vd-font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --vd-font-mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+}

@@ -1,0 +1,35 @@
+Campaign,Ad Group,Row Type,Keyword,Match Type,Max CPC USD,Headline 1,Headline 2,Headline 3,Description 1,Description 2,Final URL
+VergeDocs - Dev API - High Intent,MPP Project API,Keyword,mpp to json api,Exact,2.50,,,,,,https://vergedocs.com/api/mpp-to-json-markdown/
+VergeDocs - Dev API - High Intent,MPP Project API,Keyword,parse mpp file python api,Exact,2.50,,,,,,https://vergedocs.com/api/mpp-to-json-markdown/
+VergeDocs - Dev API - High Intent,MPP Project API,Keyword,microsoft project mpp api,Exact,3.00,,,,,,https://vergedocs.com/api/mpp-to-json-markdown/
+VergeDocs - Dev API - High Intent,MPP Project API,Keyword,mpxj python alternative,Exact,2.20,,,,,,https://vergedocs.com/api/mpxj-python-mpp-alternative/
+VergeDocs - Dev API - High Intent,MPP Project API,Ad,,,,"Parse .mpp Files via REST API","No Java or MPXJ Required","VergeDocs API · $19/mo","Extract MS Project WBS, tasks, float & critical path to JSON or RAG Markdown in 1 call.","Zero-dep Python, Node & MCP SDKs. VergeDocs Airgap Docker available for enterprise VPCs.",https://vergedocs.com/api/mpp-to-json-markdown/
+VergeDocs - Dev API - High Intent,Primavera XER API,Keyword,primavera xer python api,Exact,2.80,,,,,,https://vergedocs.com/api/xer-primavera-api/
+VergeDocs - Dev API - High Intent,Primavera XER API,Keyword,parse xer file api,Exact,2.80,,,,,,https://vergedocs.com/api/xer-primavera-api/
+VergeDocs - Dev API - High Intent,Primavera XER API,Keyword,xer to json api,Exact,2.60,,,,,,https://vergedocs.com/api/xer-primavera-api/
+VergeDocs - Dev API - High Intent,Primavera XER API,Ad,,,,"Primavera P6 .xer Parser API","TASK & TASKPRED to JSON","VergeDocs API · $19/mo","Parse Primavera P6 .xer schedules into clean JSON, CSV & RAG Markdown in 1 HTTPS call.","Built for construction AI copilots & Procore pipelines. Python, TypeScript & MCP ready.",https://vergedocs.com/api/xer-primavera-api/
+VergeDocs - Dev API - High Intent,Access MDB ACCDB API,Keyword,parse access mdb api,Exact,2.50,,,,,,https://vergedocs.com/api/mdb-accdb-to-json-api/
+VergeDocs - Dev API - High Intent,Access MDB ACCDB API,Keyword,accdb to json api,Exact,2.50,,,,,,https://vergedocs.com/api/mdb-accdb-to-json-api/
+VergeDocs - Dev API - High Intent,Access MDB ACCDB API,Keyword,mdbtools alternative linux api,Exact,2.20,,,,,,https://vergedocs.com/api/mdbtools-access-api-alternative/
+VergeDocs - Dev API - High Intent,Access MDB ACCDB API,Keyword,read accdb python without odbc,Phrase,2.00,,,,,,https://vergedocs.com/api/mdbtools-access-api-alternative/
+VergeDocs - Dev API - High Intent,Access MDB ACCDB API,Ad,,,,"Extract Access .mdb/.accdb API","No Windows ODBC or mdbtools","Tables to JSON & Markdown","Read JET & ACE Access databases cleanly on Linux, Docker & serverless. Zero retention.","Filter tables via ?table=Name. Instant API key from $19/mo or VergeDocs Airgap Docker.",https://vergedocs.com/api/mdb-accdb-to-json-api/
+VergeDocs - Dev API - High Intent,Publisher Retirement API,Keyword,convert pub to pdf api,Exact,2.60,,,,,,https://vergedocs.com/api/pub-to-markdown-api/
+VergeDocs - Dev API - High Intent,Publisher Retirement API,Keyword,microsoft publisher bulk convert api,Exact,3.00,,,,,,https://vergedocs.com/api/pub-to-markdown-api/
+VergeDocs - Dev API - High Intent,Publisher Retirement API,Keyword,parse pub file python,Exact,2.20,,,,,,https://vergedocs.com/api/pub-to-markdown-api/
+VergeDocs - Dev API - High Intent,Publisher Retirement API,Ad,,,,"Convert .pub Files via API","Publisher Retirement Ready","PDF, DOCX, IDML & Markdown","Migrate Microsoft Publisher .pub archives cleanly without desktop Publisher installed.","Deterministic OLE2 validation, zero file retention, n8n workflows & district PO billing.",https://vergedocs.com/api/pub-to-markdown-api/
+VergeDocs - Dev API - High Intent,Legacy RAG & AI API,Keyword,legacy document rag api,Exact,3.00,,,,,,https://vergedocs.com/api/
+VergeDocs - Dev API - High Intent,Legacy RAG & AI API,Keyword,visio vsdx to markdown api,Exact,2.60,,,,,,https://vergedocs.com/api/vsd-vsdx-to-markdown-api/
+VergeDocs - Dev API - High Intent,Legacy RAG & AI API,Keyword,wordperfect wpd parser api,Exact,2.50,,,,,,https://vergedocs.com/api/wpd-pst-msg-rag-api/
+VergeDocs - Dev API - High Intent,Legacy RAG & AI API,Keyword,sas7bdat to json api,Exact,2.60,,,,,,https://vergedocs.com/api/sas-sav-dta-data-api/
+VergeDocs - Dev API - High Intent,Legacy RAG & AI API,Keyword,apple pages numbers api linux,Exact,2.40,,,,,,https://vergedocs.com/api/iwork-pages-numbers-key-api/
+VergeDocs - Dev API - High Intent,Legacy RAG & AI API,Ad,,,,"58 Legacy Formats to Markdown","Built for AI Agents & RAG","VergeDocs · Airgap Ready","Parse .mpp, .pub, .mdb, .xer, .vsdx, .wpd, .msg & .pages via REST, Python, TS & MCP.","Drop-in LangChain, LlamaIndex & Vercel AI SDK tools. Instant Stripe key from $19/mo.",https://vergedocs.com/api/
+VergeDocs - Dev API - High Intent,Negative Keywords,Negative Keyword,free,Broad,,,,,,,
+VergeDocs - Dev API - High Intent,Negative Keywords,Negative Keyword,online free,Phrase,,,,,,,
+VergeDocs - Dev API - High Intent,Negative Keywords,Negative Keyword,crack,Broad,,,,,,,
+VergeDocs - Dev API - High Intent,Negative Keywords,Negative Keyword,torrent,Broad,,,,,,,
+VergeDocs - Dev API - High Intent,Negative Keywords,Negative Keyword,tutorial,Broad,,,,,,,
+VergeDocs - Dev API - High Intent,Negative Keywords,Negative Keyword,jobs,Broad,,,,,,,
+VergeDocs - Dev API - High Intent,Negative Keywords,Negative Keyword,salary,Broad,,,,,,,
+VergeDocs - Dev API - High Intent,Negative Keywords,Negative Keyword,viewer download,Phrase,,,,,,,
+VergeDocs - Dev API - High Intent,Negative Keywords,Negative Keyword,open source,Phrase,,,,,,,
+VergeDocs - Dev API - High Intent,Negative Keywords,Negative Keyword,github,Broad,,,,,,,

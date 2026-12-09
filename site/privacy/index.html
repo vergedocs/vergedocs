@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — VergeDocs (Taurus Silver LLC)</title>
+  <meta name="description" content="VergeDocs Privacy Policy operated by Taurus Silver LLC. Transparent data boundaries across vergedocs.com, ephemeral Cloud API, 100% offline Airgap VPC Docker, and local desktop tools.">
+  <link rel="canonical" href="https://vergedocs.com/privacy/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/airgap/">Airgap VPC</a></li>
+          <li><a href="/pricing/">Pricing</a></li>
+          <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+          <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/pricing/">Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/airgap/">Airgap VPC</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Legal &amp; Data Handling</span>
+        <h1 class="vd-h1">Privacy Policy</h1>
+        <p class="vd-lead">
+          Effective Date: December 2026 · Operated by <strong>Taurus Silver LLC (DBA VergeDocs)</strong>.
+        </p>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container vd-prose">
+        <p>
+          Taurus Silver LLC (doing business as <strong>VergeDocs</strong>, &ldquo;we,&rdquo; &ldquo;us,&rdquo; or &ldquo;our&rdquo;) provides document parsing APIs, self-hosted container software, and local desktop utilities at <code>vergedocs.com</code> and <code>api.vergedocs.com</code>. We design our products to minimize data collection and maintain clear, honest boundaries between cloud and offline execution.
+        </p>
+
+        <h2>1. Data Handling by Product Line</h2>
+        <ul>
+          <li><strong>VergeDocs Cloud API &amp; MCP (<code>api.vergedocs.com</code>):</strong> Files submitted to our Cloud API are encrypted in transit over TLS, parsed ephemerally in volatile memory, and immediately discarded once the structured response is returned. We do not archive submitted documents to persistent storage, inspect file contents manually, or use customer documents to train machine learning models. Operational metadata (timestamp, HTTP status, request size, API key identifier) is retained strictly for rate-limiting, billing, and abuse prevention.</li>
+          <li><strong>VergeDocs Airgap (<code>vergedocs/airgap</code> Docker Container):</strong> Airgap runs 100% inside your private infrastructure. License validation uses an offline Ed25519 cryptographic signature checked locally against an embedded public key. VergeDocs Airgap makes zero outbound network calls and transmits zero telemetry, documents, or usage statistics back to Taurus Silver LLC.</li>
+          <li><strong>Local Desktop &amp; On-Prem Tools (Scan Relay, Publisher Rescue, 1099 Converter, VergeDocs Suite):</strong> These tools execute directly on customer hardware. Documents, scans, publisher archives, and taxpayer SSN/TIN records processed by these utilities are never uploaded to VergeDocs servers.</li>
+        </ul>
+
+        <h2>2. Website &amp; Marketing Pages (<code>vergedocs.com</code>)</h2>
+        <p>
+          Our static website does not embed third-party ad networks, cross-site behavioral pixels, or invasive tracking scripts. Standard web server access logs (IP address, requested URL, user agent, timestamp) may be retained temporarily for security, uptime monitoring, and DDoS mitigation.
+        </p>
+
+        <h2>3. Billing, Payments &amp; Communications</h2>
+        <p>
+          When you purchase a license or subscription, payments are processed by third-party merchant processors (such as Stripe or Gumroad) or via direct ACH/PO invoice issued by Taurus Silver LLC. We receive billing contact information (name, organization, email address, billing address, and transaction records) to issue license keys, receipts, W-9 forms, and customer support. We do not store raw credit card numbers on VergeDocs infrastructure.
+        </p>
+
+        <h2>4. Data Sharing &amp; Subprocessors</h2>
+        <p>
+          We do not sell, rent, or trade customer personal information. We share billing and operational data only with essential infrastructure and payment providers required to deliver the service or when compelled by valid legal process.
+        </p>
+
+        <h2>5. Your Rights &amp; Contact</h2>
+        <p>
+          You may request access to, correction of, or deletion of billing and support records we hold about you by emailing <a href="mailto:support@vergedocs.com">support@vergedocs.com</a> or <a href="mailto:billing@vergedocs.com">billing@vergedocs.com</a>.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <div class="vd-footer-bottom" style="border-top:none;padding-top:0;">
+        <span>&copy; 2026 Taurus Silver LLC &middot; DBA VergeDocs. All rights reserved.</span>
+        <span><a href="/privacy/">Privacy</a> &middot; <a href="/terms/">Terms</a> &middot; <a href="mailto:support@vergedocs.com">support@vergedocs.com</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

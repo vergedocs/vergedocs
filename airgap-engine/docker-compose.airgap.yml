@@ -1,0 +1,67 @@
+# VergeDocs Airgap — Zero-Egress Air-Gapped VPC Deployment
+#
+# Network `airgap_net` sets `internal: true`, blocking all outbound internet
+# routing at the Docker network layer so sensitive documents can never egress.
+#
+# Operated by Taurus Silver LLC (DBA VergeDocs) — https://vergedocs.com
+
+services:
+  vergedocs-airgap:
+    image: vergedocs/airgap:1.0.0
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        WITH_ADAPTERS: "0"
+    container_name: vergedocs-airgap
+    restart: unless-stopped
+
+    # Bind strictly to loopback or private VPC gateway
+    ports:
+      - "127.0.0.1:8080:8080"
+
+    networks:
+      - airgap_net
+
+    # Hardened container posture
+    read_only: true
+    user: "10001:10001"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=256M,noexec,nosuid,nodev
+
+    environment:
+      VERGEDOCS_HOST: "0.0.0.0"
+      VERGEDOCS_PORT: "8080"
+      VERGEDOCS_MAX_BYTES: "104857600"
+      # Production: provide offline Ed25519 license + public key (or mount via secrets)
+      VERGEDOCS_LICENSE_KEY: "${VERGEDOCS_LICENSE_KEY:-}"
+      VERGEDOCS_PUBLIC_KEY: "${VERGEDOCS_PUBLIC_KEY:-}"
+      # Evaluation: set VERGEDOCS_EVAL_MODE=1 to test locally without a license
+      VERGEDOCS_EVAL_MODE: "${VERGEDOCS_EVAL_MODE:-0}"
+
+    # Optional: mount offline license & public key files read-only
+    # volumes:
+    #   - ./secrets/vergedocs.lic:/run/secrets/vergedocs.lic:ro
+    #   - ./secrets/vergedocs_pub.pem:/run/secrets/vergedocs_pub.pem:ro
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request, sys; r = urllib.request.urlopen('http://127.0.0.1:8080/v1/health', timeout=3); sys.exit(0 if r.status == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+networks:
+  airgap_net:
+    driver: bridge
+    internal: true

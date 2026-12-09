@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://vergedocs.com/sitemap.xml

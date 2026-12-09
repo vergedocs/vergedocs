@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VergeDocs — Public Parser Accuracy &amp; Latency Benchmark Report</title>
+<style>
+  :root {
+    --vd-pine: #081B14;
+    --vd-cypress: #103226;
+    --vd-steel: #2E5A44;
+    --vd-emerald: #34D399;
+    --vd-silver: #D4DCE0;
+    --vd-platinum: #8E9CA6;
+    --vd-mineral: #F6F8F7;
+    --vd-ink: #0B1411;
+    --vd-border: #CBD5D0;
+    --vd-font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --vd-font-mono: "JetBrains Mono", "Fira Code", Consolas, ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: var(--vd-font-sans);
+    background: var(--vd-mineral);
+    color: var(--vd-ink);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  code {
+    font-family: var(--vd-font-mono);
+    font-size: 0.88em;
+  }
+  /* Top Sovereign Pine Header */
+  .hero {
+    background: linear-gradient(155deg, var(--vd-pine) 0%, var(--vd-cypress) 100%);
+    color: var(--vd-mineral);
+    border-bottom: 1px solid var(--vd-steel);
+    padding: 48px 24px 44px;
+  }
+  .container {
+    max-width: 1120px;
+    margin: 0 auto;
+  }
+  .brand-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  .brand-lockup {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    text-decoration: none;
+    color: var(--vd-mineral);
+  }
+  .brand-name {
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .brand-tag {
+    font-family: var(--vd-font-mono);
+    font-size: 0.78rem;
+    color: var(--vd-emerald);
+    background: rgba(52, 211, 153, 0.12);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  .hero h1 {
+    margin: 0 0 12px;
+    font-size: clamp(1.85rem, 3.2vw, 2.65rem);
+    font-weight: 750;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    color: #FFFFFF;
+  }
+  .hero p.lead {
+    margin: 0 0 28px;
+    max-width: 780px;
+    font-size: 1.04rem;
+    color: var(--vd-silver);
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 16px;
+  }
+  .kpi {
+    background: rgba(8, 27, 20, 0.58);
+    border: 1px solid var(--vd-steel);
+    border-radius: 12px;
+    padding: 18px 20px;
+  }
+  .kpi-label {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--vd-silver);
+    margin-bottom: 6px;
+  }
+  .kpi-value {
+    font-family: var(--vd-font-mono);
+    font-size: 1.65rem;
+    font-weight: 700;
+    color: var(--vd-emerald);
+  }
+  .kpi-note {
+    font-size: 0.8rem;
+    color: var(--vd-platinum);
+    margin-top: 4px;
+  }
+
+  /* Main Sections */
+  main {
+    padding: 40px 24px 64px;
+  }
+  section {
+    margin-bottom: 44px;
+  }
+  h2 {
+    font-size: 1.35rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--vd-pine);
+    margin: 0 0 8px;
+  }
+  .section-sub {
+    color: #3D5048;
+    font-size: 0.94rem;
+    margin: 0 0 20px;
+    max-width: 820px;
+  }
+  .card {
+    background: #FFFFFF;
+    border: 1px solid var(--vd-border);
+    border-radius: 14px;
+    padding: 24px;
+    box-shadow: 0 1px 3px rgba(8, 27, 20, 0.04);
+  }
+  .disclosure {
+    background: #EDF5F1;
+    border: 1px solid #B7D3C5;
+    border-left: 4px solid var(--vd-steel);
+    border-radius: 10px;
+    padding: 14px 18px;
+    font-size: 0.9rem;
+    color: var(--vd-cypress);
+    margin-bottom: 28px;
+  }
+
+  /* Latency Bar Chart */
+  .chart-legend {
+    display: flex;
+    gap: 20px;
+    font-size: 0.82rem;
+    color: #3D5048;
+    margin-bottom: 18px;
+    align-items: center;
+  }
+  .swatch {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    margin-right: 6px;
+    vertical-align: -2px;
+  }
+  .bar-row {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    gap: 16px;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid #EDF1EF;
+  }
+  .bar-row:last-child { border-bottom: none; }
+  .bar-name {
+    display: block;
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: var(--vd-pine);
+  }
+  .bar-file {
+    display: block;
+    font-family: var(--vd-font-mono);
+    font-size: 0.76rem;
+    color: #546A60;
+  }
+  .bar-track-wrap {
+    display: grid;
+    grid-template-columns: 1fr 195px;
+    gap: 14px;
+    align-items: center;
+  }
+  .bar-track {
+    position: relative;
+    height: 16px;
+    background: #E9EFECE0;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .bar-p95 {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    background: #A9C7B9;
+    border-radius: 999px;
+  }
+  .bar-p50 {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    background: linear-gradient(90deg, var(--vd-cypress), var(--vd-emerald));
+    border-radius: 999px;
+  }
+  .bar-nums {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--vd-font-mono);
+    font-size: 0.8rem;
+  }
+  .num-p50 { color: var(--vd-pine); }
+  .num-p95 { color: #546A60; }
+
+  /* Data Tables */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--vd-border);
+    border-radius: 14px;
+    background: #FFFFFF;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+  }
+  thead th {
+    background: var(--vd-pine);
+    color: var(--vd-silver);
+    text-align: left;
+    font-weight: 600;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 13px 14px;
+    white-space: nowrap;
+  }
+  tbody td {
+    padding: 13px 14px;
+    border-top: 1px solid #E5ECE8;
+    vertical-align: top;
+  }
+  tbody tr:hover {
+    background: #F9FBFA;
+  }
+  .num {
+    text-align: right;
+    font-family: var(--vd-font-mono);
+    white-space: nowrap;
+  }
+  .mono-accent {
+    color: var(--vd-cypress);
+  }
+  .sub {
+    font-size: 0.78rem;
+    color: #546A60;
+    margin-top: 2px;
+  }
+  .preserved {
+    font-size: 0.84rem;
+    color: #253830;
+  }
+
+  /* Pills */
+  .pill {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .pill-native {
+    background: #E2F7EE;
+    color: #0B4631;
+    border: 1px solid #8CE2BF;
+  }
+  .pill-partial {
+    background: #F2F4F5;
+    color: #3B4952;
+    border: 1px solid #CBD5DB;
+  }
+  .pill-no {
+    background: #F7F7F7;
+    color: #6B777D;
+    border: 1px solid #E1E5E7;
+    font-weight: 500;
+  }
+
+  /* Audit Cards */
+  .audit-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    gap: 16px;
+  }
+  .audit-card {
+    background: #FFFFFF;
+    border: 1px solid var(--vd-border);
+    border-radius: 12px;
+    padding: 18px;
+  }
+  .audit-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .audit-sub {
+    font-size: 0.78rem;
+    color: #546A60;
+    margin-bottom: 12px;
+  }
+  .audit-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    font-size: 0.83rem;
+  }
+  .audit-list li {
+    padding: 4px 0;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: #1F322A;
+  }
+  .check-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--vd-emerald);
+    flex: 0 0 7px;
+  }
+
+  /* Repro Code Box */
+  .repro-box {
+    background: var(--vd-pine);
+    color: var(--vd-silver);
+    border: 1px solid var(--vd-steel);
+    border-radius: 12px;
+    padding: 20px 22px;
+    font-family: var(--vd-font-mono);
+    font-size: 0.86rem;
+    overflow-x: auto;
+  }
+  .repro-box .cmd { color: var(--vd-emerald); }
+
+  footer {
+    border-top: 1px solid var(--vd-border);
+    padding: 24px;
+    text-align: center;
+    font-size: 0.82rem;
+    color: #52665D;
+  }
+  @media (max-width: 760px) {
+    .bar-row { grid-template-columns: 1fr; gap: 8px; }
+    .bar-track-wrap { grid-template-columns: 1fr; gap: 6px; }
+  }
+</style>
+</head>
+<body>
+  <header class="hero">
+    <div class="container">
+      <div class="brand-bar">
+        <div class="brand-lockup">
+          <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+            <path d="M4 6L14 23L24 6H19.4L14 15.6L8.6 6H4Z" fill="#D4DCE0"/>
+            <polygon points="14,3 17.5,9 10.5,9" fill="#34D399"/>
+          </svg>
+          <span class="brand-name">VergeDocs</span>
+        </div>
+        <span class="brand-tag">PUBLIC BENCHMARK · SYNTHETIC ENTERPRISE CORPUS</span>
+      </div>
+
+      <h1>Parser Accuracy &amp; Latency Benchmark</h1>
+      <p class="lead">
+        Reproducible local measurements across 6 deterministic synthetic enterprise formats paired with a factual
+        format-coverage matrix for proprietary legacy binary files. Zero JVM, zero ODBC, zero file retention.
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Structural Completeness</div>
+          <div class="kpi-value">100.0%</div>
+          <div class="kpi-note">22 / 22 invariants verified</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Median Parse Latency (p50)</div>
+          <div class="kpi-value">3.790 ms</div>
+          <div class="kpi-note">50 timed runs / fixture</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Worst-Case Latency (p95)</div>
+          <div class="kpi-value">7.227 ms</div>
+          <div class="kpi-note">In-memory deterministic parse</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Runtime Environment</div>
+          <div class="kpi-value">Py 3.12.6</div>
+          <div class="kpi-note">Windows 10 (AMD64)</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="container">
+      <div class="disclosure">
+        <strong>Measurement Scope &amp; Honesty Note:</strong> Latency figures below were directly measured locally on
+        <code>2026-12-09 00:41:43 UTC</code> against the open synthetic enterprise corpus generated by
+        <code>generate_corpus.py</code> (engine target: <code>airgap-engine/extractors.py</code>).
+        Competitor latencies are <strong>intentionally not fabricated</strong> because general PDF-first parsers do not
+        natively support most dark legacy binary formats listed in Section 3.
+      </div>
+
+      <section>
+        <h2>1. Measured Local Latency Profile (p50 vs. p95)</h2>
+        <p class="section-sub">
+          Each synthetic fixture ran 5 warmup passes followed by 50 timed
+          in-memory extraction iterations using <code>time.perf_counter_ns()</code>.
+        </p>
+        <div class="card">
+          <div class="chart-legend">
+            <span><span class="swatch" style="background: var(--vd-emerald);"></span>p50 Median Latency</span>
+            <span><span class="swatch" style="background: #A9C7B9;"></span>p95 Tail Latency</span>
+          </div>
+          
+        <div class="bar-row">
+          <div class="bar-meta">
+            <span class="bar-name">Primavera P6 (.xer)</span>
+            <span class="bar-file">construction_schedule.xer · 13,370 B</span>
+          </div>
+          <div class="bar-track-wrap">
+            <div class="bar-track">
+              <div class="bar-p95" style="width: 37.9%" title="p95: 2.741 ms"></div>
+              <div class="bar-p50" style="width: 35.4%" title="p50: 2.560 ms"></div>
+            </div>
+            <div class="bar-nums">
+              <span class="num-p50">p50 <strong>2.560 ms</strong></span>
+              <span class="num-p95">p95 2.741 ms</span>
+            </div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-meta">
+            <span class="bar-name">Microsoft Visio (.vsdx)</span>
+            <span class="bar-file">network_architecture.vsdx · 4,028 B</span>
+          </div>
+          <div class="bar-track-wrap">
+            <div class="bar-track">
+              <div class="bar-p95" style="width: 24.9%" title="p95: 1.796 ms"></div>
+              <div class="bar-p50" style="width: 21.9%" title="p50: 1.586 ms"></div>
+            </div>
+            <div class="bar-nums">
+              <span class="num-p50">p50 <strong>1.586 ms</strong></span>
+              <span class="num-p95">p95 1.796 ms</span>
+            </div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-meta">
+            <span class="bar-name">OpenDocument Calc (.ods)</span>
+            <span class="bar-file">financial_ledger.ods · 3,954 B</span>
+          </div>
+          <div class="bar-track-wrap">
+            <div class="bar-track">
+              <div class="bar-p95" style="width: 75.2%" title="p95: 5.434 ms"></div>
+              <div class="bar-p50" style="width: 69.5%" title="p50: 5.021 ms"></div>
+            </div>
+            <div class="bar-nums">
+              <span class="num-p50">p50 <strong>5.021 ms</strong></span>
+              <span class="num-p95">p95 5.434 ms</span>
+            </div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-meta">
+            <span class="bar-name">Rich Text Legal Brief (.rtf)</span>
+            <span class="bar-file">legal_brief.rtf · 5,128 B</span>
+          </div>
+          <div class="bar-track-wrap">
+            <div class="bar-track">
+              <div class="bar-p95" style="width: 100.0%" title="p95: 7.227 ms"></div>
+              <div class="bar-p50" style="width: 82.2%" title="p50: 5.937 ms"></div>
+            </div>
+            <div class="bar-nums">
+              <span class="num-p50">p50 <strong>5.937 ms</strong></span>
+              <span class="num-p95">p95 7.227 ms</span>
+            </div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-meta">
+            <span class="bar-name">IRS FIRE Pub 1220 (.txt)</span>
+            <span class="bar-file">irs_fire_1099.txt · 21,808 B</span>
+          </div>
+          <div class="bar-track-wrap">
+            <div class="bar-track">
+              <div class="bar-p95" style="width: 26.8%" title="p95: 1.937 ms"></div>
+              <div class="bar-p50" style="width: 21.5%" title="p50: 1.556 ms"></div>
+            </div>
+            <div class="bar-nums">
+              <span class="num-p50">p50 <strong>1.556 ms</strong></span>
+              <span class="num-p95">p95 1.937 ms</span>
+            </div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-meta">
+            <span class="bar-name">RFC 5322 eDiscovery (.eml)</span>
+            <span class="bar-file">ediscovery_thread.eml · 5,311 B</span>
+          </div>
+          <div class="bar-track-wrap">
+            <div class="bar-track">
+              <div class="bar-p95" style="width: 87.2%" title="p95: 6.304 ms"></div>
+              <div class="bar-p50" style="width: 72.3%" title="p50: 5.228 ms"></div>
+            </div>
+            <div class="bar-nums">
+              <span class="num-p50">p50 <strong>5.228 ms</strong></span>
+              <span class="num-p95">p95 6.304 ms</span>
+            </div>
+          </div>
+        </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>2. Measured Synthetic Corpus Results</h2>
+        <p class="section-sub">
+          Full per-fixture latency, throughput, and ground-truth structural completeness checked against
+          <code>corpus/manifest.json</code>.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Synthetic Fixture</th>
+                <th style="text-align:right">Size</th>
+                <th style="text-align:right">p50 Latency</th>
+                <th style="text-align:right">p95 Latency</th>
+                <th style="text-align:right">Throughput</th>
+                <th>Completeness</th>
+                <th>Verified Structure Preserved</th>
+              </tr>
+            </thead>
+            <tbody>
+              
+          <tr>
+            <td><strong><code>construction_schedule.xer</code></strong><div class="sub">Primavera P6 (.xer)</div></td>
+            <td class="num">13,370 B</td>
+            <td class="num"><strong class="mono-accent">2.560 ms</strong></td>
+            <td class="num">2.741 ms</td>
+            <td class="num">5.2 MB/s</td>
+            <td><span class="pill pill-native">5/5 (100.0%)</span></td>
+            <td class="preserved">8 WBS, 60 tasks, 65 predecessors, 10 resources</td>
+          </tr>
+          <tr>
+            <td><strong><code>network_architecture.vsdx</code></strong><div class="sub">Microsoft Visio (.vsdx)</div></td>
+            <td class="num">4,028 B</td>
+            <td class="num"><strong class="mono-accent">1.586 ms</strong></td>
+            <td class="num">1.796 ms</td>
+            <td class="num">2.4 MB/s</td>
+            <td><span class="pill pill-native">3/3 (100.0%)</span></td>
+            <td class="preserved">2 pages, 18 nodes, 20 graph connectors</td>
+          </tr>
+          <tr>
+            <td><strong><code>financial_ledger.ods</code></strong><div class="sub">OpenDocument Calc (.ods)</div></td>
+            <td class="num">3,954 B</td>
+            <td class="num"><strong class="mono-accent">5.021 ms</strong></td>
+            <td class="num">5.434 ms</td>
+            <td class="num">0.8 MB/s</td>
+            <td><span class="pill pill-native">3/3 (100.0%)</span></td>
+            <td class="preserved">3 sheets, 75 rows, 488 typed cells</td>
+          </tr>
+          <tr>
+            <td><strong><code>legal_brief.rtf</code></strong><div class="sub">Rich Text Legal Brief (.rtf)</div></td>
+            <td class="num">5,128 B</td>
+            <td class="num"><strong class="mono-accent">5.937 ms</strong></td>
+            <td class="num">7.227 ms</td>
+            <td class="num">0.9 MB/s</td>
+            <td><span class="pill pill-native">3/3 (100.0%)</span></td>
+            <td class="preserved">6 sections, 6-row exhibit table, CP1252/§ escapes</td>
+          </tr>
+          <tr>
+            <td><strong><code>irs_fire_1099.txt</code></strong><div class="sub">IRS FIRE Pub 1220 (.txt)</div></td>
+            <td class="num">21,808 B</td>
+            <td class="num"><strong class="mono-accent">1.556 ms</strong></td>
+            <td class="num">1.937 ms</td>
+            <td class="num">13.1 MB/s</td>
+            <td><span class="pill pill-native">5/5 (100.0%)</span></td>
+            <td class="preserved">29×750B records, 25 payees, $201,509.00 tie-out</td>
+          </tr>
+          <tr>
+            <td><strong><code>ediscovery_thread.eml</code></strong><div class="sub">RFC 5322 eDiscovery (.eml)</div></td>
+            <td class="num">5,311 B</td>
+            <td class="num"><strong class="mono-accent">5.228 ms</strong></td>
+            <td class="num">6.304 ms</td>
+            <td class="num">0.9 MB/s</td>
+            <td><span class="pill pill-native">3/3 (100.0%)</span></td>
+            <td class="preserved">7 headers, 3 thread turns, 2 MIME attachments</td>
+          </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h2>3. Dark Binary Format Coverage Matrix</h2>
+        <p class="section-sub">
+          Factual comparison of native format support across modern document parsers for proprietary legacy enterprise
+          binaries. VergeDocs is built to complement PDF-first RAG stacks — route legacy binary formats to
+          <code>api.vergedocs.com</code> or self-hosted <code>docker run vergedocs/airgap</code>.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Format</th>
+                <th>VergeDocs</th>
+                <th>Microsoft MarkItDown</th>
+                <th>IBM Docling</th>
+                <th>Unstructured</th>
+                <th>LlamaParse</th>
+              </tr>
+            </thead>
+            <tbody>
+              
+          <tr>
+            <td><strong><code>.mpp / .mpt</code></strong><div class="sub">Microsoft Project Schedules</div></td>
+            <td><span class="pill pill-native">Native (WBS, Tasks, Float, Critical Path)</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+          </tr>
+          <tr>
+            <td><strong><code>.pub</code></strong><div class="sub">Microsoft Publisher Archives</div></td>
+            <td><span class="pill pill-native">Native (Text, Layout, PDF/DOCX/IDML)</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+          </tr>
+          <tr>
+            <td><strong><code>.mdb / .accdb</code></strong><div class="sub">Microsoft Access Databases</div></td>
+            <td><span class="pill pill-native">Native (Schemas &amp; Tables, Zero ODBC/JVM)</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+          </tr>
+          <tr>
+            <td><strong><code>.xer</code></strong><div class="sub">Oracle Primavera P6 Schedules</div></td>
+            <td><span class="pill pill-native">Native (PROJECT/WBS/TASK/TASKPRED/RSRC)</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+          </tr>
+          <tr>
+            <td><strong><code>.wpd</code></strong><div class="sub">Corel WordPerfect Pleadings</div></td>
+            <td><span class="pill pill-native">Native (Multi-section Text &amp; Formatting)</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+          </tr>
+          <tr>
+            <td><strong><code>.vsd / .vsdx</code></strong><div class="sub">Microsoft Visio Diagrams</div></td>
+            <td><span class="pill pill-native">Native (Pages, Nodes &amp; Graph Connectors)</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+          </tr>
+          <tr>
+            <td><strong><code>.pst / .msg</code></strong><div class="sub">Outlook Archives &amp; Messages</div></td>
+            <td><span class="pill pill-native">Native (Both .pst &amp; .msg + Attachments)</span></td>
+            <td><span class="pill pill-partial">.msg only (no .pst)</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-partial">.msg only (no .pst)</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+          </tr>
+          <tr>
+            <td><strong><code>.ods</code></strong><div class="sub">OpenDocument Spreadsheets</div></td>
+            <td><span class="pill pill-native">Native (Multi-sheet Typed Tables)</span></td>
+            <td><span class="pill pill-no">Unsupported (XLSX/XLS)</span></td>
+            <td><span class="pill pill-no">Unsupported (XLSX only)</span></td>
+            <td><span class="pill pill-partial">Via LibreOffice</span></td>
+            <td><span class="pill pill-partial">Supported (Cloud)</span></td>
+          </tr>
+          <tr>
+            <td><strong><code>.xps / .oxps</code></strong><div class="sub">Microsoft XPS Print Archives</div></td>
+            <td><span class="pill pill-native">Native (Fixed-page Text &amp; Layout)</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+          </tr>
+          <tr>
+            <td><strong><code>IRS FIRE Pub 1220</code></strong><div class="sub">750-Byte Fixed-Width 1099</div></td>
+            <td><span class="pill pill-native">Native (T/A/B/C/F + Control Tie-Out)</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+            <td><span class="pill pill-no">Unsupported</span></td>
+          </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h2>4. Structural Invariant Audit Log</h2>
+        <p class="section-sub">
+          Every fixture output is verified programmatically for relational integrity, schema headers, control totals, and
+          zero silent truncation.
+        </p>
+        <div class="audit-grid">
+          
+          <div class="audit-card">
+            <div class="audit-head">
+              <code>construction_schedule.xer</code>
+              <span class="pill pill-native">5/5 PASS</span>
+            </div>
+            <div class="audit-sub">Engine: <code>airgap-engine/extractors.py</code> · Output: 11,623 B Markdown</div>
+            <ul class="audit-list"><li><span class="check-dot"></span>PASS WBS Nodes: 8/8</li><li><span class="check-dot"></span>PASS Tasks Extracted: 60/60</li><li><span class="check-dot"></span>PASS Predecessors: 65/65</li><li><span class="check-dot"></span>PASS Resources (RSRC): 10/10</li><li><span class="check-dot"></span>PASS Critical Schedule Data: Tasks &amp; WBS intact</li></ul>
+          </div>
+          <div class="audit-card">
+            <div class="audit-head">
+              <code>network_architecture.vsdx</code>
+              <span class="pill pill-native">3/3 PASS</span>
+            </div>
+            <div class="audit-sub">Engine: <code>airgap-engine/extractors.py</code> · Output: 4,860 B Markdown</div>
+            <ul class="audit-list"><li><span class="check-dot"></span>PASS Pages: 2/2</li><li><span class="check-dot"></span>PASS Shapes &amp; Labeled Nodes: 38/38 shapes</li><li><span class="check-dot"></span>PASS Graph Connectors: 20/20</li></ul>
+          </div>
+          <div class="audit-card">
+            <div class="audit-head">
+              <code>financial_ledger.ods</code>
+              <span class="pill pill-native">3/3 PASS</span>
+            </div>
+            <div class="audit-sub">Engine: <code>airgap-engine/extractors.py</code> · Output: 9,155 B Markdown</div>
+            <ul class="audit-list"><li><span class="check-dot"></span>PASS Sheets: 3/3</li><li><span class="check-dot"></span>PASS Rows: 75/75</li><li><span class="check-dot"></span>PASS Typed Cells: 488/488</li></ul>
+          </div>
+          <div class="audit-card">
+            <div class="audit-head">
+              <code>legal_brief.rtf</code>
+              <span class="pill pill-native">3/3 PASS</span>
+            </div>
+            <div class="audit-sub">Engine: <code>airgap-engine/extractors.py</code> · Output: 3,903 B Markdown</div>
+            <ul class="audit-list"><li><span class="check-dot"></span>PASS Legal Sections: 6/6</li><li><span class="check-dot"></span>PASS Exhibit Table Rows: 6/6</li><li><span class="check-dot"></span>PASS Section Symbol (§): CP1252/§ decoded</li></ul>
+          </div>
+          <div class="audit-card">
+            <div class="audit-head">
+              <code>irs_fire_1099.txt</code>
+              <span class="pill pill-native">5/5 PASS</span>
+            </div>
+            <div class="audit-sub">Engine: <code>airgap-engine/extractors.py</code> · Output: 5,099 B Markdown</div>
+            <ul class="audit-list"><li><span class="check-dot"></span>PASS 750-Byte Fixed Width: 0 length warnings</li><li><span class="check-dot"></span>PASS Payee B-Records: 25/25</li><li><span class="check-dot"></span>PASS Box 1 Control Tie-Out: $201,509.00</li><li><span class="check-dot"></span>PASS T/A/B/C/F Record Match: Payer &amp; Payee counts match</li><li><span class="check-dot"></span>PASS Leading-Zero ZIPs: 02108, 07030 preserved</li></ul>
+          </div>
+          <div class="audit-card">
+            <div class="audit-head">
+              <code>ediscovery_thread.eml</code>
+              <span class="pill pill-native">3/3 PASS</span>
+            </div>
+            <div class="audit-sub">Engine: <code>airgap-engine/extractors.py</code> · Output: 2,296 B Markdown</div>
+            <ul class="audit-list"><li><span class="check-dot"></span>PASS RFC 5322 Headers: 6 core headers extracted</li><li><span class="check-dot"></span>PASS Multi-Turn Thread: 3/3 thread messages preserved</li><li><span class="check-dot"></span>PASS MIME Attachments: 2/2 with SHA-256</li></ul>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>5. Reproduce This Benchmark Locally</h2>
+        <p class="section-sub">
+          Zero external dependencies and 100% synthetic zero-PII fixtures (dummy TINs <code>000000001</code>–<code>000000125</code>).
+        </p>
+        <div class="repro-box">
+          <div><span class="cmd">$</span> python generate_corpus.py</div>
+          <div><span class="cmd">$</span> python run_benchmark.py</div>
+          <div style="color:#8E9CA6; margin-top:8px;"># Outputs: corpus/manifest.json, results.json, BENCHMARK-REPORT.md, benchmark-report.html</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    &copy; 2026 Taurus Silver LLC (DBA VergeDocs) &middot; vergedocs.com &middot; api.vergedocs.com &middot; support@vergedocs.com &middot; github.com/vergedocs
+  </footer>
+</body>
+</html>

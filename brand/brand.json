@@ -1,0 +1,22 @@
+{
+  "brand": "VergeDocs",
+  "domain": "vergedocs.com",
+  "api_host": "api.vergedocs.com",
+  "legal_entity": "Taurus Silver LLC",
+  "legal_dba": "Taurus Silver LLC (DBA VergeDocs)",
+  "support_email": "support@vergedocs.com",
+  "billing_email": "billing@vergedocs.com",
+  "dev_email": "dev@vergedocs.com",
+  "github_org": "https://github.com/vergedocs",
+  "pypi_package": "vergedocs",
+  "npm_package": "vergedocs",
+  "docker_image": "vergedocs/airgap",
+  "palette": {
+    "sovereign_pine": "#081B14",
+    "deep_cypress": "#103226",
+    "forest_steel": "#2E5A44",
+    "emerald_signal": "#34D399",
+    "brushed_silver": "#D4DCE0",
+    "mineral_white": "#F6F8F7"
+  }
+}

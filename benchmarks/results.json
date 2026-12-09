@@ -1,0 +1,165 @@
+{
+  "brand": "VergeDocs",
+  "legal_entity": "Taurus Silver LLC",
+  "timestamp_utc": "2026-12-09 00:41:43 UTC",
+  "environment": {
+    "python": "3.12.6",
+    "os": "Windows 10",
+    "arch": "AMD64",
+    "warmup_runs": 5,
+    "timed_runs_per_fixture": 50,
+    "engine_discovery": "airgap-engine/extractors.py"
+  },
+  "summary": {
+    "fixtures_tested": 6,
+    "checks_passed": 22,
+    "checks_total": 22,
+    "completeness_pct": 100.0,
+    "median_p50_ms": 3.79,
+    "max_p95_ms": 7.227
+  },
+  "results": [
+    {
+      "file": "construction_schedule.xer",
+      "format": "xer",
+      "display_format": "Primavera P6 (.xer)",
+      "engine": "airgap-engine/extractors.py",
+      "input_bytes": 13370,
+      "output_md_bytes": 11623,
+      "min_ms": 1.657,
+      "p50_ms": 2.56,
+      "mean_ms": 2.458,
+      "p95_ms": 2.741,
+      "p99_ms": 2.853,
+      "throughput_mb_s": 5.19,
+      "checks_passed": 5,
+      "checks_total": 5,
+      "completeness_pct": 100.0,
+      "summary_preserved": "8 WBS, 60 tasks, 65 predecessors, 10 resources",
+      "check_details": [
+        "PASS WBS Nodes: 8/8",
+        "PASS Tasks Extracted: 60/60",
+        "PASS Predecessors: 65/65",
+        "PASS Resources (RSRC): 10/10",
+        "PASS Critical Schedule Data: Tasks & WBS intact"
+      ]
+    },
+    {
+      "file": "network_architecture.vsdx",
+      "format": "vsdx",
+      "display_format": "Microsoft Visio (.vsdx)",
+      "engine": "airgap-engine/extractors.py",
+      "input_bytes": 4028,
+      "output_md_bytes": 4860,
+      "min_ms": 1.196,
+      "p50_ms": 1.586,
+      "mean_ms": 1.613,
+      "p95_ms": 1.796,
+      "p99_ms": 2.375,
+      "throughput_mb_s": 2.38,
+      "checks_passed": 3,
+      "checks_total": 3,
+      "completeness_pct": 100.0,
+      "summary_preserved": "2 pages, 18 nodes, 20 graph connectors",
+      "check_details": [
+        "PASS Pages: 2/2",
+        "PASS Shapes & Labeled Nodes: 38/38 shapes",
+        "PASS Graph Connectors: 20/20"
+      ]
+    },
+    {
+      "file": "financial_ledger.ods",
+      "format": "ods",
+      "display_format": "OpenDocument Calc (.ods)",
+      "engine": "airgap-engine/extractors.py",
+      "input_bytes": 3954,
+      "output_md_bytes": 9155,
+      "min_ms": 3.409,
+      "p50_ms": 5.021,
+      "mean_ms": 4.785,
+      "p95_ms": 5.434,
+      "p99_ms": 5.752,
+      "throughput_mb_s": 0.79,
+      "checks_passed": 3,
+      "checks_total": 3,
+      "completeness_pct": 100.0,
+      "summary_preserved": "3 sheets, 75 rows, 488 typed cells",
+      "check_details": [
+        "PASS Sheets: 3/3",
+        "PASS Rows: 75/75",
+        "PASS Typed Cells: 488/488"
+      ]
+    },
+    {
+      "file": "legal_brief.rtf",
+      "format": "rtf",
+      "display_format": "Rich Text Legal Brief (.rtf)",
+      "engine": "airgap-engine/extractors.py",
+      "input_bytes": 5128,
+      "output_md_bytes": 3903,
+      "min_ms": 3.509,
+      "p50_ms": 5.937,
+      "mean_ms": 5.615,
+      "p95_ms": 7.227,
+      "p99_ms": 9.6,
+      "throughput_mb_s": 0.87,
+      "checks_passed": 3,
+      "checks_total": 3,
+      "completeness_pct": 100.0,
+      "summary_preserved": "6 sections, 6-row exhibit table, CP1252/\u00a7 escapes",
+      "check_details": [
+        "PASS Legal Sections: 6/6",
+        "PASS Exhibit Table Rows: 6/6",
+        "PASS Section Symbol (\u00a7): CP1252/\u00a7 decoded"
+      ]
+    },
+    {
+      "file": "irs_fire_1099.txt",
+      "format": "fire_1099",
+      "display_format": "IRS FIRE Pub 1220 (.txt)",
+      "engine": "airgap-engine/extractors.py",
+      "input_bytes": 21808,
+      "output_md_bytes": 5099,
+      "min_ms": 1.149,
+      "p50_ms": 1.556,
+      "mean_ms": 1.588,
+      "p95_ms": 1.937,
+      "p99_ms": 2.329,
+      "throughput_mb_s": 13.09,
+      "checks_passed": 5,
+      "checks_total": 5,
+      "completeness_pct": 100.0,
+      "summary_preserved": "29\u00d7750B records, 25 payees, $201,509.00 tie-out",
+      "check_details": [
+        "PASS 750-Byte Fixed Width: 0 length warnings",
+        "PASS Payee B-Records: 25/25",
+        "PASS Box 1 Control Tie-Out: $201,509.00",
+        "PASS T/A/B/C/F Record Match: Payer & Payee counts match",
+        "PASS Leading-Zero ZIPs: 02108, 07030 preserved"
+      ]
+    },
+    {
+      "file": "ediscovery_thread.eml",
+      "format": "eml",
+      "display_format": "RFC 5322 eDiscovery (.eml)",
+      "engine": "airgap-engine/extractors.py",
+      "input_bytes": 5311,
+      "output_md_bytes": 2296,
+      "min_ms": 4.065,
+      "p50_ms": 5.228,
+      "mean_ms": 5.331,
+      "p95_ms": 6.304,
+      "p99_ms": 6.974,
+      "throughput_mb_s": 0.95,
+      "checks_passed": 3,
+      "checks_total": 3,
+      "completeness_pct": 100.0,
+      "summary_preserved": "7 headers, 3 thread turns, 2 MIME attachments",
+      "check_details": [
+        "PASS RFC 5322 Headers: 6 core headers extracted",
+        "PASS Multi-Turn Thread: 3/3 thread messages preserved",
+        "PASS MIME Attachments: 2/2 with SHA-256"
+      ]
+    }
+  ]
+}

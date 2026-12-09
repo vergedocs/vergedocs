@@ -1,0 +1,71 @@
+{
+  "generated_by": "VergeDocs Synthetic Enterprise Corpus Generator",
+  "synthetic_only": true,
+  "fixtures": [
+    {
+      "file": "construction_schedule.xer",
+      "format": "xer",
+      "bytes": 13370,
+      "tables": 7,
+      "projects": 1,
+      "wbs_nodes": 8,
+      "tasks": 60,
+      "critical_tasks": 33,
+      "predecessors": 65,
+      "resources": 10
+    },
+    {
+      "file": "network_architecture.vsdx",
+      "format": "vsdx",
+      "bytes": 4028,
+      "pages": 2,
+      "nodes": 18,
+      "connectors": 20,
+      "total_shapes": 38
+    },
+    {
+      "file": "financial_ledger.ods",
+      "format": "ods",
+      "bytes": 3954,
+      "sheets": 3,
+      "rows": 75,
+      "cells": 488
+    },
+    {
+      "file": "legal_brief.rtf",
+      "format": "rtf",
+      "bytes": 5128,
+      "sections": 6,
+      "exhibit_rows": 6,
+      "has_table": true
+    },
+    {
+      "file": "irs_fire_1099.txt",
+      "format": "fire_1099",
+      "bytes": 21808,
+      "record_width": 750,
+      "total_records": 29,
+      "payee_records": 25,
+      "box1_total_usd": 201509.0
+    },
+    {
+      "file": "ediscovery_thread.eml",
+      "format": "eml",
+      "bytes": 5311,
+      "headers": [
+        "From",
+        "To",
+        "Cc",
+        "Date",
+        "Subject",
+        "Message-ID",
+        "X-Matter-ID"
+      ],
+      "thread_messages": 3,
+      "attachments": [
+        "diligence_index.csv",
+        "custodian_export.json"
+      ]
+    }
+  ]
+}

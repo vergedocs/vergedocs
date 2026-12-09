@@ -1,0 +1,3 @@
+# VergeDocs Airgap — Minimal Runtime Dependencies
+# Pure Python stdlib HTTP server + deterministic native parsers + Ed25519 offline licensing.
+cryptography>=42.0.0
