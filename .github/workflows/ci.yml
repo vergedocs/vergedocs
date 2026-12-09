@@ -92,9 +92,10 @@ jobs:
           print(f'Benchmarks verified: {summary[\"checks_passed\"]}/{summary[\"checks_total\"]} ({summary[\"completeness_pct\"]}%)')
           data60 = json.loads(pathlib.Path('benchmarks/results_60.json').read_text(encoding='utf-8'))
           s60 = data60['summary']
-          assert s60['clean_passed'] == s60['clean_total'], s60
-          assert s60['adversarial_safe'] == s60['adversarial_total'], s60
-          print(f'60-fixture corpus verified: {s60[\"clean_passed\"]}/{s60[\"clean_total\"]} clean, {s60[\"adversarial_safe\"]}/{s60[\"adversarial_total\"]} adversarial safe')
+          assert s60['clean_passed'] == s60['clean_fixtures'], s60
+          assert s60['adversarial_handled'] == s60['adversarial_fixtures'], s60
+          assert s60['unhandled_crashes'] == 0, s60
+          print(f'60-fixture corpus verified: {s60[\"clean_passed\"]}/{s60[\"clean_fixtures\"]} clean, {s60[\"adversarial_handled\"]}/{s60[\"adversarial_fixtures\"]} adversarial safe (0 crashes)')
           "
 
       - name: Validate MCP registry manifests and OpSec hygiene
