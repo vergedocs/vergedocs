@@ -29,11 +29,13 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable
 
+from chunker import chunk_markdown
 from ole2_parser import (
     OLE2ParseError,
     extract_ascii_runs,
@@ -41,6 +43,7 @@ from ole2_parser import (
     is_ole2,
     parse_ole2,
 )
+from redactor import redact_extraction_payload, validate_profile
 
 # ---------------------------------------------------------------------------
 # Exceptions
@@ -142,123 +145,50 @@ def _strip_html(raw_html: str) -> str:
     return cleaned.strip()
 
 
-def build_chunks(markdown: str, chunk_size: int = 1500) -> list[dict[str, Any]]:
-    """Deterministically split Markdown into section-aware RAG chunks."""
+def build_chunks(
+    markdown: str,
+    chunk_size: int = 1500,
+    *,
+    max_tokens: int | None = None,
+    overlap_tokens: int = 0,
+) -> list[dict[str, Any]]:
+    """Deterministically split Markdown into table-preserving, token-aware semantic chunks."""
+    if max_tokens is not None:
+        return chunk_markdown(
+            markdown,
+            max_tokens=max_tokens,
+            overlap_tokens=overlap_tokens,
+        )
     chunk_size = max(200, int(chunk_size))
-    text = markdown.strip()
-    if not text:
-        return []
-
-    sections: list[tuple[str, str]] = []
-    current_heading = "Document"
-    current_lines: list[str] = []
-
-    for line in text.splitlines():
-        m = re.match(r"^(#{1,4})\s+(.*)$", line)
-        if m:
-            if current_lines:
-                body = "\n".join(current_lines).strip()
-                if body:
-                    sections.append((current_heading, body))
-            current_heading = m.group(2).strip()
-            current_lines = [line]
-        else:
-            current_lines.append(line)
-
-    if current_lines:
-        body = "\n".join(current_lines).strip()
-        if body:
-            sections.append((current_heading, body))
-
-    chunks: list[dict[str, Any]] = []
-    idx = 0
-    for section_title, body in sections:
-        if len(body) <= chunk_size:
-            chunks.append(
-                {
-                    "id": f"chunk_{idx + 1:04d}",
-                    "index": idx,
-                    "section": section_title,
-                    "text": body,
-                    "char_count": len(body),
-                }
-            )
-            idx += 1
-            continue
-
-        # Split oversized sections cleanly along paragraph or line boundaries
-        blocks = body.split("\n\n")
-        buf: list[str] = []
-        buf_len = 0
-        for block in blocks:
-            block_len = len(block)
-            if buf and buf_len + block_len + 2 > chunk_size:
-                chunk_text = "\n\n".join(buf).strip()
-                chunks.append(
-                    {
-                        "id": f"chunk_{idx + 1:04d}",
-                        "index": idx,
-                        "section": section_title,
-                        "text": chunk_text,
-                        "char_count": len(chunk_text),
-                    }
-                )
-                idx += 1
-                buf = []
-                buf_len = 0
-
-            if block_len > chunk_size:
-                # Hard line split for very long single tables/paragraphs
-                lines = block.splitlines()
-                line_buf: list[str] = []
-                line_len = 0
-                for ln in lines:
-                    if line_buf and line_len + len(ln) + 1 > chunk_size:
-                        chunk_text = "\n".join(line_buf).strip()
-                        chunks.append(
-                            {
-                                "id": f"chunk_{idx + 1:04d}",
-                                "index": idx,
-                                "section": section_title,
-                                "text": chunk_text,
-                                "char_count": len(chunk_text),
-                            }
-                        )
-                        idx += 1
-                        line_buf = [ln]
-                        line_len = len(ln)
-                    else:
-                        line_buf.append(ln)
-                        line_len += len(ln) + 1
-                if line_buf:
-                    buf.append("\n".join(line_buf))
-                    buf_len += sum(len(x) + 1 for x in line_buf)
-            else:
-                buf.append(block)
-                buf_len += block_len + 2
-
-        if buf:
-            chunk_text = "\n\n".join(buf).strip()
-            if chunk_text:
-                chunks.append(
-                    {
-                        "id": f"chunk_{idx + 1:04d}",
-                        "index": idx,
-                        "section": section_title,
-                        "text": chunk_text,
-                        "char_count": len(chunk_text),
-                    }
-                )
-                idx += 1
-
-    return chunks
+    approx_tokens = max(64, chunk_size // 3)
+    return chunk_markdown(
+        markdown,
+        max_tokens=approx_tokens,
+        overlap_tokens=overlap_tokens,
+        max_chars=chunk_size,
+    )
 
 
 def _open_zip(data: bytes, fmt: str) -> zipfile.ZipFile:
     try:
-        return zipfile.ZipFile(io.BytesIO(data), "r")
+        zf = zipfile.ZipFile(io.BytesIO(data), "r")
     except zipfile.BadZipFile as exc:
         raise ExtractionError("invalid_archive", f"Invalid {fmt.upper()} container archive.") from exc
+
+    infos = zf.infolist()
+    if len(infos) > 2000:
+        zf.close()
+        raise ExtractionError("zip_too_many_entries", f"{fmt.upper()} archive exceeds maximum entry count.", status_code=422)
+    total_uncompressed = 0
+    for info in infos:
+        total_uncompressed += max(0, info.file_size)
+        if info.file_size > 65536 and info.compress_size > 0 and (info.file_size / info.compress_size) > 150.0:
+            zf.close()
+            raise ExtractionError("zip_bomb_detected", f"{fmt.upper()} entry exceeds safe compression ratio.", status_code=422)
+        if total_uncompressed > 100 * 1024 * 1024:
+            zf.close()
+            raise ExtractionError("zip_bomb_detected", f"{fmt.upper()} archive exceeds maximum uncompressed size.", status_code=413)
+    return zf
 
 
 # ---------------------------------------------------------------------------
@@ -468,8 +398,18 @@ def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
         shape_rows: list[list[str]] = []
         connector_rows: list[list[str]] = []
         md_parts: list[str] = ["# Visio Diagram (VSDX)"]
+        mermaid_lines: list[str] = ["flowchart TD"]
 
-        for pid, pname, target in page_entries:
+        def _mermaid_node_id(page_idx: int, shape_id: str) -> str:
+            safe_sid = re.sub(r"[^A-Za-z0-9_]", "_", shape_id or "0")
+            return f"P{page_idx}_S{safe_sid}"
+
+        def _mermaid_label(text: str) -> str:
+            cleaned = re.sub(r"\s+", " ", text or "").strip()
+            return cleaned.replace('"', "'").replace("`", "'")
+
+        multi_page = len(page_entries) > 1
+        for page_idx, (pid, pname, target) in enumerate(page_entries, start=1):
             page_root = ET.fromstring(zf.read(target))
             shapes_by_id: dict[str, dict[str, Any]] = {}
 
@@ -483,6 +423,7 @@ def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
                         text_chunks: list[str] = []
                         pin_x = ""
                         pin_y = ""
+                        obj_type = ""
                         for sub in child:
                             lname = _local_name(sub.tag)
                             if lname == "Text":
@@ -495,6 +436,8 @@ def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
                                     pin_x = sub.attrib.get("V", "")
                                 elif cname == "PinY":
                                     pin_y = sub.attrib.get("V", "")
+                                elif cname == "ObjType":
+                                    obj_type = sub.attrib.get("V", "")
                             elif lname == "Shapes":
                                 _walk_shapes(sub, sid)
                         label = " ".join(text_chunks).strip()
@@ -505,6 +448,7 @@ def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
                             "parent_id": parent_id,
                             "pin_x": pin_x,
                             "pin_y": pin_y,
+                            "is_connector": obj_type == "2" or "connector" in sname.lower(),
                         }
 
             _walk_shapes(page_root)
@@ -528,6 +472,17 @@ def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
                             entry["target"] = to_sheet
 
             page_connectors: list[list[str]] = []
+            page_mermaid_lines: list[str] = []
+            declared_nodes: set[str] = set()
+
+            for sid, info in shapes_by_id.items():
+                if info["is_connector"] or sid in conn_endpoints:
+                    continue
+                nid = _mermaid_node_id(page_idx, sid)
+                nlabel = _mermaid_label(info["label"] or info["name"] or sid)
+                page_mermaid_lines.append(f'    {nid}["{nlabel}"]')
+                declared_nodes.add(sid)
+
             for conn_id, ep in conn_endpoints.items():
                 src_id = ep.get("source", "")
                 dst_id = ep.get("target", "")
@@ -545,6 +500,31 @@ def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
                 row = [pname, conn_id, src_label, edge_label, dst_label]
                 page_connectors.append(row)
                 connector_rows.append(row)
+
+                if src_id and dst_id:
+                    if src_id not in declared_nodes:
+                        src_nid = _mermaid_node_id(page_idx, src_id)
+                        page_mermaid_lines.append(f'    {src_nid}["{_mermaid_label(src_label)}"]')
+                        declared_nodes.add(src_id)
+                    if dst_id not in declared_nodes:
+                        dst_nid = _mermaid_node_id(page_idx, dst_id)
+                        page_mermaid_lines.append(f'    {dst_nid}["{_mermaid_label(dst_label)}"]')
+                        declared_nodes.add(dst_id)
+                    src_nid = _mermaid_node_id(page_idx, src_id)
+                    dst_nid = _mermaid_node_id(page_idx, dst_id)
+                    elbl = _mermaid_label(edge_label)
+                    if elbl:
+                        page_mermaid_lines.append(f'    {src_nid} -->|"{elbl}"| {dst_nid}')
+                    else:
+                        page_mermaid_lines.append(f"    {src_nid} --> {dst_nid}")
+
+            if multi_page:
+                safe_pname = _mermaid_label(pname)
+                mermaid_lines.append(f'    subgraph P{page_idx}["{safe_pname}"]')
+                mermaid_lines.extend(f"    {ln}" for ln in page_mermaid_lines)
+                mermaid_lines.append("    end")
+            else:
+                mermaid_lines.extend(page_mermaid_lines)
 
             page_shapes: list[list[str]] = []
             for sid, info in shapes_by_id.items():
@@ -567,6 +547,9 @@ def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
                 ]
                 md_parts.append("### Connections\n\n" + "\n".join(edge_lines))
 
+        mermaid_diagram = "\n".join(mermaid_lines)
+        md_parts.append(f"## Mermaid Diagram\n\n```mermaid\n{mermaid_diagram}\n```")
+
         tables = [
             {"name": "pages", "columns": ["page_id", "page_name", "shape_count", "connector_count"], "rows": page_rows},
             {"name": "shapes", "columns": ["page_name", "shape_id", "name", "text", "parent_id"], "rows": shape_rows},
@@ -581,8 +564,10 @@ def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
                 "page_count": len(page_rows),
                 "shape_count": len(shape_rows),
                 "connector_count": len(connector_rows),
+                "mermaid_diagram": mermaid_diagram,
             },
             "tables": tables,
+            "mermaid_diagram": mermaid_diagram,
             "markdown": "\n\n".join(md_parts),
         }
 
@@ -1396,16 +1381,28 @@ def extract_fire(data: bytes, *, unmask_tin: bool = False, **_: Any) -> dict[str
 # ---------------------------------------------------------------------------
 
 
+def _normalize_email_headers(headers: dict[str, str]) -> dict[str, str]:
+    """Normalize email header values by unfolding whitespace and stripping control chars."""
+    normalized: dict[str, str] = {}
+    for k, v in headers.items():
+        cleaned = re.sub(r"[\r\n\t]+", " ", str(v or "")).replace("\x00", "")
+        cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+        normalized[k] = cleaned
+    return normalized
+
+
 def _parse_single_email(raw_bytes: bytes) -> dict[str, Any]:
     msg = email.message_from_bytes(raw_bytes, policy=email.policy.default)
-    headers = {
-        "subject": str(msg.get("Subject", "") or ""),
-        "from": str(msg.get("From", "") or ""),
-        "to": str(msg.get("To", "") or ""),
-        "cc": str(msg.get("Cc", "") or ""),
-        "date": str(msg.get("Date", "") or ""),
-        "message_id": str(msg.get("Message-ID", "") or ""),
-    }
+    headers = _normalize_email_headers(
+        {
+            "subject": str(msg.get("Subject", "") or ""),
+            "from": str(msg.get("From", "") or ""),
+            "to": str(msg.get("To", "") or ""),
+            "cc": str(msg.get("Cc", "") or ""),
+            "date": str(msg.get("Date", "") or ""),
+            "message_id": str(msg.get("Message-ID", "") or ""),
+        }
+    )
 
     plain_parts: list[str] = []
     html_parts: list[str] = []
@@ -1897,6 +1894,22 @@ _WP6_TYPO_CHARSET4: dict[int, str] = {
 }
 
 
+_MPP_TASK_ID_RE = re.compile(
+    r"(?:\[(T-\d+|\d{1,6})\]|(?:^|\b)(?:Task\s*#?\s*|ID\s*[:#]\s*)(T-\d+|\d{1,6})\b)",
+    re.IGNORECASE,
+)
+_MPP_DURATION_RE = re.compile(
+    r"\b(\d+(?:\.\d+)?\s*(?:days?|hrs?|hours?|wks?|weeks?|d|h|w))\b", re.IGNORECASE
+)
+_MPP_PRED_RE = re.compile(
+    r"(?i)\b(?:pred(?:ecessors?)?|depends\s+on)\s*[:=]\s*([A-Za-z0-9_.,+\-\s]+)"
+)
+_MPP_LINK_TOKEN_RE = re.compile(
+    r"\b(T-\d+|\d+(?:\.\d+){1,6}|\d+)\s*(FS|SS|FF|SF)?(?:\s*([+-]\s*\d+[dhw]?))?\b",
+    re.IGNORECASE,
+)
+
+
 def extract_mpp_native(data: bytes, **_: Any) -> dict[str, Any]:
     """Pure-Python OLE2 CFBF extractor for Microsoft Project (.mpp) schedules."""
     try:
@@ -1908,7 +1921,7 @@ def extract_mpp_native(data: bytes, **_: Any) -> dict[str, Any]:
     lower_paths = {p.lower() for p in stream_paths}
     lower_names = {p.rsplit("/", 1)[-1].lower() for p in stream_paths}
 
-    if any("props14" in n or "14" in n and "props" in n for n in lower_names):
+    if any("props14" in n or ("14" in n and "props" in n) for n in lower_names):
         project_format = "Microsoft Project 2010-2024 (MPP14)"
     elif any("props12" in n for n in lower_names):
         project_format = "Microsoft Project 2007 (MPP12)"
@@ -1928,15 +1941,23 @@ def extract_mpp_native(data: bytes, **_: Any) -> dict[str, Any]:
             return (9, low)
         if "tbkndtask" in low or "task" in low:
             return (0, low)
-        if "vardata" in low or "fixeddata" in low:
+        if "tbkndcons" in low or "cons" in low:
             return (1, low)
-        if "props" in low or "project" in low:
+        if "vardata" in low or "fixeddata" in low:
             return (2, low)
+        if "props" in low or "project" in low:
+            return (3, low)
         return (5, low)
 
     extracted_items: list[list[str]] = []
     wbs_strings: list[str] = []
+    wbs_hierarchy_rows: list[list[str]] = []
+    seen_wbs: set[str] = set()
+    predecessor_rows: list[list[str]] = []
+    seen_preds: set[tuple[str, str, str, str]] = set()
     seen_texts: set[str] = set()
+    durations_detected = 0
+    task_ids_detected = 0
 
     for spath in sorted(stream_paths, key=_stream_priority):
         if "summaryinformation" in spath.lower():
@@ -1951,11 +1972,73 @@ def extract_mpp_native(data: bytes, **_: Any) -> dict[str, Any]:
             if text in seen_texts:
                 continue
             seen_texts.add(text)
+
+            # Explicit constraint stream line format: e.g. "102 -> 101 (FS +8h)" or "1.2 <- 1.1 (FS)"
+            cons_m = re.match(
+                r"^\s*([A-Za-z0-9_.-]+)\s*(<-|->)\s*([A-Za-z0-9_.-]+)(?:\s*\(\s*(FS|SS|FF|SF)\s*([^)]*)\))?",
+                text,
+                re.IGNORECASE,
+            )
+            if cons_m and ("cons" in spath.lower() or "pred" in spath.lower() or "task" in spath.lower()):
+                left, arrow, right, ltype, lag = cons_m.groups()
+                t_ref, p_ref = (left, right) if arrow == "<-" else (right, left)
+                lt = (ltype or "FS").upper()
+                lg = (lag or "0").strip() or "0"
+                pkey = (t_ref, p_ref, lt, lg)
+                if pkey not in seen_preds:
+                    seen_preds.add(pkey)
+                    predecessor_rows.append([t_ref, p_ref, lt, lg])
+
             wbs_match = _WBS_CODE_RE.match(text)
             wbs_hint = wbs_match.group(0).strip() if wbs_match else ""
             if wbs_hint:
                 wbs_strings.append(text)
-            extracted_items.append([str(len(extracted_items) + 1), spath, text, wbs_hint])
+                if wbs_hint not in seen_wbs:
+                    seen_wbs.add(wbs_hint)
+                    parent_wbs = wbs_hint.rsplit(".", 1)[0] if "." in wbs_hint else ""
+                    level = str(wbs_hint.count(".") + 1)
+                    title_part = text[len(wbs_hint) :].strip(" -:|") or text
+                    wbs_hierarchy_rows.append([wbs_hint, parent_wbs, level, title_part])
+
+            tid_m = _MPP_TASK_ID_RE.search(text)
+            task_id = (tid_m.group(1) or tid_m.group(2)) if tid_m else str(len(extracted_items) + 1)
+            if tid_m:
+                task_ids_detected += 1
+
+            dur_m = _MPP_DURATION_RE.search(text)
+            duration = dur_m.group(1) if dur_m else ""
+            if duration:
+                durations_detected += 1
+
+            pred_summary = ""
+            pred_m = _MPP_PRED_RE.search(text)
+            if pred_m:
+                pred_raw = pred_m.group(1).strip()
+                pred_summary = pred_raw
+                for lm in _MPP_LINK_TOKEN_RE.finditer(pred_raw):
+                    p_ref = lm.group(1)
+                    lt = (lm.group(2) or "FS").upper()
+                    lg = re.sub(r"\s+", "", lm.group(3) or "0") or "0"
+                    t_ref = wbs_hint or task_id
+                    pkey = (t_ref, p_ref, lt, lg)
+                    if pkey not in seen_preds:
+                        seen_preds.add(pkey)
+                        predecessor_rows.append([t_ref, p_ref, lt, lg])
+
+            wbs_level = str(wbs_hint.count(".") + 1) if wbs_hint else ""
+            extracted_items.append(
+                [
+                    str(len(extracted_items) + 1),
+                    task_id,
+                    wbs_hint,
+                    wbs_level,
+                    text,
+                    duration,
+                    pred_summary,
+                    spath,
+                    wbs_hint,
+                ]
+            )
 
     stream_rows = [
         [e.path, e.type_label, str(e.size)]
@@ -1979,10 +2062,30 @@ def extract_mpp_native(data: bytes, **_: Any) -> dict[str, Any]:
         prop_rows = [[k, str(v)] for k, v in props.items()]
         tables.append({"name": "properties", "columns": ["property", "value"], "rows": prop_rows})
 
+    if wbs_hierarchy_rows:
+        wbs_cols = ["wbs_code", "parent_wbs", "level", "title"]
+        tables.append({"name": "wbs_hierarchy", "columns": wbs_cols, "rows": wbs_hierarchy_rows})
+        md_parts.append("## WBS Hierarchy\n\n" + _render_markdown_table(wbs_cols, wbs_hierarchy_rows, max_rows=200))
+
     if extracted_items:
-        task_cols = ["index", "stream", "text", "wbs_hint"]
+        task_cols = [
+            "index",
+            "task_id",
+            "wbs_code",
+            "wbs_level",
+            "text",
+            "duration",
+            "predecessors",
+            "stream",
+            "wbs_hint",
+        ]
         tables.append({"name": "tasks", "columns": task_cols, "rows": extracted_items})
         md_parts.append("## Extracted Tasks & WBS\n\n" + _render_markdown_table(task_cols, extracted_items, max_rows=200))
+
+    if predecessor_rows:
+        pred_cols = ["task_ref", "predecessor_ref", "link_type", "lag"]
+        tables.append({"name": "predecessors", "columns": pred_cols, "rows": predecessor_rows})
+        md_parts.append("## Predecessor Links\n\n" + _render_markdown_table(pred_cols, predecessor_rows, max_rows=200))
 
     stream_cols = ["path", "type", "size_bytes"]
     tables.append({"name": "streams", "columns": stream_cols, "rows": stream_rows})
@@ -1998,6 +2101,10 @@ def extract_mpp_native(data: bytes, **_: Any) -> dict[str, Any]:
             "stream_count": len(ole.streams),
             "task_string_count": len(extracted_items),
             "wbs_string_count": len(wbs_strings),
+            "wbs_hierarchy_count": len(wbs_hierarchy_rows),
+            "predecessor_count": len(predecessor_rows),
+            "durations_detected": durations_detected,
+            "task_ids_detected": task_ids_detected,
             "has_props_stream": any("props" in p for p in lower_paths),
         },
         "tables": tables,
@@ -2019,6 +2126,7 @@ def extract_pub_native(data: bytes, **_: Any) -> dict[str, Any]:
         if ("quill" in p.lower() or p.rsplit("/", 1)[-1].lower() == "contents")
         and "summaryinformation" not in p.lower()
     ]
+    escher_paths = [p for p in stream_paths if "escher" in p.lower() or "envelope" in p.lower()]
     other_paths = [
         p
         for p in stream_paths
@@ -2045,21 +2153,38 @@ def extract_pub_native(data: bytes, **_: Any) -> dict[str, Any]:
 
     stream_rows = [[e.path, e.type_label, str(e.size)] for e in ole.entries if e.obj_type != 0]
     props = dict(ole.properties)
+    word_count = sum(len(p.split()) for p in paragraphs)
+    char_count = sum(len(p) for p in paragraphs)
+    summary_rows = [
+        ["ole2_version", f"{ole.major_version}.{ole.minor_version}"],
+        ["sector_size_bytes", str(ole.sector_size)],
+        ["quill_streams", str(len(quill_paths))],
+        ["escher_layout_streams", str(len(escher_paths))],
+        ["total_streams", str(len(ole.streams))],
+        ["paragraph_count", str(len(paragraphs))],
+        ["word_count", str(word_count)],
+        ["char_count", str(char_count)],
+    ]
 
     md_parts: list[str] = ["# Microsoft Publisher Document (PUB)"]
     meta_bullets = [
         f"- **OLE2 CFBF Version:** {ole.major_version}.{ole.minor_version} (sector size {ole.sector_size} bytes)",
         f"- **Quill/CONTENTS Streams:** {len(quill_paths)}",
+        f"- **Escher/Layout Streams:** {len(escher_paths)}",
         f"- **Total Streams:** {len(ole.streams)}",
+        f"- **Paragraphs / Words:** {len(paragraphs)} paragraphs / {word_count} words",
     ]
     for k, v in props.items():
         meta_bullets.append(f"- **{k.replace('_', ' ').title()}:** {v}")
     md_parts.append("## Document Metadata\n\n" + "\n".join(meta_bullets))
+    md_parts.append("## Document Summary\n\n" + _render_markdown_table(["metric", "value"], summary_rows))
 
     if paragraphs:
         md_parts.append("## Extracted Story Text\n\n" + "\n\n".join(paragraphs))
 
-    tables: list[dict[str, Any]] = []
+    tables: list[dict[str, Any]] = [
+        {"name": "document_summary", "columns": ["metric", "value"], "rows": summary_rows},
+    ]
     if story_rows:
         tables.append({"name": "stories", "columns": ["index", "stream", "paragraph"], "rows": story_rows})
     stream_cols = ["path", "type", "size_bytes"]
@@ -2073,9 +2198,13 @@ def extract_pub_native(data: bytes, **_: Any) -> dict[str, Any]:
             "sector_size": ole.sector_size,
             "has_quill_stream": len(quill_paths) > 0,
             "quill_streams": quill_paths,
+            "escher_stream_count": len(escher_paths),
+            "layout_streams": escher_paths,
             "properties": props,
             "stream_count": len(ole.streams),
             "paragraph_count": len(paragraphs),
+            "word_count": word_count,
+            "char_count": char_count,
         },
         "tables": tables,
         "markdown": "\n\n".join(md_parts),
@@ -2093,6 +2222,7 @@ def extract_wpd_native(data: bytes, **_: Any) -> dict[str, Any]:
     major_version = data[10]
     minor_version = data[11]
     encryption_key = struct.unpack_from("<H", data, 12)[0]
+    prefix_packet_count = struct.unpack_from("<H", data, 14)[0] if len(data) >= 16 else 0
 
     if major_version == 0:
         wp_version = f"WordPerfect 5.{minor_version}"
@@ -2119,6 +2249,8 @@ def extract_wpd_native(data: bytes, **_: Any) -> dict[str, Any]:
     pos = doc_area_ptr if 16 <= doc_area_ptr < len(data) else 16
     n = len(data)
     out_chars: list[str] = []
+    format_packet_count = 0
+    extended_chars_decoded = 0
 
     while pos < n:
         b = data[pos]
@@ -2132,53 +2264,50 @@ def extract_wpd_native(data: bytes, **_: Any) -> dict[str, Any]:
             out_chars.append("\n")
             pos += 1
         elif b == 0x80:
-            # Soft space
             out_chars.append(" ")
             pos += 1
         elif b == 0x81:
-            # Hard space
             out_chars.append(" ")
             pos += 1
         elif b in (0x82, 0x83, 0x84):
-            # Soft/hard hyphen
             out_chars.append("-")
             pos += 1
         elif b in (0x85, 0x86, 0x87, 0xCC, 0xCD):
-            # Soft/hard EOL / return
             out_chars.append("\n")
             pos += 1
         elif b == 0xC0 and pos + 3 < n and data[pos + 3] == 0xC0:
-            # WP 5/6 Extended Character: [0xC0, char_code, charset, 0xC0]
             char_code = data[pos + 1]
             charset = data[pos + 2]
             if charset == 0 and 0x20 <= char_code <= 0x7E:
                 out_chars.append(chr(char_code))
+                extended_chars_decoded += 1
             elif charset == 1:
                 try:
                     out_chars.append(bytes([char_code]).decode("cp1252", errors="ignore"))
+                    extended_chars_decoded += 1
                 except Exception:
                     pass
             elif charset == 4 and char_code in _WP6_TYPO_CHARSET4:
                 out_chars.append(_WP6_TYPO_CHARSET4[char_code])
+                extended_chars_decoded += 1
             pos += 4
         elif 0xC1 <= b <= 0xCF:
-            # Fixed-length multi-byte WP6 code [op, ..., op]
             end_idx = data.find(bytes([b]), pos + 1, min(n, pos + 32))
+            format_packet_count += 1
             if end_idx != -1:
                 pos = end_idx + 1
             else:
                 pos += 1
         elif b >= 0xD0:
-            # Variable-length WP multi-byte function packet: [group, sub, uint16_le_size, ...]
             if pos + 4 <= n:
                 pkt_size = struct.unpack_from("<H", data, pos + 2)[0]
                 if major_version == 0:
-                    # WP5 variable packets often store payload length excluding the 4-byte header
                     step = pkt_size + 4 if pos + pkt_size + 4 <= n and data[pos + pkt_size + 3] == b else pkt_size
                 else:
                     step = pkt_size
                 if step >= 4 and pos + step <= n:
-                    if b == 0xD4:  # WP6 EOL group
+                    format_packet_count += 1
+                    if b == 0xD4:
                         out_chars.append("\n")
                     pos += step
                     continue
@@ -2199,6 +2328,9 @@ def extract_wpd_native(data: bytes, **_: Any) -> dict[str, Any]:
         if cleaned:
             paragraphs.append(cleaned)
 
+    word_count = sum(len(p.split()) for p in paragraphs)
+    char_count = sum(len(p) for p in paragraphs)
+
     info_rows = [
         ["version", wp_version],
         ["product_type", str(product_type)],
@@ -2206,8 +2338,18 @@ def extract_wpd_native(data: bytes, **_: Any) -> dict[str, Any]:
         ["document_area_offset", str(doc_area_ptr)],
         ["encrypted", "false"],
         ["paragraph_count", str(len(paragraphs))],
+        ["word_count", str(word_count)],
+        ["format_packet_count", str(format_packet_count)],
     ]
     para_rows = [[str(i + 1), p] for i, p in enumerate(paragraphs)]
+    stats_rows = [
+        ["paragraphs", str(len(paragraphs))],
+        ["words", str(word_count)],
+        ["characters", str(char_count)],
+        ["format_packets_parsed", str(format_packet_count)],
+        ["extended_chars_decoded", str(extended_chars_decoded)],
+        ["prefix_strings", str(len(prefix_strings))],
+    ]
 
     md_parts: list[str] = [
         "# WordPerfect Document (WPD)",
@@ -2222,6 +2364,7 @@ def extract_wpd_native(data: bytes, **_: Any) -> dict[str, Any]:
 
     tables: list[dict[str, Any]] = [
         {"name": "document_info", "columns": ["property", "value"], "rows": info_rows},
+        {"name": "document_statistics", "columns": ["metric", "value"], "rows": stats_rows},
     ]
     if para_rows:
         tables.append({"name": "paragraphs", "columns": ["index", "text"], "rows": para_rows})
@@ -2235,9 +2378,14 @@ def extract_wpd_native(data: bytes, **_: Any) -> dict[str, Any]:
             "major_version": major_version,
             "minor_version": minor_version,
             "document_area_offset": doc_area_ptr,
+            "prefix_packet_index_hint": prefix_packet_count,
             "encrypted": False,
             "prefix_metadata": prefix_strings[:20],
             "paragraph_count": len(paragraphs),
+            "word_count": word_count,
+            "char_count": char_count,
+            "format_packet_count": format_packet_count,
+            "extended_chars_decoded": extended_chars_decoded,
         },
         "tables": tables,
         "markdown": "\n\n".join(md_parts),
@@ -2272,9 +2420,12 @@ def extract_access_native(data: bytes, ext: str = "mdb", **_: Any) -> dict[str, 
     seen_tables: set[str] = set()
     extracted_records: list[list[str]] = []
     seen_records: set[str] = set()
+    table_schema_rows: list[list[str]] = []
 
     tdef_count = 0
     data_page_count = 0
+    index_page_count = 0
+    usage_map_page_count = 0
 
     for p_idx in range(max_pages):
         page = data[p_idx * page_size : (p_idx + 1) * page_size]
@@ -2286,6 +2437,10 @@ def extract_access_native(data: bytes, ext: str = "mdb", **_: Any) -> dict[str, 
             tdef_count += 1
         elif ptype == "data":
             data_page_count += 1
+        elif ptype in ("index_intermediate", "index_leaf"):
+            index_page_count += 1
+        elif ptype == "usage_map":
+            usage_map_page_count += 1
 
         if p_idx == 0:
             page_summary_rows.append([str(p_idx), ptype, engine_sig])
@@ -2303,8 +2458,25 @@ def extract_access_native(data: bytes, ext: str = "mdb", **_: Any) -> dict[str, 
 
         page_summary_rows.append([str(p_idx), ptype, str(len(combined_runs))])
 
+        if ptype == "tdef":
+            declared_rows = struct.unpack_from("<I", page, 16)[0] if len(page) >= 20 else 0
+            declared_cols = struct.unpack_from("<H", page, 45)[0] if len(page) >= 47 else 0
+            # Guard against arbitrary uninitialized bytes in synthetic pages
+            if declared_rows > 100_000_000:
+                declared_rows = 0
+            if declared_cols > 1024:
+                declared_cols = 0
+            col_idents = [t for t in combined_runs if _ACCESS_TABLE_NAME_RE.match(t) and " " not in t]
+            table_schema_rows.append(
+                [
+                    str(p_idx),
+                    ", ".join(col_idents[:32]),
+                    str(declared_rows),
+                    str(declared_cols or len(col_idents)),
+                ]
+            )
+
         for token in combined_runs:
-            # Identify catalog table names from MSysObjects data pages or TDEF pages
             if token.startswith("MSys") and _ACCESS_TABLE_NAME_RE.match(token):
                 if token not in seen_tables:
                     seen_tables.add(token)
@@ -2316,7 +2488,6 @@ def extract_access_native(data: bytes, ext: str = "mdb", **_: Any) -> dict[str, 
                     seen_tables.add(token)
                     catalog_tables.append([token, "tdef_identifier", str(p_idx)])
             elif ptype == "data" and _ACCESS_TABLE_NAME_RE.match(token) and token not in seen_tables and len(token) <= 40:
-                # Candidate table/catalog identifier when formatted like PascalCase / snake_case table name
                 if "_" in token or (token[0].isupper() and " " not in token and token.isalnum()):
                     seen_tables.add(token)
                     catalog_tables.append([token, "user_candidate", str(p_idx)])
@@ -2333,6 +2504,7 @@ def extract_access_native(data: bytes, ext: str = "mdb", **_: Any) -> dict[str, 
         ["page_count", str(page_count)],
         ["tdef_pages", str(tdef_count)],
         ["data_pages", str(data_page_count)],
+        ["index_pages", str(index_page_count)],
         ["discovered_tables", str(len(table_names))],
     ]
 
@@ -2345,6 +2517,15 @@ def extract_access_native(data: bytes, ext: str = "mdb", **_: Any) -> dict[str, 
             "## Discovered Catalog & Tables\n\n"
             + _render_markdown_table(["name", "category", "page_index"], catalog_tables, max_rows=100)
         )
+    if table_schema_rows:
+        md_parts.append(
+            "## TDEF Table Schemas\n\n"
+            + _render_markdown_table(
+                ["page_index", "identifiers_detected", "declared_rows", "column_count_hint"],
+                table_schema_rows,
+                max_rows=100,
+            )
+        )
     if extracted_records:
         md_parts.append(
             "## Extracted Page Strings & Records\n\n"
@@ -2356,6 +2537,14 @@ def extract_access_native(data: bytes, ext: str = "mdb", **_: Any) -> dict[str, 
         {"name": "catalog_tables", "columns": ["name", "category", "page_index"], "rows": catalog_tables},
         {"name": "database_pages", "columns": ["page_index", "page_type", "extracted_items"], "rows": page_summary_rows},
     ]
+    if table_schema_rows:
+        tables.append(
+            {
+                "name": "table_schemas",
+                "columns": ["page_index", "identifiers_detected", "declared_rows", "column_count_hint"],
+                "rows": table_schema_rows,
+            }
+        )
     if extracted_records:
         tables.append({"name": "extracted_records", "columns": ["page_index", "value"], "rows": extracted_records})
 
@@ -2369,8 +2558,11 @@ def extract_access_native(data: bytes, ext: str = "mdb", **_: Any) -> dict[str, 
             "page_count": page_count,
             "tdef_page_count": tdef_count,
             "data_page_count": data_page_count,
+            "index_page_count": index_page_count,
+            "usage_map_page_count": usage_map_page_count,
             "table_names": table_names,
             "table_count": len(table_names),
+            "table_schema_count": len(table_schema_rows),
             "extracted_string_count": len(extracted_records),
         },
         "tables": tables,
@@ -2384,6 +2576,60 @@ _PST_RFC822_BLOCK_RE = re.compile(
     rb"\r?\n"
     rb"[\x20-\x7e\r\n\t]{4,4000}"
 )
+
+
+def _build_bates_custody_chain(
+    container_bytes: bytes,
+    messages: list[dict[str, Any]],
+    *,
+    bates_prefix: str = "PST",
+) -> dict[str, Any]:
+    """Compute deterministic Bates IDs & SHA-256 chain-of-custody hashes for extracted messages."""
+    container_sha256 = hashlib.sha256(container_bytes).hexdigest()
+    prev_chain = container_sha256
+    records: list[dict[str, Any]] = []
+
+    for idx, msg in enumerate(messages, start=1):
+        h = _normalize_email_headers(msg.get("headers", {}))
+        msg["headers"] = h
+        body = msg.get("body", "")
+        bates_id = f"{bates_prefix}-{idx:06d}"
+        canonical = "\n".join(
+            [
+                f"from:{h.get('from', '')}",
+                f"to:{h.get('to', '')}",
+                f"cc:{h.get('cc', '')}",
+                f"date:{h.get('date', '')}",
+                f"subject:{h.get('subject', '')}",
+                f"message_id:{h.get('message_id', '')}",
+                f"body:{body}",
+            ]
+        ).encode("utf-8")
+        message_sha256 = hashlib.sha256(canonical).hexdigest()
+        chain_sha256 = hashlib.sha256(
+            f"{prev_chain}:{bates_id}:{message_sha256}".encode("utf-8")
+        ).hexdigest()
+        msg["bates_id"] = bates_id
+        msg["message_sha256"] = message_sha256
+        msg["chain_of_custody_sha256"] = chain_sha256
+        records.append(
+            {
+                "bates_id": bates_id,
+                "message_sha256": message_sha256,
+                "prev_chain_sha256": prev_chain,
+                "chain_of_custody_sha256": chain_sha256,
+            }
+        )
+        prev_chain = chain_sha256
+
+    return {
+        "bates_prefix": bates_prefix,
+        "custody_hash_algorithm": "SHA-256",
+        "container_sha256": container_sha256,
+        "head_chain_sha256": prev_chain,
+        "record_count": len(records),
+        "records": records,
+    }
 
 
 def extract_pst_native(data: bytes, **_: Any) -> dict[str, Any]:
@@ -2446,6 +2692,8 @@ def extract_pst_native(data: bytes, **_: Any) -> dict[str, Any]:
                 seen_runs.add(run)
                 extra_text_runs.append(run)
 
+    custody = _build_bates_custody_chain(data, messages, bates_prefix="PST")
+
     pst_info_rows = [
         ["signature", "!BDN"],
         ["client_magic", client_magic],
@@ -2455,10 +2703,13 @@ def extract_pst_native(data: bytes, **_: Any) -> dict[str, Any]:
         ["encryption_method", encryption_method],
         ["declared_file_eof", str(declared_eof)],
         ["actual_size_bytes", str(len(data))],
+        ["container_sha256", custody["container_sha256"]],
+        ["head_chain_sha256", custody["head_chain_sha256"]],
         ["messages_extracted", str(len(messages))],
     ]
 
     msg_rows: list[list[str]] = []
+    custody_rows: list[list[str]] = []
     md_parts: list[str] = [
         "# Microsoft Outlook Personal Storage (PST)",
         "## Container Metadata\n\n" + _render_markdown_table(["property", "value"], pst_info_rows),
@@ -2471,10 +2722,17 @@ def extract_pst_native(data: bytes, **_: Any) -> dict[str, Any]:
         for idx, msg in enumerate(messages, start=1):
             h = msg["headers"]
             body = msg["body"]
+            bates_id = msg["bates_id"]
+            msg_sha = msg["message_sha256"]
+            chain_sha = msg["chain_of_custody_sha256"]
             preview = body[:160].replace("\n", " ")
-            msg_rows.append([str(idx), h["date"], h["from"], h["to"], h["subject"], preview])
+            msg_rows.append([str(idx), bates_id, h["date"], h["from"], h["to"], h["subject"], preview, msg_sha])
+            custody_rows.append([bates_id, msg_sha, chain_sha])
             md_parts.append(
-                f"## Message {idx}: {h['subject'] or '(No Subject)'}\n\n"
+                f"## Message {idx} [{bates_id}]: {h['subject'] or '(No Subject)'}\n\n"
+                f"- **Bates ID:** `{bates_id}`\n"
+                f"- **Message SHA-256:** `{msg_sha}`\n"
+                f"- **Chain-of-Custody SHA-256:** `{chain_sha}`\n"
                 f"- **From:** {h['from']}\n"
                 f"- **To:** {h['to']}\n"
                 f"- **Date:** {h['date']}\n"
@@ -2489,8 +2747,13 @@ def extract_pst_native(data: bytes, **_: Any) -> dict[str, Any]:
         {"name": "pst_info", "columns": ["property", "value"], "rows": pst_info_rows},
         {
             "name": "messages",
-            "columns": ["index", "date", "from", "to", "subject", "preview"],
+            "columns": ["index", "bates_id", "date", "from", "to", "subject", "preview", "message_sha256"],
             "rows": msg_rows,
+        },
+        {
+            "name": "chain_of_custody",
+            "columns": ["bates_id", "message_sha256", "chain_of_custody_sha256"],
+            "rows": custody_rows,
         },
     ]
 
@@ -2506,9 +2769,166 @@ def extract_pst_native(data: bytes, **_: Any) -> dict[str, Any]:
             "encryption_method": encryption_method,
             "declared_file_eof": declared_eof,
             "file_size_bytes": len(data),
+            "container_sha256": custody["container_sha256"],
+            "chain_of_custody": custody,
             "message_count": len(messages),
             "folder_hints": folder_hints,
             "extra_text_count": len(extra_text_runs),
+        },
+        "tables": tables,
+        "markdown": "\n\n".join(md_parts),
+    }
+
+
+def _decode_mapi_prop_value(prop_type: str, payload: bytes) -> str:
+    if prop_type == "001F":
+        return payload.decode("utf-16-le", errors="replace").rstrip("\x00").strip()
+    if prop_type == "001E":
+        return payload.decode("cp1252", errors="replace").rstrip("\x00").strip()
+    return ""
+
+
+def extract_msg_native(data: bytes, **_: Any) -> dict[str, Any]:
+    """Pure-Python Outlook Message (.msg) OLE2 MAPI extractor with Bates SHA-256 chain of custody."""
+    try:
+        ole = parse_ole2(data)
+    except OLE2ParseError as exc:
+        raise ExtractionError("parse_error", f"Invalid Outlook MSG OLE2 container: {exc}") from exc
+
+    mapi_props: dict[str, str] = {}
+    attach_groups: dict[str, dict[str, Any]] = {}
+
+    for path, payload in ole.streams.items():
+        leaf = path.rsplit("/", 1)[-1]
+        m_att = re.search(r"(__attach_version1\.0_#[^/]+)", path, re.IGNORECASE)
+        if m_att:
+            grp = attach_groups.setdefault(m_att.group(1), {})
+            m_prop = re.match(r"__substg1\.0_([0-9A-Fa-f]{4})([0-9A-Fa-f]{4})$", leaf)
+            if m_prop:
+                pid, ptype = m_prop.group(1).upper(), m_prop.group(2).upper()
+                if pid in ("3707", "3704") and ptype in ("001F", "001E"):
+                    grp["filename"] = _decode_mapi_prop_value(ptype, payload)
+                elif pid == "3701" and ptype == "0102":
+                    grp["size_bytes"] = len(payload)
+                    grp["sha256"] = hashlib.sha256(payload).hexdigest()
+                elif pid == "370E" and ptype in ("001F", "001E"):
+                    grp["content_type"] = _decode_mapi_prop_value(ptype, payload)
+            continue
+
+        m_prop = re.match(r"__substg1\.0_([0-9A-Fa-f]{4})([0-9A-Fa-f]{4})$", leaf)
+        if m_prop:
+            pid, ptype = m_prop.group(1).upper(), m_prop.group(2).upper()
+            if ptype in ("001F", "001E"):
+                val = _decode_mapi_prop_value(ptype, payload)
+                if val and (pid not in mapi_props or ptype == "001F"):
+                    mapi_props[pid] = val
+
+    transport_headers: dict[str, str] = {}
+    if "007D" in mapi_props:
+        parsed_hdrs = _parse_single_email(mapi_props["007D"].encode("utf-8", errors="replace") + b"\r\n\r\n")["headers"]
+        transport_headers = parsed_hdrs
+
+    sender_name = mapi_props.get("0C1A", "")
+    sender_email = mapi_props.get("0C1F") or mapi_props.get("0065") or ""
+    from_val = (
+        f"{sender_name} <{sender_email}>".strip()
+        if sender_name and sender_email
+        else (sender_email or sender_name or transport_headers.get("from", ""))
+    )
+    body = mapi_props.get("1000") or (
+        _strip_html(mapi_props["1013"]) if "1013" in mapi_props else ""
+    )
+    if not body:
+        fallback_runs: list[str] = []
+        for spath, payload in ole.streams.items():
+            if "summaryinformation" in spath.lower():
+                continue
+            fallback_runs.extend(extract_utf16le_runs(payload, min_chars=4, max_runs=200))
+        body = "\n\n".join(fallback_runs)
+
+    headers = _normalize_email_headers(
+        {
+            "subject": mapi_props.get("0037") or transport_headers.get("subject", "") or str(ole.properties.get("title", "")),
+            "from": from_val,
+            "to": mapi_props.get("0E04") or transport_headers.get("to", ""),
+            "cc": mapi_props.get("0E03") or transport_headers.get("cc", ""),
+            "date": transport_headers.get("date", "") or str(ole.properties.get("created", "")),
+            "message_id": mapi_props.get("1035") or transport_headers.get("message_id", ""),
+        }
+    )
+
+    msg_obj = {"headers": headers, "body": body}
+    custody = _build_bates_custody_chain(data, [msg_obj], bates_prefix="MSG")
+
+    attachments = [
+        {
+            "filename": info.get("filename", "unnamed_attachment"),
+            "content_type": info.get("content_type", "application/octet-stream"),
+            "size_bytes": info.get("size_bytes", 0),
+            "sha256": info.get("sha256", ""),
+        }
+        for info in attach_groups.values()
+        if info
+    ]
+
+    header_rows = [[k, v] for k, v in headers.items() if v]
+    custody_rows = [
+        [msg_obj["bates_id"], msg_obj["message_sha256"], msg_obj["chain_of_custody_sha256"]]
+    ]
+    tables: list[dict[str, Any]] = [
+        {"name": "headers", "columns": ["header", "value"], "rows": header_rows},
+        {
+            "name": "chain_of_custody",
+            "columns": ["bates_id", "message_sha256", "chain_of_custody_sha256"],
+            "rows": custody_rows,
+        },
+    ]
+    if attachments:
+        tables.append(
+            {
+                "name": "attachments",
+                "columns": ["filename", "content_type", "size_bytes", "sha256"],
+                "rows": [[a["filename"], a["content_type"], str(a["size_bytes"]), a["sha256"]] for a in attachments],
+            }
+        )
+
+    md_parts = [
+        f"# Outlook Message (MSG) [{msg_obj['bates_id']}]: {headers['subject'] or '(No Subject)'}",
+        "\n".join(
+            [
+                f"- **Bates ID:** `{msg_obj['bates_id']}`",
+                f"- **Container SHA-256:** `{custody['container_sha256']}`",
+                f"- **Message SHA-256:** `{msg_obj['message_sha256']}`",
+                f"- **Chain-of-Custody SHA-256:** `{msg_obj['chain_of_custody_sha256']}`",
+                f"- **From:** {headers['from']}",
+                f"- **To:** {headers['to']}",
+                *([] if not headers["cc"] else [f"- **Cc:** {headers['cc']}"]),
+                f"- **Date:** {headers['date']}",
+                *([] if not headers["message_id"] else [f"- **Message-ID:** `{headers['message_id']}`"]),
+            ]
+        ),
+        "## Body\n\n" + (body or "_(Empty message body)_"),
+    ]
+    if attachments:
+        md_parts.append(
+            "## Attachment Manifest\n\n"
+            + _render_markdown_table(
+                ["filename", "content_type", "size_bytes", "sha256"],
+                [[a["filename"], a["content_type"], str(a["size_bytes"]), a["sha256"]] for a in attachments],
+            )
+        )
+
+    return {
+        "metadata": {
+            "parser_tier": "native-msg",
+            "headers": headers,
+            "bates_id": msg_obj["bates_id"],
+            "container_sha256": custody["container_sha256"],
+            "message_sha256": msg_obj["message_sha256"],
+            "chain_of_custody": custody,
+            "attachment_count": len(attachments),
+            "attachments": attachments,
+            "stream_count": len(ole.streams),
         },
         "tables": tables,
         "markdown": "\n\n".join(md_parts),
@@ -2719,7 +3139,7 @@ NATIVE_FORMATS: dict[str, NativeFormatSpec] = {
         "application/vnd.ms-visio.drawing",
         "vergedocs-native-vsdx",
         extract_vsdx,
-        ["pages", "shapes", "connectors", "markdown", "chunks"],
+        ["pages", "shapes", "connectors", "mermaid_diagram", "markdown", "chunks"],
     ),
     "ods": NativeFormatSpec(
         "ods",
@@ -2953,6 +3373,9 @@ def detect_format(data: bytes, filename: str | None = None, format_hint: str | N
     if candidate in ("", "txt") and _looks_like_irs_fire(data):
         return "fire"
 
+    if candidate == "msg":
+        return "msg"
+
     if candidate in NATIVE_FORMATS or candidate in ADAPTER_FORMATS:
         return candidate
 
@@ -2976,6 +3399,8 @@ def detect_format(data: bytes, filename: str | None = None, format_hint: str | N
         try:
             ole = parse_ole2(data)
             lower_paths = {p.lower() for p in ole.streams.keys()}
+            if any("__substg1.0" in p or "__properties_version1.0" in p for p in lower_paths):
+                return "msg"
             if any("quill" in p or p.rsplit("/", 1)[-1] == "contents" for p in lower_paths):
                 return "pub"
             if any("props" in p or "tbknd" in p or "project" in p for p in lower_paths):
@@ -3014,6 +3439,9 @@ def extract_document(
     filename: str | None = None,
     format_hint: str | None = None,
     chunk_size: int = 1500,
+    chunk_max_tokens: int | None = None,
+    chunk_overlap_tokens: int = 0,
+    redact: str = "off",
     unmask_tin: bool = False,
     watermark: bool = False,
 ) -> dict[str, Any]:
@@ -3021,26 +3449,44 @@ def extract_document(
     if not data:
         raise ExtractionError("empty_payload", "Uploaded document payload is empty.", status_code=400)
 
+    try:
+        redact_profile = validate_profile(redact)
+    except ValueError as exc:
+        raise ExtractionError("invalid_redact_profile", str(exc), status_code=400) from exc
+
     start = time.perf_counter()
     fmt = detect_format(data, filename=filename, format_hint=format_hint)
     opts = {"unmask_tin": unmask_tin}
 
-    if fmt in NATIVE_FORMATS:
-        spec = NATIVE_FORMATS[fmt]
-        raw_res = spec.extractor(data, **opts)
-        media_type = spec.media_type
-        engine = spec.engine
-    elif fmt in ADAPTER_FORMATS:
-        aspec = ADAPTER_FORMATS[fmt]
-        media_type = aspec.media_type
-        if _is_adapter_available(aspec):
-            raw_res = aspec.runner(data, fmt, opts)
-            engine = f"vergedocs-adapter-{aspec.adapter_name}"
+    try:
+        if fmt == "msg":
+            raw_res = extract_msg_native(data, **opts)
+            media_type = "application/vnd.ms-outlook"
+            engine = "vergedocs-native-msg"
+        elif fmt in NATIVE_FORMATS:
+            spec = NATIVE_FORMATS[fmt]
+            raw_res = spec.extractor(data, **opts)
+            media_type = spec.media_type
+            engine = spec.engine
+        elif fmt in ADAPTER_FORMATS:
+            aspec = ADAPTER_FORMATS[fmt]
+            media_type = aspec.media_type
+            if _is_adapter_available(aspec):
+                raw_res = aspec.runner(data, fmt, opts)
+                engine = f"vergedocs-adapter-{aspec.adapter_name}"
+            else:
+                raw_res = aspec.native_extractor(data, **opts)
+                engine = aspec.native_engine
         else:
-            raw_res = aspec.native_extractor(data, **opts)
-            engine = aspec.native_engine
-    else:
-        raise UnsupportedFormatError(fmt)
+            raise UnsupportedFormatError(fmt)
+    except ExtractionError:
+        raise
+    except (ET.ParseError, zipfile.BadZipFile, zlib.error, struct.error, KeyError, ValueError, EOFError) as exc:
+        raise ExtractionError(
+            "parse_error",
+            f"Malformed or corrupted .{fmt} document container: {type(exc).__name__}.",
+            status_code=422,
+        ) from exc
 
     markdown = raw_res.get("markdown", "")
     metadata = dict(raw_res.get("metadata", {}))
@@ -3056,10 +3502,24 @@ def extract_document(
         markdown = markdown + notice
         metadata["evaluation_watermark"] = True
 
-    chunks = build_chunks(markdown, chunk_size=chunk_size)
+    markdown, tables, metadata, redaction_audit = redact_extraction_payload(
+        markdown,
+        tables,
+        metadata,
+        profile=redact_profile,
+    )
+    if redact_profile != "off":
+        metadata["redaction"] = redaction_audit
+
+    chunks = build_chunks(
+        markdown,
+        chunk_size=chunk_size,
+        max_tokens=chunk_max_tokens,
+        overlap_tokens=chunk_overlap_tokens,
+    )
     elapsed_ms = round((time.perf_counter() - start) * 1000.0, 3)
 
-    return {
+    out: dict[str, Any] = {
         "format": fmt,
         "media_type": media_type,
         "engine": engine,
@@ -3068,4 +3528,8 @@ def extract_document(
         "tables": tables,
         "markdown": markdown,
         "chunks": chunks,
+        "redaction": redaction_audit,
     }
+    if "mermaid_diagram" in raw_res:
+        out["mermaid_diagram"] = raw_res["mermaid_diagram"]
+    return out

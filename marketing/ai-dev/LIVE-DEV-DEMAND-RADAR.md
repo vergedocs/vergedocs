@@ -1,6 +1,6 @@
 # Live Developer Demand Radar — Legacy Binary Document Extraction for AI & RAG
 
-**Prepared for:** VergeDocs (`https://vergedocs.com` · `https://api.vergedocs.com`) — Operated by **Taurus Silver LLC**  
+**Prepared for:** VergeDocs (`https://vergedocs.com` · `https://api.vergedocs.com`) — © 2026 VergeDocs  
 **Research Date:** December 8, 2026  
 **Scope:** Real developer pain points, buyer phrasing, and competitor gaps across Reddit (`r/LangChain`, `r/LocalLLaMA`, `r/RAG`, `r/MCP`, `r/ClaudeAI`, `r/n8n`, `r/Office365`), Hacker News, and GitHub Issues (`microsoft/markitdown`, `docling-project/docling`, `unstructured`, `mpxj`).
 

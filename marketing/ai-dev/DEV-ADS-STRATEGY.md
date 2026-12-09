@@ -1,7 +1,7 @@
 # Paid Search Strategy — VergeDocs Commercial Developer & Enterprise API
 
 **Clean-Room Launch Target:** Google Ads + Microsoft Advertising (Bing)  
-**Brand & Legal Entity:** VergeDocs · Operated by **Taurus Silver LLC** · `https://vergedocs.com` · `https://api.vergedocs.com`  
+**Brand & Copyright:** © 2026 VergeDocs · `https://vergedocs.com` · `https://api.vergedocs.com`  
 **Import File:** `DEV-PAID-SEARCH-ADS.csv` (validated by `../validate_ads_csvs.py` — 0 placeholders, 100% character-limit compliant)
 
 ---

@@ -1,0 +1,609 @@
+{
+  "generated_by": "VergeDocs 60-Fixture Real-World + Adversarial Corpus Generator",
+  "synthetic_only": true,
+  "total_fixtures": 60,
+  "clean_count": 42,
+  "adversarial_count": 18,
+  "fixtures": [
+    {
+      "file": "01_schedule_substation.xer",
+      "virtual_filename": "01_schedule_substation.xer",
+      "format": "xer",
+      "bytes": 846,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Install 230kV Transformer",
+      "mode": "extract"
+    },
+    {
+      "file": "02_schedule_northwind_40tasks.xer",
+      "virtual_filename": "02_schedule_northwind_40tasks.xer",
+      "format": "xer",
+      "bytes": 5527,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Activity 40 (NORTHWIND-HUB)",
+      "mode": "extract"
+    },
+    {
+      "file": "03_schedule_acme_15tasks.xer",
+      "virtual_filename": "03_schedule_acme_15tasks.xer",
+      "format": "xer",
+      "bytes": 2356,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "ACME-PLANT Master",
+      "mode": "extract"
+    },
+    {
+      "file": "04_topology_single.vsdx",
+      "virtual_filename": "04_topology_single.vsdx",
+      "format": "vsdx",
+      "bytes": 1086,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "flowchart TD",
+      "mode": "extract"
+    },
+    {
+      "file": "05_topology_multipage.vsdx",
+      "virtual_filename": "05_topology_multipage.vsdx",
+      "format": "vsdx",
+      "bytes": 1492,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Northwind Edge Router",
+      "mode": "extract"
+    },
+    {
+      "file": "06_budget_quarterly.ods",
+      "virtual_filename": "06_budget_quarterly.ods",
+      "format": "ods",
+      "bytes": 1200,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "QuarterlyBudget",
+      "mode": "extract"
+    },
+    {
+      "file": "07_inventory_ops.ods",
+      "virtual_filename": "07_inventory_ops.ods",
+      "format": "ods",
+      "bytes": 1200,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Infrastructure",
+      "mode": "extract"
+    },
+    {
+      "file": "08_compliance_policy.odt",
+      "virtual_filename": "08_compliance_policy.odt",
+      "format": "odt",
+      "bytes": 1451,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Airgap Compliance Policy",
+      "mode": "extract"
+    },
+    {
+      "file": "09_vendor_controls.odt",
+      "virtual_filename": "09_vendor_controls.odt",
+      "format": "odt",
+      "bytes": 1451,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "SOC2-CC6.1",
+      "mode": "extract"
+    },
+    {
+      "file": "10_architecture_deck.odp",
+      "virtual_filename": "10_architecture_deck.odp",
+      "format": "odp",
+      "bytes": 1240,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Architecture Overview",
+      "mode": "extract"
+    },
+    {
+      "file": "11_board_briefing.odp",
+      "virtual_filename": "11_board_briefing.odp",
+      "format": "odp",
+      "bytes": 1240,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Speaker Notes",
+      "mode": "extract"
+    },
+    {
+      "file": "12_exec_summary.rtf",
+      "virtual_filename": "12_exec_summary.rtf",
+      "format": "rtf",
+      "bytes": 302,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Executive Summary",
+      "mode": "extract"
+    },
+    {
+      "file": "13_cp1252_clauses.rtf",
+      "virtual_filename": "13_cp1252_clauses.rtf",
+      "format": "rtf",
+      "bytes": 80,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Liability cap",
+      "mode": "extract"
+    },
+    {
+      "file": "14_fire_1099_nec.fire",
+      "virtual_filename": "14_fire_1099_nec.fire",
+      "format": "fire",
+      "bytes": 4512,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "JANE DOE CONSULTING",
+      "mode": "extract"
+    },
+    {
+      "file": "15_fire_1099_txt_ext.txt",
+      "virtual_filename": "15_fire_1099_txt_ext.txt",
+      "format": "fire",
+      "bytes": 4512,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "ACME ENTERPRISES LLC",
+      "mode": "extract"
+    },
+    {
+      "file": "16_security_signoff.eml",
+      "virtual_filename": "16_security_signoff.eml",
+      "format": "eml",
+      "bytes": 567,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "signoff.pdf",
+      "mode": "extract"
+    },
+    {
+      "file": "17_html_only_notice.eml",
+      "virtual_filename": "17_html_only_notice.eml",
+      "format": "eml",
+      "bytes": 136,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "System OK",
+      "mode": "extract"
+    },
+    {
+      "file": "18_custodian_mailbox.mbox",
+      "virtual_filename": "18_custodian_mailbox.mbox",
+      "format": "mbox",
+      "bytes": 821,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Deployment Complete",
+      "mode": "extract"
+    },
+    {
+      "file": "19_multi_thread.mbox",
+      "virtual_filename": "19_multi_thread.mbox",
+      "format": "mbox",
+      "bytes": 821,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Airgap Security Review Sign-Off",
+      "mode": "extract"
+    },
+    {
+      "file": "20_master_services.docx",
+      "virtual_filename": "20_master_services.docx",
+      "format": "docx",
+      "bytes": 887,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Master Services Agreement",
+      "mode": "extract"
+    },
+    {
+      "file": "21_sow_deliverables.docx",
+      "virtual_filename": "21_sow_deliverables.docx",
+      "format": "docx",
+      "bytes": 887,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Enterprise Airgap",
+      "mode": "extract"
+    },
+    {
+      "file": "22_asset_inventory.xlsx",
+      "virtual_filename": "22_asset_inventory.xlsx",
+      "format": "xlsx",
+      "bytes": 1705,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "airgap-node-01",
+      "mode": "extract"
+    },
+    {
+      "file": "23_server_cores.xlsx",
+      "virtual_filename": "23_server_cores.xlsx",
+      "format": "xlsx",
+      "bytes": 1705,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Active",
+      "mode": "extract"
+    },
+    {
+      "file": "24_metrics_comma.csv",
+      "virtual_filename": "24_metrics_comma.csv",
+      "format": "csv",
+      "bytes": 51,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "airgap",
+      "mode": "extract"
+    },
+    {
+      "file": "25_ledger_semicolon.tsv",
+      "virtual_filename": "25_ledger_semicolon.tsv",
+      "format": "csv",
+      "bytes": 57,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "US-WEST",
+      "mode": "extract"
+    },
+    {
+      "file": "26_compliance_cert.xps",
+      "virtual_filename": "26_compliance_cert.xps",
+      "format": "xps",
+      "bytes": 512,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "XPS Compliance Certificate",
+      "mode": "extract"
+    },
+    {
+      "file": "27_signed_print.oxps",
+      "virtual_filename": "27_signed_print.oxps",
+      "format": "xps",
+      "bytes": 512,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Verified offline inside enclave",
+      "mode": "extract"
+    },
+    {
+      "file": "28_substation_mpp14.mpp",
+      "virtual_filename": "28_substation_mpp14.mpp",
+      "format": "mpp",
+      "bytes": 3584,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "1.1 Site Preparation and Grading",
+      "mode": "extract"
+    },
+    {
+      "file": "29_northwind_mpp14_wbs.mpp",
+      "virtual_filename": "29_northwind_mpp14_wbs.mpp",
+      "format": "mpp",
+      "bytes": 3584,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "1.2.1 Anchor Bolt Inspection",
+      "mode": "extract"
+    },
+    {
+      "file": "30_acme_mpp12_rollout.mpp",
+      "virtual_filename": "30_acme_mpp12_rollout.mpp",
+      "format": "mpp",
+      "bytes": 3584,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "MPP12",
+      "mode": "extract"
+    },
+    {
+      "file": "31_q4_bulletin.pub",
+      "virtual_filename": "31_q4_bulletin.pub",
+      "format": "pub",
+      "bytes": 3584,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Quarterly Substation Reliability Bulletin",
+      "mode": "extract"
+    },
+    {
+      "file": "32_ops_newsletter.pub",
+      "virtual_filename": "32_ops_newsletter.pub",
+      "format": "pub",
+      "bytes": 3584,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "99.98% uptime",
+      "mode": "extract"
+    },
+    {
+      "file": "33_assets_jet4.mdb",
+      "virtual_filename": "33_assets_jet4.mdb",
+      "format": "mdb",
+      "bytes": 12288,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "AssetInventory",
+      "mode": "extract"
+    },
+    {
+      "file": "34_audit_jet4.mdb",
+      "virtual_filename": "34_audit_jet4.mdb",
+      "format": "mdb",
+      "bytes": 12288,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Turbine-North-04",
+      "mode": "extract"
+    },
+    {
+      "file": "35_compliance_ace12.accdb",
+      "virtual_filename": "35_compliance_ace12.accdb",
+      "format": "accdb",
+      "bytes": 12288,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "ComplianceAudits",
+      "mode": "extract"
+    },
+    {
+      "file": "36_records_ace12.accdb",
+      "virtual_filename": "36_records_ace12.accdb",
+      "format": "accdb",
+      "bytes": 12288,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Standard ACE DB",
+      "mode": "extract"
+    },
+    {
+      "file": "37_legal_filing_wp6.wpd",
+      "virtual_filename": "37_legal_filing_wp6.wpd",
+      "format": "wpd",
+      "bytes": 149,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Legal Filing Memorandum",
+      "mode": "extract"
+    },
+    {
+      "file": "38_legacy_memo_wp5.wpd",
+      "virtual_filename": "38_legacy_memo_wp5.wpd",
+      "format": "wpd",
+      "bytes": 126,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Northwind Logistics Legacy WP5 Memo",
+      "mode": "extract"
+    },
+    {
+      "file": "39_ediscovery_unicode.pst",
+      "virtual_filename": "39_ediscovery_unicode.pst",
+      "format": "pst",
+      "bytes": 1054,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "PST-000001",
+      "mode": "extract"
+    },
+    {
+      "file": "40_ediscovery_compressible.pst",
+      "virtual_filename": "40_ediscovery_compressible.pst",
+      "format": "pst",
+      "bytes": 846,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "Encrypt",
+      "mode": "extract"
+    },
+    {
+      "file": "41_custody_notice.msg",
+      "virtual_filename": "41_custody_notice.msg",
+      "format": "msg",
+      "bytes": 4096,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "MSG-000001",
+      "mode": "extract"
+    },
+    {
+      "file": "42_large_csv_table.csv",
+      "virtual_filename": "42_large_csv_table.csv",
+      "format": "csv",
+      "bytes": 1857,
+      "category": "clean",
+      "expected_outcome": "extract_ok",
+      "expected_substring": "150",
+      "mode": "extract"
+    },
+    {
+      "file": "43_adv_corrupt_header.mpp",
+      "virtual_filename": "43_adv_corrupt_header.mpp",
+      "format": "mpp",
+      "bytes": 34,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "44_adv_corrupt_header.pub",
+      "virtual_filename": "44_adv_corrupt_header.pub",
+      "format": "pub",
+      "bytes": 26,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "45_adv_corrupt_header.mdb",
+      "virtual_filename": "45_adv_corrupt_header.mdb",
+      "format": "mdb",
+      "bytes": 82,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "46_adv_truncated.accdb",
+      "virtual_filename": "46_adv_truncated.accdb",
+      "format": "accdb",
+      "bytes": 16,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "47_adv_corrupt_header.wpd",
+      "virtual_filename": "47_adv_corrupt_header.wpd",
+      "format": "wpd",
+      "bytes": 40,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "48_adv_corrupt_header.pst",
+      "virtual_filename": "48_adv_corrupt_header.pst",
+      "format": "pst",
+      "bytes": 143,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "49_adv_encrypted.wpd",
+      "virtual_filename": "49_adv_encrypted.wpd",
+      "format": "wpd",
+      "bytes": 149,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "50_adv_zip_bomb.vsdx.adv_bin",
+      "virtual_filename": "50_adv_zip_bomb.vsdx",
+      "format": "vsdx",
+      "bytes": 12509,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "51_adv_zip_too_many_entries.docx.adv_bin",
+      "virtual_filename": "51_adv_zip_too_many_entries.docx",
+      "format": "docx",
+      "bytes": 262623,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "52_adv_zip_path_traversal.zip.adv_bin",
+      "virtual_filename": "52_adv_zip_path_traversal.zip",
+      "format": "zip_batch",
+      "bytes": 262,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "zip_batch"
+    },
+    {
+      "file": "53_adv_malformed_ole2_fat.mpp",
+      "virtual_filename": "53_adv_malformed_ole2_fat.mpp",
+      "format": "mpp",
+      "bytes": 3584,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "54_adv_malformed_zip.docx.adv_bin",
+      "virtual_filename": "54_adv_malformed_zip.docx",
+      "format": "docx",
+      "bytes": 31,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "55_adv_malformed_xer.xer",
+      "virtual_filename": "55_adv_malformed_xer.xer",
+      "format": "xer",
+      "bytes": 31,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "56_adv_malformed_fire.fire",
+      "virtual_filename": "56_adv_malformed_fire.fire",
+      "format": "fire",
+      "bytes": 26,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "57_adv_malformed_rtf.rtf",
+      "virtual_filename": "57_adv_malformed_rtf.rtf",
+      "format": "rtf",
+      "bytes": 30,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "58_adv_deeply_nested_xml.docx",
+      "virtual_filename": "58_adv_deeply_nested_xml.docx",
+      "format": "docx",
+      "bytes": 319,
+      "category": "adversarial",
+      "expected_outcome": "safe_no_crash",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "59_adv_invalid_utf8_unicode.csv",
+      "virtual_filename": "59_adv_invalid_utf8_unicode.csv",
+      "format": "csv",
+      "bytes": 29,
+      "category": "adversarial",
+      "expected_outcome": "safe_no_crash",
+      "expected_substring": "",
+      "mode": "extract"
+    },
+    {
+      "file": "60_adv_truncated_ods.ods.adv_bin",
+      "virtual_filename": "60_adv_truncated_ods.ods",
+      "format": "ods",
+      "bytes": 160,
+      "category": "adversarial",
+      "expected_outcome": "reject_gracefully",
+      "expected_substring": "",
+      "mode": "extract"
+    }
+  ]
+}

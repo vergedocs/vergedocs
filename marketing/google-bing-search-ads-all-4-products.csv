@@ -1,0 +1,97 @@
+Campaign,Campaign Daily Budget,Bid Strategy Type,Networks,Ad Group,Max CPC,Keyword,Criterion Type,Headline 1,Headline 2,Headline 3,Headline 4,Headline 5,Headline 6,Description 1,Description 2,Description 3,Path 1,Path 2,Final URL,Campaign Status,Ad Group Status,Status
+C1_VergeDocs_Airgap_VPC,15.00,Manual CPC,Google search,,,,,,,,,,,,,,,,,Paused,,
+C1_VergeDocs_Airgap_VPC,,,,,,free,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,,,gratis,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,,,crack,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,,,keygen,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,,,pirate,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,,,torrent,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,,,open source,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,,,github,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,,,jobs,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,,,salary,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,,,tutorial,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,,,viewer download,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,Airgap_Docker_RAG_API,2.75,,,,,,,,,,,,,,,,Enabled,
+C1_VergeDocs_Airgap_VPC,,,,Airgap_Docker_RAG_API,2.75,airgapped document parser docker,Exact,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,Airgap_Docker_RAG_API,2.75,self hosted legacy document api,Exact,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,Airgap_Docker_RAG_API,2.75,zero egress rag parser container,Exact,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,Airgap_Docker_RAG_API,2.75,vergedocs airgap docker,Exact,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,Airgap_Docker_RAG_API,,,,Airgap RAG Parser Docker,Zero-Egress VPC Container,19 Legacy Formats to Markdown,No Outbound Calls or Retention,LangChain LlamaIndex & CrewAI,VergeDocs Airgap Enterprise,Self-hosted Docker container extracts .mpp .pub .mdb .xer .vsdx .wpd & .pst offline.,Zero outbound network egress & zero file retention. Ed25519 offline license keys.,"Includes Python, Node, MCP, n8n & Dify tools. Deploy in private VPC or K8s in minutes.",airgap,vpc-docker,https://vergedocs.com/airgap/,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,Airgap_MPP_XER_Parser,2.60,,,,,,,,,,,,,,,,Enabled,
+C1_VergeDocs_Airgap_VPC,,,,Airgap_MPP_XER_Parser,2.60,parse mpp file without java,Exact,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,Airgap_MPP_XER_Parser,2.60,primavera xer parser api,Exact,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,Airgap_MPP_XER_Parser,2.60,mpxj python alternative docker,Exact,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,Airgap_MPP_XER_Parser,,,,Parse .MPP & .XER via API,No Java or MPXJ Bloat Needed,WBS Tasks & Critical Path JSON,Runs 100% Inside Your VPC,Python Node & MCP Ready,VergeDocs Schedule Parser,Extract MS Project (.mpp) & Primavera P6 (.xer) tasks WBS & float into RAG Markdown.,"Skip 400 MB JVM containers & Windows COM. Deterministic JSON, tables & chunked output.",Test locally in seconds or deploy VergeDocs Airgap Docker for zero-egress security.,formats,mpp-xer,https://vergedocs.com/formats/ms-project-mpp/,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,Airgap_MDB_WPD_PST,2.50,,,,,,,,,,,,,,,,Enabled,
+C1_VergeDocs_Airgap_VPC,,,,Airgap_MDB_WPD_PST,2.50,read accdb mdb linux docker,Exact,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,Airgap_MDB_WPD_PST,2.50,wordperfect wpd to markdown api,Exact,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,Airgap_MDB_WPD_PST,2.50,outlook pst ediscovery parser,Exact,,,,,,,,,,,,,,,Enabled
+C1_VergeDocs_Airgap_VPC,,,,Airgap_MDB_WPD_PST,,,,Parse .MDB .WPD & .PST Offline,No Windows ODBC or Outlook,Tables & Threads to Markdown,Built for Legal & eDiscovery,Airgap VPC Docker Deployment,VergeDocs Enterprise Engine,Read legacy Access (.mdb/.accdb) WordPerfect (.wpd) & Outlook (.pst) on Linux Docker.,Zero cloud uploads. Clean Markdown tables & provenance metadata for AI agents & RAG.,Evaluate locally with VERGEDOCS_EVAL_MODE=1 or request an air-gapped VPC key today.,formats,mdb-wpd-pst,https://vergedocs.com/airgap/,,,Enabled
+C2_M365_Scan_Relay_Dec31,12.00,Manual CPC,Google search,,,,,,,,,,,,,,,,,Paused,,
+C2_M365_Scan_Relay_Dec31,,,,,,free,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,,,gratis,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,,,crack,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,,,keygen,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,,,torrent,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,,,open source,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,,,github,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,,,driver download,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,,,toner,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,,,paper jam,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,,,tutorial,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,M365_535_Error_Fix,2.50,,,,,,,,,,,,,,,,Enabled,
+C2_M365_Scan_Relay_Dec31,,,,M365_535_Error_Fix,2.50,535 5.7.139 basic authentication is disabled,Exact,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,M365_535_Error_Fix,2.50,535 5.7.139 scan to email,Exact,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,M365_535_Error_Fix,2.50,fix 535 5.7.139 microsoft 365,Exact,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,M365_535_Error_Fix,2.50,smtp basic auth disabled copier fix,Exact,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,M365_535_Error_Fix,,,,Fix 535 5.7.139 Scan to Email,M365 Copier OAuth2 Relay,$99 Once — No Monthly Fees,Works Behind Dynamic IPs,Ricoh Canon HP Xerox Sharp,VergeDocs Local Scan Bridge,Fix 535 5.7.139 after M365 Basic Auth cutoff. Local Windows OAuth2 bridge. $99 once.,"Keep old copiers scanning without cloud relays or static IPs. 14-day eval, 30-day refund.","MSP packs available ($290 for 10 offices, $625 for 25). Zero third-party cloud storage.",scan-relay,m365-fix,https://vergedocs.com/tools/scan-relay/,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,M365_Copier_OAuth_Relay,2.25,,,,,,,,,,,,,,,,Enabled,
+C2_M365_Scan_Relay_Dec31,,,,M365_Copier_OAuth_Relay,2.25,ricoh scan to email microsoft 365 oauth,Exact,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,M365_Copier_OAuth_Relay,2.25,canon scan to email microsoft 365 basic auth,Exact,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,M365_Copier_OAuth_Relay,2.25,local smtp relay for microsoft 365,Exact,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,M365_Copier_OAuth_Relay,2.25,smtp2go alternative local windows,Exact,,,,,,,,,,,,,,,Enabled
+C2_M365_Scan_Relay_Dec31,,,,M365_Copier_OAuth_Relay,,,,Local M365 Scan-to-Email Fix,No Cloud Relay · $99 One-Time,Keep Legacy Copiers Scanning,OAuth2 + MFA via MS Graph,MSP 10-Office Pack $290,VergeDocs Scan Relay,Replace SMTP2Go & IIS SMTP. Local Windows bridge to Microsoft Graph. $99/office once.,No copier firmware upgrade or port 25 needed. Ideal for HIPAA/legal offices & MSPs.,Test with a 14-day evaluation before buying. Instant receipt & 30-day refund guarantee.,scan-relay,copier-oauth,https://vergedocs.com/tools/scan-relay/,,,Enabled
+C3_Publisher_Rescue_Bulk,8.00,Manual CPC,Google search,,,,,,,,,,,,,,,,,Paused,,
+C3_Publisher_Rescue_Bulk,,,,,,free,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,,,gratis,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,,,crack,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,,,keygen,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,,,torrent,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,,,libreoffice,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,,,scribus,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,,,canva free,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,,,tutorial,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,Bulk_PUB_Folder_Convert,1.50,,,,,,,,,,,,,,,,Enabled,
+C3_Publisher_Rescue_Bulk,,,,Bulk_PUB_Folder_Convert,1.50,bulk convert microsoft publisher files,Exact,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,Bulk_PUB_Folder_Convert,1.50,batch convert pub to pdf without publisher,Exact,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,Bulk_PUB_Folder_Convert,1.50,convert folder of pub files to pdf,Exact,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,Bulk_PUB_Folder_Convert,1.50,convert pub files to idml bulk,Exact,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,Bulk_PUB_Folder_Convert,,,,Bulk Convert .PUB Files,No Publisher Install Needed,"PDF, PowerPoint, Word & IDML",Keeps Exact Folder Structure,Try 3 Files Free · From $49,VergeDocs Publisher Rescue,"Convert whole folders of retired Microsoft Publisher (.pub) files to PDF, PPTX & IDML.",Works without Publisher installed. Keeps subfolders + CSV audit report. Try 3 free.,"One-time license: $49 Personal, $149 Org, $299 IT Team. Instant key & 30-day refund.",pub-rescue,bulk-pub,https://vergedocs.com/tools/publisher-rescue/,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,Publisher_Retired_Migration,1.40,,,,,,,,,,,,,,,,Enabled,
+C3_Publisher_Rescue_Bulk,,,,Publisher_Retired_Migration,1.40,microsoft publisher retired convert files,Exact,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,Publisher_Retired_Migration,1.40,open pub files after publisher retirement,Exact,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,Publisher_Retired_Migration,1.40,convert church bulletins from publisher,Exact,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,Publisher_Retired_Migration,1.40,move publisher files to canva,Exact,,,,,,,,,,,,,,,Enabled
+C3_Publisher_Rescue_Bulk,,,,Publisher_Retired_Migration,,,,Publisher Retired? Rescue .PUB,"Editable PPTX, IDML & PDF",Built for Churches & Schools,Open in Canva or Affinity,One-Time License From $49,VergeDocs Bulk Converter,"Canva & Affinity can't open .pub files. Batch-convert folders to PPTX, IDML & PDF.","No subscription. Preserves every subfolder for church bulletins, schools & offices.",Test your own .pub file free first. Instant download + 30-day no-questions refund.,pub-rescue,migration,https://vergedocs.com/tools/publisher-rescue/,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,10.00,Manual CPC,Google search,,,,,,,,,,,,,,,,,Paused,,
+C4_IRS_FIRE_to_IRIS_1099,,,,,,free,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,,,gratis,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,,,crack,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,,,torrent,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,,,irs phone number,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,,,where is my refund,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,,,w-2 free,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,,,tutorial,Campaign Negative Phrase,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,FIRE_Pub1220_to_IRIS,2.00,,,,,,,,,,,,,,,,Enabled,
+C4_IRS_FIRE_to_IRIS_1099,,,,FIRE_Pub1220_to_IRIS,2.00,convert irs fire file to iris csv,Exact,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,FIRE_Pub1220_to_IRIS,2.00,pub 1220 to iris csv converter,Exact,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,FIRE_Pub1220_to_IRIS,2.00,irs fire to iris 1099 converter,Exact,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,FIRE_Pub1220_to_IRIS,2.00,convert 1099 fire file to iris,Exact,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,FIRE_Pub1220_to_IRIS,,,,FIRE Pub 1220 to IRIS CSV,100% Local — Zero SSN Uploads,$49 Flat · No Per-Form Fees,Auto-Splits 100-Row IRIS CSV,CPA Firm Unlimited EINs $149,VergeDocs 1099 Converter,Convert legacy IRS FIRE Pub 1220 files to validated IRIS 1099 CSVs locally on PC.,Zero SSNs leave your PC. Auto-splits 100-row IRIS batches & checks Box 1 totals.,Stop paying $3-$5 per 1099. $49 one payer or $149 unlimited CPA firm. Free preview.,1099-iris,pub1220,https://vergedocs.com/tools/1099-converter/,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,IRIS_1099_CSV_Split,1.75,,,,,,,,,,,,,,,,Enabled,
+C4_IRS_FIRE_to_IRIS_1099,,,,IRIS_1099_CSV_Split,1.75,split iris 1099 csv 100 records,Exact,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,IRIS_1099_CSV_Split,1.75,irs iris 1099 nec csv converter,Exact,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,IRIS_1099_CSV_Split,1.75,excel to irs iris 1099 csv,Exact,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,IRIS_1099_CSV_Split,1.75,quickbooks to irs iris 1099 csv,Exact,,,,,,,,,,,,,,,Enabled
+C4_IRS_FIRE_to_IRIS_1099,,,,IRIS_1099_CSV_Split,,,,Excel to IRS IRIS 1099 CSV,Auto-Split 100-Row Batches,Zero Per-Form Fees · $49 Flat,Fixes ZIP & TIN Excel Errors,100% Local SSN Privacy,VergeDocs IRIS 1099 Tool,"Turn Excel or QuickBooks 1099 lists into validated, 100-row IRS IRIS CSVs in seconds.","Preserves leading zeros, checks TIN format & ties Box 1 totals. Zero cloud SSN uploads.",Preview your file free. $49 single payer or $149 unlimited CPA firm. 30-day refund.,1099-iris,csv-split,https://vergedocs.com/tools/1099-converter/,,,Enabled

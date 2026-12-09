@@ -26,6 +26,12 @@ from fire_parser import (
     write_iris_csv,
     write_reconciliation_json,
 )
+from iris_exchange import (
+    IrisExchangeError,
+    iris_csv_to_fire,
+    iris_xml_to_fire,
+    write_iris_xml,
+)
 from license_gate import (
     LicenseError,
     LicenseStatus,
@@ -92,7 +98,7 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         print(f"License Error [{exc.code}]: {exc.message}", file=sys.stderr)
         return 2
 
-    result = parse_fire_file(input_path)
+    result = parse_fire_file(input_path, strict_tin=True if getattr(args, "strict_tin", False) else None)
 
     if args.strict and not result.tie_out_passed:
         _print_reconciliation_summary(result, status, exported_count=0)
@@ -101,12 +107,21 @@ def _cmd_convert(args: argparse.Namespace) -> int:
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    exported_count = write_iris_csv(
-        result,
-        out_path,
-        max_payees=status.max_payees,
-        mask_tins=status.mask_tins,
-    )
+    to_fmt = getattr(args, "to", "iris-csv")
+    if to_fmt == "iris-xml":
+        exported_count = write_iris_xml(
+            result,
+            out_path,
+            max_payees=status.max_payees,
+            mask_tins=status.mask_tins,
+        )
+    else:
+        exported_count = write_iris_csv(
+            result,
+            out_path,
+            max_payees=status.max_payees,
+            mask_tins=status.mask_tins,
+        )
 
     if args.report:
         report_path = Path(args.report)
@@ -144,7 +159,7 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
         print(f"Error: Input file not found: {input_path}", file=sys.stderr)
         return 2
 
-    result = parse_fire_file(input_path)
+    result = parse_fire_file(input_path, strict_tin=True if getattr(args, "strict_tin", False) else None)
     try:
         status = resolve_license_status(
             token=args.license,
@@ -275,6 +290,50 @@ def _cmd_license_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_to_fire(args: argparse.Namespace) -> int:
+    input_path = Path(args.input)
+    if not input_path.is_file():
+        print(f"Error: Input file not found: {input_path}", file=sys.stderr)
+        return 2
+
+    raw_text = input_path.read_text(encoding="utf-8-sig")
+    fmt = args.from_format
+    if fmt == "auto":
+        fmt = "xml" if (input_path.suffix.lower() == ".xml" or raw_text.lstrip().startswith("<")) else "csv"
+
+    strict_tin = True if args.strict_tin else None
+    try:
+        if fmt == "xml":
+            fire_text, result = iris_xml_to_fire(raw_text, strict_tin=strict_tin)
+        else:
+            fire_text, result = iris_csv_to_fire(
+                raw_text,
+                transmitter_tin=args.transmitter_tin,
+                tcc=args.tcc,
+                transmitter_name=args.transmitter_name,
+                test_file=args.test_file,
+                strict_tin=strict_tin,
+            )
+    except IrisExchangeError as exc:
+        if args.json:
+            print(json.dumps({"ok": False, "code": exc.code, "error": exc.message}, indent=2))
+        else:
+            print(f"Conversion Error [{exc.code}]: {exc.message}", file=sys.stderr)
+        return 2
+
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(fire_text.encode("latin-1"))
+
+    if args.json:
+        rep = result.to_reconciliation_dict(mask_tins=False, export_mode="licensed", license_tier="standard")
+        rep["output_fire"] = str(out_path)
+        print(json.dumps(rep, indent=2))
+    else:
+        print(f"Wrote Pub. 1220 FIRE file: {out_path} ({result.total_payees} payees, tie_out={'PASS' if result.tie_out_passed else 'FAIL'})")
+    return 0 if result.tie_out_passed else 1
+
+
 def _cmd_gui(args: argparse.Namespace) -> int:
     from app_gui import run_gui
 
@@ -291,12 +350,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_conv = sub.add_parser("convert", help="Convert a 750-byte IRS FIRE file to IRIS CSV.")
     p_conv.add_argument("input", help="Path to input 750-byte IRS FIRE .txt file.")
-    p_conv.add_argument("--out", required=True, help="Output path for IRIS CSV file.")
+    p_conv.add_argument("--out", required=True, help="Output path for IRIS CSV or XML file.")
+    p_conv.add_argument("--to", choices=["iris-csv", "iris-xml"], default="iris-csv", help="Output format (default: iris-csv).")
     p_conv.add_argument("--report", help="Optional output path for JSON reconciliation tie-out report.")
     p_conv.add_argument("--license", help="Offline Ed25519 license key (vd_1099_v1.<payload>.<sig>).")
     p_conv.add_argument("--license-file", help="Path to file containing offline license key.")
     p_conv.add_argument("--preview", action="store_true", help="Force Free Preview mode (3 payees, masked TINs).")
-    p_conv.add_argument("--strict", action="store_true", help="Abort without writing CSV if tie-out fails.")
+    p_conv.add_argument("--strict", action="store_true", help="Abort without writing output if tie-out fails.")
+    p_conv.add_argument("--strict-tin", action="store_true", help="Enforce strict IRS EIN/SSN/ITIN prefix & digit checks.")
     p_conv.add_argument("--json", action="store_true", help="Print reconciliation summary as JSON.")
     p_conv.set_defaults(func=_cmd_convert)
 
@@ -304,8 +365,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_insp.add_argument("input", help="Path to input 750-byte IRS FIRE .txt file.")
     p_insp.add_argument("--license", help="Optional license key to unmask payer TIN in JSON output.")
     p_insp.add_argument("--license-file", help="Path to file containing offline license key.")
+    p_insp.add_argument("--strict-tin", action="store_true", help="Enforce strict IRS EIN/SSN/ITIN prefix & digit checks.")
     p_insp.add_argument("--json", action="store_true", help="Print reconciliation report as JSON.")
     p_insp.set_defaults(func=_cmd_inspect)
+
+    p_to_fire = sub.add_parser("to-fire", help="Convert IRS IRIS CSV or XML back into 750-byte Pub. 1220 FIRE.")
+    p_to_fire.add_argument("input", help="Path to input IRIS CSV or XML file.")
+    p_to_fire.add_argument("--out", required=True, help="Output path for 750-byte Pub. 1220 FIRE .txt file.")
+    p_to_fire.add_argument("--from", dest="from_format", choices=["auto", "csv", "xml"], default="auto")
+    p_to_fire.add_argument("--transmitter-tin", default="000000001", help="9-digit Transmitter TIN (for CSV input).")
+    p_to_fire.add_argument("--tcc", default="00001", help="5-character IRS TCC (for CSV input).")
+    p_to_fire.add_argument("--transmitter-name", default="VERGEDOCS FILER", help="Transmitter name (for CSV input).")
+    p_to_fire.add_argument("--test-file", action="store_true", default=True, help="Mark T-record as test file.")
+    p_to_fire.add_argument("--strict-tin", action="store_true", help="Enforce strict IRS EIN/SSN/ITIN prefix & digit checks.")
+    p_to_fire.add_argument("--json", action="store_true", help="Print generated FIRE tie-out summary as JSON.")
+    p_to_fire.set_defaults(func=_cmd_to_fire)
 
     p_batch = sub.add_parser("batch", help="Batch-convert a folder of FIRE files (Practice/Firm tier).")
     p_batch.add_argument("input_dir", help="Directory containing FIRE .txt files.")

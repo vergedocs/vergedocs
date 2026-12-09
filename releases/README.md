@@ -10,9 +10,10 @@ Standalone, single-file Windows 64-bit (`.exe`) executables for VergeDocs' local
 
 | Executable | Product | Size | SHA-256 |
 | --- | --- | ---: | --- |
-| `VergeDocs-ScanRelay-1.0.0-win64.exe` | Local SMTP-to-Microsoft 365 Graph OAuth 2.0 Copier Relay | 12.11 MB (12,693,378 B) | `ca3eb68725a4278eb1842bd59a653d80ab957403490cd56ff786e7990d91f708` |
-| `VergeDocs-PublisherRescue-1.0.0-win64.exe` | Offline Bulk Microsoft Publisher (`.pub`) Converter | 13.66 MB (14,328,047 B) | `a179855d33730d20ae8d1b82735c75a6929f1c84ee7bd03970cd5878e7a9c92f` |
-| `VergeDocs-1099Converter-1.0.0-win64.exe` | Offline IRS Pub. 1220 FIRE 750-Byte to IRIS CSV Converter | 14.11 MB (14,799,264 B) | `2a9760d20aefdaab26fb6423bf3ccd83a5720262117c0e9b8675f30b6bca7151` |
+| `VergeDocs-ScanRelay-1.0.0-win64.exe` | Local SMTP-to-Microsoft 365 Graph OAuth 2.0 Copier Relay (with DLQ & Copier Templates) | 12.36 MB (12,959,230 B) | `69dfbef892f83a58891c4f37bd5f91dcca55016450d66d55aa2f53536d961ee` |
+| `VergeDocs-PublisherRescue-1.0.0-win64.exe` | Offline Bulk Microsoft Publisher (`.pub`) Converter & Oct 2026 EOL Audit Report | 13.83 MB (14,500,532 B) | `6b61481133226136b67e9f49e2a03c8bbf0af59257671d49be34069986d1cd18` |
+| `VergeDocs-1099Converter-1.0.0-win64.exe` | Offline Bidirectional IRS Pub. 1220 FIRE <-> IRIS CSV/XML Converter (7 Forms) | 14.58 MB (15,291,774 B) | `71d67c896b95bd8d58cba767f71274c42aa580fe3f2e6457c1446ed60f504e79` |
+| `VergeDocs-Suite-1.0.0-win64.exe` | Zero-Retention Commercial File Viewer Workbench & 19-Format Batch Exporter | 11.78 MB (12,353,133 B) | `51de7a75c87dc896e6a2bb508993a61e30b83d652483d52e5d2ce3621a280e25` |
 
 ---
 
@@ -32,6 +33,7 @@ Compare each hash against [`SHA256SUMS.txt`](./SHA256SUMS.txt).
 ```powershell
 .\VergeDocs-ScanRelay-1.0.0-win64.exe --version
 .\VergeDocs-ScanRelay-1.0.0-win64.exe init-config --output relay.json
+.\VergeDocs-ScanRelay-1.0.0-win64.exe copier-template ricoh --relay-host 192.168.1.50
 .\VergeDocs-ScanRelay-1.0.0-win64.exe serve --config relay.json
 ```
 
@@ -39,16 +41,28 @@ Compare each hash against [`SHA256SUMS.txt`](./SHA256SUMS.txt).
 Requires a local LibreOffice installation (`soffice`). Zero cloud uploads.
 ```powershell
 .\VergeDocs-PublisherRescue-1.0.0-win64.exe check-engine --json
-.\VergeDocs-PublisherRescue-1.0.0-win64.exe convert .\pub_archive .\migrated --format pdf
+.\VergeDocs-PublisherRescue-1.0.0-win64.exe audit .\pub_archive --out .\eol_audit.html
+.\VergeDocs-PublisherRescue-1.0.0-win64.exe convert .\pub_archive .\migrated --format pdf --audit-html .\eol_audit.html
 .\VergeDocs-PublisherRescue-1.0.0-win64.exe gui
 ```
 
 ### 3. VergeDocs 1099 Converter (`VergeDocs-1099Converter-1.0.0-win64.exe`)
-100% offline. Zero SSN/TIN network uploads.
+100% offline. Zero SSN/TIN network uploads. Supports 1099-NEC, 1099-MISC, 1099-INT, 1099-DIV, 1099-R, 1099-K, and 1099-B.
 ```powershell
 .\VergeDocs-1099Converter-1.0.0-win64.exe inspect .\irs_fire_1099.txt --json
 .\VergeDocs-1099Converter-1.0.0-win64.exe convert .\irs_fire_1099.txt --out .\iris_ready.csv --report .\tie_out.json
+.\VergeDocs-1099Converter-1.0.0-win64.exe convert .\irs_fire_1099.txt --to iris-xml --out .\iris_ready.xml
+.\VergeDocs-1099Converter-1.0.0-win64.exe to-fire .\iris_ready.xml --out .\roundtrip_fire.txt
 .\VergeDocs-1099Converter-1.0.0-win64.exe gui
+```
+
+### 4. VergeDocs Suite (`VergeDocs-Suite-1.0.0-win64.exe`)
+100% local, zero-retention commercial document workbench and 19-format batch exporter.
+```powershell
+.\VergeDocs-Suite-1.0.0-win64.exe --version
+.\VergeDocs-Suite-1.0.0-win64.exe formats
+.\VergeDocs-Suite-1.0.0-win64.exe batch-export .\docs_in .\docs_out --formats md,csv,json,html
+.\VergeDocs-Suite-1.0.0-win64.exe serve --port 8085
 ```
 
 ---

@@ -20,7 +20,7 @@ Support = "mailto:support@vergedocs.com"
 vergedocs-pub-rescue = "cli:main"
 
 [tool.setuptools]
-py-modules = ["converter", "license_gate", "cli", "app_gui"]
+py-modules = ["converter", "audit_report", "license_gate", "cli", "app_gui"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

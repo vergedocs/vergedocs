@@ -63,10 +63,8 @@ Smoke-test all 9 live routes:
 ## Post-Approval Legal Entity Swap
 <!-- LLC_ENTITY_SLOT -->
 
-The live site currently publishes cleanly as **`VergeDocs`** (`© 2026 VergeDocs`) with zero premature LLC claims. Once **`Taurus Silver LLC`** state approval is confirmed, run this single PowerShell 1-liner to update every footer copyright across `C:\work\vergedocs\site\` and re-deploy:
+The live site currently publishes cleanly as **`VergeDocs`** (`© 2026 VergeDocs`) with zero premature LLC claims. Once the operating LLC state approval is confirmed, update the footer copyright and entity notices on `/privacy/`, `/terms/`, and `/pricing/` across `C:\work\vergedocs\site\` and re-deploy:
 
 ```powershell
-Get-ChildItem C:\work\vergedocs\site -Recurse -Include *.html | ForEach-Object { (Get-Content $_.FullName -Raw) -replace '&copy; 2026 VergeDocs', '&copy; 2026 Taurus Silver LLC &middot; DBA VergeDocs' | Set-Content $_.FullName -NoNewline }
+Get-ChildItem C:\work\vergedocs\site -Recurse -Include *.html | ForEach-Object { (Get-Content $_.FullName -Raw) -replace '&copy; 2026 VergeDocs', '&copy; 2026 VergeDocs' | Set-Content $_.FullName -NoNewline }
 ```
-
-Then update the entity notice on `/privacy/`, `/terms/`, and `/pricing/` to list `Taurus Silver LLC (DBA VergeDocs)` and re-run `npx wrangler pages deploy C:\work\vergedocs\site --project-name vergedocs`.

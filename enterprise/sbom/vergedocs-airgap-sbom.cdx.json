@@ -1,0 +1,653 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:6120e6f8-e278-58d2-93bb-b4494b2ad7f6",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-09T00:00:00Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "vergedocs-sbom-generator",
+          "version": "1.0.0",
+          "publisher": "VergeDocs"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "bom-ref": "pkg:oci/vergedocs-airgap@1.0.0",
+      "name": "vergedocs-airgap",
+      "version": "1.0.0",
+      "description": "Self-hosted zero-egress, zero-retention deterministic document extraction engine.",
+      "supplier": {
+        "name": "VergeDocs",
+        "url": [
+          "https://vergedocs.com/airgap/"
+        ],
+        "contact": [
+          {
+            "email": "support@vergedocs.com"
+          }
+        ]
+      },
+      "copyright": "© 2026 VergeDocs",
+      "licenses": [
+        {
+          "license": {
+            "name": "Commercial (VergeDocs Airgap)"
+          }
+        }
+      ],
+      "purl": "pkg:oci/vergedocs-airgap@1.0.0"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "vergedocs-airgap/server.py@1.0.0",
+      "name": "vergedocs-airgap/server.py",
+      "version": "1.0.0",
+      "scope": "required",
+      "description": "Stdlib ThreadingHTTPServer zero-retention extraction API",
+      "supplier": {
+        "name": "VergeDocs",
+        "url": [
+          "https://vergedocs.com"
+        ]
+      },
+      "licenses": [
+        {
+          "license": {
+            "name": "Commercial (VergeDocs Airgap)"
+          }
+        }
+      ],
+      "purl": "pkg:generic/vergedocs-airgap/server.py@1.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1df1bdb086e7c2b98d20cb75cf430f66ec3e075d1fb1e8c4404143aa59030968"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "vergedocs-airgap/extractors.py@1.0.0",
+      "name": "vergedocs-airgap/extractors.py",
+      "version": "1.0.0",
+      "scope": "required",
+      "description": "Deterministic native parsers and ephemeral adapter sandboxes",
+      "supplier": {
+        "name": "VergeDocs",
+        "url": [
+          "https://vergedocs.com"
+        ]
+      },
+      "licenses": [
+        {
+          "license": {
+            "name": "Commercial (VergeDocs Airgap)"
+          }
+        }
+      ],
+      "purl": "pkg:generic/vergedocs-airgap/extractors.py@1.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a8c9c33b0eb47117099b43e7a802139b9b3f1600bbd0615e963c18ebe69e7e62"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "vergedocs-airgap/license_manager.py@1.0.0",
+      "name": "vergedocs-airgap/license_manager.py",
+      "version": "1.0.0",
+      "scope": "required",
+      "description": "Offline RFC 8032 Ed25519 license verification engine",
+      "supplier": {
+        "name": "VergeDocs",
+        "url": [
+          "https://vergedocs.com"
+        ]
+      },
+      "licenses": [
+        {
+          "license": {
+            "name": "Commercial (VergeDocs Airgap)"
+          }
+        }
+      ],
+      "purl": "pkg:generic/vergedocs-airgap/license_manager.py@1.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1e3a641e65c09e5b9aaf622f990b3289bf4e156a6fdb72c87aa52f001a9f7f81"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "vergedocs-airgap/ole2_parser.py@1.0.0",
+      "name": "vergedocs-airgap/ole2_parser.py",
+      "version": "1.0.0",
+      "scope": "required",
+      "description": "Pure-Python OLE2 Compound File Binary Format parser",
+      "supplier": {
+        "name": "VergeDocs",
+        "url": [
+          "https://vergedocs.com"
+        ]
+      },
+      "licenses": [
+        {
+          "license": {
+            "name": "Commercial (VergeDocs Airgap)"
+          }
+        }
+      ],
+      "purl": "pkg:generic/vergedocs-airgap/ole2_parser.py@1.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8e5532602df1a03d6f2da90955098db418cbb852ef7d390278eb591cad4bbfcf"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "vergedocs-airgap/keygen_cli.py@1.0.0",
+      "name": "vergedocs-airgap/keygen_cli.py",
+      "version": "1.0.0",
+      "scope": "required",
+      "description": "Offline Ed25519 keypair and license verification CLI",
+      "supplier": {
+        "name": "VergeDocs",
+        "url": [
+          "https://vergedocs.com"
+        ]
+      },
+      "licenses": [
+        {
+          "license": {
+            "name": "Commercial (VergeDocs Airgap)"
+          }
+        }
+      ],
+      "purl": "pkg:generic/vergedocs-airgap/keygen_cli.py@1.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "11b871386007f8159756377195122d143c009b289b76f52d08924fc1d21dc57c"
+        }
+      ]
+    },
+    {
+      "type": "container",
+      "bom-ref": "pkg:oci/python@3.12-slim",
+      "name": "python",
+      "version": "3.12-slim",
+      "scope": "required",
+      "description": "Multi-stage hardened Debian Bookworm Python 3.12-slim runtime container base",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:oci/python?tag=3.12-slim"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/python-stdlib-http.server@3.12",
+      "name": "python-stdlib:http.server",
+      "version": "3.12",
+      "scope": "required",
+      "description": "HTTP/1.1 ThreadingHTTPServer request handling",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/python-stdlib/http.server@3.12",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "240ba27e5469b77e14bcd0f912f778fcff79cfd423b281dab0cdb1ac4bb0f32f"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/python-stdlib-io@3.12",
+      "name": "python-stdlib:io",
+      "version": "3.12",
+      "scope": "required",
+      "description": "In-memory BytesIO stream processing (zero disk persistence)",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/python-stdlib/io@3.12"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/python-stdlib-zipfile@3.12",
+      "name": "python-stdlib:zipfile",
+      "version": "3.12",
+      "scope": "required",
+      "description": "In-memory OOXML/ODF/XPS ZIP archive parsing",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/python-stdlib/zipfile@3.12",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "269f55652b6c6e7815a5f719ceec19f8ad5c85e9df613642332eee57b681f362"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/python-stdlib-xml.etree.ElementTree@3.12",
+      "name": "python-stdlib:xml.etree.ElementTree",
+      "version": "3.12",
+      "scope": "required",
+      "description": "Deterministic XML parsing for VSDX/OOXML/ODF/XPS",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/python-stdlib/xml.etree.ElementTree@3.12",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "bd8570fa4b3c22dcdb7510ae02a98d6a87d317007cdb8402cc16ca19fa4350ef"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/python-stdlib-email@3.12",
+      "name": "python-stdlib:email",
+      "version": "3.12",
+      "scope": "required",
+      "description": "RFC 5322 EML and MBOX email container parsing",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/python-stdlib/email@3.12",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f4b71b7b51a7eebc46bbb6470cf6da746cbb5e9548a6bc2a57b84f451efd9769"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/python-stdlib-csv@3.12",
+      "name": "python-stdlib:csv",
+      "version": "3.12",
+      "scope": "required",
+      "description": "RFC 4180 delimiter-separated tabular parsing",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/python-stdlib/csv@3.12",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8486cb388fe0db87ec3f3330117ee3a9d70fc98baa82b24a1d369e71e571f018"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/python-stdlib-json@3.12",
+      "name": "python-stdlib:json",
+      "version": "3.12",
+      "scope": "required",
+      "description": "Canonical JSON serialization for API and Ed25519 claims",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/python-stdlib/json@3.12",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "feb17670e443e5db2723f217727dcc5d5e155c40e4e6935b16061c88542f24e7"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/python-stdlib-threading@3.12",
+      "name": "python-stdlib:threading",
+      "version": "3.12",
+      "scope": "required",
+      "description": "Bounded concurrency semaphore and worker coordination",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/python-stdlib/threading@3.12",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "99d160b5f8b13dd6132555ec62e5012328654dd434ac7cff91364501a5f30153"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/python-stdlib-tempfile@3.12",
+      "name": "python-stdlib:tempfile",
+      "version": "3.12",
+      "scope": "required",
+      "description": "Ephemeral TemporaryDirectory sandbox for optional adapters",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/python-stdlib/tempfile@3.12",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "325262b226e4d8ec1ef92b825f603e54b767b5add31792acfc3ab6f2b8be73ce"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/python-stdlib-hashlib@3.12",
+      "name": "python-stdlib:hashlib",
+      "version": "3.12",
+      "scope": "required",
+      "description": "SHA-256 hashing for integrity and fallback cryptographic primitives",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/python-stdlib/hashlib@3.12",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f0c8900585062c567a283cb782c3c867f86c38516e30f1f98a04ffa775b9a013"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/python-stdlib-hmac@3.12",
+      "name": "python-stdlib:hmac",
+      "version": "3.12",
+      "scope": "required",
+      "description": "Constant-time HMAC verification primitives",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/python-stdlib/hmac@3.12",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b3a1c91643beb33a3d31ef4048500cd852c46967595d332ed64358d807205192"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/python-stdlib-struct@3.12",
+      "name": "python-stdlib:struct",
+      "version": "3.12",
+      "scope": "required",
+      "description": "Binary struct unpacking for OLE2/XER/fixed-width records",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/python-stdlib/struct@3.12",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "eadbcc540c3b6496e52449e712eca3694e31e1d935af0f1e26cff0e3cc370945"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/cryptography@50.0.2",
+      "name": "cryptography",
+      "version": "50.0.2",
+      "scope": "required",
+      "description": "Offline RFC 8032 Ed25519 signature verification (cryptography>=42.0.0)",
+      "licenses": [
+        {
+          "expression": "Apache-2.0 OR BSD-3-Clause"
+        }
+      ],
+      "purl": "pkg:pypi/cryptography@50.0.2",
+      "properties": [
+        {
+          "name": "vergedocs:requirement_spec",
+          "value": "cryptography>=42.0.0"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9ad86e52b4dde0544e0a9518ad322a863cfab3a4fd763019ad5ee7675a0c9b6a"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "pkg:deb/debian/libreoffice-writer?arch=amd64",
+      "name": "libreoffice-writer",
+      "version": "deb-bookworm",
+      "scope": "optional",
+      "description": "Optional adapter (WITH_ADAPTERS=1) for .wpd WordPerfect conversion",
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:deb/debian/libreoffice-writer?arch=amd64",
+      "properties": [
+        {
+          "name": "vergedocs:build_arg",
+          "value": "WITH_ADAPTERS=1"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "pkg:deb/debian/libreoffice-draw?arch=amd64",
+      "name": "libreoffice-draw",
+      "version": "deb-bookworm",
+      "scope": "optional",
+      "description": "Optional adapter (WITH_ADAPTERS=1) for .pub Microsoft Publisher conversion",
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:deb/debian/libreoffice-draw?arch=amd64",
+      "properties": [
+        {
+          "name": "vergedocs:build_arg",
+          "value": "WITH_ADAPTERS=1"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "pkg:deb/debian/mdbtools?arch=amd64",
+      "name": "mdbtools",
+      "version": "deb-bookworm",
+      "scope": "optional",
+      "description": "Optional adapter (WITH_ADAPTERS=1) for .mdb / .accdb Access extraction",
+      "licenses": [
+        {
+          "license": {
+            "id": "LGPL-2.0-or-later"
+          }
+        }
+      ],
+      "purl": "pkg:deb/debian/mdbtools?arch=amd64",
+      "properties": [
+        {
+          "name": "vergedocs:build_arg",
+          "value": "WITH_ADAPTERS=1"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "pkg:deb/debian/pst-utils?arch=amd64",
+      "name": "pst-utils",
+      "version": "deb-bookworm",
+      "scope": "optional",
+      "description": "Optional adapter (WITH_ADAPTERS=1) for Outlook .pst mailbox extraction",
+      "licenses": [
+        {
+          "license": {
+            "id": "GPL-2.0-or-later"
+          }
+        }
+      ],
+      "purl": "pkg:deb/debian/pst-utils?arch=amd64",
+      "properties": [
+        {
+          "name": "vergedocs:build_arg",
+          "value": "WITH_ADAPTERS=1"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "pkg:deb/debian/default-jre-headless?arch=amd64",
+      "name": "default-jre-headless",
+      "version": "deb-bookworm",
+      "scope": "optional",
+      "description": "Optional headless JVM runtime (WITH_ADAPTERS=1) for MPXJ .mpp hook",
+      "licenses": [
+        {
+          "license": {
+            "id": "GPL-2.0-with-classpath-exception"
+          }
+        }
+      ],
+      "purl": "pkg:deb/debian/default-jre-headless?arch=amd64",
+      "properties": [
+        {
+          "name": "vergedocs:build_arg",
+          "value": "WITH_ADAPTERS=1"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "pkg:generic/mpxj@optional-jar-hook",
+      "name": "mpxj",
+      "version": "optional-jar-hook",
+      "scope": "optional",
+      "description": "Optional customer-supplied /opt/mpxj/mpxj-cli.jar bridge for legacy .mpp",
+      "licenses": [
+        {
+          "license": {
+            "id": "LGPL-2.1-or-later"
+          }
+        }
+      ],
+      "purl": "pkg:generic/mpxj@optional-jar-hook",
+      "properties": [
+        {
+          "name": "vergedocs:build_arg",
+          "value": "WITH_ADAPTERS=1"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:oci/vergedocs-airgap@1.0.0",
+      "dependsOn": [
+        "vergedocs-airgap/server.py@1.0.0",
+        "vergedocs-airgap/extractors.py@1.0.0",
+        "vergedocs-airgap/license_manager.py@1.0.0",
+        "vergedocs-airgap/ole2_parser.py@1.0.0",
+        "vergedocs-airgap/keygen_cli.py@1.0.0",
+        "pkg:oci/python@3.12-slim",
+        "pkg:pypi/python-stdlib-http.server@3.12",
+        "pkg:pypi/python-stdlib-io@3.12",
+        "pkg:pypi/python-stdlib-zipfile@3.12",
+        "pkg:pypi/python-stdlib-xml.etree.ElementTree@3.12",
+        "pkg:pypi/python-stdlib-email@3.12",
+        "pkg:pypi/python-stdlib-csv@3.12",
+        "pkg:pypi/python-stdlib-json@3.12",
+        "pkg:pypi/python-stdlib-threading@3.12",
+        "pkg:pypi/python-stdlib-tempfile@3.12",
+        "pkg:pypi/python-stdlib-hashlib@3.12",
+        "pkg:pypi/python-stdlib-hmac@3.12",
+        "pkg:pypi/python-stdlib-struct@3.12",
+        "pkg:pypi/cryptography@50.0.2",
+        "pkg:deb/debian/libreoffice-writer?arch=amd64",
+        "pkg:deb/debian/libreoffice-draw?arch=amd64",
+        "pkg:deb/debian/mdbtools?arch=amd64",
+        "pkg:deb/debian/pst-utils?arch=amd64",
+        "pkg:deb/debian/default-jre-headless?arch=amd64",
+        "pkg:generic/mpxj@optional-jar-hook"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,647 @@
+{
+  "brand": "VergeDocs",
+  "timestamp_utc": "2026-12-09 07:02:51 UTC",
+  "environment": {
+    "python": "3.12.6",
+    "os": "Windows 10",
+    "arch": "AMD64",
+    "rss_backend": "psutil"
+  },
+  "summary": {
+    "total_fixtures": 60,
+    "clean_fixtures": 42,
+    "clean_passed": 42,
+    "accuracy_pct": 100.0,
+    "adversarial_fixtures": 18,
+    "adversarial_handled": 18,
+    "adversarial_zero_crash_pct": 100.0,
+    "unhandled_crashes": 0,
+    "p50_ms": 0.57,
+    "p95_ms": 4.688,
+    "mean_ms": 1.374,
+    "peak_rss_delta_mb": 3.043,
+    "leftover_temp_files": 0
+  },
+  "clean_results": [
+    {
+      "file": "01_schedule_substation.xer",
+      "format": "xer",
+      "bytes": 846,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.637,
+      "p95_ms": 0.85,
+      "chunks": 5
+    },
+    {
+      "file": "02_schedule_northwind_40tasks.xer",
+      "format": "xer",
+      "bytes": 5527,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 9.559,
+      "p95_ms": 11.002,
+      "chunks": 11
+    },
+    {
+      "file": "03_schedule_acme_15tasks.xer",
+      "format": "xer",
+      "bytes": 2356,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 2.669,
+      "p95_ms": 4.414,
+      "chunks": 7
+    },
+    {
+      "file": "04_topology_single.vsdx",
+      "format": "vsdx",
+      "bytes": 1086,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.87,
+      "p95_ms": 2.826,
+      "chunks": 5
+    },
+    {
+      "file": "05_topology_multipage.vsdx",
+      "format": "vsdx",
+      "bytes": 1492,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.775,
+      "p95_ms": 0.903,
+      "chunks": 8
+    },
+    {
+      "file": "06_budget_quarterly.ods",
+      "format": "ods",
+      "bytes": 1200,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.229,
+      "p95_ms": 0.296,
+      "chunks": 2
+    },
+    {
+      "file": "07_inventory_ops.ods",
+      "format": "ods",
+      "bytes": 1200,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.236,
+      "p95_ms": 0.245,
+      "chunks": 2
+    },
+    {
+      "file": "08_compliance_policy.odt",
+      "format": "odt",
+      "bytes": 1451,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.264,
+      "p95_ms": 0.289,
+      "chunks": 1
+    },
+    {
+      "file": "09_vendor_controls.odt",
+      "format": "odt",
+      "bytes": 1451,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.317,
+      "p95_ms": 0.401,
+      "chunks": 1
+    },
+    {
+      "file": "10_architecture_deck.odp",
+      "format": "odp",
+      "bytes": 1240,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.337,
+      "p95_ms": 0.382,
+      "chunks": 2
+    },
+    {
+      "file": "11_board_briefing.odp",
+      "format": "odp",
+      "bytes": 1240,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.236,
+      "p95_ms": 0.284,
+      "chunks": 2
+    },
+    {
+      "file": "12_exec_summary.rtf",
+      "format": "rtf",
+      "bytes": 302,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.82,
+      "p95_ms": 1.444,
+      "chunks": 1
+    },
+    {
+      "file": "13_cp1252_clauses.rtf",
+      "format": "rtf",
+      "bytes": 80,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.637,
+      "p95_ms": 0.68,
+      "chunks": 1
+    },
+    {
+      "file": "14_fire_1099_nec.fire",
+      "format": "fire",
+      "bytes": 4512,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.513,
+      "p95_ms": 0.633,
+      "chunks": 4
+    },
+    {
+      "file": "15_fire_1099_txt_ext.txt",
+      "format": "fire",
+      "bytes": 4512,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.529,
+      "p95_ms": 0.57,
+      "chunks": 4
+    },
+    {
+      "file": "16_security_signoff.eml",
+      "format": "eml",
+      "bytes": 567,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 2.641,
+      "p95_ms": 4.037,
+      "chunks": 3
+    },
+    {
+      "file": "17_html_only_notice.eml",
+      "format": "eml",
+      "bytes": 136,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.581,
+      "p95_ms": 0.921,
+      "chunks": 2
+    },
+    {
+      "file": "18_custodian_mailbox.mbox",
+      "format": "mbox",
+      "bytes": 821,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 2.838,
+      "p95_ms": 3.031,
+      "chunks": 3
+    },
+    {
+      "file": "19_multi_thread.mbox",
+      "format": "mbox",
+      "bytes": 821,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 3.007,
+      "p95_ms": 4.125,
+      "chunks": 3
+    },
+    {
+      "file": "20_master_services.docx",
+      "format": "docx",
+      "bytes": 887,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.353,
+      "p95_ms": 0.553,
+      "chunks": 1
+    },
+    {
+      "file": "21_sow_deliverables.docx",
+      "format": "docx",
+      "bytes": 887,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.336,
+      "p95_ms": 0.365,
+      "chunks": 1
+    },
+    {
+      "file": "22_asset_inventory.xlsx",
+      "format": "xlsx",
+      "bytes": 1705,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.401,
+      "p95_ms": 0.467,
+      "chunks": 2
+    },
+    {
+      "file": "23_server_cores.xlsx",
+      "format": "xlsx",
+      "bytes": 1705,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.51,
+      "p95_ms": 0.585,
+      "chunks": 2
+    },
+    {
+      "file": "24_metrics_comma.csv",
+      "format": "csv",
+      "bytes": 51,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.48,
+      "p95_ms": 1.357,
+      "chunks": 1
+    },
+    {
+      "file": "25_ledger_semicolon.tsv",
+      "format": "csv",
+      "bytes": 57,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.427,
+      "p95_ms": 0.463,
+      "chunks": 1
+    },
+    {
+      "file": "26_compliance_cert.xps",
+      "format": "xps",
+      "bytes": 512,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.183,
+      "p95_ms": 0.317,
+      "chunks": 2
+    },
+    {
+      "file": "27_signed_print.oxps",
+      "format": "xps",
+      "bytes": 512,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.17,
+      "p95_ms": 0.208,
+      "chunks": 2
+    },
+    {
+      "file": "28_substation_mpp14.mpp",
+      "format": "mpp",
+      "bytes": 3584,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.886,
+      "p95_ms": 2.422,
+      "chunks": 5
+    },
+    {
+      "file": "29_northwind_mpp14_wbs.mpp",
+      "format": "mpp",
+      "bytes": 3584,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 1.255,
+      "p95_ms": 1.477,
+      "chunks": 6
+    },
+    {
+      "file": "30_acme_mpp12_rollout.mpp",
+      "format": "mpp",
+      "bytes": 3584,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 1.367,
+      "p95_ms": 1.733,
+      "chunks": 6
+    },
+    {
+      "file": "31_q4_bulletin.pub",
+      "format": "pub",
+      "bytes": 3584,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.912,
+      "p95_ms": 1.298,
+      "chunks": 5
+    },
+    {
+      "file": "32_ops_newsletter.pub",
+      "format": "pub",
+      "bytes": 3584,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.72,
+      "p95_ms": 0.839,
+      "chunks": 5
+    },
+    {
+      "file": "33_assets_jet4.mdb",
+      "format": "mdb",
+      "bytes": 12288,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 1.048,
+      "p95_ms": 1.123,
+      "chunks": 5
+    },
+    {
+      "file": "34_audit_jet4.mdb",
+      "format": "mdb",
+      "bytes": 12288,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 1.127,
+      "p95_ms": 1.256,
+      "chunks": 5
+    },
+    {
+      "file": "35_compliance_ace12.accdb",
+      "format": "accdb",
+      "bytes": 12288,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 1.013,
+      "p95_ms": 1.111,
+      "chunks": 5
+    },
+    {
+      "file": "36_records_ace12.accdb",
+      "format": "accdb",
+      "bytes": 12288,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 1.013,
+      "p95_ms": 1.273,
+      "chunks": 5
+    },
+    {
+      "file": "37_legal_filing_wp6.wpd",
+      "format": "wpd",
+      "bytes": 149,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.42,
+      "p95_ms": 0.458,
+      "chunks": 4
+    },
+    {
+      "file": "38_legacy_memo_wp5.wpd",
+      "format": "wpd",
+      "bytes": 126,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.257,
+      "p95_ms": 0.291,
+      "chunks": 3
+    },
+    {
+      "file": "39_ediscovery_unicode.pst",
+      "format": "pst",
+      "bytes": 1054,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 1.786,
+      "p95_ms": 1.945,
+      "chunks": 6
+    },
+    {
+      "file": "40_ediscovery_compressible.pst",
+      "format": "pst",
+      "bytes": 846,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 1.388,
+      "p95_ms": 1.757,
+      "chunks": 4
+    },
+    {
+      "file": "41_custody_notice.msg",
+      "format": "msg",
+      "bytes": 4096,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 0.437,
+      "p95_ms": 0.698,
+      "chunks": 3
+    },
+    {
+      "file": "42_large_csv_table.csv",
+      "format": "csv",
+      "bytes": 1857,
+      "passed": true,
+      "status": "ok",
+      "p50_ms": 14.908,
+      "p95_ms": 17.285,
+      "chunks": 4
+    }
+  ],
+  "adversarial_results": [
+    {
+      "file": "43_adv_corrupt_header.mpp",
+      "format": "mpp",
+      "bytes": 34,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "parse_error",
+      "passed": true,
+      "p50_ms": 0.103,
+      "p95_ms": 0.145
+    },
+    {
+      "file": "44_adv_corrupt_header.pub",
+      "format": "pub",
+      "bytes": 26,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "parse_error",
+      "passed": true,
+      "p50_ms": 0.049,
+      "p95_ms": 0.063
+    },
+    {
+      "file": "45_adv_corrupt_header.mdb",
+      "format": "mdb",
+      "bytes": 82,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "parse_error",
+      "passed": true,
+      "p50_ms": 0.04,
+      "p95_ms": 0.053
+    },
+    {
+      "file": "46_adv_truncated.accdb",
+      "format": "accdb",
+      "bytes": 16,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "parse_error",
+      "passed": true,
+      "p50_ms": 0.037,
+      "p95_ms": 0.049
+    },
+    {
+      "file": "47_adv_corrupt_header.wpd",
+      "format": "wpd",
+      "bytes": 40,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "parse_error",
+      "passed": true,
+      "p50_ms": 0.069,
+      "p95_ms": 0.07
+    },
+    {
+      "file": "48_adv_corrupt_header.pst",
+      "format": "pst",
+      "bytes": 143,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "parse_error",
+      "passed": true,
+      "p50_ms": 0.051,
+      "p95_ms": 0.053
+    },
+    {
+      "file": "49_adv_encrypted.wpd",
+      "format": "wpd",
+      "bytes": 149,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "encrypted_document",
+      "passed": true,
+      "p50_ms": 0.063,
+      "p95_ms": 0.081
+    },
+    {
+      "file": "50_adv_zip_bomb.vsdx.adv_bin",
+      "format": "vsdx",
+      "bytes": 12509,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "zip_bomb_detected",
+      "passed": true,
+      "p50_ms": 0.066,
+      "p95_ms": 0.077
+    },
+    {
+      "file": "51_adv_zip_too_many_entries.docx.adv_bin",
+      "format": "docx",
+      "bytes": 262623,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "zip_too_many_entries",
+      "passed": true,
+      "p50_ms": 11.124,
+      "p95_ms": 11.567
+    },
+    {
+      "file": "52_adv_zip_path_traversal.zip.adv_bin",
+      "format": "zip_batch",
+      "bytes": 262,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "path_traversal_detected",
+      "passed": true,
+      "p50_ms": 0.113,
+      "p95_ms": 0.149
+    },
+    {
+      "file": "53_adv_malformed_ole2_fat.mpp",
+      "format": "mpp",
+      "bytes": 3584,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "parse_error",
+      "passed": true,
+      "p50_ms": 0.084,
+      "p95_ms": 0.117
+    },
+    {
+      "file": "54_adv_malformed_zip.docx.adv_bin",
+      "format": "docx",
+      "bytes": 31,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "invalid_archive",
+      "passed": true,
+      "p50_ms": 0.04,
+      "p95_ms": 0.05
+    },
+    {
+      "file": "55_adv_malformed_xer.xer",
+      "format": "xer",
+      "bytes": 31,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "parse_error",
+      "passed": true,
+      "p50_ms": 0.03,
+      "p95_ms": 0.039
+    },
+    {
+      "file": "56_adv_malformed_fire.fire",
+      "format": "fire",
+      "bytes": 26,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "parse_error",
+      "passed": true,
+      "p50_ms": 0.04,
+      "p95_ms": 0.057
+    },
+    {
+      "file": "57_adv_malformed_rtf.rtf",
+      "format": "rtf",
+      "bytes": 30,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "parse_error",
+      "passed": true,
+      "p50_ms": 0.026,
+      "p95_ms": 0.034
+    },
+    {
+      "file": "58_adv_deeply_nested_xml.docx",
+      "format": "docx",
+      "bytes": 319,
+      "expected_outcome": "safe_no_crash",
+      "actual_status": "ok",
+      "error_code": "",
+      "passed": true,
+      "p50_ms": 0.672,
+      "p95_ms": 0.753
+    },
+    {
+      "file": "59_adv_invalid_utf8_unicode.csv",
+      "format": "csv",
+      "bytes": 29,
+      "expected_outcome": "safe_no_crash",
+      "actual_status": "ok",
+      "error_code": "",
+      "passed": true,
+      "p50_ms": 0.48,
+      "p95_ms": 0.554
+    },
+    {
+      "file": "60_adv_truncated_ods.ods.adv_bin",
+      "format": "ods",
+      "bytes": 160,
+      "expected_outcome": "reject_gracefully",
+      "actual_status": "rejected",
+      "error_code": "parse_error",
+      "passed": true,
+      "p50_ms": 0.083,
+      "p95_ms": 0.107
+    }
+  ]
+}

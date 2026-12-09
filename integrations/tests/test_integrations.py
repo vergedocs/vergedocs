@@ -1,7 +1,12 @@
-"""Tests for VergeDocs AI Framework Drop-In Integrations (LangChain, LlamaIndex, n8n)."""
+"""Tests for VergeDocs AI Framework Drop-In Integrations.
+
+Covers: LangChain, LlamaIndex, n8n, CrewAI, AutoGen, Haystack v2,
+OpenAI Agents SDK, and Dify / Flowise schemas.
+"""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 import threading
@@ -11,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 INTEGRATIONS_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = INTEGRATIONS_DIR.parent
@@ -21,11 +27,25 @@ for _p in (
     str(PYTHON_PKG_DIR),
     str(INTEGRATIONS_DIR / "langchain"),
     str(INTEGRATIONS_DIR / "llamaindex"),
+    str(INTEGRATIONS_DIR / "autogen"),
+    str(INTEGRATIONS_DIR / "haystack"),
 ):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
 from vergedocs import extract_document  # noqa: E402
+from vergedocs_converter import (  # noqa: E402
+    Document as HaystackDocument,
+    VergeDocsConverter,
+    VergeDocsConverterError,
+)
+from vergedocs_function import (  # noqa: E402
+    VERGEDOCS_TOOL_SCHEMA as AUTOGEN_TOOL_SCHEMA,
+    VergeDocsFunctionError,
+    create_vergedocs_function,
+    register_vergedocs_tool,
+    vergedocs_extract as autogen_extract,
+)
 from vergedocs_loader import (  # noqa: E402
     Document as LangChainDocument,
     VergeDocsLoader,
@@ -37,10 +57,35 @@ from vergedocs_reader import (  # noqa: E402
     VergeDocsReaderError,
 )
 
+# Load crewai/vergedocs_tool.py and openai-agents/vergedocs_tool.py explicitly
+# since both modules are named vergedocs_tool.py for standalone drop-in use.
+import importlib.util as _importlib_util  # noqa: E402
+
+
+def _load_module(name: str, path: Path) -> Any:
+    spec = _importlib_util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    mod = _importlib_util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+crewai_mod = _load_module(
+    "crewai_vergedocs_tool",
+    INTEGRATIONS_DIR / "crewai" / "vergedocs_tool.py",
+)
+openai_agents_mod = _load_module(
+    "openai_agents_vergedocs_tool",
+    INTEGRATIONS_DIR / "openai-agents" / "vergedocs_tool.py",
+)
+
 FIXTURE_XER = CORPUS_DIR / "construction_schedule.xer"
 FIXTURE_VSDX = CORPUS_DIR / "network_architecture.vsdx"
 FIXTURE_FIRE = CORPUS_DIR / "irs_fire_1099.txt"
 N8N_WORKFLOW_PATH = INTEGRATIONS_DIR / "n8n" / "vergedocs-airgap-workflow.json"
+DIFY_OPENAPI_PATH = INTEGRATIONS_DIR / "dify-flowise" / "vergedocs-openapi-tool.yaml"
+FLOWISE_TOOL_PATH = INTEGRATIONS_DIR / "dify-flowise" / "flowise-custom-tool.json"
 
 
 # ---------------------------------------------------------------------------
@@ -316,3 +361,298 @@ def test_n8n_workflow_json_structure_and_graph_integrity():
     assert connections["Read Watch File"]["main"][0][0]["node"] == "VergeDocs Airgap Extract"
     assert connections["VergeDocs Airgap Extract"]["main"][0][0]["node"] == "Split RAG Chunks"
     assert connections["Split RAG Chunks"]["main"][0][0]["node"] == "RAG Vector Chunk Output"
+
+
+
+# ---------------------------------------------------------------------------
+# 4. CrewAI VergeDocsExtractTool Tests
+# ---------------------------------------------------------------------------
+
+
+def test_crewai_tool_markdown_json_and_cli_fallback():
+    tool = crewai_mod.VergeDocsExtractTool(api_url="", api_key="")
+    assert tool.name == "vergedocs_extract"
+    assert "Primavera P6" in tool.description
+    schema = tool.args_schema.model_json_schema()
+    assert schema["required"] == ["file_path"]
+    assert "file_path" in schema["properties"]
+
+    md_out = tool.run(file_path=str(FIXTURE_XER))
+    assert "# Primavera P6 Schedule (XER)" in md_out
+
+    json_out = tool(file_path=str(FIXTURE_FIRE), output_format="json", max_chunks=2)
+    parsed = json.loads(json_out)
+    assert parsed["ok"] is True
+    assert parsed["format"] == "fire"
+    assert parsed["metadata"]["payee_count"] == 25
+    assert parsed["metadata"]["validation"]["tin_masked"] is True
+    assert parsed["returned_chunks"] <= 2
+
+    # Callable wrapper + CLI routing fallback
+    cli_json = crewai_mod.vergedocs_extract(
+        FIXTURE_VSDX,
+        output_format="json",
+        api_url="",
+        prefer_cli=True,
+    )
+    cli_parsed = json.loads(cli_json)
+    assert cli_parsed["format"] == "vsdx"
+    assert cli_parsed["metadata"]["connector_count"] == 20
+
+
+def test_crewai_tool_remote_airgap_http(airgap_mock_server):
+    base_url, recorded = airgap_mock_server
+    tool = crewai_mod.VergeDocsExtractTool(
+        api_url=base_url,
+        api_key="vd_crew_key",
+        output_format="json",
+        chunk_size=1100,
+    )
+    res = json.loads(tool.run(file_path=str(FIXTURE_VSDX), format_hint="vsdx"))
+    assert res["ok"] is True
+    assert res["format"] == "vsdx"
+    assert recorded[-1]["authorization"] == "Bearer vd_crew_key"
+    assert recorded[-1]["chunk_size"] == "1100"
+
+    bad_tool = crewai_mod.VergeDocsExtractTool(api_url=base_url, api_key="invalid_key")
+    with pytest.raises(crewai_mod.VergeDocsToolError) as exc_info:
+        bad_tool.run(file_path=str(FIXTURE_VSDX))
+    assert exc_info.value.status_code == 401
+    assert exc_info.value.code == "unauthorized"
+
+
+# ---------------------------------------------------------------------------
+# 5. AutoGen Tool Function & Schema Tests
+# ---------------------------------------------------------------------------
+
+
+def test_autogen_schema_local_extraction_and_registration():
+    assert AUTOGEN_TOOL_SCHEMA["type"] == "function"
+    fn_spec = AUTOGEN_TOOL_SCHEMA["function"]
+    assert fn_spec["name"] == "vergedocs_extract"
+    assert fn_spec["parameters"]["required"] == ["file_path"]
+    assert fn_spec["parameters"]["additionalProperties"] is False
+
+    res = autogen_extract(str(FIXTURE_XER), max_chunks=3, api_url="", api_key="")
+    assert res["ok"] is True
+    assert res["format"] == "xer"
+    assert res["metadata"]["task_count"] == 60
+    assert res["returned_chunks"] <= 3
+    assert len(res["chunks"]) == res["returned_chunks"]
+
+    # Mock AutoGen v0.2 ConversableAgent registration contract
+    class _MockAgent:
+        def __init__(self) -> None:
+            self.llm_tools: list[tuple[str, str, Any]] = []
+            self.exec_tools: list[tuple[str, Any]] = []
+
+        def register_for_llm(self, *, name: str, description: str):
+            def _dec(fn):
+                self.llm_tools.append((name, description, fn))
+                return fn
+
+            return _dec
+
+        def register_for_execution(self, *, name: str):
+            def _dec(fn):
+                self.exec_tools.append((name, fn))
+                return fn
+
+            return _dec
+
+    caller = _MockAgent()
+    executor = _MockAgent()
+    bound = create_vergedocs_function(api_url="", api_key="", max_chunks=2)
+    registered = register_vergedocs_tool(caller, executor, func=bound)
+
+    assert len(caller.llm_tools) == 1
+    assert len(executor.exec_tools) == 1
+    assert caller.llm_tools[0][0] == "vergedocs_extract"
+    fire_res = registered(str(FIXTURE_FIRE))
+    assert fire_res["format"] == "fire"
+    assert fire_res["returned_chunks"] <= 2
+
+
+def test_autogen_remote_airgap_http(airgap_mock_server):
+    base_url, recorded = airgap_mock_server
+    bound = create_vergedocs_function(api_url=base_url, api_key="vd_ag_key", chunk_size=1300)
+    res = bound(str(FIXTURE_VSDX), format_hint="vsdx")
+
+    assert res["ok"] is True
+    assert res["format"] == "vsdx"
+    assert recorded[-1]["authorization"] == "Bearer vd_ag_key"
+    assert recorded[-1]["chunk_size"] == "1300"
+
+    with pytest.raises(VergeDocsFunctionError) as exc_info:
+        autogen_extract(str(FIXTURE_VSDX), api_url=base_url, api_key="invalid_key")
+    assert exc_info.value.status_code == 401
+    assert exc_info.value.code == "unauthorized"
+
+
+# ---------------------------------------------------------------------------
+# 6. Haystack v2 @component Converter Tests
+# ---------------------------------------------------------------------------
+
+
+def test_haystack_converter_normalized_dicts_and_provenance():
+    assert getattr(VergeDocsConverter, "__haystack_component__", False) is True
+    assert getattr(VergeDocsConverter.run, "__haystack_output_types__", None) == {
+        "documents": list[dict[str, Any]]
+    }
+
+    converter = VergeDocsConverter(mode="chunks", api_url="", api_key="")
+    out = converter.run(
+        sources=[FIXTURE_XER, FIXTURE_FIRE],
+        meta=[{"tenant": "infra"}, {"tenant": "tax"}],
+    )
+    docs = out["documents"]
+    assert len(docs) >= 3
+    assert all(isinstance(d, dict) for d in docs)
+
+    first = docs[0]
+    assert set(["id", "content", "meta"]).issubset(first.keys())
+    assert first["meta"]["format"] == "xer"
+    assert first["meta"]["tenant"] == "infra"
+    prov = first["meta"]["provenance"]
+    assert prov["filename"] == "construction_schedule.xer"
+    assert len(prov["sha256"]) == 64
+    assert prov["byte_size"] > 0
+    assert prov["extraction_mode"] == "local"
+    assert prov["chunk_id"] == "chunk_0001"
+
+    # Optional Document object output mode
+    doc_converter = VergeDocsConverter(mode="single", as_documents=True, api_url="", api_key="")
+    doc_objs = doc_converter.run(sources=[FIXTURE_VSDX])["documents"]
+    assert len(doc_objs) == 1
+    assert isinstance(doc_objs[0], HaystackDocument)
+    assert doc_objs[0].meta["format"] == "vsdx"
+    assert doc_objs[0].meta["provenance"]["chunk_id"] == "full"
+
+
+def test_haystack_converter_remote_airgap_http_and_errors(airgap_mock_server):
+    base_url, recorded = airgap_mock_server
+    converter = VergeDocsConverter(api_url=base_url, api_key="vd_hs_key", chunk_size=900)
+    docs = converter.run(sources=[FIXTURE_VSDX], meta={"pipeline": "haystack-v2"})["documents"]
+
+    assert len(docs) >= 1
+    assert docs[0]["meta"]["provenance"]["extraction_mode"] == "airgap_http"
+    assert docs[0]["meta"]["pipeline"] == "haystack-v2"
+    assert recorded[-1]["authorization"] == "Bearer vd_hs_key"
+    assert recorded[-1]["chunk_size"] == "900"
+
+    with pytest.raises(ValueError):
+        converter.run(sources=[FIXTURE_VSDX], meta=[{"a": 1}, {"b": 2}])
+
+    bad_conv = VergeDocsConverter(api_url=base_url, api_key="invalid_key")
+    with pytest.raises(VergeDocsConverterError) as exc_info:
+        bad_conv.run(sources=[FIXTURE_VSDX])
+    assert exc_info.value.status_code == 401
+    assert exc_info.value.code == "unauthorized"
+
+
+# ---------------------------------------------------------------------------
+# 7. OpenAI Agents SDK @function_tool Tests
+# ---------------------------------------------------------------------------
+
+
+def test_openai_agents_function_tool_sync_and_async():
+    tool = openai_agents_mod.vergedocs_extract
+    assert tool.name == "vergedocs_extract"
+    assert tool.strict_json_schema is True
+    schema = tool.params_json_schema
+    assert schema["type"] == "object"
+    assert schema["additionalProperties"] is False
+    assert "file_path" in schema["required"]
+
+    sync_res = openai_agents_mod.extract_document_sync(
+        str(FIXTURE_XER),
+        max_chunks=2,
+        api_url="",
+        api_key="",
+    )
+    assert sync_res["ok"] is True
+    assert sync_res["format"] == "xer"
+    assert sync_res["returned_chunks"] <= 2
+
+    async_res = asyncio.run(
+        openai_agents_mod.extract_document_async(
+            str(FIXTURE_FIRE),
+            unmask_tin=False,
+            api_url="",
+            api_key="",
+        )
+    )
+    assert async_res["format"] == "fire"
+    assert async_res["metadata"]["validation"]["tin_masked"] is True
+
+    # Simulate OpenAI Agents Runner invoking FunctionTool.on_invoke_tool
+    bound_tool = openai_agents_mod.create_vergedocs_agent_tool(
+        api_url="",
+        api_key="",
+        max_chunks=1,
+    )
+    raw_json = asyncio.run(
+        bound_tool.on_invoke_tool(None, json.dumps({"file_path": str(FIXTURE_VSDX)}))
+    )
+    invoked = json.loads(raw_json)
+    assert invoked["ok"] is True
+    assert invoked["format"] == "vsdx"
+    assert invoked["returned_chunks"] == 1
+
+
+def test_openai_agents_remote_airgap_http(airgap_mock_server):
+    base_url, recorded = airgap_mock_server
+    tool = openai_agents_mod.create_vergedocs_agent_tool(
+        api_url=base_url,
+        api_key="vd_oa_key",
+        chunk_size=1000,
+    )
+    raw_json = asyncio.run(
+        tool.on_invoke_tool(None, json.dumps({"file_path": str(FIXTURE_VSDX), "format_hint": "vsdx"}))
+    )
+    payload = json.loads(raw_json)
+    assert payload["ok"] is True
+    assert payload["format"] == "vsdx"
+    assert recorded[-1]["authorization"] == "Bearer vd_oa_key"
+    assert recorded[-1]["chunk_size"] == "1000"
+
+    with pytest.raises(openai_agents_mod.VergeDocsAgentToolError) as exc_info:
+        openai_agents_mod.extract_document_sync(
+            str(FIXTURE_VSDX),
+            api_url=base_url,
+            api_key="invalid_key",
+        )
+    assert exc_info.value.status_code == 401
+    assert exc_info.value.code == "unauthorized"
+
+
+# ---------------------------------------------------------------------------
+# 8. Dify OpenAPI 3.1 & Flowise Custom Tool Validation
+# ---------------------------------------------------------------------------
+
+
+def test_dify_openapi_yaml_and_flowise_custom_tool_json():
+    assert DIFY_OPENAPI_PATH.is_file()
+    spec = yaml.safe_load(DIFY_OPENAPI_PATH.read_text(encoding="utf-8"))
+    assert spec["openapi"] == "3.1.0"
+    assert "VergeDocs Airgap" in spec["info"]["title"]
+    server_urls = [s["url"] for s in spec["servers"]]
+    assert "http://localhost:8080" in server_urls
+    assert "http://vergedocs-airgap:8080" in server_urls
+
+    paths = spec["paths"]
+    assert "/v1/extract" in paths and "post" in paths["/v1/extract"]
+    assert "/v1/jobs" in paths and "post" in paths["/v1/jobs"]
+    assert "/v1/jobs/{jobId}" in paths and "get" in paths["/v1/jobs/{jobId}"]
+    assert "/v1/health" in paths and "/v1/formats" in paths
+    assert "bearerAuth" in spec["components"]["securitySchemes"]
+
+    assert FLOWISE_TOOL_PATH.is_file()
+    flowise = json.loads(FLOWISE_TOOL_PATH.read_text(encoding="utf-8"))
+    assert flowise["name"] == "vergedocs_airgap_extract"
+    assert isinstance(flowise["description"], str) and "/v1/extract" in flowise["description"]
+    schema_fields = json.loads(flowise["schema"])
+    prop_names = {item["property"] for item in schema_fields}
+    assert {"filePath", "format", "chunkSize", "unmaskTin", "useJobs"}.issubset(prop_names)
+    assert "/v1/extract" in flowise["func"]
+    assert "/v1/jobs" in flowise["func"]

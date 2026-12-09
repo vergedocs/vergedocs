@@ -373,12 +373,14 @@ class SmtpRelayServer:
         *,
         license_gate: Optional[LicenseGate] = None,
         stats: Optional[RelayStats] = None,
+        dlq: Any = None,
     ) -> None:
         self._lock = threading.Lock()
         self._config = config
         self._on_message = on_message
         self.license_gate = license_gate or LicenseGate()
         self.stats = stats or RelayStats()
+        self.dlq = dlq
         self.allowlist = IpAllowlist(config.allowed_ips)
         self._server: Optional[asyncio.AbstractServer] = None
         self._bound_port: int = config.port
@@ -591,20 +593,27 @@ class SmtpRelayServer:
             status = exc.status_code
             short_code = f"Graph error (HTTP {status})" if status else "Graph relay error"
             self.stats.record_failed(peer_ip, att_count, payload_size, short_code)
+            if self.dlq is not None:
+                self.dlq.enqueue(parsed, peer_ip, str(exc), payload_bytes=payload_size)
             if status in (0, 429, 500, 502, 503, 504):
                 return 451, f"451 4.4.1 Temporary Microsoft 365 relay error: {exc}"
             return 554, f"554 5.7.0 Microsoft 365 relay failed: {exc}"
         except Exception as exc:
             self.stats.record_failed(peer_ip, att_count, payload_size, "Internal relay error")
+            if self.dlq is not None:
+                self.dlq.enqueue(parsed, peer_ip, f"Internal relay error: {exc}", payload_bytes=payload_size)
             return 451, f"451 4.3.0 Internal relay failure: {exc}"
 
         if not result.ok:
+            err_detail = f"Graph rejected (HTTP {result.status_code})"
             self.stats.record_failed(
                 peer_ip,
                 att_count,
                 payload_size,
-                f"Graph rejected (HTTP {result.status_code})",
+                err_detail,
             )
+            if self.dlq is not None:
+                self.dlq.enqueue(parsed, peer_ip, result.error or err_detail, payload_bytes=payload_size)
             return 554, f"554 5.7.0 {result.error or 'Graph delivery failed'}"
 
         self.stats.record_delivered(

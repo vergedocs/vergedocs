@@ -1,6 +1,6 @@
 # Paid Search Playbook — Google Ads & Microsoft Ads (VergeDocs)
 
-**Brand:** VergeDocs (Operated by **Taurus Silver LLC**) · **Domain:** `https://vergedocs.com` · **Support:** `support@vergedocs.com`  
+**Brand:** VergeDocs (© 2026 VergeDocs) · **Domain:** `https://vergedocs.com` · **Support:** `support@vergedocs.com`  
 **Import File:** [GOOGLE-AND-BING-ADS-EDITOR.csv](./GOOGLE-AND-BING-ADS-EDITOR.csv) (validated by `../validate_ads_csvs.py`)  
 **Launch Budget:** `$20–$50/day` total across Google Ads + Microsoft Ads (exact-match only; zero Broad Match, zero Display/Audience Network!).
 

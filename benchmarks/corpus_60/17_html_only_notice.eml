@@ -1,0 +1,6 @@
+From: ops@northwind.example
+To: sec@acme.example
+Subject: Alert
+Content-Type: text/html
+
+<html><body><p>System OK</p></body></html>

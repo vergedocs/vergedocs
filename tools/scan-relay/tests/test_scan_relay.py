@@ -40,6 +40,12 @@ from cryptography.hazmat.primitives.serialization import (
 
 from admin_ui import AdminServer
 import cli
+from copier_templates import (
+    SUPPORTED_VENDORS,
+    generate_all_copier_templates,
+    generate_copier_template,
+)
+from dlq import DeadLetterQueue
 from graph_sender import (
     GraphConfig,
     GraphMailSender,
@@ -829,3 +835,184 @@ def test_cli_init_config_and_verify_license(tmp_path: Path, capsys: pytest.Captu
     assert out["valid"] is True
     assert out["tier_code"] == "multisite"
     assert out["max_copiers"] == 25
+
+
+# ---------------------------------------------------------------------------
+# 8. Persistent Dead-Letter Queue (DLQ) & Retry Endpoints
+# ---------------------------------------------------------------------------
+
+
+def test_persistent_dlq_enqueue_reload_zero_pii_and_retry(tmp_path: Path):
+    dlq_file = tmp_path / "scan_dlq.json"
+
+    # Transport fails initially with HTTP 500, then succeeds after flip
+    should_fail = [True]
+
+    def flakey_transport(method: str, url: str, headers: dict[str, str], body: Optional[bytes], timeout: float):
+        if "login.microsoftonline.com" in url:
+            return HttpResponse(200, {"content-type": "application/json"}, json.dumps({"access_token": "tok-1", "expires_in": 3600}).encode())
+        if url.endswith("/sendMail"):
+            if should_fail[0]:
+                return HttpResponse(500, {"content-type": "application/json"}, b'{"error":{"code":"ServiceUnavailable","message":"Graph down"}}')
+            return HttpResponse(202, {}, b"")
+        return HttpResponse(404, {}, b"")
+
+    graph_sender = GraphMailSender(
+        GraphConfig(
+            tenant_id="t",
+            client_id="c",
+            client_secret="s",
+            default_sender="scans@contoso.com",
+            max_retries=0,
+        ),
+        transport=flakey_transport,
+        sleep=lambda _: None,
+    )
+    dlq = DeadLetterQueue(dlq_file, max_attempts=3)
+    relay = SmtpRelayServer(
+        SmtpConfig(host="127.0.0.1", port=0, allowed_ips=["127.0.0.1"]),
+        lambda m, _ip: graph_sender.send_mail(m),
+        dlq=dlq,
+    )
+
+    msg = _build_scan_email(
+        to="secret.recipient@contoso.com",
+        subject="Confidential Payroll Scan",
+    )
+
+    with _RunningSmtpHarness(relay) as srv:
+        with smtplib.SMTP("127.0.0.1", srv.bound_port, timeout=5) as client:
+            client.ehlo("ricoh.lan")
+            with pytest.raises(smtplib.SMTPDataError) as exc_info:
+                client.send_message(msg, from_addr="scans@contoso.com", to_addrs=["secret.recipient@contoso.com"])
+            assert exc_info.value.smtp_code == 451
+
+    assert dlq_file.is_file()
+    assert relay.stats.total_failed == 1
+    assert dlq.summary()["pending_count"] == 1
+
+    # Reload from disk into a fresh DeadLetterQueue + AdminServer
+    reloaded_dlq = DeadLetterQueue(dlq_file, max_attempts=3)
+    assert reloaded_dlq.summary()["pending_count"] == 1
+    relay2 = SmtpRelayServer(
+        SmtpConfig(host="127.0.0.1", port=2525, allowed_ips=["127.0.0.1"]),
+        lambda m, _ip: graph_sender.send_mail(m),
+        dlq=reloaded_dlq,
+    )
+    admin = AdminServer(relay2, graph_sender, host="127.0.0.1", port=0, dlq=reloaded_dlq)
+    admin.start()
+    try:
+        base = f"http://127.0.0.1:{admin.bound_port}"
+
+        # GET /api/dlq must NOT leak recipient, subject, or filename (Zero-PII)
+        with urllib.request.urlopen(f"{base}/api/dlq", timeout=5) as resp:
+            raw_dlq = resp.read().decode("utf-8")
+            dlq_data = json.loads(raw_dlq)
+        assert dlq_data["ok"] is True
+        assert dlq_data["summary"]["pending_count"] == 1
+        assert len(dlq_data["entries"]) == 1
+        assert "secret.recipient@contoso.com" not in raw_dlq
+        assert "Confidential Payroll Scan" not in raw_dlq
+        assert "invoice-4091.pdf" not in raw_dlq
+        entry_id = dlq_data["entries"][0]["id"]
+
+        # Retry while Graph is still down -> increments attempts (2), returns 502
+        req_fail = urllib.request.Request(
+            f"{base}/api/dlq/retry",
+            data=json.dumps({"id": entry_id}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as http_err:
+            urllib.request.urlopen(req_fail, timeout=5)
+        assert http_err.value.code == 502
+
+        # Recover Graph and retry via /api/dlq/retry
+        should_fail[0] = False
+        req_ok = urllib.request.Request(
+            f"{base}/api/dlq/retry",
+            data=json.dumps({"id": entry_id}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_ok, timeout=5) as resp:
+            retry_res = json.loads(resp.read().decode("utf-8"))
+        assert retry_res["ok"] is True
+        assert retry_res["entry"]["status"] == "delivered"
+        assert retry_res["entry"]["attempts"] == 3
+        assert relay2.stats.total_delivered == 1
+
+        # Pending queue is now empty
+        with urllib.request.urlopen(f"{base}/api/dlq", timeout=5) as resp:
+            after = json.loads(resp.read().decode("utf-8"))
+        assert after["summary"]["pending_count"] == 0
+        assert after["summary"]["delivered_count"] == 1
+        assert after["entries"] == []
+    finally:
+        admin.stop()
+
+
+def test_copier_configuration_templates_all_7_brands_and_api(capsys: pytest.CaptureFixture[str]):
+    assert set(SUPPORTED_VENDORS) == {
+        "ricoh",
+        "canon",
+        "brother",
+        "hp",
+        "xerox",
+        "konica_minolta",
+        "kyocera",
+    }
+
+    all_tpls = generate_all_copier_templates(
+        relay_host="10.20.30.40",
+        smtp_port=2525,
+        sender_address="mfp-scans@acme.example",
+        auth_enabled=True,
+        auth_username="mfp-svc",
+    )
+    assert len(all_tpls) == 7
+    for tpl in all_tpls:
+        assert tpl["relay_host"] == "10.20.30.40"
+        assert tpl["smtp_port"] == 2525
+        assert "10.20.30.40" in tpl["text_template"]
+        assert "mfp-scans@acme.example" in tpl["text_template"]
+        assert len(tpl["steps"]) >= 5
+
+    # Alias resolution & error handling
+    km = generate_copier_template("konica", relay_host="192.168.5.10")
+    assert km["vendor"] == "konica_minolta"
+    assert km["display_name"] == "Konica Minolta"
+    with pytest.raises(ValueError):
+        generate_copier_template("unknown-printer")
+
+    # HTTP endpoint /api/copier-templates
+    transport, _, _ = _make_mock_graph_transport()
+    graph_sender = GraphMailSender(GraphConfig(default_sender="scans@acme.example"), transport=transport)
+    relay = SmtpRelayServer(SmtpConfig(host="127.0.0.1", port=2525), lambda m, _ip: graph_sender.send_mail(m))
+    admin = AdminServer(relay, graph_sender, host="127.0.0.1", port=0)
+    admin.start()
+    try:
+        base = f"http://127.0.0.1:{admin.bound_port}"
+        with urllib.request.urlopen(f"{base}/api/copier-templates", timeout=5) as resp:
+            data_all = json.loads(resp.read().decode("utf-8"))
+        assert data_all["ok"] is True
+        assert len(data_all["templates"]) == 7
+
+        with urllib.request.urlopen(
+            f"{base}/api/copier-templates?vendor=kyocera&relay_host=10.0.0.55&smtp_port=2526",
+            timeout=5,
+        ) as resp:
+            data_one = json.loads(resp.read().decode("utf-8"))
+        assert data_one["ok"] is True
+        assert data_one["template"]["vendor"] == "kyocera"
+        assert data_one["template"]["relay_host"] == "10.0.0.55"
+        assert data_one["template"]["smtp_port"] == 2526
+    finally:
+        admin.stop()
+
+    # CLI subcommand
+    rc = cli.main(["copier-template", "brother", "--relay-host", "192.168.10.2", "--json"])
+    assert rc == 0
+    cli_tpl = json.loads(capsys.readouterr().out)
+    assert cli_tpl["vendor"] == "brother"
+    assert cli_tpl["relay_host"] == "192.168.10.2"

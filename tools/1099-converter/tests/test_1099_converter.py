@@ -37,11 +37,19 @@ import cli  # noqa: E402
 from fire_parser import (  # noqa: E402
     B_AMOUNT_CODES,
     C_CONTROL_CODES,
+    RETURN_TYPE_MAP,
     parse_fire_file,
     parse_fire_text,
     render_iris_csv,
+    validate_tin,
     write_iris_csv,
     write_reconciliation_json,
+)
+from iris_exchange import (  # noqa: E402
+    IrisExchangeError,
+    iris_csv_to_fire,
+    iris_xml_to_fire,
+    render_iris_xml,
 )
 from license_gate import (  # noqa: E402
     ENV_PUBLIC_KEY,
@@ -694,3 +702,177 @@ def test_zero_leftover_temp_files(tmp_path):
     assert after_temp - before_temp == set()
     # Output directory contains strictly the two explicit files and nothing else
     assert {p.name for p in tmp_path.iterdir()} == {"iris_out.csv", "tieout.json"}
+
+
+# ---------------------------------------------------------------------------
+# 9. All 7 Form Types (incl. 1099-R, 1099-K, 1099-B) + Bidirectional CSV/XML
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("ret_code", "expected_form", "amount_codes", "amounts_cents", "expected_col"),
+    [
+        ("NE", "1099-NEC", "14", {"1": 125000, "4": 30000}, "Box 1 Nonemployee Compensation"),
+        ("A ", "1099-MISC", "134", {"1": 240000, "3": 50000, "4": 12000}, "Box 1 Rents"),
+        ("6 ", "1099-INT", "14", {"1": 45050, "4": 10000}, "Box 1 Interest Income"),
+        ("1 ", "1099-DIV", "124", {"1": 89000, "2": 45000, "4": 5000}, "Box 1a Total Ordinary Dividends"),
+        ("9 ", "1099-R", "124", {"1": 520000, "2": 480000, "4": 96000}, "Box 1 Gross Distribution"),
+        ("MC", "1099-K", "1245", {"1": 310050, "2": 210000, "4": 0, "5": 25000}, "Box 1a Gross Amount of Payment Card/Third Party Network Transactions"),
+        ("B ", "1099-B", "234", {"2": 185000, "3": 140000, "4": 0}, "Box 1d Proceeds"),
+    ],
+)
+def test_all_seven_forms_bidirectional_fire_csv_and_xml_roundtrip(
+    ret_code: str,
+    expected_form: str,
+    amount_codes: str,
+    amounts_cents: dict[str, int],
+    expected_col: str,
+):
+    assert set(RETURN_TYPE_MAP.values()) == {
+        "1099-NEC",
+        "1099-MISC",
+        "1099-INT",
+        "1099-DIV",
+        "1099-R",
+        "1099-K",
+        "1099-B",
+    }
+
+    t_rec_valid = list(_make_t_record("2026", 1, seq=1))
+    t_rec_valid[6:15] = list("123456781")
+    lines = [
+        "".join(t_rec_valid),
+        _make_a_record("2026", "123456780", ret_code, amount_codes, "NORTHBRIDGE CLEARING CORP", seq=2),
+        _make_b_record(
+            "2026",
+            "2",
+            "123456780",
+            "00099881",
+            "JORDAN VALDEZ",
+            "BOSTON",
+            "MA",
+            "02108",
+            amounts_cents,
+            seq=3,
+        ),
+        _make_c_record(1, amounts_cents, seq=4),
+        _make_f_record(1, 1, seq=5),
+    ]
+    fire_orig = "\r\n".join(lines) + "\r\n"
+
+    res1 = parse_fire_text(fire_orig, source_name="orig.txt", strict_tin=True)
+    assert res1.tie_out_passed is True
+    assert res1.errors == []
+    assert res1.payer_groups[0].payer.form_type == expected_form
+
+    # Forward: FIRE -> IRIS CSV
+    csv_text, csv_cnt = render_iris_csv(res1, mask_tins=False)
+    assert csv_cnt == 1
+    csv_rows = list(csv.DictReader(io.StringIO(csv_text)))
+    assert csv_rows[0]["Form Type"] == expected_form
+    assert expected_col in csv_rows[0]
+
+    # Reverse: IRIS CSV -> FIRE 750-byte
+    fire_from_csv, res_csv = iris_csv_to_fire(csv_text, transmitter_tin="123456781", strict_tin=True)
+    assert res_csv.tie_out_passed is True
+    assert res_csv.errors == []
+    assert res_csv.payer_groups[0].payer.form_type == expected_form
+    assert res_csv.payer_groups[0].payees[0].payee_zip == "02108"
+    assert res_csv.payer_groups[0].payees[0].account_number == "00099881"
+    for code, cents in amounts_cents.items():
+        assert res_csv.payer_groups[0].payees[0].amounts_cents[code] == cents
+    for rec in fire_from_csv.splitlines():
+        assert len(rec) == 750
+
+    # Forward: FIRE -> IRIS XML
+    xml_text, xml_cnt = render_iris_xml(res1, mask_tins=False)
+    assert xml_cnt == 1
+    assert expected_form in xml_text
+    assert "<IRSHubTransmission" in xml_text
+
+    # Reverse: IRIS XML -> FIRE 750-byte
+    fire_from_xml, res_xml = iris_xml_to_fire(xml_text, strict_tin=True)
+    assert res_xml.tie_out_passed is True
+    assert res_xml.errors == []
+    assert res_xml.payer_groups[0].payer.form_type == expected_form
+    for code, cents in amounts_cents.items():
+        assert res_xml.payer_groups[0].payees[0].amounts_cents[code] == cents
+    for rec in fire_from_xml.splitlines():
+        assert len(rec) == 750
+
+
+def test_strict_tin_validation_and_pub1220_byte_position_diagnostics():
+    # Direct validate_tin checks
+    assert validate_tin("123456780", "1", strict=True)[0] is True
+    assert validate_tin("001234567", "1", strict=True) == (
+        False,
+        "invalid_ein_prefix",
+        "EIN '001234567' has unassigned IRS campus prefix '00'.",
+    )
+    assert validate_tin("071234567", "1", strict=True)[1] == "invalid_ein_prefix"
+    assert validate_tin("000123456", "2", strict=True)[1] == "invalid_ssn_area"
+    assert validate_tin("666123456", "2", strict=True)[1] == "invalid_ssn_area"
+    assert validate_tin("123004567", "2", strict=True)[1] == "invalid_ssn_group"
+    assert validate_tin("123450000", "2", strict=True)[1] == "invalid_ssn_serial"
+    assert validate_tin("912101234", "2", strict=True)[1] == "invalid_itin_range"
+    assert validate_tin("912701234", "2", strict=True)[0] is True  # Valid ITIN middle range 70..88
+    assert validate_tin("111111111", "1", strict=True)[1] == "invalid_tin_placeholder"
+    assert validate_tin("123456789", "2", strict=True)[1] == "invalid_tin_placeholder"
+
+    # Production FIRE file (test_file_indicator=' ') with bad TINs and bad amount field
+    t_rec = list(_make_t_record("2026", 1, seq=1))
+    t_rec[27] = " "  # Production mode (not 'T')
+    t_rec[6:15] = list("071234567")  # Invalid EIN prefix 07 at pos 7-15
+
+    a_rec = list(_make_a_record("2026", "001112222", "NE", "1", "PROD PAYER", seq=2))
+    b_rec = list(_make_b_record("2026", "2", "666123456", "ACC-1", "BAD SSN", "BOSTON", "MA", "02108", {"1": 10000}, seq=3))
+    b_rec[54:66] = list("00000012XY00")  # Non-numeric at pos 55-66
+    c_rec = _make_c_record(1, {"1": 20000}, seq=4)
+    f_rec = _make_f_record(1, 1, seq=5)
+
+    res = parse_fire_text("\r\n".join(["".join(t_rec), "".join(a_rec), "".join(b_rec), c_rec, f_rec]))
+    assert res.tie_out_passed is False
+    by_rec_code = {(e.record_type, e.code): e for e in res.errors}
+    assert by_rec_code[("T", "invalid_ein_prefix")].byte_range == "7-15"
+    assert "pos 7-15" in by_rec_code[("T", "invalid_ein_prefix")].message
+
+    assert by_rec_code[("A", "invalid_ein_prefix")].byte_range == "12-20"
+    assert "pos 12-20" in by_rec_code[("A", "invalid_ein_prefix")].message
+
+    assert by_rec_code[("B", "invalid_ssn_area")].byte_range == "12-20"
+    assert "pos 12-20" in by_rec_code[("B", "invalid_ssn_area")].message
+
+    assert by_rec_code[("B", "invalid_numeric_field")].byte_range == "55-66"
+    assert "pos 55-66" in by_rec_code[("B", "invalid_numeric_field")].message
+
+    assert by_rec_code[("C", "control_total_mismatch")].byte_range == "16-33"
+
+    # Masked preview CSV cannot be converted back to FIRE
+    res_corpus = parse_fire_file(CORPUS_FILE)
+    masked_csv, _ = render_iris_csv(res_corpus, max_payees=3, mask_tins=True)
+    with pytest.raises(IrisExchangeError) as exc_masked:
+        iris_csv_to_fire(masked_csv)
+    assert exc_masked.value.code == "masked_tin_not_allowed"
+
+
+def test_cli_xml_and_to_fire_roundtrip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    priv_pem, pub_pem = generate_keypair()
+    monkeypatch.setenv(ENV_PUBLIC_KEY, export_public_key_b64url(pub_pem))
+    std_key = issue_license(priv_pem, org="Roundtrip CPA", tier="standard")
+
+    xml_out = tmp_path / "iris_out.xml"
+    rc_xml = cli.main(
+        ["convert", str(CORPUS_FILE), "--to", "iris-xml", "--out", str(xml_out), "--license", std_key]
+    )
+    assert rc_xml == 0
+    assert xml_out.is_file()
+    assert "<IRSHubTransmission" in xml_out.read_text(encoding="utf-8")
+
+    fire_rt = tmp_path / "roundtrip_fire.txt"
+    rc_rt = cli.main(["to-fire", str(xml_out), "--out", str(fire_rt)])
+    assert rc_rt == 0
+    assert fire_rt.is_file()
+    parsed_rt = parse_fire_file(fire_rt)
+    assert parsed_rt.tie_out_passed is True
+    assert parsed_rt.total_payees == 25
+    assert parsed_rt.payer_tie_outs[0]["box_tie_outs"]["1"]["computed_cents"] == 20150900

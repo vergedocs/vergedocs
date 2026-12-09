@@ -1,7 +1,7 @@
 # VergeDocs Public Parser Accuracy & Latency Benchmark Report
 
 **Published by:** VergeDocs (`vergedocs.com` · `api.vergedocs.com` · `docker run vergedocs/airgap`)  
-**Measured On:** `2026-12-09 05:56:58 UTC` · Python `3.12.6` · `Windows 10 (AMD64)`  
+**Measured On:** `2026-12-09 07:02:50 UTC` · Python `3.12.6` · `Windows 10 (AMD64)`  
 **Methodology:** 5 warmup runs + 50 timed in-memory iterations per fixture on the deterministic synthetic enterprise corpus (`./corpus/`).  
 **Engine Target:** `airgap-engine/extractors.py`
 
@@ -13,8 +13,8 @@
 
 - **Fixtures Verified:** `6 / 6` enterprise formats
 - **Structural Invariants Preserved:** `22 / 22` (`100.0%`)
-- **Median p50 Parse Latency:** `4.718 ms`
-- **Worst-Case p95 Parse Latency:** `11.882 ms`
+- **Median p50 Parse Latency:** `7.205 ms`
+- **Worst-Case p95 Parse Latency:** `20.239 ms`
 - **External Binary / JVM / ODBC Dependencies:** `0`
 
 ---
@@ -23,20 +23,20 @@
 
 | Fixture | Format | Input Size | Engine | p50 (ms) | p95 (ms) | Mean (ms) | Throughput | Completeness | Preserved Structure |
 |---|---|---:|---|---:|---:|---:|---:|:---:|---|
-| `construction_schedule.xer` | Primavera P6 (.xer) | 13,370 B | `airgap-engine/extractors.py` | **4.327** | 5.230 | 3.951 | 3.2 MB/s | **5/5 (100.0%)** | 8 WBS, 60 tasks, 65 predecessors, 10 resources |
-| `network_architecture.vsdx` | Microsoft Visio (.vsdx) | 4,028 B | `airgap-engine/extractors.py` | **1.639** | 3.688 | 1.913 | 2.0 MB/s | **3/3 (100.0%)** | 2 pages, 18 nodes, 20 graph connectors |
-| `financial_ledger.ods` | OpenDocument Calc (.ods) | 3,954 B | `airgap-engine/extractors.py` | **5.109** | 7.213 | 5.290 | 0.7 MB/s | **3/3 (100.0%)** | 3 sheets, 75 rows, 488 typed cells |
-| `legal_brief.rtf` | Rich Text Legal Brief (.rtf) | 5,128 B | `airgap-engine/extractors.py` | **6.080** | 7.721 | 5.760 | 0.8 MB/s | **3/3 (100.0%)** | 6 sections, 6-row exhibit table, CP1252/§ escapes |
-| `irs_fire_1099.txt` | IRS FIRE Pub 1220 (.txt) | 21,808 B | `airgap-engine/extractors.py` | **2.228** | 3.638 | 2.293 | 9.1 MB/s | **5/5 (100.0%)** | 29×750B records, 25 payees, $201,509.00 tie-out |
-| `ediscovery_thread.eml` | RFC 5322 eDiscovery (.eml) | 5,311 B | `airgap-engine/extractors.py` | **7.830** | 11.882 | 7.987 | 0.6 MB/s | **3/3 (100.0%)** | 7 headers, 3 thread turns, 2 MIME attachments |
+| `construction_schedule.xer` | Primavera P6 (.xer) | 13,370 B | `airgap-engine/extractors.py` | **16.891** | 20.239 | 17.087 | 0.8 MB/s | **5/5 (100.0%)** | 8 WBS, 60 tasks, 65 predecessors, 10 resources |
+| `network_architecture.vsdx` | Microsoft Visio (.vsdx) | 4,028 B | `airgap-engine/extractors.py` | **7.366** | 8.730 | 7.429 | 0.5 MB/s | **3/3 (100.0%)** | 2 pages, 18 nodes, 20 graph connectors |
+| `financial_ledger.ods` | OpenDocument Calc (.ods) | 3,954 B | `airgap-engine/extractors.py` | **12.099** | 14.981 | 12.500 | 0.3 MB/s | **3/3 (100.0%)** | 3 sheets, 75 rows, 488 typed cells |
+| `legal_brief.rtf` | Rich Text Legal Brief (.rtf) | 5,128 B | `airgap-engine/extractors.py` | **7.045** | 7.976 | 6.701 | 0.7 MB/s | **3/3 (100.0%)** | 6 sections, 6-row exhibit table, CP1252/§ escapes |
+| `irs_fire_1099.txt` | IRS FIRE Pub 1220 (.txt) | 21,808 B | `airgap-engine/extractors.py` | **6.166** | 7.298 | 6.145 | 3.4 MB/s | **5/5 (100.0%)** | 29×750B records, 25 payees, $201,509.00 tie-out |
+| `ediscovery_thread.eml` | RFC 5322 eDiscovery (.eml) | 5,311 B | `airgap-engine/extractors.py` | **6.372** | 8.899 | 6.571 | 0.8 MB/s | **3/3 (100.0%)** | 7 headers, 3 thread turns, 2 MIME attachments |
 
 ### Structural Audit Breakdown
 
 - **`construction_schedule.xer`** (`11,623` B Markdown output): PASS WBS Nodes: 8/8 · PASS Tasks Extracted: 60/60 · PASS Predecessors: 65/65 · PASS Resources (RSRC): 10/10 · PASS Critical Schedule Data: Tasks & WBS intact
-- **`network_architecture.vsdx`** (`4,860` B Markdown output): PASS Pages: 2/2 · PASS Shapes & Labeled Nodes: 38/38 shapes · PASS Graph Connectors: 20/20
+- **`network_architecture.vsdx`** (`6,706` B Markdown output): PASS Pages: 2/2 · PASS Shapes & Labeled Nodes: 38/38 shapes · PASS Graph Connectors: 20/20
 - **`financial_ledger.ods`** (`9,155` B Markdown output): PASS Sheets: 3/3 · PASS Rows: 75/75 · PASS Typed Cells: 488/488
 - **`legal_brief.rtf`** (`3,903` B Markdown output): PASS Legal Sections: 6/6 · PASS Exhibit Table Rows: 6/6 · PASS Section Symbol (§): CP1252/§ decoded
-- **`irs_fire_1099.txt`** (`5,099` B Markdown output): PASS 750-Byte Fixed Width: 0 length warnings · PASS Payee B-Records: 25/25 · PASS Box 1 Control Tie-Out: $201,509.00 · PASS T/A/B/C/F Record Match: Payer & Payee counts match · PASS Leading-Zero ZIPs: 02108, 07030 preserved
+- **`irs_fire_1099.txt`** (`5,095` B Markdown output): PASS 750-Byte Fixed Width: 0 length warnings · PASS Payee B-Records: 25/25 · PASS Box 1 Control Tie-Out: $201,509.00 · PASS T/A/B/C/F Record Match: Payer & Payee counts match · PASS Leading-Zero ZIPs: 02108, 07030 preserved
 - **`ediscovery_thread.eml`** (`2,296` B Markdown output): PASS RFC 5322 Headers: 6 core headers extracted · PASS Multi-Turn Thread: 3/3 thread messages preserved · PASS MIME Attachments: 2/2 with SHA-256
 
 ---
@@ -71,4 +71,41 @@ All synthetic test fixtures use 100% fictional company names, zero-PII dummy TIN
 
 ---
 
-*© 2026 Taurus Silver LLC (DBA VergeDocs) · https://vergedocs.com · support@vergedocs.com*
+*© 2026 VergeDocs · https://vergedocs.com · support@vergedocs.com*
+
+---
+
+## 5. 60-Fixture Real-World & Adversarial Corpus Benchmark
+
+**Measured On:** `2026-12-09 07:02:51 UTC` · Corpus: `./corpus_60/` (`60` fixtures: `42` clean across all 19 formats + `.msg`, `18` adversarial)
+
+- **Clean Multi-Format Accuracy:** `42 / 42` (`100.0%`)
+- **Adversarial Zero-Crash / Graceful-Rejection Rate:** `18 / 18` (`100.0%`, `0` unhandled crashes)
+- **Aggregate Latency:** `p50 = 0.570 ms` · `p95 = 4.688 ms` · `mean = 1.374 ms`
+- **Peak RSS Memory Delta:** `3.043 MB` (`psutil`)
+- **Leftover Temp Files:** `0`
+
+### Adversarial Fixture Handling Summary
+
+| Fixture | Category / Type | Expected | Actual | Error Code | p50 (ms) |
+|---|---|---|---|---|---:|
+| `43_adv_corrupt_header.mpp` | `mpp` | `reject_gracefully` | `rejected` | `parse_error` | 0.103 |
+| `44_adv_corrupt_header.pub` | `pub` | `reject_gracefully` | `rejected` | `parse_error` | 0.049 |
+| `45_adv_corrupt_header.mdb` | `mdb` | `reject_gracefully` | `rejected` | `parse_error` | 0.040 |
+| `46_adv_truncated.accdb` | `accdb` | `reject_gracefully` | `rejected` | `parse_error` | 0.037 |
+| `47_adv_corrupt_header.wpd` | `wpd` | `reject_gracefully` | `rejected` | `parse_error` | 0.069 |
+| `48_adv_corrupt_header.pst` | `pst` | `reject_gracefully` | `rejected` | `parse_error` | 0.051 |
+| `49_adv_encrypted.wpd` | `wpd` | `reject_gracefully` | `rejected` | `encrypted_document` | 0.063 |
+| `50_adv_zip_bomb.vsdx.adv_bin` | `vsdx` | `reject_gracefully` | `rejected` | `zip_bomb_detected` | 0.066 |
+| `51_adv_zip_too_many_entries.docx.adv_bin` | `docx` | `reject_gracefully` | `rejected` | `zip_too_many_entries` | 11.124 |
+| `52_adv_zip_path_traversal.zip.adv_bin` | `zip_batch` | `reject_gracefully` | `rejected` | `path_traversal_detected` | 0.113 |
+| `53_adv_malformed_ole2_fat.mpp` | `mpp` | `reject_gracefully` | `rejected` | `parse_error` | 0.084 |
+| `54_adv_malformed_zip.docx.adv_bin` | `docx` | `reject_gracefully` | `rejected` | `invalid_archive` | 0.040 |
+| `55_adv_malformed_xer.xer` | `xer` | `reject_gracefully` | `rejected` | `parse_error` | 0.030 |
+| `56_adv_malformed_fire.fire` | `fire` | `reject_gracefully` | `rejected` | `parse_error` | 0.040 |
+| `57_adv_malformed_rtf.rtf` | `rtf` | `reject_gracefully` | `rejected` | `parse_error` | 0.026 |
+| `58_adv_deeply_nested_xml.docx` | `docx` | `safe_no_crash` | `ok` | `-` | 0.672 |
+| `59_adv_invalid_utf8_unicode.csv` | `csv` | `safe_no_crash` | `ok` | `-` | 0.480 |
+| `60_adv_truncated_ods.ods.adv_bin` | `ods` | `reject_gracefully` | `rejected` | `parse_error` | 0.083 |
+
+*© 2026 VergeDocs · https://vergedocs.com · support@vergedocs.com*

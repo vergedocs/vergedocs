@@ -1,6 +1,6 @@
 # Live B2B Buying-Intent Radar — Dec 2026 / Jan 2027 Deadlines (VergeDocs)
 
-**Research Snapshot:** December 8, 2026 · **Brand:** VergeDocs (`https://vergedocs.com` · Operated by **Taurus Silver LLC** · `support@vergedocs.com`)  
+**Research Snapshot:** December 8, 2026 · **Brand:** VergeDocs (`https://vergedocs.com` · © 2026 VergeDocs · `support@vergedocs.com`)  
 **Scope:** Real, active B2B buyer pain signals across `r/sysadmin`, `r/msp`, `r/Office365`, `r/taxpros`, `r/accounting`, `r/Bookkeeping`, `r/nonprofit`, `r/k12sysadmin`, `r/microsoftoffice`, Spiceworks, and Microsoft Tech Community.  
 **Rule:** Zero cold emailing or spam. Use this radar to mirror exact buyer language in paid search ads, landing pages, YouTube titles, and opt-in community answers.
 

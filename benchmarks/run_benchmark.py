@@ -663,7 +663,7 @@ def run_suite() -> dict[str, Any]:
 
     return {
         "brand": "VergeDocs",
-        "legal_entity": "Taurus Silver LLC",
+        "legal_entity": "VergeDocs",
         "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
         "environment": {
             "python": platform.python_version(),
@@ -760,7 +760,7 @@ def render_markdown(data: dict[str, Any]) -> str:
         "",
         "---",
         "",
-        "*© 2026 Taurus Silver LLC (DBA VergeDocs) · https://vergedocs.com · support@vergedocs.com*",
+        "*© 2026 VergeDocs · https://vergedocs.com · support@vergedocs.com*",
         "",
     ])
     return "\n".join(lines)
@@ -1367,7 +1367,7 @@ def render_html(data: dict[str, Any]) -> str:
   </main>
 
   <footer>
-    &copy; 2026 Taurus Silver LLC (DBA VergeDocs) &middot; vergedocs.com &middot; api.vergedocs.com &middot; support@vergedocs.com &middot; github.com/vergedocs
+    &copy; 2026 VergeDocs &middot; vergedocs.com &middot; api.vergedocs.com &middot; support@vergedocs.com &middot; github.com/vergedocs
   </footer>
 </body>
 </html>

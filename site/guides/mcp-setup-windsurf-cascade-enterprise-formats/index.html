@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Configure VergeDocs MCP Server in Windsurf Cascade — VergeDocs</title>
+  <meta name="description" content="Enable Windsurf Cascade to parse legacy enterprise files (.xer, .vsdx, .ods, .xps, .mpp, .pst) natively via VergeDocs zero-dependency stdio MCP.">
+  <link rel="canonical" href="https://vergedocs.com/guides/mcp-setup-windsurf-cascade-enterprise-formats/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="Configure VergeDocs MCP Server in Windsurf Cascade — VergeDocs">
+  <meta property="og:description" content="Enable Windsurf Cascade to parse legacy enterprise files (.xer, .vsdx, .ods, .xps, .mpp, .pst) natively via VergeDocs zero-dependency stdio MCP.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://vergedocs.com/guides/mcp-setup-windsurf-cascade-enterprise-formats/">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/portals.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Configure VergeDocs MCP Server in Windsurf Cascade — VergeDocs",
+  "description": "Enable Windsurf Cascade to parse legacy enterprise files (.xer, .vsdx, .ods, .xps, .mpp, .pst) natively via VergeDocs zero-dependency stdio MCP.",
+  "datePublished": "2026-12-09",
+  "dateModified": "2026-12-09",
+  "url": "https://vergedocs.com/guides/mcp-setup-windsurf-cascade-enterprise-formats/",
+  "author": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Does Windsurf (Cascade) need a paid VergeDocs API key to run MCP?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. All 13 MIT Open Core formats run locally for free with zero API key."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What happens if I pass an .mpp or .pst file without setting VERGEDOCS_URL?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The MCP tool returns a clear structured message explaining that `.mpp`/`.pst`/`.mdb`/`.pub`/`.wpd` require a local Airgap container or VergeDocs Cloud API URL."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Where can I inspect full MCP tool schemas?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "See `/docs/` for complete `list_formats` and `extract_document` JSON-RPC schemas."
+      }
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://vergedocs.com/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Technical Guides",
+      "item": "https://vergedocs.com/guides/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Mcp Setup Windsurf Cascade Enterprise Formats",
+      "item": "https://vergedocs.com/guides/mcp-setup-windsurf-cascade-enterprise-formats/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/playground/">Playground</a></li>
+          <li><a href="/formats/">Formats</a></li>
+          <li><a href="/solutions/">Solutions</a></li>
+          <li><a href="/docs/">Docs</a></li>
+          <li><a href="/security/">Security</a></li>
+          <li><a href="/roi/">ROI</a></li>
+          <li><a href="/benchmarks/">Benchmarks</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/playground/">Playground</a></li>
+        <li><a href="/formats/">Formats</a></li>
+        <li><a href="/solutions/">Solutions</a></li>
+        <li><a href="/docs/">Docs</a></li>
+        <li><a href="/security/">Security</a></li>
+        <li><a href="/roi/">ROI</a></li>
+        <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+      </ul>
+      <div class="vd-btn-row" style="margin-top:0;">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/guides/">Technical Guides</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Mcp Setup Windsurf Cascade Enterprise Formats</span></nav>
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>MCP Client Setup · Windsurf (Cascade) &middot; 4 min setup guide</span>
+        <h1 class="vd-h1">Enable legacy file parsing in <code>Windsurf Cascade</code> via VergeDocs MCP.</h1>
+        <p class="vd-lead">Windsurf&#x27;s Cascade agent supports standard stdio MCP servers through <code class="vd-inline-code">mcp_config.json</code>. Attach VergeDocs once so engineers can query schedules, diagrams, and mail archives without leaving the editor.</p>
+        <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--primary" href="/docs/">Read Full MCP Docs &rarr;</a>
+          <a class="vd-btn vd-btn--outline-light" href="/airgap/">Deploy Airgap VPC</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-callout" style="margin-bottom:40px;max-width:860px;">
+          <strong>Zero-Dependency Stdio MCP:</strong> Configure ~/.codeium/windsurf/mcp_config.json with zero external packages. Open Core works offline for 13 formats; set VERGEDOCS_URL for all 19 formats via Airgap.
+        </div>
+
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Step-by-Step Procedure</span>
+          <h2 class="vd-h2">Implementation walkthrough &amp; commands.</h2>
+        </div>
+        <ol class="vd-step-list" style="max-width:860px;">
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">01</span>
+              <h3 class="vd-h3">Ensure Python 3.10+ or Node.js 18+ is available</h3>
+            </div>
+            <p>Use <code class="vd-inline-code">pip install vergedocs</code> for Python environments or <code class="vd-inline-code">npx -y vergedocs mcp</code> for zero-install Node.js setups.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Step 01 Command / Config</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#guide-step-1">Copy</button>
+              </div>
+              <pre id="guide-step-1"><code>pip install vergedocs
+# Or verify Node.js npx zero-install runner:
+npx -y vergedocs formats</code></pre>
+            </div>
+          </li>
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">02</span>
+              <h3 class="vd-h3">Add VergeDocs to Windsurf (Cascade) MCP configuration</h3>
+            </div>
+            <p>Edit <code class="vd-inline-code">~/.codeium/windsurf/mcp_config.json</code> and add the server definition below.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Step 02 Command / Config</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#guide-step-2">Copy</button>
+              </div>
+              <pre id="guide-step-2"><code>{
+  &quot;mcpServers&quot;: {
+    &quot;vergedocs&quot;: {
+      &quot;command&quot;: &quot;npx&quot;,
+      &quot;args&quot;: [&quot;-y&quot;, &quot;vergedocs&quot;, &quot;mcp&quot;]
+    }
+  }
+}</code></pre>
+            </div>
+          </li>
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">03</span>
+              <h3 class="vd-h3">Verify `list_formats` and `extract_document` tool discovery</h3>
+            </div>
+            <p>Reload Windsurf (Cascade) and verify the agent sees both <code class="vd-inline-code">list_formats</code> and <code class="vd-inline-code">extract_document</code> tools.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Step 03 Command / Config</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#guide-step-3">Copy</button>
+              </div>
+              <pre id="guide-step-3"><code># Prompt your agent:
+# &quot;Call list_formats on the vergedocs MCP server, then extract
+#  sample_schedule.xer and list critical path activities.&quot; </code></pre>
+            </div>
+          </li>
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">04</span>
+              <h3 class="vd-h3">Enforce local privacy and PII masking defaults</h3>
+            </div>
+            <p>Keep <code class="vd-inline-code">VERGEDOCS_URL</code> bound to <code class="vd-inline-code">127.0.0.1</code> or an internal VPC host; IRS FIRE 1099 TINs are automatically masked (<code class="vd-inline-code">***-**-XXXX</code>) before entering LLM context.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Step 04 Command / Config</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#guide-step-4">Copy</button>
+              </div>
+              <pre id="guide-step-4"><code># Confirm local stdio MCP JSON-RPC handshake directly
+echo &#x27;{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:1,&quot;method&quot;:&quot;tools/list&quot;}&#x27; | vergedocs mcp</code></pre>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Production Readiness</span>
+          <h2 class="vd-h2">Verification &amp; troubleshooting checklist.</h2>
+        </div>
+        <div class="vd-card" style="max-width:860px;">
+          <ul class="vd-list" style="margin-top:0;">
+            <li><code class="vd-inline-code">~/.codeium/windsurf/mcp_config.json</code> valid JSON with no trailing commas.</li>
+            <li><code class="vd-inline-code">list_formats</code> tool visible inside MCP client tool inspector.</li>
+            <li>Local Open Core formats parse with zero external network traffic.</li>
+            <li>Optional <code class="vd-inline-code">VERGEDOCS_URL</code> points to loopback/VPC Airgap for <code class="vd-inline-code">.mpp</code>/<code class="vd-inline-code">.pst</code>/<code class="vd-inline-code">.mdb</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Technical FAQ</span>
+          <h2 class="vd-h2">Frequently asked engineering questions.</h2>
+        </div>
+        <div class="vd-faq-list">
+          <details class="vd-faq-item" open>
+            <summary>Does Windsurf (Cascade) need a paid VergeDocs API key to run MCP?</summary>
+            <div class="vd-faq-body"><p>No. All 13 MIT Open Core formats run locally for free with zero API key.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>What happens if I pass an .mpp or .pst file without setting VERGEDOCS_URL?</summary>
+            <div class="vd-faq-body"><p>The MCP tool returns a clear structured message explaining that <code class="vd-inline-code">.mpp</code>/<code class="vd-inline-code">.pst</code>/<code class="vd-inline-code">.mdb</code>/<code class="vd-inline-code">.pub</code>/<code class="vd-inline-code">.wpd</code> require a local Airgap container or VergeDocs Cloud API URL.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>Where can I inspect full MCP tool schemas?</summary>
+            <div class="vd-faq-body"><p>See <code class="vd-inline-code">/docs/</code> for complete <code class="vd-inline-code">list_formats</code> and <code class="vd-inline-code">extract_document</code> JSON-RPC schemas.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Continue Exploring</span>
+          <h2 class="vd-h2">Related formats, solutions, and rescue guides.</h2>
+        </div>
+        <div class="vd-grid-3">
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">Master MCP Setup Guide</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/guides/mcp-server-legacy-enterprise-documents/">Read reference &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">Documentation Portal</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/docs/">Read reference &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">Live Browser Playground</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/playground/">Read reference &rarr;</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section class="vd-section vd-section--cypress">
+      <div class="vd-container">
+        <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
+          <span class="vd-eyebrow">Ready to Deploy</span>
+          <h2 class="vd-h2">Run cleanly on your own hardware or private VPC.</h2>
+          <p class="vd-lead">Need purchase-order invoicing, offline Ed25519 Airgap keys, or volume desktop licenses? Reach billing@vergedocs.com directly.</p>
+          <div class="vd-btn-row" style="justify-content:center;">
+            <a class="vd-btn vd-btn--primary" href="/docs/">Read Full MCP Docs</a>
+            <a class="vd-btn vd-btn--outline-light" href="/airgap/">Deploy Airgap VPC</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <div class="vd-footer-grid">
+        <div>
+          <a class="vd-brand" href="/">
+            <img src="/assets/vergedocs-mark-dark.svg" alt="" width="24" height="24">
+            <span>VergeDocs</span>
+          </a>
+          <p class="vd-footer-note">
+            Precision document parsing, zero-egress Airgap VPC containers, and local migration tools for legacy enterprise file formats.
+          </p>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Platform &amp; Portals</h4>
+          <ul>
+            <li><a href="/playground/">Live Playground</a></li>
+            <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/security/">Security &amp; Trust</a></li>
+            <li><a href="/docs/">Documentation</a></li>
+            <li><a href="/roi/">ROI Calculator</a></li>
+            <li><a href="/benchmarks/">Benchmarks</a></li>
+            <li><a href="/pricing/">All Pricing</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Solutions &amp; Directories</h4>
+          <ul>
+            <li><a href="/formats/">Format Directory</a></li>
+            <li><a href="/solutions/">Industry Solutions</a></li>
+            <li><a href="/guides/">Technical Guides</a></li>
+            <li><a href="/compare/">Parser Comparisons</a></li>
+            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Migration Tools &amp; Legal</h4>
+          <ul>
+            <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+            <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+            <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="mailto:support@vergedocs.com">support@vergedocs.com</a></li>
+            <li><a href="mailto:billing@vergedocs.com">billing@vergedocs.com</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="vd-footer-bottom">
+        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>vergedocs.com &middot; api.vergedocs.com</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

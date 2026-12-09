@@ -1,0 +1,40 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "vergedocs-airgap.fullname" . }}-zero-egress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vergedocs-airgap.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "vergedocs-airgap.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            {{- if .Values.networkPolicy.namespaceSelector }}
+            {{- toYaml .Values.networkPolicy.namespaceSelector | nindent 12 }}
+            {{- else }} {}
+            {{- end }}
+          podSelector:
+            matchLabels:
+              {{ .Values.networkPolicy.ingressClientLabelKey }}: {{ .Values.networkPolicy.ingressClientLabelValue | quote }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.service.targetPort }}
+    {{- if .Values.networkPolicy.allowPrometheusScrape }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.prometheusNamespaceLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.service.targetPort }}
+    {{- end }}
+  # Strict default-deny outbound: zero egress connections (including DNS and internet).
+  egress: []
+{{- end }}

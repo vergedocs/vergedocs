@@ -24,6 +24,13 @@ from pathlib import Path
 import pytest
 
 import app_gui
+from audit_report import (
+    REPORT_TITLE,
+    build_migration_audit,
+    inspect_pub_file,
+    render_audit_html,
+    write_audit_report,
+)
 import cli
 from converter import (
     OLE2_MAGIC,
@@ -599,3 +606,120 @@ def test_gui_palette_and_honest_banners(ed25519_keypair: tuple[bytes, bytes]) ->
     assert "Solo" in lic_banner
     assert "Civic Library" in lic_banner
     assert "Perpetual" in lic_banner
+
+
+# ---------------------------------------------------------------------------
+# 7. Microsoft Publisher Oct 2026 EOL Migration Audit Report
+# ---------------------------------------------------------------------------
+
+
+def test_eol_migration_audit_report_html_and_cli(
+    tmp_path: Path,
+    ed25519_keypair: tuple[bytes, bytes],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    priv_pem, pub_pem = ed25519_keypair
+    token = issue_license(priv_pem, holder="Audit District", tier="team")
+    gate = LicenseGate(license_token=token, public_key=pub_pem)
+
+    src = tmp_path / "pub_audit_src"
+    dst = tmp_path / "pub_audit_out"
+
+    # File 1: 4 pages, 9 frames, PNG + JPEG embedded media, Calibri + Agency FB + Arial fonts
+    png_stub = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRfake-pngIEND\xaeB`\x82"
+    jpg_stub = b"\xff\xd8\xff\xe0fake-jpeg\xff\xd9"
+    _write_valid_pub(
+        src / "2026" / "brochure.pub",
+        body=(
+            b"PAGES=4 FRAMES=9 Quill CONTENTS Calibri Agency FB Arial "
+            + png_stub
+            + jpg_stub
+        ),
+    )
+
+    # File 2: UTF-16LE font name ("Cambria") + GIF + 2 pages
+    gif_stub = b"GIF89a\x01\x00\x01\x00\x00\x00;"
+    _write_valid_pub(
+        src / "newsletter.pub",
+        body=(
+            b"PAGES=2 FRAMES=5 "
+            + "Cambria".encode("utf-16-le")
+            + b" "
+            + gif_stub
+        ),
+    )
+
+    # File 3: Corrupt 0-byte file
+    (src / "broken.pub").parent.mkdir(parents=True, exist_ok=True)
+    (src / "broken.pub").write_bytes(b"")
+
+    # Run conversion first
+    batch_res = convert_folder(src, dst, formats=("pdf",), license_gate=gate, engine=MockConversionEngine())
+    assert batch_res.converted_count == 2
+    assert batch_res.skipped_corrupt_count == 1
+
+    # Inspect individual file directly
+    single = inspect_pub_file(src / "2026" / "brochure.pub")
+    assert single.valid_ole2 is True
+    assert single.page_count == 4
+    assert single.frame_count == 9
+    assert single.media_count == 2
+    assert {m.media_type for m in single.embedded_media} == {"PNG", "JPEG"}
+    assert "Calibri" in single.fonts_detected
+    assert "Agency FB" in single.fonts_detected
+    assert {mf.font for mf in single.missing_font_fallbacks} == {"Calibri", "Agency FB"}
+
+    # Build combined executive audit
+    summary = build_migration_audit(src, batch_result=batch_res)
+    assert summary.title == REPORT_TITLE == "Microsoft Publisher Oct 2026 EOL Migration Audit Report"
+    assert summary.total_files == 3
+    assert summary.valid_files == 2
+    assert summary.corrupt_files == 1
+    assert summary.total_pages == 6
+    assert summary.total_frames == 14
+    assert summary.total_embedded_media == 3
+    assert summary.media_by_type == {"GIF": 1, "JPEG": 1, "PNG": 1}
+    assert {mf.font for mf in summary.missing_font_fallbacks} == {"Calibri", "Agency FB", "Cambria"}
+    assert summary.status_counts == {"converted": 2, "skipped_corrupt": 1}
+
+    audit_html_path = write_audit_report(dst / "eol-audit.html", summary)
+    html_text = audit_html_path.read_text(encoding="utf-8")
+    assert "Microsoft Publisher Oct 2026 EOL Migration Audit Report" in html_text
+    assert "2026/brochure.pub" in html_text
+    assert "Carlito" in html_text  # Calibri fallback
+    assert "Caladea" in html_text  # Cambria fallback
+    assert "Liberation Sans Narrow" in html_text  # Agency FB fallback
+    assert "converted" in html_text
+    assert "skipped_corrupt" in html_text
+    assert "<script src=" not in html_text.lower()
+    assert "VergeDocs" in html_text
+
+    # Test CLI `audit` subcommand and `convert --audit-html`
+    cli_html = tmp_path / "cli_audit.html"
+    rc_audit = cli.main(["audit", str(src), "--out", str(cli_html), "--json"])
+    assert rc_audit == cli.EXIT_OK
+    audit_json = json.loads(capsys.readouterr().out)
+    assert audit_json["totals"]["total_pages"] == 6
+    assert cli_html.is_file()
+
+    cli_conv_html = tmp_path / "conv_audit.html"
+    rc_conv = cli.main(
+        [
+            "convert",
+            str(src),
+            str(tmp_path / "cli_dst"),
+            "--format",
+            "pdf",
+            "--license",
+            token,
+            "--audit-html",
+            str(cli_conv_html),
+            "--json",
+        ],
+        engine=MockConversionEngine(),
+        public_key=pub_pem,
+    )
+    assert rc_conv == cli.EXIT_OK
+    conv_json = json.loads(capsys.readouterr().out)
+    assert conv_json["audit_html_path"] == str(cli_conv_html)
+    assert cli_conv_html.is_file()

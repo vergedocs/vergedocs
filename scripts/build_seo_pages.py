@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Deterministic SEO, Format, Comparison & Technical Guide generator for VergeDocs.
+"""Deterministic SEO, Format, Solution, Copier, 1099 & Guide generator for VergeDocs.
 
-Generates 31 static HTML pages strictly inside C:\\work\\vergedocs\\site\\:
-  - 1 Hub page:         /formats/index.html
-  - 12 Format pages:    /formats/<slug>/index.html
-  - 8 Comparison pages: /compare/<slug>/index.html
-  - 10 Rescue guides:   /guides/<slug>/index.html
-And updates C:\\work\\vergedocs\\site\\sitemap.xml with all 41 canonical URLs.
+Generates 125 static HTML pages strictly inside C:\\work\\vergedocs\\site\\:
+  - 1 Formats hub + 12 Format deep-dives:     /formats/ & /formats/<slug>/
+  - 1 Compare hub + 8 Comparison pages:       /compare/ & /compare/<slug>/
+  - 1 Guides hub + 45 Technical guides:       /guides/ & /guides/<slug>/
+  - 1 Solutions hub + 6 Vertical pages:       /solutions/ & /solutions/<slug>/
+  - 1 Copiers hub + 30 M365 SMTP rescue pages:/copiers/ & /copiers/<slug>/
+  - 1 1099 hub + 18 FIRE-to-IRIS guides:      /1099/ & /1099/<slug>/
+And updates C:\\work\\vergedocs\\site\\sitemap.xml with 138 unique canonical URLs.
 
 Brand: VergeDocs (https://vergedocs.com, support@vergedocs.com, billing@vergedocs.com)
 """
@@ -17,9 +19,12 @@ import html
 import json
 from pathlib import Path
 
+from seo_data_1099 import GUIDES_1099
 from seo_data_compare import COMPARISONS
+from seo_data_copiers import COPIERS
 from seo_data_formats import FORMATS
 from seo_data_guides import GUIDES
+from seo_data_solutions import SOLUTIONS
 
 BASE_URL = "https://vergedocs.com"
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -32,12 +37,30 @@ EXISTING_SITEMAP_URLS: list[tuple[str, str, str]] = [
     ("/airgap/", "weekly", "0.9"),
     ("/benchmarks/", "weekly", "0.9"),
     ("/pricing/", "weekly", "0.9"),
+    ("/security/", "weekly", "0.9"),
+    ("/roi/", "monthly", "0.85"),
+    ("/docs/", "weekly", "0.9"),
     ("/tools/scan-relay/", "monthly", "0.85"),
     ("/tools/publisher-rescue/", "monthly", "0.85"),
     ("/tools/1099-converter/", "monthly", "0.85"),
     ("/privacy/", "yearly", "0.4"),
     ("/terms/", "yearly", "0.4"),
 ]
+
+FORMAT_WIDGET_EXT: dict[str, str] = {
+    "ms-project-mpp": "mpp",
+    "ms-publisher-pub": "pub",
+    "primavera-p6-xer": "xer",
+    "ms-visio-vsdx": "vsdx",
+    "ms-access-mdb": "mdb",
+    "ms-access-accdb": "accdb",
+    "outlook-pst": "pst",
+    "outlook-msg": "msg",
+    "wordperfect-wpd": "wpd",
+    "opendocument-ods": "ods",
+    "xps-oxps": "xps",
+    "irs-fire-1099": "1099",
+}
 
 
 def esc(text: str) -> str:
@@ -64,24 +87,29 @@ def json_ld_script(payload: dict) -> str:
 def render_header(active_path: str = "") -> str:
     nav_items = [
         ("/playground/", "Playground"),
-        ("/airgap/", "Airgap VPC"),
+        ("/formats/", "Formats"),
+        ("/solutions/", "Solutions"),
+        ("/docs/", "Docs"),
+        ("/security/", "Security"),
+        ("/roi/", "ROI"),
         ("/benchmarks/", "Benchmarks"),
-        ("/pricing/", "Pricing"),
-        ("/tools/scan-relay/", "Scan Relay"),
-        ("/tools/publisher-rescue/", "Publisher Rescue"),
-        ("/tools/1099-converter/", "1099 Converter"),
     ]
     desktop_links = "\n".join(
         f'          <li><a href="{href}"{" aria-current=\"page\"" if href == active_path else ""}>{esc(label)}</a></li>'
         for href, label in nav_items
     )
-    mobile_links = "\n".join(
-        [f'        <li><a href="/">Home</a></li>']
+    mobile_items = (
+        [("/", "Home")]
+        + nav_items
         + [
-            f'        <li><a href="{href}"{" aria-current=\"page\"" if href == active_path else ""}>{esc(label)}</a></li>'
-            for href, label in nav_items
+            ("/tools/scan-relay/", "Scan Relay"),
+            ("/tools/publisher-rescue/", "Publisher Rescue"),
+            ("/tools/1099-converter/", "1099 Converter"),
         ]
-        + ['        <li><a href="/formats/">Formats &amp; Guides</a></li>']
+    )
+    mobile_links = "\n".join(
+        f'        <li><a href="{href}"{" aria-current=\"page\"" if href == active_path else ""}>{esc(label)}</a></li>'
+        for href, label in mobile_items
     )
     return f"""  <header class="vd-header">
     <div class="vd-container vd-nav">
@@ -130,28 +158,34 @@ def render_footer() -> str:
           </p>
         </div>
         <div class="vd-footer-col">
-          <h4>Platform</h4>
+          <h4>Platform &amp; Portals</h4>
           <ul>
             <li><a href="/playground/">Live Playground</a></li>
-            <li><a href="/formats/">Formats &amp; Guides</a></li>
-            <li><a href="/pricing/#cloud">Cloud API + MCP</a></li>
             <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/security/">Security &amp; Trust</a></li>
+            <li><a href="/docs/">Documentation</a></li>
+            <li><a href="/roi/">ROI Calculator</a></li>
             <li><a href="/benchmarks/">Benchmarks</a></li>
-            <li><a href="/pricing/#suite">VergeDocs Suite</a></li>
             <li><a href="/pricing/">All Pricing</a></li>
           </ul>
         </div>
         <div class="vd-footer-col">
-          <h4>Migration Tools</h4>
+          <h4>Solutions &amp; Directories</h4>
+          <ul>
+            <li><a href="/formats/">Format Directory</a></li>
+            <li><a href="/solutions/">Industry Solutions</a></li>
+            <li><a href="/guides/">Technical Guides</a></li>
+            <li><a href="/compare/">Parser Comparisons</a></li>
+            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Migration Tools &amp; Legal</h4>
           <ul>
             <li><a href="/tools/scan-relay/">Scan Relay</a></li>
             <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
             <li><a href="/tools/1099-converter/">1099 Converter</a></li>
-          </ul>
-        </div>
-        <div class="vd-footer-col">
-          <h4>Company &amp; Legal</h4>
-          <ul>
             <li><a href="/privacy/">Privacy Policy</a></li>
             <li><a href="/terms/">Terms of Service</a></li>
             <li><a href="mailto:support@vergedocs.com">support@vergedocs.com</a></li>
@@ -176,9 +210,11 @@ def render_document(
     json_ld_blocks: list[dict],
     body_html: str,
     active_path: str = "",
+    extra_scripts: list[str] | None = None,
 ) -> str:
     canonical = f"{BASE_URL}{canonical_path}"
     ld_html = "\n".join(json_ld_script(b) for b in json_ld_blocks)
+    scripts_html = "\n".join(["  <script src=\"/assets/app.js\" defer></script>"] + (extra_scripts or []))
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -193,6 +229,7 @@ def render_document(
   <meta property="og:type" content="{esc(og_type)}">
   <meta property="og:url" content="{esc(canonical)}">
   <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/portals.css">
 {ld_html}
 </head>
 <body>
@@ -204,7 +241,7 @@ def render_document(
 
 {render_footer()}
 
-  <script src="/assets/app.js" defer></script>
+{scripts_html}
 </body>
 </html>
 """
@@ -295,7 +332,7 @@ def render_related_section(related_links: list[tuple[str, str]]) -> str:
       <div class="vd-container">
         <div class="vd-section-head">
           <span class="vd-eyebrow">Continue Exploring</span>
-          <h2 class="vd-h2">Related formats, comparisons, and rescue guides.</h2>
+          <h2 class="vd-h2">Related formats, solutions, and rescue guides.</h2>
         </div>
         <div class="vd-grid-3">
 {cards}
@@ -327,17 +364,42 @@ def render_bottom_cta(
     </section>"""
 
 
+def collection_ld_doc(title: str, description: str, canonical_path: str) -> dict:
+    return {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        "name": title,
+        "description": description,
+        "url": f"{BASE_URL}{canonical_path}",
+        "isPartOf": {"@type": "WebSite", "name": "VergeDocs", "url": BASE_URL},
+    }
+
+
+def tech_article_ld(title: str, description: str, canonical_path: str) -> dict:
+    return {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": title,
+        "description": description,
+        "datePublished": PUBLISHED_DATE,
+        "dateModified": PUBLISHED_DATE,
+        "url": f"{BASE_URL}{canonical_path}",
+        "author": {"@type": "Organization", "name": "VergeDocs", "url": BASE_URL},
+        "publisher": {"@type": "Organization", "name": "VergeDocs", "url": BASE_URL},
+    }
+
+
 # ---------------------------------------------------------------------------
-# 1. Hub Page (/formats/index.html)
+# 1. Formats Hub (/formats/index.html) & 12 Format Pages (/formats/<slug>/)
 # ---------------------------------------------------------------------------
 
 
 def build_hub_page() -> str:
     canonical_path = "/formats/"
-    title = "Formats, Comparisons & Technical Rescue Guides — VergeDocs"
+    title = "Formats, Comparisons, Solutions & Rescue Guides — VergeDocs"
     description = (
         "Complete technical directory of VergeDocs native enterprise format specs (.mpp, .xer, .vsdx, .pub, "
-        ".mdb, .accdb, .pst, .msg, .wpd, .ods, .xps, IRS FIRE 1099), parser comparisons, and IT rescue guides."
+        ".mdb, .accdb, .pst, .msg, .wpd, .ods, .xps, IRS FIRE 1099), industry solutions, copier guides, and 1099 mappings."
     )
 
     format_cards = "\n".join(
@@ -376,27 +438,27 @@ def build_hub_page() -> str:
               <a class="vd-link-arrow" href="/guides/{esc(g['slug'])}/">Open technical guide &rarr;</a>
             </div>
           </article>"""
-        for g in GUIDES
+        for g in GUIDES[:12]
     )
 
-    crumbs = [("Home", "/"), ("Formats & Guides", None)]
+    crumbs = [("Home", "/"), ("Formats & Specs", None)]
     body_html = f"""    <section class="vd-hero vd-hero--compact">
       <div class="vd-container">
 {render_breadcrumbs(crumbs)}
-        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Technical Reference Directory · 30 Deep Guides</span>
-        <h1 class="vd-h1">Enterprise Formats, Comparisons &amp; Rescue Guides.</h1>
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Technical Reference Directory &middot; {len(FORMATS) + len(COMPARISONS) + len(GUIDES) + len(SOLUTIONS) + len(COPIERS) + len(GUIDES_1099)} Reference Guides</span>
+        <h1 class="vd-h1">Enterprise Formats, Comparisons &amp; Rescue Directories.</h1>
         <p class="vd-lead">
-          Binary file specifications, honest head-to-head parser comparisons, and step-by-step migration playbooks for the proprietary formats that break standard AI pipelines and IT fleets.
+          Binary file specifications, honest head-to-head parser comparisons, industry blueprints, copier M365 SMTP rescue guides, and IRS 1099 FIRE-to-IRIS playbooks.
         </p>
         <div class="vd-btn-row">
           <a class="vd-btn vd-btn--primary" href="#formats">12 Format Specs</a>
-          <a class="vd-btn vd-btn--outline-light" href="#comparisons">8 Comparisons</a>
-          <a class="vd-btn vd-btn--outline-light" href="#guides">10 Rescue Guides</a>
+          <a class="vd-btn vd-btn--outline-light" href="/solutions/">6 Vertical Solutions</a>
+          <a class="vd-btn vd-btn--outline-light" href="/guides/">All {len(GUIDES)} Technical Guides</a>
         </div>
         <div class="vd-hero-meta">
-          <span><strong>Open Core:</strong> 13 Native Formats (MIT)</span>
-          <span><strong>Airgap VPC:</strong> 19 Total Formats · 0 Egress</span>
-          <span><strong>Desktop Tools:</strong> Scan Relay · Publisher Rescue · 1099</span>
+          <span><strong>Copiers:</strong> <a href="/copiers/" style="color:var(--vd-emerald);text-decoration:underline;">{len(COPIERS)} Brand Guides</a></span>
+          <span><strong>IRS 1099:</strong> <a href="/1099/" style="color:var(--vd-emerald);text-decoration:underline;">{len(GUIDES_1099)} FIRE/IRIS Guides</a></span>
+          <span><strong>Comparisons:</strong> <a href="/compare/" style="color:var(--vd-emerald);text-decoration:underline;">{len(COMPARISONS)} Head-to-Head</a></span>
         </div>
       </div>
     </section>
@@ -404,10 +466,10 @@ def build_hub_page() -> str:
     <section id="formats" class="vd-section">
       <div class="vd-container">
         <div class="vd-section-head">
-          <span class="vd-eyebrow">01 · Binary &amp; Structured Format Specifications</span>
-          <h2 class="vd-h2">12 legacy enterprise formats, decoded deterministically.</h2>
+          <span class="vd-eyebrow">01 &middot; Binary &amp; Structured Format Specifications</span>
+          <h2 class="vd-h2">{len(FORMATS)} legacy enterprise formats, decoded deterministically.</h2>
           <p class="vd-lead">
-            Exact magic headers, container structures, RAG failure modes, CLI/Docker examples, and structured JSON schemas for each supported format.
+            Exact magic headers, container structures, interactive format inspectors, RAG failure modes, and CLI/Docker examples.
           </p>
         </div>
         <div class="vd-grid-3">
@@ -419,10 +481,10 @@ def build_hub_page() -> str:
     <section id="comparisons" class="vd-section vd-section--white">
       <div class="vd-container">
         <div class="vd-section-head">
-          <span class="vd-eyebrow">02 · Honest Head-to-Head Comparisons</span>
+          <span class="vd-eyebrow">02 &middot; Honest Head-to-Head Comparisons</span>
           <h2 class="vd-h2">Where each tool shines — and where VergeDocs fits.</h2>
           <p class="vd-lead">
-            Straightforward engineering trade-offs with zero fabricated competitor benchmarks. Use PDF OCR tools where they shine, and VergeDocs where deterministic legacy parsing and zero-egress VPC execution matter.
+            Straightforward engineering trade-offs with zero fabricated competitor benchmarks.
           </p>
         </div>
         <div class="vd-grid-2">
@@ -434,11 +496,14 @@ def build_hub_page() -> str:
     <section id="guides" class="vd-section">
       <div class="vd-container">
         <div class="vd-section-head">
-          <span class="vd-eyebrow">03 · Error Resolution &amp; Migration Playbooks</span>
-          <h2 class="vd-h2">10 step-by-step enterprise rescue guides.</h2>
+          <span class="vd-eyebrow">03 &middot; Featured Error Resolution &amp; Migration Playbooks</span>
+          <h2 class="vd-h2">Featured enterprise rescue guides (45 total in library).</h2>
           <p class="vd-lead">
-            Copy-paste commands, PowerShell/Python checklists, and zero-cloud compliance architectures for urgent 2026 migrations and air-gapped AI pipelines.
+            Explore Publisher October 2026 EOL migrations, MCP client configs, AI framework wrappers, and air-gapped VPC blueprints.
           </p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--pine" href="/guides/">Browse All {len(GUIDES)} Technical Guides &rarr;</a>
+          </div>
         </div>
         <div class="vd-grid-2">
 {guide_cards}
@@ -454,33 +519,21 @@ def build_hub_page() -> str:
     secondary_cta=("Deploy Airgap VPC", "/airgap/"),
 )}"""
 
-    collection_ld = {
-        "@context": "https://schema.org",
-        "@type": "CollectionPage",
-        "name": title,
-        "description": description,
-        "url": f"{BASE_URL}{canonical_path}",
-        "isPartOf": {"@type": "WebSite", "name": "VergeDocs", "url": BASE_URL},
-    }
-
     return render_document(
         title=title,
         description=description,
         canonical_path=canonical_path,
         og_type="website",
-        json_ld_blocks=[collection_ld, breadcrumb_ld(crumbs, canonical_path)],
+        json_ld_blocks=[collection_ld_doc(title, description, canonical_path), breadcrumb_ld(crumbs, canonical_path)],
         body_html=body_html,
+        active_path="/formats/",
     )
-
-
-# ---------------------------------------------------------------------------
-# 2. Format Pages (/formats/<slug>/index.html)
-# ---------------------------------------------------------------------------
 
 
 def build_format_page(fmt: dict) -> str:
     canonical_path = f"/formats/{fmt['slug']}/"
-    crumbs = [("Home", "/"), ("Formats & Guides", "/formats/"), (fmt["short_name"], None)]
+    widget_ext = FORMAT_WIDGET_EXT[fmt["slug"]]
+    crumbs = [("Home", "/"), ("Formats & Specs", "/formats/"), (fmt["short_name"], None)]
 
     spec_items = "\n".join(
         f"""          <div class="vd-spec-item">
@@ -515,6 +568,19 @@ def build_format_page(fmt: dict) -> str:
         <div class="vd-spec-grid" aria-label="Binary and container specification summary">
 {spec_items}
         </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Interactive Format Inspector</span>
+          <h2 class="vd-h2">Inspect live {esc(fmt['short_name'])} extraction output.</h2>
+          <p class="vd-lead">
+            Preview structured metadata, table schemas, and RAG-ready Markdown output for {esc(fmt['ext'])} locally in your browser.
+          </p>
+        </div>
+        <div class="vd-format-widget" data-format="{esc(widget_ext)}"></div>
       </div>
     </section>
 
@@ -593,17 +659,78 @@ def build_format_page(fmt: dict) -> str:
         og_type="article",
         json_ld_blocks=[software_ld, faq_ld(fmt["faqs"]), breadcrumb_ld(crumbs, canonical_path)],
         body_html=body_html,
+        active_path="/formats/",
+        extra_scripts=['  <script src="/assets/format-widget.js" defer></script>'],
     )
 
 
 # ---------------------------------------------------------------------------
-# 3. Comparison Pages (/compare/<slug>/index.html)
+# 2. Comparisons Hub (/compare/) & 8 Comparison Pages (/compare/<slug>/)
 # ---------------------------------------------------------------------------
+
+
+def build_compare_hub_page() -> str:
+    canonical_path = "/compare/"
+    title = "VergeDocs Parser Comparisons — Head-to-Head Architecture Guides"
+    description = (
+        "Fair engineering comparisons between VergeDocs and LlamaParse, Unstructured, MarkItDown, IBM Docling, "
+        "Apache Tika, LibreOffice Headless, MPXJ, and SMTP2GO."
+    )
+    crumbs = [("Home", "/"), ("Comparisons", None)]
+    cards = "\n".join(
+        f"""          <article class="vd-card">
+            <span class="vd-card-tag">{esc(c['category'])}</span>
+            <h3 class="vd-h3">VergeDocs vs {esc(c['competitor'])}</h3>
+            <p>{esc(c['description'])}</p>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/compare/{esc(c['slug'])}/">Read comparison &rarr;</a>
+            </div>
+          </article>"""
+        for c in COMPARISONS
+    )
+    body_html = f"""    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+{render_breadcrumbs(crumbs)}
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Architecture Trade-Offs &middot; {len(COMPARISONS)} Comparisons</span>
+        <h1 class="vd-h1">Honest head-to-head parser &amp; relay comparisons.</h1>
+        <p class="vd-lead">
+          Every document stack has clear lanes. Compare VergeDocs against PDF OCR engines, JVM libraries, LibreOffice subprocesses, and cloud SMTP relays without marketing spin.
+        </p>
+        <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--primary" href="/benchmarks/">View Public Benchmarks &rarr;</a>
+          <a class="vd-btn vd-btn--outline-light" href="/formats/">Explore Format Specs</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-grid-2">
+{cards}
+        </div>
+      </div>
+    </section>
+
+{render_bottom_cta(
+    eyebrow="Reproducible Benchmarks",
+    heading="Verify extraction invariants on your own files.",
+    lead="Test Primavera .xer, IRS FIRE 1099, and .eml locally in the Playground or run our open benchmark corpus.",
+    primary_cta=("Try Live Playground", "/playground/"),
+    secondary_cta=("Deploy Airgap VPC", "/airgap/"),
+)}"""
+    return render_document(
+        title=title,
+        description=description,
+        canonical_path=canonical_path,
+        og_type="website",
+        json_ld_blocks=[collection_ld_doc(title, description, canonical_path), breadcrumb_ld(crumbs, canonical_path)],
+        body_html=body_html,
+    )
 
 
 def build_compare_page(cmp: dict) -> str:
     canonical_path = f"/compare/{cmp['slug']}/"
-    crumbs = [("Home", "/"), ("Formats & Guides", "/formats/#comparisons"), (f"vs {cmp['competitor']}", None)]
+    crumbs = [("Home", "/"), ("Comparisons", "/compare/"), (f"vs {cmp['competitor']}", None)]
 
     comp_bullets = "\n".join(f"              <li>{render_inline_code(item)}</li>" for item in cmp["competitor_shines"])
     vd_bullets = "\n".join(f"              <li>{render_inline_code(item)}</li>" for item in cmp["vergedocs_wins"])
@@ -713,37 +840,84 @@ def build_compare_page(cmp: dict) -> str:
     secondary_cta=cmp["secondary_cta"],
 )}"""
 
-    article_ld = {
-        "@context": "https://schema.org",
-        "@type": "TechArticle",
-        "headline": cmp["title"],
-        "description": cmp["description"],
-        "datePublished": PUBLISHED_DATE,
-        "dateModified": PUBLISHED_DATE,
-        "url": f"{BASE_URL}{canonical_path}",
-        "author": {"@type": "Organization", "name": "VergeDocs", "url": BASE_URL},
-        "publisher": {"@type": "Organization", "name": "VergeDocs", "url": BASE_URL},
-    }
-
     return render_document(
         title=cmp["title"],
         description=cmp["description"],
         canonical_path=canonical_path,
         og_type="article",
-        json_ld_blocks=[article_ld, faq_ld(cmp["faqs"]), breadcrumb_ld(crumbs, canonical_path)],
+        json_ld_blocks=[tech_article_ld(cmp["title"], cmp["description"], canonical_path), faq_ld(cmp["faqs"]), breadcrumb_ld(crumbs, canonical_path)],
         body_html=body_html,
     )
 
 
 # ---------------------------------------------------------------------------
-# 4. Technical Rescue & Migration Guides (/guides/<slug>/index.html)
+# 3. Guides Hub (/guides/) & 45 Technical Guides (/guides/<slug>/)
 # ---------------------------------------------------------------------------
+
+
+def build_guides_hub_page() -> str:
+    canonical_path = "/guides/"
+    title = f"Technical Rescue, Publisher EOL, MCP & RAG Guides ({len(GUIDES)}) — VergeDocs"
+    description = (
+        "Complete library of 45 step-by-step engineering playbooks: Publisher October 2026 EOL migrations, "
+        "MCP client setups (Claude, Cursor, Windsurf, VS Code, Cline), AI framework integrations, and Airgap RAG guides."
+    )
+    crumbs = [("Home", "/"), ("Technical Guides", None)]
+    guide_cards = "\n".join(
+        f"""          <article class="vd-card">
+            <span class="vd-card-tag">{esc(g['category'])}</span>
+            <h3 class="vd-h3">{esc(g['title'].replace(' — VergeDocs', ''))}</h3>
+            <p>{esc(g['description'])}</p>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/guides/{esc(g['slug'])}/">Open technical guide &rarr;</a>
+            </div>
+          </article>"""
+        for g in GUIDES
+    )
+    body_html = f"""    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+{render_breadcrumbs(crumbs)}
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Engineering Playbooks &middot; {len(GUIDES)} Guides</span>
+        <h1 class="vd-h1">Technical Rescue, Publisher EOL &amp; MCP Setup Guides.</h1>
+        <p class="vd-lead">
+          Copy-paste commands, MCP client configs, AI framework loaders, and zero-egress compliance architectures for 2026 enterprise migrations.
+        </p>
+        <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--primary" href="/docs/">View API &amp; MCP Docs &rarr;</a>
+          <a class="vd-btn vd-btn--outline-light" href="/formats/">Format Directory</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-grid-2">
+{guide_cards}
+        </div>
+      </div>
+    </section>
+
+{render_bottom_cta(
+    eyebrow="Specialized Directories",
+    heading="Need Copier 535.5.7.139 models or IRS 1099 box mappings?",
+    lead="Browse 30 brand/model M365 SMTP rescue guides or 18 IRS FIRE-to-IRIS mapping & rejection guides.",
+    primary_cta=("30 Copier Rescue Guides", "/copiers/"),
+    secondary_cta=("18 IRS 1099 Guides", "/1099/"),
+)}"""
+    return render_document(
+        title=title,
+        description=description,
+        canonical_path=canonical_path,
+        og_type="website",
+        json_ld_blocks=[collection_ld_doc(title, description, canonical_path), breadcrumb_ld(crumbs, canonical_path)],
+        body_html=body_html,
+    )
 
 
 def build_guide_page(guide: dict) -> str:
     canonical_path = f"/guides/{guide['slug']}/"
     short_crumb = guide["slug"].replace("-", " ").title()
-    crumbs = [("Home", "/"), ("Formats & Guides", "/formats/#guides"), (short_crumb, None)]
+    crumbs = [("Home", "/"), ("Technical Guides", "/guides/"), (short_crumb, None)]
 
     step_blocks = []
     for idx, (st_title, st_body, st_code) in enumerate(guide["steps"], start=1):
@@ -823,30 +997,573 @@ def build_guide_page(guide: dict) -> str:
     secondary_cta=guide["secondary_cta"],
 )}"""
 
-    article_ld = {
-        "@context": "https://schema.org",
-        "@type": "TechArticle",
-        "headline": guide["title"],
-        "description": guide["description"],
-        "datePublished": PUBLISHED_DATE,
-        "dateModified": PUBLISHED_DATE,
-        "url": f"{BASE_URL}{canonical_path}",
-        "author": {"@type": "Organization", "name": "VergeDocs", "url": BASE_URL},
-        "publisher": {"@type": "Organization", "name": "VergeDocs", "url": BASE_URL},
-    }
-
     return render_document(
         title=guide["title"],
         description=guide["description"],
         canonical_path=canonical_path,
         og_type="article",
-        json_ld_blocks=[article_ld, faq_ld(guide["faqs"]), breadcrumb_ld(crumbs, canonical_path)],
+        json_ld_blocks=[tech_article_ld(guide["title"], guide["description"], canonical_path), faq_ld(guide["faqs"]), breadcrumb_ld(crumbs, canonical_path)],
         body_html=body_html,
     )
 
 
 # ---------------------------------------------------------------------------
-# 5. Sitemap Builder (41 Canonical URLs)
+# 4. Solutions Hub (/solutions/) & 6 Vertical Solution Pages (/solutions/<slug>/)
+# ---------------------------------------------------------------------------
+
+
+def build_solutions_hub_page() -> str:
+    canonical_path = "/solutions/"
+    title = "Industry Solutions — Legal, Construction, Healthcare, Defense, Tax & MSP — VergeDocs"
+    description = (
+        "Sector-specific document parsing, zero-egress Airgap VPCs, and local migration blueprints for Legal eDiscovery, "
+        "Construction Scheduling, Healthcare, Defense ITAR, Accounting/1099, and MSP Copier Fleets."
+    )
+    crumbs = [("Home", "/"), ("Industry Solutions", None)]
+    cards = "\n".join(
+        f"""          <article class="vd-card">
+            <span class="vd-card-tag">{esc(s['category'])}</span>
+            <h3 class="vd-h3">{esc(s['industry'])}</h3>
+            <p>{esc(s['description'])}</p>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/solutions/{esc(s['slug'])}/">View vertical blueprint &rarr;</a>
+            </div>
+          </article>"""
+        for s in SOLUTIONS
+    )
+    body_html = f"""    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+{render_breadcrumbs(crumbs)}
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Industry Vertical Blueprints &middot; {len(SOLUTIONS)} Sectors</span>
+        <h1 class="vd-h1">Legacy document infrastructure tailored to your compliance posture.</h1>
+        <p class="vd-lead">
+          See how legal, capital-project, healthcare, defense, CPA, and MSP engineering teams deploy VergeDocs with clear data boundaries.
+        </p>
+        <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--primary" href="/security/">Review Security Posture &rarr;</a>
+          <a class="vd-btn vd-btn--outline-light" href="/roi/">Calculate ROI</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-grid-2">
+{cards}
+        </div>
+      </div>
+    </section>
+
+{render_bottom_cta(
+    eyebrow="Evaluate Offline or Estimate Savings",
+    heading="Model infrastructure savings or deploy an evaluation container today.",
+    lead="Zero cloud lock-in. Test Open Core free or request an offline Ed25519 Airgap evaluation key.",
+    primary_cta=("Open ROI Calculator", "/roi/"),
+    secondary_cta=("Deploy Airgap VPC", "/airgap/"),
+)}"""
+    return render_document(
+        title=title,
+        description=description,
+        canonical_path=canonical_path,
+        og_type="website",
+        json_ld_blocks=[collection_ld_doc(title, description, canonical_path), breadcrumb_ld(crumbs, canonical_path)],
+        body_html=body_html,
+        active_path="/solutions/",
+    )
+
+
+def build_solution_page(sol: dict) -> str:
+    canonical_path = f"/solutions/{sol['slug']}/"
+    crumbs = [("Home", "/"), ("Industry Solutions", "/solutions/"), (sol["industry"], None)]
+
+    spec_items = "\n".join(
+        f"""          <div class="vd-spec-item">
+            <span class="vd-spec-label">{esc(k)}</span>
+            <span class="vd-spec-val">{esc(v)}</span>
+          </div>"""
+        for k, v in sol["metrics"].items()
+    )
+
+    pain_cards = "\n".join(
+        f"""          <article class="vd-card">
+            <span class="vd-card-tag">Operational Bottleneck 0{idx}</span>
+            <h3 class="vd-h3">{esc(heading)}</h3>
+            <p>{render_inline_code(body)}</p>
+          </article>"""
+        for idx, (heading, body) in enumerate(sol["pain_points"], start=1)
+    )
+
+    step_blocks = []
+    for idx, (st_title, st_body, st_code) in enumerate(sol["workflow_steps"], start=1):
+        code_id = f"sol-step-{idx}"
+        step_blocks.append(
+            f"""          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">0{idx}</span>
+              <h3 class="vd-h3">{esc(st_title)}</h3>
+            </div>
+            <p>{render_inline_code(st_body)}</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Reference Command</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#{code_id}">Copy</button>
+              </div>
+              <pre id="{code_id}"><code>{esc(st_code)}</code></pre>
+            </div>
+          </li>"""
+        )
+    steps_html = "\n".join(step_blocks)
+
+    fmt_cards = "\n".join(
+        f"""          <article class="vd-card">
+            <span class="vd-card-tag">Core Format</span>
+            <h3 class="vd-h3">{esc(label)}</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="{esc(href)}">Inspect format spec &rarr;</a>
+            </div>
+          </article>"""
+        for label, href in sol["recommended_formats"]
+    )
+
+    body_html = f"""    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container vd-hero-grid">
+        <div>
+{render_breadcrumbs(crumbs)}
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>{esc(sol['category'])}</span>
+          <h1 class="vd-h1">{esc(sol['h1'])}</h1>
+          <p class="vd-lead">{render_inline_code(sol['lead'])}</p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--primary" href="{esc(sol['primary_cta'][1])}">{esc(sol['primary_cta'][0])} &rarr;</a>
+            <a class="vd-btn vd-btn--outline-light" href="{esc(sol['secondary_cta'][1])}">{esc(sol['secondary_cta'][0])}</a>
+          </div>
+        </div>
+        <div class="vd-spec-grid" aria-label="Sector deployment profile">
+{spec_items}
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Why Generic Pipelines Stall</span>
+          <h2 class="vd-h2">Domain challenges solved for {esc(sol['industry'])}.</h2>
+        </div>
+        <div class="vd-grid-3">
+{pain_cards}
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Deployment Blueprint</span>
+          <h2 class="vd-h2">Three steps to production inside your perimeter.</h2>
+        </div>
+        <ol class="vd-step-list" style="max-width:860px;">
+{steps_html}
+        </ol>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Recommended Format Specifications</span>
+          <h2 class="vd-h2">Key formats for {esc(sol['industry'])}.</h2>
+        </div>
+        <div class="vd-grid-3">
+{fmt_cards}
+        </div>
+      </div>
+    </section>
+
+{render_faqs_section(sol['faqs'])}
+{render_related_section(sol['related_links'])}
+{render_bottom_cta(
+    eyebrow="Deploy With Confidence",
+    heading="Start locally or request an offline Airgap VPC pilot.",
+    lead="Review our Security & Trust Center or compute TCO inside the interactive ROI Calculator.",
+    primary_cta=sol["primary_cta"],
+    secondary_cta=sol["secondary_cta"],
+)}"""
+
+    return render_document(
+        title=sol["title"],
+        description=sol["description"],
+        canonical_path=canonical_path,
+        og_type="article",
+        json_ld_blocks=[tech_article_ld(sol["title"], sol["description"], canonical_path), faq_ld(sol["faqs"]), breadcrumb_ld(crumbs, canonical_path)],
+        body_html=body_html,
+        active_path="/solutions/",
+    )
+
+
+# ---------------------------------------------------------------------------
+# 5. Copiers Hub (/copiers/) & 30 Brand/Model M365 SMTP Rescue Pages (/copiers/<slug>/)
+# ---------------------------------------------------------------------------
+
+
+def build_copiers_hub_page() -> str:
+    canonical_path = "/copiers/"
+    title = f"Fix M365 SMTP 535 5.7.139 on {len(COPIERS)} Copier & MFP Models — VergeDocs Scan Relay"
+    description = (
+        "Model-specific guides to fix Microsoft 365 Basic Auth retirement error 535 5.7.139 across Ricoh, Canon, HP, "
+        "Xerox, Konica Minolta, Brother, Kyocera, Sharp, Toshiba, Lexmark, and Epson MFPs using a local Graph OAuth 2.0 relay."
+    )
+    crumbs = [("Home", "/"), ("Copier Scan Rescue", None)]
+    cards = "\n".join(
+        f"""          <article class="vd-card">
+            <div class="vd-card-meta-row">
+              <span class="vd-pill-mono">{esc(c['brand'])}</span>
+              <span class="vd-pill-muted">535 5.7.139 Fix</span>
+            </div>
+            <h3 class="vd-h3">{esc(c['brand'])} {esc(c['models'])}</h3>
+            <p>{esc(c['symptom'])}</p>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/copiers/{esc(c['slug'])}/">Open model fix &rarr;</a>
+            </div>
+          </article>"""
+        for c in COPIERS
+    )
+    body_html = f"""    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+{render_breadcrumbs(crumbs)}
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>M365 SMTP Basic Auth Rescue &middot; {len(COPIERS)} Model Guides</span>
+        <h1 class="vd-h1">Fix Microsoft 365 <code>535 5.7.139</code> across every office copier fleet.</h1>
+        <p class="vd-lead">
+          Select your copier manufacturer and series below for exact web-console navigation, M365 SMTP vs. Microsoft Graph OAuth 2.0 diagnostics, and zero-subscription local Scan Relay setup.
+        </p>
+        <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Get Scan Relay ($99–$625) &rarr;</a>
+          <a class="vd-btn vd-btn--outline-light" href="/solutions/msp-copier-scan-relay/">MSP Fleet Architecture</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-grid-3">
+{cards}
+        </div>
+      </div>
+    </section>
+
+{render_bottom_cta(
+    eyebrow="One-Time Perpetual License",
+    heading="Restore Scan-to-Email in 10 minutes with zero monthly SaaS fees.",
+    lead="Single Site ($99), Multi-Site ($249), MSP 5-Pack ($399), or MSP Unlimited ($625) — runs strictly on your LAN.",
+    primary_cta=("View Scan Relay Licenses", "/tools/scan-relay/"),
+    secondary_cta=("Scan Relay vs SMTP2GO", "/compare/vergedocs-vs-smtp2go-scan-relay/"),
+)}"""
+    return render_document(
+        title=title,
+        description=description,
+        canonical_path=canonical_path,
+        og_type="website",
+        json_ld_blocks=[collection_ld_doc(title, description, canonical_path), breadcrumb_ld(crumbs, canonical_path)],
+        body_html=body_html,
+    )
+
+
+def build_copier_page(copier: dict) -> str:
+    canonical_path = f"/copiers/{copier['slug']}/"
+    crumbs = [("Home", "/"), ("Copier Scan Rescue", "/copiers/"), (f"{copier['brand']} Fix", None)]
+
+    diag_rows = "\n".join(
+        f"""              <tr>
+                <td><strong>{esc(method)}</strong></td>
+                <td>{render_inline_code(behavior)}</td>
+                <td><span class="vd-pill-mono">{esc(status)}</span></td>
+              </tr>"""
+        for method, behavior, status in copier["diagnostic_rows"]
+    )
+
+    step_blocks = []
+    for idx, (st_title, st_body, st_code) in enumerate(copier["steps"], start=1):
+        code_id = f"copier-step-{idx}"
+        step_blocks.append(
+            f"""          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">0{idx}</span>
+              <h3 class="vd-h3">{esc(st_title)}</h3>
+            </div>
+            <p>{render_inline_code(st_body)}</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Step 0{idx} Command / Config</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#{code_id}">Copy</button>
+              </div>
+              <pre id="{code_id}"><code>{esc(st_code)}</code></pre>
+            </div>
+          </li>"""
+        )
+    steps_html = "\n".join(step_blocks)
+
+    body_html = f"""    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container vd-hero-grid">
+        <div>
+{render_breadcrumbs(crumbs)}
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>{esc(copier['category'])}</span>
+          <h1 class="vd-h1">{copier['h1']}</h1>
+          <p class="vd-lead">{render_inline_code(copier['lead'])}</p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--primary" href="{esc(copier['primary_cta'][1])}">{esc(copier['primary_cta'][0])} &rarr;</a>
+            <a class="vd-btn vd-btn--outline-light" href="{esc(copier['secondary_cta'][1])}">{esc(copier['secondary_cta'][0])}</a>
+          </div>
+        </div>
+
+        <div class="vd-spec-grid" aria-label="Copier diagnostic summary">
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Brand &amp; Series</span>
+            <span class="vd-spec-val">{esc(copier['brand'])} {esc(copier['models'])}</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Observed Symptom</span>
+            <span class="vd-spec-val vd-spec-val--accent">{esc(copier['symptom'])}</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Admin Console Path</span>
+            <span class="vd-spec-val">{esc(copier['admin_ui'])}</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Hardware Limitation</span>
+            <span class="vd-spec-val">{esc(copier['tls_note'])}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">M365 SMTP vs Microsoft Graph OAuth 2.0 Diagnostics</span>
+          <h2 class="vd-h2">Why direct M365 SMTP fails on {esc(copier['brand'])} and how Scan Relay fixes it.</h2>
+        </div>
+        <div class="vd-table-wrap">
+          <table class="vd-table">
+            <thead>
+              <tr>
+                <th>Delivery Path</th>
+                <th>Diagnostic Behavior</th>
+                <th>Outcome</th>
+              </tr>
+            </thead>
+            <tbody>
+{diag_rows}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">4-Step Local Relay Fix</span>
+          <h2 class="vd-h2">Restore {esc(copier['brand'])} Scan-to-Email permanently.</h2>
+        </div>
+        <ol class="vd-step-list" style="max-width:860px;">
+{steps_html}
+        </ol>
+      </div>
+    </section>
+
+{render_faqs_section(copier['faqs'])}
+{render_related_section(copier['related_links'])}
+{render_bottom_cta(
+    eyebrow="Zero Monthly Copier Relay Fees",
+    heading="Keep your existing hardware fleet scanning to Microsoft 365.",
+    lead="One-time perpetual licensing starting at $99. Runs locally on Windows, Linux, or Docker with zero third-party mail cloud.",
+    primary_cta=copier["primary_cta"],
+    secondary_cta=copier["secondary_cta"],
+)}"""
+
+    return render_document(
+        title=copier["title"],
+        description=copier["description"],
+        canonical_path=canonical_path,
+        og_type="article",
+        json_ld_blocks=[tech_article_ld(copier["title"], copier["description"], canonical_path), faq_ld(copier["faqs"]), breadcrumb_ld(crumbs, canonical_path)],
+        body_html=body_html,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 6. 1099 Hub (/1099/) & 18 IRS Form/Rejection Guides (/1099/<slug>/)
+# ---------------------------------------------------------------------------
+
+
+def build_1099_hub_page() -> str:
+    canonical_path = "/1099/"
+    title = f"IRS 1099 FIRE-to-IRIS Mappings & Rejection Guides ({len(GUIDES_1099)}) — VergeDocs"
+    description = (
+        "Complete field-mapping and error-resolution directory for converting IRS Publication 1220 750-byte FIRE files "
+        "across Forms 1099-NEC, MISC, INT, DIV, R, K, B, S, C, Q into IRS IRIS CSV/XML offline."
+    )
+    crumbs = [("Home", "/"), ("IRS 1099 FIRE-to-IRIS", None)]
+    cards = "\n".join(
+        f"""          <article class="vd-card">
+            <div class="vd-card-meta-row">
+              <span class="vd-pill-mono">{esc(g['form_code'])}</span>
+              <span class="vd-pill-muted">{esc(g['kind'])}</span>
+            </div>
+            <h3 class="vd-h3">{esc(g['title'].replace(' — VergeDocs', ''))}</h3>
+            <p>{esc(g['key_boxes'])}</p>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/1099/{esc(g['slug'])}/">Open 1099 guide &rarr;</a>
+            </div>
+          </article>"""
+        for g in GUIDES_1099
+    )
+    body_html = f"""    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+{render_breadcrumbs(crumbs)}
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>IRS Pub. 1220 FIRE &rarr; IRIS &middot; {len(GUIDES_1099)} Guides</span>
+        <h1 class="vd-h1">IRS 1099 FIRE-to-IRIS Form Mappings &amp; Rejection Rescue.</h1>
+        <p class="vd-lead">
+          Validate 750-byte Publication 1220 files, diagnose TCC/TIN/Name-Control and cent-scaling rejections, and convert offline to IRS IRIS CSV/XML with zero SSN cloud uploads.
+        </p>
+        <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--primary" href="/tools/1099-converter/">Get 1099 Converter ($49 / $149) &rarr;</a>
+          <a class="vd-btn vd-btn--outline-light" href="/playground/">Test Synthetic FIRE Sample</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-grid-3">
+{cards}
+        </div>
+      </div>
+    </section>
+
+{render_bottom_cta(
+    eyebrow="Zero Taxpayer PII Cloud Uploads",
+    heading="Convert unlimited 1099 filings locally on your workstation.",
+    lead="$49 Standard or $149 CPA Firm Unlimited one-time license. Preserves 0xxxx ZIP codes, 9-digit TINs, and exact C-Record tie-outs.",
+    primary_cta=("Get 1099 Converter", "/tools/1099-converter/"),
+    secondary_cta=("Test FIRE in Playground", "/playground/"),
+)}"""
+    return render_document(
+        title=title,
+        description=description,
+        canonical_path=canonical_path,
+        og_type="website",
+        json_ld_blocks=[collection_ld_doc(title, description, canonical_path), breadcrumb_ld(crumbs, canonical_path)],
+        body_html=body_html,
+    )
+
+
+def build_1099_page(item: dict) -> str:
+    canonical_path = f"/1099/{item['slug']}/"
+    crumbs = [("Home", "/"), ("IRS 1099 FIRE-to-IRIS", "/1099/"), (item["form_code"], None)]
+
+    map_rows = "\n".join(
+        f"""              <tr>
+                <td><span class="vd-pill-mono">{esc(pos)}</span></td>
+                <td>{render_inline_code(fire_def)}</td>
+                <td>{render_inline_code(iris_def)}</td>
+              </tr>"""
+        for pos, fire_def, iris_def in item["mapping_rows"]
+    )
+
+    body_html = f"""    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container vd-hero-grid">
+        <div>
+{render_breadcrumbs(crumbs)}
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>{esc(item['category'])}</span>
+          <h1 class="vd-h1">{item['h1']}</h1>
+          <p class="vd-lead">{render_inline_code(item['lead'])}</p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--primary" href="{esc(item['primary_cta'][1])}">{esc(item['primary_cta'][0])} &rarr;</a>
+            <a class="vd-btn vd-btn--outline-light" href="{esc(item['secondary_cta'][1])}">{esc(item['secondary_cta'][0])}</a>
+          </div>
+        </div>
+
+        <div class="vd-spec-grid" aria-label="IRS 1099 field summary">
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Scope / Form</span>
+            <span class="vd-spec-val vd-spec-val--accent">{esc(item['form_code'])}</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Pub. 1220 Spec</span>
+            <span class="vd-spec-val">{esc(item['pub1220_type'])}</span>
+          </div>
+          <div class="vd-spec-item" style="grid-column:span 2;">
+            <span class="vd-spec-label">Primary Boxes &amp; Validation Rules</span>
+            <span class="vd-spec-val">{esc(item['key_boxes'])}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Pub. 1220 &rarr; IRIS Mapping Reference</span>
+          <h2 class="vd-h2">Exact byte offsets and IRIS field targets.</h2>
+        </div>
+        <div class="vd-table-wrap">
+          <table class="vd-table">
+            <thead>
+              <tr>
+                <th>Record / Position</th>
+                <th>IRS FIRE Pub. 1220</th>
+                <th>IRS IRIS CSV / XML Target</th>
+              </tr>
+            </thead>
+            <tbody>
+{map_rows}
+            </tbody>
+          </table>
+        </div>
+        <div class="vd-callout" style="margin-top:28px;">
+          <strong>Common Filing Pitfall:</strong> {render_inline_code(item['pitfall'])}
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--dark">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Local Pre-Filing Verification</span>
+          <h2 class="vd-h2">Verify geometry and control tie-outs offline.</h2>
+        </div>
+        <div class="vd-code-box" style="max-width:860px;">
+          <div class="vd-code-head">
+            <span>Workstation Local Audit Command</span>
+            <button type="button" class="vd-copy-btn" data-copy-target="#code-1099">Copy</button>
+          </div>
+          <pre id="code-1099"><code>{esc(item['code_snippet'])}</code></pre>
+        </div>
+      </div>
+    </section>
+
+{render_faqs_section(item['faqs'])}
+{render_related_section(item['related_links'])}
+{render_bottom_cta(
+    eyebrow="100% Offline Desktop Conversion",
+    heading="Never upload taxpayer SSNs to third-party conversion websites.",
+    lead="Convert fixed-width 750-byte Pub. 1220 batches into validated IRIS CSV/XML locally for a flat $49 or $149 one-time fee.",
+    primary_cta=item["primary_cta"],
+    secondary_cta=item["secondary_cta"],
+)}"""
+
+    return render_document(
+        title=item["title"],
+        description=item["description"],
+        canonical_path=canonical_path,
+        og_type="article",
+        json_ld_blocks=[tech_article_ld(item["title"], item["description"], canonical_path), faq_ld(item["faqs"]), breadcrumb_ld(crumbs, canonical_path)],
+        body_html=body_html,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 7. Sitemap Builder (Deduplicated Unique Canonical URLs)
 # ---------------------------------------------------------------------------
 
 
@@ -855,16 +1572,35 @@ def build_sitemap_xml() -> tuple[str, int]:
     entries.append(("/formats/", "weekly", "0.9"))
     for fmt in FORMATS:
         entries.append((f"/formats/{fmt['slug']}/", "monthly", "0.8"))
+    entries.append(("/compare/", "weekly", "0.85"))
     for cmp in COMPARISONS:
         entries.append((f"/compare/{cmp['slug']}/", "monthly", "0.8"))
+    entries.append(("/guides/", "weekly", "0.9"))
     for guide in GUIDES:
         entries.append((f"/guides/{guide['slug']}/", "monthly", "0.85"))
+    entries.append(("/solutions/", "weekly", "0.9"))
+    for sol in SOLUTIONS:
+        entries.append((f"/solutions/{sol['slug']}/", "monthly", "0.85"))
+    entries.append(("/copiers/", "weekly", "0.9"))
+    for copier in COPIERS:
+        entries.append((f"/copiers/{copier['slug']}/", "monthly", "0.8"))
+    entries.append(("/1099/", "weekly", "0.9"))
+    for g1099 in GUIDES_1099:
+        entries.append((f"/1099/{g1099['slug']}/", "monthly", "0.8"))
+
+    seen: set[str] = set()
+    unique_entries: list[tuple[str, str, str]] = []
+    for item in entries:
+        if item[0] in seen:
+            raise ValueError(f"Duplicate sitemap URL detected: {item[0]}")
+        seen.add(item[0])
+        unique_entries.append(item)
 
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     ]
-    for path, changefreq, priority in entries:
+    for path, changefreq, priority in unique_entries:
         lines.extend(
             [
                 "  <url>",
@@ -875,7 +1611,7 @@ def build_sitemap_xml() -> tuple[str, int]:
             ]
         )
     lines.append("</urlset>\n")
-    return "\n".join(lines), len(entries)
+    return "\n".join(lines), len(unique_entries)
 
 
 def write_page(rel_path: str, content: str) -> Path:
@@ -888,32 +1624,49 @@ def write_page(rel_path: str, content: str) -> Path:
 def main() -> None:
     generated: list[Path] = []
 
-    # 1. Hub page
+    # 1. Formats hub + 12 format pages
     generated.append(write_page("formats/index.html", build_hub_page()))
-
-    # 2. 12 Format pages
     for fmt in FORMATS:
         generated.append(write_page(f"formats/{fmt['slug']}/index.html", build_format_page(fmt)))
 
-    # 3. 8 Comparison pages
+    # 2. Compare hub + 8 comparison pages
+    generated.append(write_page("compare/index.html", build_compare_hub_page()))
     for cmp in COMPARISONS:
         generated.append(write_page(f"compare/{cmp['slug']}/index.html", build_compare_page(cmp)))
 
-    # 4. 10 Technical rescue guides
+    # 3. Guides hub + 45 technical guides
+    generated.append(write_page("guides/index.html", build_guides_hub_page()))
     for guide in GUIDES:
         generated.append(write_page(f"guides/{guide['slug']}/index.html", build_guide_page(guide)))
 
-    # 5. Update sitemap.xml
+    # 4. Solutions hub + 6 vertical solution pages
+    generated.append(write_page("solutions/index.html", build_solutions_hub_page()))
+    for sol in SOLUTIONS:
+        generated.append(write_page(f"solutions/{sol['slug']}/index.html", build_solution_page(sol)))
+
+    # 5. Copiers hub + 30 brand/model M365 SMTP rescue pages
+    generated.append(write_page("copiers/index.html", build_copiers_hub_page()))
+    for copier in COPIERS:
+        generated.append(write_page(f"copiers/{copier['slug']}/index.html", build_copier_page(copier)))
+
+    # 6. 1099 hub + 18 FIRE-to-IRIS mapping & rejection guides
+    generated.append(write_page("1099/index.html", build_1099_hub_page()))
+    for g1099 in GUIDES_1099:
+        generated.append(write_page(f"1099/{g1099['slug']}/index.html", build_1099_page(g1099)))
+
+    # 7. Update sitemap.xml
     sitemap_xml, url_count = build_sitemap_xml()
     sitemap_path = SITE_DIR / "sitemap.xml"
     sitemap_path.write_text(sitemap_xml, encoding="utf-8", newline="\n")
 
     print(f"Generated {len(generated)} HTML pages inside {SITE_DIR}")
-    print(f"  - 1 hub page (/formats/)")
-    print(f"  - {len(FORMATS)} format pages (/formats/<slug>/)")
-    print(f"  - {len(COMPARISONS)} comparison pages (/compare/<slug>/)")
-    print(f"  - {len(GUIDES)} technical guide pages (/guides/<slug>/)")
-    print(f"Updated {sitemap_path} with {url_count} canonical URLs.")
+    print(f"  - Formats:     1 hub + {len(FORMATS)} format pages ({1 + len(FORMATS)})")
+    print(f"  - Compare:     1 hub + {len(COMPARISONS)} comparison pages ({1 + len(COMPARISONS)})")
+    print(f"  - Guides:      1 hub + {len(GUIDES)} guide pages ({1 + len(GUIDES)})")
+    print(f"  - Solutions:   1 hub + {len(SOLUTIONS)} vertical pages ({1 + len(SOLUTIONS)})")
+    print(f"  - Copiers:     1 hub + {len(COPIERS)} brand/model pages ({1 + len(COPIERS)})")
+    print(f"  - 1099:        1 hub + {len(GUIDES_1099)} 1099/IRIS pages ({1 + len(GUIDES_1099)})")
+    print(f"Updated {sitemap_path} with {url_count} unique canonical URLs.")
 
 
 if __name__ == "__main__":

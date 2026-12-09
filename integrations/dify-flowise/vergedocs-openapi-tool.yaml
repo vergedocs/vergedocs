@@ -1,0 +1,344 @@
+openapi: 3.1.0
+info:
+  title: VergeDocs Airgap Document Extraction API
+  version: 1.0.0
+  description: >-
+    Zero-egress, deterministic document extraction API for legacy enterprise
+    formats (.xer, .vsdx, IRS FIRE 1099, .ods/.odt/.odp, .rtf, .eml/.mbox,
+    .xps, .mpp, .pub, .mdb/.accdb, .wpd, .pst). Import this OpenAPI 3.1 schema
+    directly into Dify Custom Tools.
+  contact:
+    name: VergeDocs Support
+    email: support@vergedocs.com
+    url: https://vergedocs.com
+servers:
+  - url: http://localhost:8080
+    description: Local VergeDocs Airgap container
+  - url: http://vergedocs-airgap:8080
+    description: Private Docker / Kubernetes internal service
+  - url: https://api.vergedocs.com
+    description: VergeDocs Cloud API
+security:
+  - bearerAuth: []
+  - {}
+paths:
+  /v1/health:
+    get:
+      operationId: getAirgapHealth
+      summary: Check VergeDocs Airgap health and supported format count
+      responses:
+        "200":
+          description: Airgap engine health and license posture
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /v1/formats:
+    get:
+      operationId: listSupportedFormats
+      summary: List all supported native and enterprise formats
+      responses:
+        "200":
+          description: Supported format catalog
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormatsResponse"
+  /v1/extract:
+    post:
+      operationId: extractDocument
+      summary: Extract RAG-ready Markdown, typed tables, metadata, and chunks from a file
+      description: >-
+        Synchronously extracts structured Markdown, tables, metadata, and
+        deterministic section-aware chunks from an uploaded enterprise file.
+      parameters:
+        - name: filename
+          in: query
+          required: false
+          description: Optional filename hint used for format detection.
+          schema:
+            type: string
+        - name: format
+          in: query
+          required: false
+          description: Optional format override (e.g. xer, vsdx, fire, ods, mpp, pub).
+          schema:
+            type: string
+        - name: chunk_size
+          in: query
+          required: false
+          description: Target character size for deterministic RAG chunks (200-32000).
+          schema:
+            type: integer
+            minimum: 200
+            maximum: 32000
+            default: 1500
+        - name: unmask_tin
+          in: query
+          required: false
+          description: Disable default TIN masking for IRS Pub. 1220 FIRE 1099 files.
+          schema:
+            type: boolean
+            default: false
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Binary document payload to extract.
+                format:
+                  type: string
+                  description: Optional format hint.
+                chunk_size:
+                  type: integer
+                  default: 1500
+                unmask_tin:
+                  type: boolean
+                  default: false
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: Extraction succeeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtractResponse"
+        "400":
+          description: Invalid payload or extraction request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/jobs:
+    post:
+      operationId: createExtractionJob
+      summary: Submit an asynchronous document extraction job
+      description: >-
+        Queues a document extraction job on VergeDocs Airgap or Cloud API and
+        returns a job descriptor for polling via GET /v1/jobs/{jobId}.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateJobRequest"
+      responses:
+        "202":
+          description: Extraction job queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobResponse"
+        "400":
+          description: Invalid job submission payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/jobs/{jobId}:
+    get:
+      operationId: getExtractionJob
+      summary: Fetch status and result of an asynchronous extraction job
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          description: Extraction job identifier returned by POST /v1/jobs.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Job status and optional extraction result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobResponse"
+        "404":
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: APIKey
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - product
+        - airgap
+      properties:
+        status:
+          type: string
+          example: ok
+        product:
+          type: string
+          example: VergeDocs Airgap
+        version:
+          type: string
+          example: 1.0.0
+        airgap:
+          type: boolean
+        zero_retention:
+          type: boolean
+        formats_count:
+          type: integer
+    FormatsResponse:
+      type: object
+      required:
+        - status
+        - formats_count
+        - formats
+      properties:
+        status:
+          type: string
+        formats_count:
+          type: integer
+        formats:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    ChunkItem:
+      type: object
+      required:
+        - id
+        - index
+        - section
+        - text
+      properties:
+        id:
+          type: string
+        index:
+          type: integer
+        section:
+          type: string
+        text:
+          type: string
+        char_count:
+          type: integer
+    ExtractResponse:
+      type: object
+      required:
+        - status
+        - format
+        - markdown
+        - chunks
+      properties:
+        status:
+          type: string
+          example: ok
+        mode:
+          type: string
+          example: airgap
+        format:
+          type: string
+        media_type:
+          type: string
+        engine:
+          type: string
+        elapsed_ms:
+          type: number
+        metadata:
+          type: object
+          additionalProperties: true
+        tables:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        markdown:
+          type: string
+        chunks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChunkItem"
+    CreateJobRequest:
+      type: object
+      required:
+        - filename
+      properties:
+        filename:
+          type: string
+          description: Original filename for format detection.
+        content_base64:
+          type: string
+          description: Base64-encoded document bytes.
+        source_uri:
+          type: string
+          description: Optional internal VPC file or object-store URI.
+        format:
+          type: string
+          description: Optional format hint.
+        chunk_size:
+          type: integer
+          minimum: 200
+          maximum: 32000
+          default: 1500
+        unmask_tin:
+          type: boolean
+          default: false
+    JobResponse:
+      type: object
+      required:
+        - status
+        - job_id
+        - state
+      properties:
+        status:
+          type: string
+          example: ok
+        job_id:
+          type: string
+        state:
+          type: string
+          enum:
+            - queued
+            - running
+            - succeeded
+            - failed
+        result:
+          $ref: "#/components/schemas/ExtractResponse"
+    ErrorResponse:
+      type: object
+      required:
+        - status
+        - error
+      properties:
+        status:
+          type: string
+          example: error
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object
+              additionalProperties: true

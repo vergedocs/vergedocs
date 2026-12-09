@@ -1,0 +1,19 @@
+From: legal@acme.example
+To: procurement@acme.example
+Date: Tue, 08 Dec 2026 14:30:00 +0000
+Subject: Airgap Security Review Sign-Off
+Message-ID: <msg-001@acme.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="BOUNDARY42"
+
+--BOUNDARY42
+Content-Type: text/plain; charset=utf-8
+
+Security review approved for production VPC deployment.
+--BOUNDARY42
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="signoff.pdf"
+Content-Transfer-Encoding: base64
+
+Q29udHJhY3QgYWRkZW5kdW0gYmluYXJ5IGJ5dGVzIDEyMzQ1
+--BOUNDARY42--

@@ -50,7 +50,32 @@ RETURN_TYPE_MAP: dict[str, str] = {
     "A": "1099-MISC",
     "6": "1099-INT",
     "1": "1099-DIV",
+    "9": "1099-R",
+    "MC": "1099-K",
+    "B": "1099-B",
 }
+
+FORM_TO_RETURN_TYPE: dict[str, str] = {form: code for code, form in RETURN_TYPE_MAP.items()}
+
+# Official IRS 2-digit EIN campus prefixes
+VALID_EIN_PREFIXES: frozenset[str] = frozenset(
+    {
+        *(f"{n:02d}" for n in range(1, 7)),
+        *(f"{n:02d}" for n in range(10, 17)),
+        *(f"{n:02d}" for n in range(20, 28)),
+        *(f"{n:02d}" for n in range(30, 49)),
+        *(f"{n:02d}" for n in range(50, 69)),
+        *(f"{n:02d}" for n in range(71, 78)),
+        *(f"{n:02d}" for n in range(80, 89)),
+        *(f"{n:02d}" for n in range(90, 96)),
+        "98",
+        "99",
+    }
+)
+
+VALID_ITIN_MIDDLE_DIGITS: frozenset[int] = frozenset(
+    set(range(50, 66)) | set(range(70, 89)) | {90, 91, 92} | set(range(94, 100))
+)
 
 # Form-specific mapping from Pub. 1220 Amount Code -> (IRIS CSV Column Header, Short Box Label)
 FORM_BOX_DEFINITIONS: dict[str, dict[str, tuple[str, str]]] = {
@@ -105,6 +130,46 @@ FORM_BOX_DEFINITIONS: dict[str, dict[str, tuple[str, str]]] = {
         "F": ("Box 12 Exempt-Interest Dividends", "Box 12 (Exempt-Interest Dividends)"),
         "G": ("Box 13 Specified Private Activity Bond Interest Dividends", "Box 13 (Private Activity Dividends)"),
     },
+    "1099-R": {
+        "1": ("Box 1 Gross Distribution", "Box 1 (Gross Distribution)"),
+        "2": ("Box 2a Taxable Amount", "Box 2a (Taxable Amount)"),
+        "3": ("Box 3 Capital Gain", "Box 3 (Capital Gain)"),
+        "4": ("Box 4 Federal Income Tax Withheld", "Box 4 (Federal Tax Withheld)"),
+        "5": ("Box 5 Employee Contributions", "Box 5 (Employee Contributions)"),
+        "6": ("Box 6 Net Unrealized Appreciation", "Box 6 (Net Unrealized Appreciation)"),
+        "8": ("Box 8 Other", "Box 8 (Other)"),
+        "9": ("Box 9a Total Employee Contributions", "Box 9a (Total Employee Contributions)"),
+        "A": ("Box 10 Amount Allocable to IRR Within 5 Years", "Box 10 (Amount Allocable to IRR)"),
+    },
+    "1099-K": {
+        "1": ("Box 1a Gross Amount of Payment Card/Third Party Network Transactions", "Box 1a (Gross Payment Transactions)"),
+        "2": ("Box 1b Card Not Present Transactions", "Box 1b (Card Not Present)"),
+        "4": ("Box 4 Federal Income Tax Withheld", "Box 4 (Federal Tax Withheld)"),
+        "5": ("Box 5a January", "Box 5a (January)"),
+        "6": ("Box 5b February", "Box 5b (February)"),
+        "7": ("Box 5c March", "Box 5c (March)"),
+        "8": ("Box 5d April", "Box 5d (April)"),
+        "9": ("Box 5e May", "Box 5e (May)"),
+        "A": ("Box 5f June", "Box 5f (June)"),
+        "B": ("Box 5g July", "Box 5g (July)"),
+        "C": ("Box 5h August", "Box 5h (August)"),
+        "D": ("Box 5i September", "Box 5i (September)"),
+        "E": ("Box 5j October", "Box 5j (October)"),
+        "F": ("Box 5k November", "Box 5k (November)"),
+        "G": ("Box 5l December", "Box 5l (December)"),
+    },
+    "1099-B": {
+        "2": ("Box 1d Proceeds", "Box 1d (Proceeds)"),
+        "3": ("Box 1e Cost or Other Basis", "Box 1e (Cost or Other Basis)"),
+        "4": ("Box 4 Federal Income Tax Withheld", "Box 4 (Federal Tax Withheld)"),
+        "5": ("Box 1g Wash Sale Loss Disallowed", "Box 1g (Wash Sale Loss Disallowed)"),
+        "7": ("Box 8 Profit or Loss Realized on Closed Contracts", "Box 8 (Closed Contracts Profit/Loss)"),
+        "8": ("Box 9 Unrealized Profit or Loss Prior Year", "Box 9 (Unrealized Prior Year)"),
+        "9": ("Box 10 Unrealized Profit or Loss Current Year", "Box 10 (Unrealized Current Year)"),
+        "A": ("Box 11 Aggregate Profit or Loss on Contracts", "Box 11 (Aggregate Profit/Loss)"),
+        "B": ("Box 13 Bartering", "Box 13 (Bartering)"),
+        "D": ("Box 1f Accrued Market Discount", "Box 1f (Accrued Market Discount)"),
+    },
 }
 
 TIN_TYPE_LABELS: dict[str, str] = {
@@ -147,6 +212,89 @@ def mask_tin(tin: str, tin_type: str = "") -> str:
     return f"*****{last4}"
 
 
+def validate_tin(
+    raw_tin: str,
+    tin_type: str = "",
+    *,
+    strict: bool = True,
+) -> tuple[bool, str, str]:
+    """Validate a 9-digit TIN/EIN/SSN/ITIN against IRS structural and digit rules.
+
+    Returns (is_valid, error_code, detail_message).
+    """
+    tin = (raw_tin or "").strip()
+    if len(tin) != 9 or not tin.isdigit():
+        return (
+            False,
+            "invalid_tin_format",
+            f"TIN must be exactly 9 numeric digits (got {tin!r}, length {len(tin)}).",
+        )
+
+    if len(set(tin)) == 1:
+        return (
+            False,
+            "invalid_tin_placeholder",
+            f"TIN {tin!r} is an invalid repeated-digit placeholder.",
+        )
+
+    if tin in {"123456789", "987654321"}:
+        return (
+            False,
+            "invalid_tin_placeholder",
+            f"TIN {tin!r} is an invalid sequential placeholder.",
+        )
+
+    if not strict:
+        return True, "", ""
+
+    ttype = (tin_type or "").strip()
+    if ttype == "1":
+        prefix = tin[:2]
+        if prefix not in VALID_EIN_PREFIXES:
+            return (
+                False,
+                "invalid_ein_prefix",
+                f"EIN {tin!r} has unassigned IRS campus prefix {prefix!r}.",
+            )
+        if tin[2:] == "0000000":
+            return False, "invalid_ein_serial", f"EIN {tin!r} cannot have all-zero suffix."
+        return True, "", ""
+
+    if ttype == "2":
+        area = int(tin[:3])
+        group = int(tin[3:5])
+        serial = int(tin[5:])
+        if area == 0 or area == 666:
+            return (
+                False,
+                "invalid_ssn_area",
+                f"SSN/ITIN {tin!r} has invalid area number {tin[:3]!r}.",
+            )
+        if area >= 900:
+            if group not in VALID_ITIN_MIDDLE_DIGITS:
+                return (
+                    False,
+                    "invalid_itin_range",
+                    f"ITIN {tin!r} has invalid 4th-5th digit range {tin[3:5]!r}.",
+                )
+        elif group == 0:
+            return False, "invalid_ssn_group", f"SSN {tin!r} cannot have group '00'."
+        if serial == 0:
+            return False, "invalid_ssn_serial", f"SSN/ITIN {tin!r} cannot have serial '0000'."
+        return True, "", ""
+
+    # Unknown TIN type: accept if valid as either EIN or SSN/ITIN
+    ein_ok, _, _ = validate_tin(tin, "1", strict=True)
+    ssn_ok, _, _ = validate_tin(tin, "2", strict=True)
+    if ein_ok or ssn_ok:
+        return True, "", ""
+    return (
+        False,
+        "invalid_tin_digits",
+        f"TIN {tin!r} failed strict IRS EIN prefix and SSN/ITIN digit validation.",
+    )
+
+
 def _slice1(record: str, start_1based: int, end_1based: int) -> str:
     """Extract an inclusive 1-based Pub. 1220 field slice."""
     return record[start_1based - 1 : end_1based]
@@ -160,7 +308,10 @@ def _parse_int_field(
     field_name: str,
     errors: list[ValidationIssue],
     allow_blank: bool = True,
+    byte_start: int | None = None,
+    byte_end: int | None = None,
 ) -> int:
+    pos_note = f" (pos {byte_start}-{byte_end})" if byte_start and byte_end else ""
     stripped = raw.strip()
     if not stripped:
         if not allow_blank:
@@ -169,7 +320,10 @@ def _parse_int_field(
                     line=line_number,
                     record_type=record_type,
                     code="missing_numeric_field",
-                    message=f"Required numeric field '{field_name}' is blank.",
+                    message=f"Required numeric field '{field_name}'{pos_note} is blank.",
+                    byte_start=byte_start,
+                    byte_end=byte_end,
+                    field_name=field_name,
                 )
             )
         return 0
@@ -179,7 +333,10 @@ def _parse_int_field(
                 line=line_number,
                 record_type=record_type,
                 code="invalid_numeric_field",
-                message=f"Field '{field_name}' contains non-numeric characters: {stripped!r}.",
+                message=f"Field '{field_name}'{pos_note} contains non-numeric characters: {stripped!r}.",
+                byte_start=byte_start,
+                byte_end=byte_end,
+                field_name=field_name,
             )
         )
         return 0
@@ -188,13 +345,24 @@ def _parse_int_field(
 
 @dataclass(frozen=True)
 class ValidationIssue:
-    """Structured parser error or warning tied to a specific line and record."""
+    """Structured parser error or warning tied to a specific line, record, and Pub. 1220 byte range."""
 
     line: int
     record_type: str
     code: str
     message: str
     severity: str = "error"
+    byte_start: int | None = None
+    byte_end: int | None = None
+    field_name: str = ""
+
+    @property
+    def byte_range(self) -> str:
+        if self.byte_start is None:
+            return ""
+        if self.byte_end is None or self.byte_end == self.byte_start:
+            return str(self.byte_start)
+        return f"{self.byte_start}-{self.byte_end}"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -203,6 +371,10 @@ class ValidationIssue:
             "code": self.code,
             "message": self.message,
             "severity": self.severity,
+            "byte_start": self.byte_start,
+            "byte_end": self.byte_end,
+            "byte_range": self.byte_range,
+            "field_name": self.field_name,
         }
 
 
@@ -457,7 +629,12 @@ def _split_fire_records(raw_text: str) -> tuple[list[tuple[int, str]], bool]:
     return records, True
 
 
-def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FireParseResult:
+def parse_fire_text(
+    raw_text: str,
+    *,
+    source_name: str = "<memory>",
+    strict_tin: bool | None = None,
+) -> FireParseResult:
     """Parse an IRS Pub. 1220 FIRE 750-byte fixed-width string completely in memory."""
     errors: list[ValidationIssue] = []
     warnings: list[ValidationIssue] = []
@@ -520,9 +697,12 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                     record_type=rec_type,
                     code="invalid_record_length",
                     message=(
-                        f"Line {line_no} ({rec_type!r} record) has length {rec_len}; "
+                        f"Line {line_no} ({rec_type!r} record, pos 1-{RECORD_WIDTH}) has length {rec_len}; "
                         f"expected {RECORD_WIDTH} bytes (or {RECORD_WIDTH_CRLF_PAYLOAD} bytes + CRLF)."
                     ),
+                    byte_start=1,
+                    byte_end=RECORD_WIDTH,
+                    field_name="Record Length",
                 )
             )
             # Pad short lines only so downstream diagnostics can still report structural context
@@ -536,26 +716,37 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                         line=line_no,
                         record_type="T",
                         code="duplicate_t_record",
-                        message="Multiple Transmitter 'T' records found in a single FIRE file.",
+                        message="Multiple Transmitter 'T' records found in a single FIRE file (pos 1).",
+                        byte_start=1,
+                        byte_end=1,
+                        field_name="Record Type",
                     )
                 )
+            t_test_ind = _slice1(line, 28, 28).strip()
             t_tin = _slice1(line, 7, 15).strip()
-            if t_tin and (len(t_tin) != 9 or not t_tin.isdigit()):
-                errors.append(
-                    ValidationIssue(
-                        line=line_no,
-                        record_type="T",
-                        code="invalid_transmitter_tin",
-                        message=f"Transmitter TIN must be 9 numeric digits (got length {len(t_tin)}).",
+            if t_tin:
+                enforce_strict_t = strict_tin if strict_tin is not None else (t_test_ind != "T")
+                t_ok, t_code, t_msg = validate_tin(t_tin, "1", strict=enforce_strict_t)
+                if not t_ok:
+                    mapped_code = "invalid_transmitter_tin" if t_code == "invalid_tin_format" else t_code
+                    errors.append(
+                        ValidationIssue(
+                            line=line_no,
+                            record_type="T",
+                            code=mapped_code,
+                            message=f"T-record Transmitter TIN (pos 7-15): {t_msg}",
+                            byte_start=7,
+                            byte_end=15,
+                            field_name="Transmitter TIN",
+                        )
                     )
-                )
             transmitter = TransmitterRecord(
                 line_number=line_no,
                 payment_year=_slice1(line, 2, 5).strip(),
                 prior_year_indicator=_slice1(line, 6, 6).strip(),
                 transmitter_tin=t_tin,
                 tcc=_slice1(line, 16, 20).strip(),
-                test_file_indicator=_slice1(line, 28, 28).strip(),
+                test_file_indicator=t_test_ind,
                 foreign_entity_indicator=_slice1(line, 29, 29).strip(),
                 transmitter_name=(_slice1(line, 30, 69).strip() + " " + _slice1(line, 70, 109).strip()).strip(),
                 company_name=(_slice1(line, 110, 149).strip() + " " + _slice1(line, 150, 189).strip()).strip(),
@@ -569,6 +760,8 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                     record_type="T",
                     field_name="Total Number of Payees",
                     errors=errors,
+                    byte_start=296,
+                    byte_end=303,
                 ),
                 contact_name=_slice1(line, 304, 343).strip(),
                 contact_phone=_slice1(line, 344, 358).strip(),
@@ -585,30 +778,44 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                         record_type="A",
                         code="missing_c_record",
                         message=f"Payer #{current_group.payer_index} ended without a Control 'C' record.",
+                        byte_start=1,
+                        byte_end=1,
+                        field_name="Record Type",
                     )
                 )
             raw_return_type = _slice1(line, 26, 27).strip().upper()
             form_type = RETURN_TYPE_MAP.get(raw_return_type, f"UNKNOWN({raw_return_type or 'BLANK'})")
             if raw_return_type not in RETURN_TYPE_MAP:
+                supported_desc = ", ".join(f"{k} ({v})" for k, v in RETURN_TYPE_MAP.items())
                 errors.append(
                     ValidationIssue(
                         line=line_no,
                         record_type="A",
                         code="unsupported_return_type",
                         message=(
-                            f"Unsupported A-record Type of Return {raw_return_type!r}. "
-                            "Supported codes: NE (1099-NEC), A (1099-MISC), 6 (1099-INT), 1 (1099-DIV)."
+                            f"Unsupported A-record Type of Return {raw_return_type!r} at pos 26-27. "
+                            f"Supported codes: {supported_desc}."
                         ),
+                        byte_start=26,
+                        byte_end=27,
+                        field_name="Type of Return",
                     )
                 )
             payer_tin = _slice1(line, 12, 20).strip()
-            if len(payer_tin) != 9 or not payer_tin.isdigit():
+            is_test_file = transmitter is not None and transmitter.test_file_indicator == "T"
+            enforce_strict_a = strict_tin if strict_tin is not None else (not is_test_file)
+            a_ok, a_code, a_msg = validate_tin(payer_tin, "1", strict=enforce_strict_a)
+            if not a_ok:
+                mapped_a_code = "invalid_payer_tin" if a_code == "invalid_tin_format" else a_code
                 errors.append(
                     ValidationIssue(
                         line=line_no,
                         record_type="A",
-                        code="invalid_payer_tin",
-                        message=f"Payer TIN on line {line_no} must be 9 numeric digits.",
+                        code=mapped_a_code,
+                        message=f"A-record Payer TIN on line {line_no} (pos 12-20): {a_msg}",
+                        byte_start=12,
+                        byte_end=20,
+                        field_name="Payer TIN",
                     )
                 )
             payer = PayerRecord(
@@ -657,14 +864,22 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                     )
                 )
 
+            payee_tin_type = _slice1(line, 11, 11).strip()
             payee_tin = _slice1(line, 12, 20).strip()
-            if len(payee_tin) != 9 or not payee_tin.isdigit():
+            is_test_file = transmitter is not None and transmitter.test_file_indicator == "T"
+            enforce_strict_b = strict_tin if strict_tin is not None else (not is_test_file)
+            b_ok, b_code, b_msg = validate_tin(payee_tin, payee_tin_type, strict=enforce_strict_b)
+            if not b_ok:
+                mapped_b_code = "invalid_payee_tin" if b_code == "invalid_tin_format" else b_code
                 errors.append(
                     ValidationIssue(
                         line=line_no,
                         record_type="B",
-                        code="invalid_payee_tin",
-                        message=f"Payee TIN on line {line_no} must be 9 numeric digits (got length {len(payee_tin)}).",
+                        code=mapped_b_code,
+                        message=f"B-record Payee TIN on line {line_no} (pos 12-20): {b_msg}",
+                        byte_start=12,
+                        byte_end=20,
+                        field_name="Payee TIN",
                     )
                 )
 
@@ -680,6 +895,8 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                         record_type="B",
                         field_name=f"Payment Amount {code}",
                         errors=errors,
+                        byte_start=start_pos,
+                        byte_end=end_pos,
                     )
                 else:
                     amounts_cents[code] = 0
@@ -690,6 +907,8 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                 record_type="B",
                 field_name="State Income Tax Withheld",
                 errors=errors,
+                byte_start=723,
+                byte_end=734,
             )
             local_tax = _parse_int_field(
                 _slice1(line, 735, 746),
@@ -697,6 +916,8 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                 record_type="B",
                 field_name="Local Income Tax Withheld",
                 errors=errors,
+                byte_start=735,
+                byte_end=746,
             )
 
             payee_zip = _slice1(line, 490, 498).strip()
@@ -708,8 +929,11 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                         line=line_no,
                         record_type="B",
                         code="unusual_zip_code",
-                        message=f"Domestic Payee ZIP {payee_zip!r} on line {line_no} is not 5 or 9 digits.",
+                        message=f"Domestic Payee ZIP {payee_zip!r} on line {line_no} (pos 490-498) is not 5 or 9 digits.",
                         severity="warning",
+                        byte_start=490,
+                        byte_end=498,
+                        field_name="Payee ZIP Code",
                     )
                 )
 
@@ -770,6 +994,8 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                 field_name="Number of Payees",
                 errors=errors,
                 allow_blank=False,
+                byte_start=2,
+                byte_end=9,
             )
             c_totals: dict[str, int] = {}
             for idx, code in enumerate(C_CONTROL_CODES):
@@ -783,6 +1009,8 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                         record_type="C",
                         field_name=f"Control Total {code}",
                         errors=errors,
+                        byte_start=start_pos,
+                        byte_end=end_pos,
                     )
                 else:
                     c_totals[code] = 0
@@ -812,6 +1040,8 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                 field_name="State Number of Payees",
                 errors=errors,
                 allow_blank=False,
+                byte_start=2,
+                byte_end=9,
             )
             k_totals: dict[str, int] = {}
             for idx, code in enumerate(C_CONTROL_CODES):
@@ -825,6 +1055,8 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                         record_type="K",
                         field_name=f"State Control Total {code}",
                         errors=errors,
+                        byte_start=start_pos,
+                        byte_end=end_pos,
                     )
                 else:
                     k_totals[code] = 0
@@ -834,6 +1066,8 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                 record_type="K",
                 field_name="State Income Tax Withheld Total",
                 errors=errors,
+                byte_start=707,
+                byte_end=724,
             )
             k_local_tax = _parse_int_field(
                 _slice1(line, 725, 742),
@@ -841,6 +1075,8 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                 record_type="K",
                 field_name="Local Income Tax Withheld Total",
                 errors=errors,
+                byte_start=725,
+                byte_end=742,
             )
             cfs_code = _slice1(line, 747, 748).strip()
             current_group.state_totals.append(
@@ -873,6 +1109,8 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                 field_name="Number of A Records",
                 errors=errors,
                 allow_blank=False,
+                byte_start=2,
+                byte_end=9,
             )
             f_payees = _parse_int_field(
                 _slice1(line, 50, 57),
@@ -880,6 +1118,8 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                 record_type="F",
                 field_name="Total Number of Payees",
                 errors=errors,
+                byte_start=50,
+                byte_end=57,
             )
             end_record = EndRecord(
                 line_number=line_no,
@@ -960,9 +1200,12 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
                         record_type="C",
                         code="payee_count_mismatch",
                         message=(
-                            f"Payer #{group.payer_index} C-record declares {c_payee_count} payees, "
+                            f"Payer #{group.payer_index} C-record (pos 2-9) declares {c_payee_count} payees, "
                             f"but {actual_b_count} B-records were parsed."
                         ),
+                        byte_start=2,
+                        byte_end=9,
+                        field_name="Number of Payees",
                     )
                 )
 
@@ -999,17 +1242,23 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
             if group.control is not None and not tie.passed:
                 payer_boxes_passed = False
                 all_payers_passed = False
+                c_idx = C_CONTROL_CODES.index(code)
+                c_start = 16 + c_idx * 18
+                c_end = c_start + 17
                 errors.append(
                     ValidationIssue(
                         line=group.control.line_number,
                         record_type="C",
                         code="control_total_mismatch",
                         message=(
-                            f"Payer #{group.payer_index} {box_label} tie-out failed: "
+                            f"Payer #{group.payer_index} {box_label} (C-record pos {c_start}-{c_end}) tie-out failed: "
                             f"Sum(B)={format_currency(tie.computed_cents)} vs "
                             f"C-record={format_currency(tie.control_total_cents)} "
                             f"(delta {format_currency(tie.delta_cents)})."
                         ),
+                        byte_start=c_start,
+                        byte_end=c_end,
+                        field_name=f"Control Total {code}",
                     )
                 )
 
@@ -1168,13 +1417,13 @@ def parse_fire_text(raw_text: str, *, source_name: str = "<memory>") -> FirePars
     )
 
 
-def parse_fire_file(file_path: str | Path) -> FireParseResult:
+def parse_fire_file(file_path: str | Path, *, strict_tin: bool | None = None) -> FireParseResult:
     """Read and parse a local IRS Pub. 1220 FIRE file without creating temp files."""
     path = Path(file_path)
     raw_bytes = path.read_bytes()
     # IRS Pub. 1220 files are ASCII / Latin-1; decode with latin-1 so byte lengths match char lengths 1:1.
     raw_text = raw_bytes.decode("latin-1")
-    return parse_fire_text(raw_text, source_name=path.name)
+    return parse_fire_text(raw_text, source_name=path.name, strict_tin=strict_tin)
 
 
 def _select_box_columns(payer_groups: Iterable[PayerGroup]) -> list[tuple[str, str]]:

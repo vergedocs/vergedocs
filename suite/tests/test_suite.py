@@ -19,6 +19,18 @@ import sys
 if str(SUITE_DIR) not in sys.path:
     sys.path.insert(0, str(SUITE_DIR))
 
+from batch_export import export_directory, get_19_format_registry_summary  # noqa: E402
+from license_gate import (  # noqa: E402
+    TRIAL_MAX_BATCH_FILES,
+    SuiteLicenseError,
+    SuiteLicenseGate,
+    activate_license,
+    export_public_key_b64url,
+    generate_keypair,
+    issue_license,
+    verify_license,
+)
+import server as suite_server_mod  # noqa: E402
 from server import SAMPLE_SPECS, create_server  # noqa: E402
 
 
@@ -288,3 +300,199 @@ def test_payload_size_limit_enforcement() -> None:
         tiny_server.shutdown()
         tiny_server.server_close()
         t.join(timeout=3)
+
+
+def test_19_format_registry_summary_and_api_endpoint(suite_server: tuple[str, int]) -> None:
+    summary = get_19_format_registry_summary()
+    assert summary["total_formats"] == 19
+    assert summary["native_count"] == 13
+    assert summary["adapter_count"] == 6
+    assert len(summary["formats"]) == 19
+    ext_set = {item["format"] for item in summary["formats"]}
+    assert {"xer", "vsdx", "ods", "odt", "odp", "rtf", "fire", "eml", "mbox", "docx", "xlsx", "csv", "xps"} <= ext_set
+    assert {"pub", "wpd", "mpp", "mdb", "accdb", "pst"} <= ext_set
+
+    st, _, raw = _request(suite_server, "GET", "/api/registry")
+    assert st == 200
+    payload = json.loads(raw)
+    assert payload["total_formats"] == 19
+    assert payload["native_count"] == 13
+    assert payload["adapter_count"] == 6
+
+    st_fmt, _, raw_fmt = _request(suite_server, "GET", "/api/formats")
+    assert st_fmt == 200
+    fmt_data = json.loads(raw_fmt)
+    assert fmt_data["registry_summary"]["total_formats"] == 19
+
+
+def test_batch_directory_export_md_csv_json_html(tmp_path: Path) -> None:
+    in_dir = tmp_path / "batch_in"
+    out_dir = tmp_path / "batch_out"
+    (in_dir / "schedules").mkdir(parents=True)
+    (in_dir / "finance").mkdir(parents=True)
+
+    (in_dir / "schedules" / "construction_schedule.xer").write_bytes((CORPUS_DIR / "construction_schedule.xer").read_bytes())
+    (in_dir / "finance" / "financial_ledger.ods").write_bytes((CORPUS_DIR / "financial_ledger.ods").read_bytes())
+    (in_dir / "legal_brief.rtf").write_bytes((CORPUS_DIR / "legal_brief.rtf").read_bytes())
+    (in_dir / "unsupported.bin").write_bytes(b"\x00\x01\x02\x03")
+
+    res = export_directory(in_dir, out_dir, formats=("md", "csv", "json", "html"))
+    assert res.total_discovered == 4
+    assert res.exported_count == 3
+    assert res.skipped_count == 1
+    assert res.error_count == 0
+    assert res.registry_summary["total_formats"] == 19
+
+    # Standalone batch artifacts exist
+    assert (out_dir / "batch_summary.md").is_file()
+    assert (out_dir / "batch_index.csv").is_file()
+    assert (out_dir / "batch_manifest.json").is_file()
+    assert (out_dir / "batch_report.html").is_file()
+
+    # Per-file mirrored outputs exist
+    assert (out_dir / "schedules" / "construction_schedule.xer.md").is_file()
+    assert (out_dir / "schedules" / "construction_schedule.xer.json").is_file()
+    assert (out_dir / "finance" / "financial_ledger.ods.md").is_file()
+
+    # Check CSV index contents
+    import csv as _csv
+    with (out_dir / "batch_index.csv").open("r", encoding="utf-8", newline="") as fh:
+        rows = list(_csv.DictReader(fh))
+    assert len(rows) == 4
+    by_path = {r["source_relative_path"]: r for r in rows}
+    assert by_path["schedules/construction_schedule.xer"]["status"] == "exported"
+    assert by_path["schedules/construction_schedule.xer"]["detected_format"] == "xer"
+    assert by_path["unsupported.bin"]["status"] == "skipped_unsupported"
+
+    # Check HTML report contents & clean-room OpSec
+    html_text = (out_dir / "batch_report.html").read_text(encoding="utf-8")
+    assert "VergeDocs Suite" in html_text
+    assert "19-Format Extraction Registry" in html_text
+    assert "construction_schedule.xer" in html_text
+    assert "© 2026 VergeDocs" in html_text or "&copy; 2026 VergeDocs" in html_text
+    assert "<script src=" not in html_text.lower()
+
+    # Check JSON manifest
+    manifest = json.loads((out_dir / "batch_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["summary"]["exported"] == 3
+    assert manifest["registry_summary"]["total_formats"] == 19
+
+
+def test_suite_offline_ed25519_license_activation_and_api(tmp_path: Path) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    priv_pem, pub_pem = generate_keypair()
+    pub_b64 = export_public_key_b64url(pub_pem)
+    _, other_pub = generate_keypair()
+
+    # Issue valid Solo & Team tokens
+    solo_tok = issue_license(priv_pem, holder="Meridian Civil", email="ops@meridian.example", tier="solo")
+    claims = verify_license(solo_tok, public_key=pub_b64)
+    assert claims.is_licensed is True
+    assert claims.tier == "solo"
+    assert claims.seats == 1
+    assert claims.max_batch_files is None
+
+    # Persist activation to store_path
+    store = tmp_path / "suite" / "license.key"
+    activated = activate_license(solo_tok, public_key=pub_pem, store_path=store, persist=True)
+    assert activated.holder == "Meridian Civil"
+    assert store.is_file()
+
+    # Tampered payload rejected
+    parts = solo_tok.split(".")
+    bad_payload = parts[1][:-2] + ("AA" if parts[1][-2:] != "AA" else "BB")
+    with pytest.raises(SuiteLicenseError):
+        verify_license(f"{parts[0]}.{bad_payload}.{parts[2]}", public_key=pub_pem)
+
+    # Wrong public key rejected
+    with pytest.raises(SuiteLicenseError) as exc_key:
+        verify_license(solo_tok, public_key=other_pub)
+    assert exc_key.value.code == "license_invalid_signature"
+
+    # Expired token rejected
+    past = datetime.now(timezone.utc) - timedelta(days=5)
+    exp_tok = issue_license(
+        priv_pem,
+        holder="Expired Co",
+        tier="team",
+        issued_at=past - timedelta(days=30),
+        expires_at=past,
+    )
+    with pytest.raises(SuiteLicenseError) as exc_exp:
+        verify_license(exp_tok, public_key=pub_pem)
+    assert exc_exp.value.code == "license_expired"
+
+    # Evaluation cap (5 files) vs Licensed unlimited in export_directory
+    in_dir = tmp_path / "cap_in"
+    in_dir.mkdir()
+    sample_bytes = (CORPUS_DIR / "legal_brief.rtf").read_bytes()
+    for i in range(7):
+        (in_dir / f"doc_{i}.rtf").write_bytes(sample_bytes)
+
+    trial_gate = SuiteLicenseGate(public_key=pub_pem)
+    res_trial = export_directory(in_dir, tmp_path / "cap_out_trial", formats=("md",), license_gate=trial_gate)
+    assert res_trial.exported_count == TRIAL_MAX_BATCH_FILES == 5
+    assert res_trial.skipped_count == 2
+
+    team_tok = issue_license(priv_pem, holder="Meridian Team", tier="team")
+    lic_gate = SuiteLicenseGate(license_token=team_tok, public_key=pub_pem)
+    res_lic = export_directory(in_dir, tmp_path / "cap_out_lic", formats=("md",), license_gate=lic_gate)
+    assert res_lic.exported_count == 7
+    assert res_lic.skipped_count == 0
+
+    # /api/license endpoint activation
+    srv = create_server(host="127.0.0.1", port=0, quiet_logs=True, public_key=pub_pem)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        st0, _, raw0 = _request(("127.0.0.1", port), "GET", "/api/license")
+        assert st0 == 200
+        assert json.loads(raw0)["license"]["mode"] == "trial"
+
+        st1, _, raw1 = _request(
+            ("127.0.0.1", port),
+            "POST",
+            "/api/license",
+            body=json.dumps({"license_key": team_tok}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        assert st1 == 200
+        d1 = json.loads(raw1)
+        assert d1["valid"] is True
+        assert d1["license"]["tier"] == "team"
+        assert d1["license"]["seats"] == 5
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join(timeout=3)
+
+
+def test_suite_cli_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    priv_pem, pub_pem = generate_keypair()
+    pub_b64 = export_public_key_b64url(pub_pem)
+    tok = issue_license(priv_pem, holder="CLI Test Org", tier="solo")
+
+    rc_fmt = suite_server_mod.main(["formats"])
+    assert rc_fmt == 0
+    fmt_out = json.loads(capsys.readouterr().out)
+    assert fmt_out["total_formats"] == 19
+
+    rc_lic = suite_server_mod.main(["verify-license", "--key", tok, "--public-key", pub_b64])
+    assert rc_lic == 0
+    lic_out = json.loads(capsys.readouterr().out)
+    assert lic_out["valid"] is True
+
+    in_dir = tmp_path / "cli_in"
+    out_dir = tmp_path / "cli_out"
+    in_dir.mkdir()
+    (in_dir / "legal_brief.rtf").write_bytes((CORPUS_DIR / "legal_brief.rtf").read_bytes())
+    rc_batch = suite_server_mod.main(
+        ["batch-export", str(in_dir), str(out_dir), "--formats", "md,json", "--json"]
+    )
+    assert rc_batch == 0
+    batch_out = json.loads(capsys.readouterr().out)
+    assert batch_out["summary"]["exported"] == 1
+    assert (out_dir / "batch_summary.md").is_file()
+    assert (out_dir / "batch_manifest.json").is_file()

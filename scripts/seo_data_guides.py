@@ -1,4 +1,4 @@
-"""Structured content definitions for the 10 VergeDocs Technical Rescue & Migration Guides."""
+"""Structured content definitions for the 45 VergeDocs Technical Rescue, Publisher EOL, MCP & RAG Guides."""
 
 from __future__ import annotations
 
@@ -855,3 +855,820 @@ docker run -d --name vergedocs-airgap -p 127.0.0.1:8080:8080 \\
         ],
     },
 ]
+
+
+# ---------------------------------------------------------------------------
+# Expanded Guides (35 additional guides: Publisher EOL, MCP Clients, AI
+# Frameworks & Legacy File RAG Engineering -> 45 Total Guides)
+# ---------------------------------------------------------------------------
+
+_PUBLISHER_EOL_SPECS: list[dict] = [
+    {
+        "slug": "publisher-eol-schools-newsletters-migration",
+        "audience": "K-12 Districts & Universities",
+        "title": "Migrate School .pub Newsletters & Programs Before Publisher Oct 2026 EOL — VergeDocs",
+        "description": "Offline bulk migration guide for K-12 schools and universities moving decades of Microsoft Publisher (.pub) newsletters, athletics programs, and certificates to PDF, DOCX, and PPTX.",
+        "h1": "Migrate school <code>.pub</code> newsletters &amp; programs before Oct 2026 EOL.",
+        "lead": "School districts and university departments hold decades of `.pub` parent newsletters, graduation programs, and curriculum handouts on shared drives. Because student rosters and IEP/parent contact sheets cannot be uploaded to public web converters, convert entire trees locally with Publisher Rescue.",
+        "summary": ("FERPA & Student Privacy First", "Never upload district .pub folders to ad-hoc online converters. Run Publisher Rescue offline on a district Windows workstation to archive layouts to PDF and editable templates to PPTX/DOCX."),
+        "source_dir": "S:\\DistrictShare\\Communications",
+        "out_dir": "S:\\Migrated\\Communications",
+        "target_note": "Archive historical parent newsletters to PDF for immutable records, convert recurring event flyers to PPTX for teachers, and convert syllabus/policy templates to DOCX.",
+    },
+    {
+        "slug": "publisher-eol-municipal-government-forms-archive",
+        "audience": "Cities, Counties & Special Districts",
+        "title": "Municipal & Government .pub Public Records Archive Guide (Oct 2026 EOL) — VergeDocs",
+        "description": "Preserve municipal zoning packets, permit forms, and public notices stored in Microsoft Publisher (.pub) ahead of the October 2026 Microsoft 365 removal.",
+        "h1": "Preserve municipal <code>.pub</code> public records &amp; permit forms offline.",
+        "lead": "County clerks, parks departments, and public works agencies maintain thousands of `.pub` permit forms, utility inserts, and public meeting packets subject to records-retention laws. Convert folders offline with verifiable CSV audit logs before Microsoft 365 removes Publisher support in October 2026.",
+        "summary": ("Records Retention Audit Trail", "Use Publisher Rescue's automatic migration_report.csv to prove every historical .pub file was converted cleanly to archival PDF and editable DOCX/PPTX."),
+        "source_dir": "\\\\fileserver\\PublicRecords\\PublisherArchive",
+        "out_dir": "D:\\Records_Migrated",
+        "target_note": "Target PDF for statutory retention archives, DOCX for editable permit applications, and PPTX for community outreach brochures.",
+    },
+    {
+        "slug": "publisher-eol-nonprofit-church-bulletins-rescue",
+        "audience": "Nonprofits, Churches & Civic Groups",
+        "title": "Convert Nonprofit & Church .pub Bulletins Offline (Publisher 2026 EOL) — VergeDocs",
+        "description": "Keep donor appeals, weekly church bulletins, and event flyers editable after Microsoft Publisher's October 2026 End-of-Life using offline PDF, DOCX, and PPTX conversion.",
+        "h1": "Convert nonprofit &amp; church <code>.pub</code> bulletins before Oct 2026 EOL.",
+        "lead": "Churches, charities, and volunteer associations rely heavily on `.pub` templates for weekly bulletins, annual donor reports, and event posters. Convert your entire archive offline in minutes for a flat $49 one-time license — keeping donor addresses strictly off third-party conversion sites.",
+        "summary": ("Zero Recurring SaaS Cost", "Publisher Rescue ($49 Solo / $149 Team / $299 Org) runs locally on Windows with zero monthly subscription fees or per-file conversion limits."),
+        "source_dir": "D:\\ChurchOffice\\Bulletins_Archive",
+        "out_dir": "D:\\ChurchOffice\\Migrated_2026",
+        "target_note": "Convert past bulletins to PDF for web posting and active template flyers to PPTX so staff can edit boxes without re-buying desktop publishing suites.",
+    },
+    {
+        "slug": "publisher-eol-sharepoint-onedrive-pub-discovery",
+        "audience": "M365 & SharePoint Administrators",
+        "title": "Audit SharePoint, OneDrive & File Shares for .pub Files Before Oct 2026 — VergeDocs",
+        "description": "PowerShell and PnP inventory workflow to locate every Microsoft Publisher (.pub) file across Windows file servers and SharePoint Online before October 2026 EOL.",
+        "h1": "Audit network shares &amp; SharePoint for <code>.pub</code> files before Oct 2026.",
+        "lead": "Most IT teams underestimate how many `.pub` files sit inside departmental SharePoint document libraries and legacy SMB shares. Run a fast read-only discovery sweep across file servers and SharePoint Online, rank folders by volume and recency, and schedule offline batch conversion.",
+        "summary": ("Measure Before Migrating", "Generate a unified CSV of path, byte size, and LastWriteTime across SMB shares and SharePoint libraries before scheduling departmental cutovers."),
+        "source_dir": "\\\\nas01\\Departments",
+        "out_dir": "D:\\Migration_Staging\\Output",
+        "target_note": "Prioritize folders modified in the last 36 months for editable DOCX/PPTX conversion, and archive older folders cleanly to read-only PDF.",
+    },
+    {
+        "slug": "publisher-eol-pub-to-pptx-editable-flyers",
+        "audience": "Marketing, Comms & Design Teams",
+        "title": "Convert Microsoft Publisher (.pub) Flyers to Editable PowerPoint (.pptx) — VergeDocs",
+        "description": "How to migrate visual Microsoft Publisher (.pub) flyers, postcards, and event posters into positioned PowerPoint (.pptx) slide frames offline.",
+        "h1": "Convert <code>.pub</code> flyers &amp; posters into editable <code>.pptx</code> decks offline.",
+        "lead": "For visual brochures, postcards, and posters, Word DOCX text-flow destroys box placement. Converting `.pub` layouts to PowerPoint `.pptx` preserves slide canvas geometry, positioned text frames, and embedded imagery so non-design staff can keep editing in Microsoft 365.",
+        "summary": ("Canvas Parity Over Reflow", "PowerPoint shares Publisher's absolute frame-on-page mental model, making .pptx the cleanest Microsoft 365 successor for flyers and one-pagers."),
+        "source_dir": "D:\\Marketing\\Print_Flyers",
+        "out_dir": "D:\\Marketing\\PPTX_Templates",
+        "target_note": "Export both PDF (archival proof) and PPTX (editable canvas) in a single offline pass so staff can verify typography against the PDF proof.",
+    },
+    {
+        "slug": "publisher-eol-pub-to-docx-reflowable-handbooks",
+        "audience": "HR, Legal & Operations Teams",
+        "title": "Convert Microsoft Publisher (.pub) Handbooks to Editable Word (.docx) — VergeDocs",
+        "description": "Batch-convert multi-page Microsoft Publisher (.pub) policies, employee handbooks, and manuals into clean reflowable Word (.docx) documents offline.",
+        "h1": "Convert <code>.pub</code> handbooks &amp; manuals into clean Word <code>.docx</code>.",
+        "lead": "Multi-page employee handbooks, SOP manuals, and policy guides created years ago in Microsoft Publisher become painful to maintain as Word replaces Publisher. Publisher Rescue extracts linked story frames in reading order into clean, reflowable `.docx` paragraphs and embedded images.",
+        "summary": ("Story-Order Extraction", "Linked Quill text frames are joined sequentially so long multi-page manuals become continuous editable Word prose rather than fragmented text boxes."),
+        "source_dir": "D:\\HR\\Handbooks_PUB",
+        "out_dir": "D:\\HR\\Handbooks_DOCX",
+        "target_note": "Review multi-column callouts against a side-by-side PDF export, then retire the legacy .pub originals to read-only cold storage.",
+    },
+]
+
+for _spec in _PUBLISHER_EOL_SPECS:
+    GUIDES.append(
+        {
+            "slug": _spec["slug"],
+            "category": f"Publisher Oct 2026 EOL · {_spec['audience']}",
+            "read_time": "5 min migration playbook",
+            "title": _spec["title"],
+            "description": _spec["description"],
+            "h1": _spec["h1"],
+            "lead": _spec["lead"],
+            "summary_box": _spec["summary"],
+            "steps": [
+                (
+                    "Inventory .pub files and timestamps across source folders",
+                    "Run a read-only PowerShell scan to measure file count, total megabytes, and active vs dormant folders.",
+                    f"""Get-ChildItem -Path "{_spec['source_dir']}" -Filter "*.pub" -Recurse -ErrorAction SilentlyContinue |
+  Select-Object FullName, Length, LastWriteTime |
+  Export-Csv -Path "pub_inventory.csv" -NoTypeInformation""",
+                ),
+                (
+                    "Choose the right target format mix (PDF, DOCX, PPTX)",
+                    _spec["target_note"],
+                    """# Output strategy:
+# - PDF:  Fixed archival proof for every historical .pub document
+# - PPTX: Visual flyers, bulletins, posters needing positioned boxes
+# - DOCX: Text-heavy policies, handbooks, and multi-page manuals""",
+                ),
+                (
+                    "Run Publisher Rescue offline across the entire directory tree",
+                    "Execute batch conversion locally on Windows with zero external uploads and generate a compliance CSV audit log.",
+                    f"""publisher-rescue convert "{_spec['source_dir']}" \\
+  --output "{_spec['out_dir']}" \\
+  --formats pdf,docx,pptx \\
+  --recursive \\
+  --report "{_spec['out_dir']}\\migration_report.csv" """,
+                ),
+                (
+                    "Verify 100% conversion completion and lock legacy originals",
+                    "Confirm zero unexpected errors in `migration_report.csv`, spot-check representative files, and mark original `.pub` shares read-only.",
+                    f"""python -c '
+import csv
+rows = list(csv.DictReader(open(r"{_spec['out_dir']}\\migration_report.csv")))
+bad = [r for r in rows if r["status"] != "ok"]
+print("Converted:", len(rows) - len(bad), "| Failed:", len(bad))
+'""",
+                ),
+            ],
+            "checklist": [
+                "Full `.pub` file inventory exported prior to migration.",
+                "All sensitive internal files converted 100% offline with zero web uploads.",
+                "Archival PDFs verified alongside editable `.docx` / `.pptx` copies.",
+                "Original `.pub` source tree retained read-only until stakeholder sign-off.",
+            ],
+            "faqs": [
+                (
+                    "Does Publisher Rescue require Microsoft Publisher to be installed?",
+                    "No. VergeDocs parses OLE2 `.pub` binaries natively without needing an active Microsoft Publisher desktop installation.",
+                ),
+                (
+                    "Can we extract .pub text directly into an internal RAG search index too?",
+                    "Yes. Both `vergedocs/airgap` and the VergeDocs Cloud API extract clean story text and Markdown from `.pub` files for enterprise search.",
+                ),
+                (
+                    "What is the licensing cost?",
+                    "Perpetual one-time licenses are $49 (Solo), $149 (Team), and $299 (Organization Unlimited) — zero recurring fees.",
+                ),
+            ],
+            "primary_cta": ("Get Publisher Rescue ($49–$299)", "/tools/publisher-rescue/"),
+            "secondary_cta": ("Publisher (.pub) Format Spec", "/formats/ms-publisher-pub/"),
+            "related_links": [
+                ("Publisher Oct 2026 EOL Master Playbook", "/guides/microsoft-publisher-october-2026-eol-migration/"),
+                ("Microsoft Publisher (.pub) Format Spec", "/formats/ms-publisher-pub/"),
+                ("VergeDocs Publisher Rescue", "/tools/publisher-rescue/"),
+            ],
+        }
+    )
+
+
+_MCP_CLIENT_SPECS: list[dict] = [
+    {
+        "slug": "mcp-setup-claude-desktop-legacy-files",
+        "client": "Claude Desktop",
+        "config_path": "%APPDATA%\\Claude\\claude_desktop_config.json (Windows) or ~/Library/Application Support/Claude/claude_desktop_config.json (macOS)",
+        "title": "Set Up VergeDocs MCP Server in Claude Desktop (.mpp, .xer, .vsdx, 1099) — VergeDocs",
+        "description": "Connect Claude Desktop to Primavera .xer, Visio .vsdx, MS Project .mpp, Access, Outlook, and IRS FIRE files in 60 seconds using the zero-dependency VergeDocs MCP server.",
+        "h1": "Connect <code>Claude Desktop</code> to legacy enterprise files via MCP.",
+        "lead": "Claude Desktop reads PDFs and code natively, but stalls on Primavera `.xer` schedules, Visio `.vsdx` diagrams, `.ods` spreadsheets, and IRS FIRE files. Wire `npx -y vergedocs mcp` into `claude_desktop_config.json` in one minute with zero API keys.",
+        "snippet": """{
+  "mcpServers": {
+    "vergedocs": {
+      "command": "npx",
+      "args": ["-y", "vergedocs", "mcp"],
+      "env": {
+        "VERGEDOCS_URL": "http://127.0.0.1:8080"
+      }
+    }
+  }
+}""",
+    },
+    {
+        "slug": "mcp-setup-cursor-ide-engineering-docs",
+        "client": "Cursor IDE",
+        "config_path": ".cursor/mcp.json (project-scoped) or ~/.cursor/mcp.json (global)",
+        "title": "Configure VergeDocs MCP in Cursor IDE for .xer, .vsdx & .mpp Specs — VergeDocs",
+        "description": "Add VergeDocs stdio MCP tools to Cursor (.cursor/mcp.json) so coding agents can inspect Visio architecture diagrams, Primavera schedules, and Access schemas directly.",
+        "h1": "Configure VergeDocs MCP in <code>Cursor IDE</code> for architecture &amp; schedule files.",
+        "lead": "Engineering repositories often store Visio `.vsdx` network topologies, `.xer` project schedules, or `.ods` test matrices right next to source code. Adding VergeDocs to `.cursor/mcp.json` lets Cursor Composer read them deterministically.",
+        "snippet": """{
+  "mcpServers": {
+    "vergedocs": {
+      "command": "vergedocs",
+      "args": ["mcp"],
+      "env": {
+        "VERGEDOCS_URL": "http://127.0.0.1:8080"
+      }
+    }
+  }
+}""",
+    },
+    {
+        "slug": "mcp-setup-windsurf-cascade-enterprise-formats",
+        "client": "Windsurf (Cascade)",
+        "config_path": "~/.codeium/windsurf/mcp_config.json",
+        "title": "Configure VergeDocs MCP Server in Windsurf Cascade — VergeDocs",
+        "description": "Enable Windsurf Cascade to parse legacy enterprise files (.xer, .vsdx, .ods, .xps, .mpp, .pst) natively via VergeDocs zero-dependency stdio MCP.",
+        "h1": "Enable legacy file parsing in <code>Windsurf Cascade</code> via VergeDocs MCP.",
+        "lead": "Windsurf's Cascade agent supports standard stdio MCP servers through `mcp_config.json`. Attach VergeDocs once so engineers can query schedules, diagrams, and mail archives without leaving the editor.",
+        "snippet": """{
+  "mcpServers": {
+    "vergedocs": {
+      "command": "npx",
+      "args": ["-y", "vergedocs", "mcp"]
+    }
+  }
+}""",
+    },
+    {
+        "slug": "mcp-setup-vscode-copilot-mcp-json",
+        "client": "VS Code Copilot Agent Mode",
+        "config_path": ".vscode/mcp.json (workspace) or VS Code User Settings mcp.servers",
+        "title": "Add VergeDocs MCP Server to VS Code Copilot (.vscode/mcp.json) — VergeDocs",
+        "description": "Configure .vscode/mcp.json so GitHub Copilot Agent Mode in VS Code can inspect .xer, .vsdx, .mpp, .mdb, and IRS FIRE files locally.",
+        "h1": "Add VergeDocs MCP to <code>VS Code Copilot</code> Agent Mode.",
+        "lead": "VS Code's native `.vscode/mcp.json` schema supports stdio `servers` blocks checked directly into team repos. Add VergeDocs so every developer in the workspace gains deterministic extraction for 13 Open Core formats (or all 19 via Airgap).",
+        "snippet": """{
+  "servers": {
+    "vergedocs": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "vergedocs", "mcp"]
+    }
+  }
+}""",
+    },
+    {
+        "slug": "mcp-setup-cline-autonomous-file-parsing",
+        "client": "Cline",
+        "config_path": "Cline MCP Servers settings (cline_mcp_settings.json)",
+        "title": "Connect Cline to VergeDocs MCP Server for Legacy Formats — VergeDocs",
+        "description": "Wire VergeDocs into Cline's cline_mcp_settings.json so autonomous coding and ops tasks can read .xer, .vsdx, .ods, .eml, and Airgap .mpp/.mdb files.",
+        "h1": "Connect <code>Cline</code> to legacy enterprise documents via VergeDocs MCP.",
+        "lead": "When Cline investigates incident tickets or infrastructure migrations involving `.vsdx` topology diagrams, `.eml` escalation threads, or `.mdb` tables, VergeDocs MCP supplies structured JSON and Markdown in a single tool call.",
+        "snippet": """{
+  "mcpServers": {
+    "vergedocs": {
+      "command": "vergedocs",
+      "args": ["mcp"],
+      "disabled": false,
+      "autoApprove": ["list_formats"]
+    }
+  }
+}""",
+    },
+    {
+        "slug": "mcp-setup-airgap-vpc-remote-bridge",
+        "client": "Local MCP + Zero-Egress Airgap",
+        "config_path": "VERGEDOCS_URL pointing to private Airgap container (http://127.0.0.1:8080 or internal VPC ALB)",
+        "title": "Bridge MCP Clients to Zero-Egress VergeDocs Airgap Docker — VergeDocs",
+        "description": "Unlock all 19 enterprise formats (.mpp, .pub, .mdb, .accdb, .pst, .msg, .wpd) in Claude, Cursor, and VS Code while keeping files inside your private Airgap container.",
+        "h1": "Bridge local MCP clients to zero-egress <code>VergeDocs Airgap</code>.",
+        "lead": "MIT Open Core handles 13 formats directly inside the stdio MCP process. Setting `VERGEDOCS_URL` to your local or VPC-hosted `vergedocs/airgap` container transparently extends the same `extract_document` MCP tool to `.mpp`, `.pub`, `.mdb`, `.accdb`, `.pst`, `.msg`, and `.wpd`.",
+        "snippet": """# 1. Start local Airgap container on loopback only
+docker run -d --name vergedocs-airgap -p 127.0.0.1:8080:8080 \\
+  --read-only -e VERGEDOCS_EVAL_MODE=1 vergedocs/airgap
+
+# 2. Point MCP env VERGEDOCS_URL=http://127.0.0.1:8080
+VERGEDOCS_URL=http://127.0.0.1:8080 vergedocs mcp""",
+    },
+]
+
+for _mcp in _MCP_CLIENT_SPECS:
+    GUIDES.append(
+        {
+            "slug": _mcp["slug"],
+            "category": f"MCP Client Setup · {_mcp['client']}",
+            "read_time": "4 min setup guide",
+            "title": _mcp["title"],
+            "description": _mcp["description"],
+            "h1": _mcp["h1"],
+            "lead": _mcp["lead"],
+            "summary_box": (
+                "Zero-Dependency Stdio MCP",
+                f"Configure {_mcp['config_path']} with zero external packages. Open Core works offline for 13 formats; set VERGEDOCS_URL for all 19 formats via Airgap.",
+            ),
+            "steps": [
+                (
+                    "Ensure Python 3.10+ or Node.js 18+ is available",
+                    "Use `pip install vergedocs` for Python environments or `npx -y vergedocs mcp` for zero-install Node.js setups.",
+                    """pip install vergedocs
+# Or verify Node.js npx zero-install runner:
+npx -y vergedocs formats""",
+                ),
+                (
+                    f"Add VergeDocs to {_mcp['client']} MCP configuration",
+                    f"Edit `{_mcp['config_path']}` and add the server definition below.",
+                    _mcp["snippet"],
+                ),
+                (
+                    "Verify `list_formats` and `extract_document` tool discovery",
+                    f"Reload {_mcp['client']} and verify the agent sees both `list_formats` and `extract_document` tools.",
+                    """# Prompt your agent:
+# "Call list_formats on the vergedocs MCP server, then extract
+#  sample_schedule.xer and list critical path activities." """,
+                ),
+                (
+                    "Enforce local privacy and PII masking defaults",
+                    "Keep `VERGEDOCS_URL` bound to `127.0.0.1` or an internal VPC host; IRS FIRE 1099 TINs are automatically masked (`***-**-XXXX`) before entering LLM context.",
+                    """# Confirm local stdio MCP JSON-RPC handshake directly
+echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | vergedocs mcp""",
+                ),
+            ],
+            "checklist": [
+                f"`{_mcp['config_path']}` valid JSON with no trailing commas.",
+                "`list_formats` tool visible inside MCP client tool inspector.",
+                "Local Open Core formats parse with zero external network traffic.",
+                "Optional `VERGEDOCS_URL` points to loopback/VPC Airgap for `.mpp`/`.pst`/`.mdb`.",
+            ],
+            "faqs": [
+                (
+                    f"Does {_mcp['client']} need a paid VergeDocs API key to run MCP?",
+                    "No. All 13 MIT Open Core formats run locally for free with zero API key.",
+                ),
+                (
+                    "What happens if I pass an .mpp or .pst file without setting VERGEDOCS_URL?",
+                    "The MCP tool returns a clear structured message explaining that `.mpp`/`.pst`/`.mdb`/`.pub`/`.wpd` require a local Airgap container or VergeDocs Cloud API URL.",
+                ),
+                (
+                    "Where can I inspect full MCP tool schemas?",
+                    "See `/docs/` for complete `list_formats` and `extract_document` JSON-RPC schemas.",
+                ),
+            ],
+            "primary_cta": ("Read Full MCP Docs", "/docs/"),
+            "secondary_cta": ("Deploy Airgap VPC", "/airgap/"),
+            "related_links": [
+                ("Master MCP Setup Guide", "/guides/mcp-server-legacy-enterprise-documents/"),
+                ("Documentation Portal", "/docs/"),
+                ("Live Browser Playground", "/playground/"),
+            ],
+        }
+    )
+
+
+_AI_FRAMEWORK_SPECS: list[dict] = [
+    {
+        "slug": "ai-framework-langchain-legacy-document-loader",
+        "framework": "LangChain",
+        "title": "LangChain Custom DocumentLoader for .mpp, .xer, .vsdx & .ods — VergeDocs",
+        "description": "Drop-in LangChain BaseLoader wrapping VergeDocs Open Core and Airgap Docker to emit section-aware Documents from .xer, .vsdx, .mpp, .pst, and .ods files.",
+        "h1": "Build a <code>LangChain</code> loader for legacy enterprise documents.",
+        "lead": "LangChain community loaders rely on heavy LibreOffice or Poppler binaries and drop `.xer`, `.mpp`, `.vsdx`, and IRS FIRE files. Wrap `vergedocs.extract_file()` (or your Airgap HTTP endpoint) in a 15-line `BaseLoader` to yield clean `Document` chunks with typed metadata.",
+        "code": """from langchain_core.documents import Document
+from langchain_core.document_loaders import BaseLoader
+from vergedocs import extract_file
+
+class VergeDocsLoader(BaseLoader):
+    def __init__(self, path: str, chunk_size: int = 1500):
+        self.path = path
+        self.chunk_size = chunk_size
+
+    def lazy_load(self):
+        parsed = extract_file(self.path, chunk_size=self.chunk_size)
+        for ch in parsed["chunks"]:
+            yield Document(
+                page_content=ch["text"],
+                metadata={"source": self.path, "section": ch["section"], "format": parsed["format"]},
+            )""",
+    },
+    {
+        "slug": "ai-framework-llamaindex-dark-format-reader",
+        "framework": "LlamaIndex",
+        "title": "LlamaIndex BaseReader for .xer, .vsdx, .mpp & .pst Files — VergeDocs",
+        "description": "Integrate VergeDocs deterministic parsers into LlamaIndex pipelines alongside LlamaParse or local vector indexes without JVM or ODBC.",
+        "h1": "Add a deterministic <code>LlamaIndex</code> reader for dark enterprise formats.",
+        "lead": "Pair your PDF OCR stack with a lightweight LlamaIndex `BaseReader` backed by VergeDocs so `.xer` schedules, `.vsdx` topologies, `.ods` ledgers, and Airgap `.mpp`/`.pst` archives enter `VectorStoreIndex` with section metadata intact.",
+        "code": """from llama_index.core.readers.base import BaseReader
+from llama_index.core.schema import Document
+from vergedocs import extract_file
+
+class VergeDocsReader(BaseReader):
+    def load_data(self, file, extra_info=None):
+        res = extract_file(str(file))
+        base_meta = dict(extra_info or {}, format=res["format"])
+        return [
+            Document(text=ch["text"], metadata={**base_meta, "section": ch["section"]})
+            for ch in res["chunks"]
+        ]""",
+    },
+    {
+        "slug": "ai-framework-crewai-schedule-analysis-agents",
+        "framework": "CrewAI",
+        "title": "CrewAI Schedule & Diagram Analysis Tool (.xer, .mpp, .vsdx) — VergeDocs",
+        "description": "Equip CrewAI project-control and architecture agents with a deterministic VergeDocs extraction tool for Primavera .xer, MS Project .mpp, and Visio .vsdx files.",
+        "h1": "Equip <code>CrewAI</code> agents with .xer, .mpp &amp; .vsdx parsing tools.",
+        "lead": "Multi-agent CrewAI workflows stall when a schedule-analyst or infrastructure-reviewer agent encounters binary `.mpp`, `.xer`, or `.vsdx` artifacts. Expose VergeDocs as a single `@tool` returning clean Markdown and critical-path metadata.",
+        "code": """from crewai.tools import tool
+from vergedocs import extract_file
+
+@tool("extract_legacy_document")
+def extract_legacy_document(file_path: str) -> str:
+    \"\"\"Extract Primavera .xer, Visio .vsdx, .ods, or .eml into structured Markdown.\"\"\"
+    res = extract_file(file_path)
+    return res["markdown"]""",
+    },
+    {
+        "slug": "ai-framework-autogen-ediscovery-agents",
+        "framework": "Microsoft AutoGen",
+        "title": "Microsoft AutoGen eDiscovery & Legacy File Tools (Zero Egress) — VergeDocs",
+        "description": "Register VergeDocs Airgap and Open Core extractors as typed AutoGen function tools for private .pst, .msg, .wpd, .rtf, and .eml review.",
+        "h1": "Wire zero-egress legacy parsing into <code>Microsoft AutoGen</code>.",
+        "lead": "AutoGen research and compliance agents operating inside private VPCs can call VergeDocs Airgap over internal HTTP to inspect `.pst`, `.msg`, `.wpd`, and `.mdb` exhibits without ever leaving your corporate perimeter.",
+        "code": """import requests
+
+def extract_airgap_document(file_path: str) -> str:
+    with open(file_path, "rb") as fh:
+        r = requests.post(
+            "http://vergedocs-airgap:8080/v1/extract",
+            files={"file": (file_path, fh)},
+            timeout=30,
+        )
+    r.raise_for_status()
+    return r.json()["markdown"]""",
+    },
+    {
+        "slug": "ai-framework-haystack-airgap-rag-pipeline",
+        "framework": "deepset Haystack",
+        "title": "deepset Haystack Zero-Egress Converter Component — VergeDocs",
+        "description": "Build a custom Haystack 2.x @component wrapping VergeDocs Open Core and Airgap Docker to ingest .xer, .vsdx, .mpp, and .wpd files into Qdrant or OpenSearch.",
+        "h1": "Build a zero-egress <code>Haystack</code> converter component.",
+        "lead": "Haystack 2.x pipelines make it straightforward to route files by extension: send `.pdf` to your OCR node and route `.xer`, `.vsdx`, `.mpp`, `.mdb`, `.pst`, and `.wpd` to a VergeDocs `@component` running locally or inside Airgap VPC.",
+        "code": """from haystack import component, Document
+from vergedocs import extract_file
+
+@component
+class VergeDocsConverter:
+    @component.output_types(documents=list[Document])
+    def run(self, paths: list[str]):
+        docs = []
+        for p in paths:
+            res = extract_file(p)
+            docs.append(Document(content=res["markdown"], meta={"path": p, "format": res["format"]}))
+        return {"documents": docs}""",
+    },
+    {
+        "slug": "ai-framework-openai-agents-sdk-function-tools",
+        "framework": "OpenAI Agents SDK",
+        "title": "OpenAI Agents SDK Function Tools for Legacy Files — VergeDocs",
+        "description": "Expose deterministic VergeDocs extractors as @function_tool callbacks in the OpenAI Agents SDK while masking IRS FIRE TINs automatically.",
+        "h1": "Add legacy format <code>@function_tool</code> support to OpenAI Agents SDK.",
+        "lead": "Wrap `vergedocs` in a typed `@function_tool` so agents built with the OpenAI Agents SDK can inspect `.xer` schedules, `.vsdx` graphs, `.ods` workbooks, and TIN-masked IRS FIRE batches reliably.",
+        "code": """from agents import function_tool
+from vergedocs import extract_file
+
+@function_tool
+def parse_enterprise_file(file_path: str) -> dict:
+    \"\"\"Parse .xer, .vsdx, .ods, .xps, .eml, .rtf, or FIRE 1099 into metadata + markdown.\"\"\"
+    res = extract_file(file_path)
+    return {"format": res["format"], "metadata": res["metadata"], "markdown": res["markdown"]}""",
+    },
+    {
+        "slug": "ai-framework-dify-custom-knowledge-extractor",
+        "framework": "Dify",
+        "title": "Dify Knowledge Pipeline Integration with VergeDocs Airgap — VergeDocs",
+        "description": "Connect self-hosted Dify workflows and knowledge ETL pipelines to VergeDocs Airgap HTTP endpoints for .mpp, .xer, .vsdx, .pub, and .pst ingestion.",
+        "h1": "Integrate <code>VergeDocs Airgap</code> into self-hosted Dify workflows.",
+        "lead": "Organizations self-hosting Dify inside private VPCs can call `http://vergedocs-airgap:8080/v1/extract` from Dify HTTP Request / custom tool nodes to transform `.mpp`, `.xer`, `.vsdx`, `.pub`, and `.mdb` uploads into clean Markdown chunks.",
+        "code": """# Call VergeDocs Airgap from a Dify custom tool or ETL pre-processor
+curl -s -X POST http://vergedocs-airgap:8080/v1/extract \\
+  -F "file=@engineering_topology.vsdx" \\
+  -F "chunk_size=1500" | jq -r '.markdown'""",
+    },
+]
+
+for _fw in _AI_FRAMEWORK_SPECS:
+    GUIDES.append(
+        {
+            "slug": _fw["slug"],
+            "category": f"AI Frameworks · {_fw['framework']}",
+            "read_time": "5 min integration guide",
+            "title": _fw["title"],
+            "description": _fw["description"],
+            "h1": _fw["h1"],
+            "lead": _fw["lead"],
+            "summary_box": (
+                "Zero Dependency Conflicts",
+                f"Because vergedocs Open Core uses Python stdlib only, installing it into your {_fw['framework']} environment introduces zero transitive dependency or Pydantic version conflicts.",
+            ),
+            "steps": [
+                (
+                    f"Install VergeDocs alongside {_fw['framework']}",
+                    "Add `vergedocs` to `requirements.txt` or `pyproject.toml` with zero extra system libraries.",
+                    """pip install vergedocs""",
+                ),
+                (
+                    f"Create the {_fw['framework']} extractor wrapper",
+                    "Drop in the typed wrapper below to emit clean Markdown and section-aware chunks.",
+                    _fw["code"],
+                ),
+                (
+                    "Extend to binary Airgap formats (.mpp, .pub, .mdb, .pst, .wpd)",
+                    "Set `VERGEDOCS_URL=http://vergedocs-airgap:8080` in your worker environment or call `/v1/extract` directly inside your private VPC.",
+                    """export VERGEDOCS_URL="http://127.0.0.1:8080"
+vergedocs extract substation_upgrade.mpp --markdown | head -n 20""",
+                ),
+                (
+                    "Validate deterministic output in CI before production indexing",
+                    "Test your loader against synthetic `.xer`, `.vsdx`, and `.ods` fixtures so schema regressions fail fast in pytest.",
+                    """python -c 'from vergedocs import extract_file; print("Loader ready")'""",
+                ),
+            ],
+            "checklist": [
+                "Zero Poppler, LibreOffice, or JVM packages required in worker Dockerfiles.",
+                "Section-aware `chunks` and `metadata` preserved for hybrid vector + metadata filtering.",
+                "PII masking verified for IRS FIRE 1099 payloads before LLM prompt injection.",
+                "Private VPC Airgap routing verified for `.mpp`, `.pst`, `.mdb`, `.pub`, and `.wpd`.",
+            ],
+            "faqs": [
+                (
+                    f"Will installing vergedocs break my existing {_fw['framework']} dependencies?",
+                    "No. `vergedocs` has zero third-party runtime dependencies and introduces zero version pins.",
+                ),
+                (
+                    "Does VergeDocs call an LLM during extraction?",
+                    "No. Every parser is 100% deterministic — identical input bytes always produce identical JSON and Markdown.",
+                ),
+                (
+                    "Where can I inspect sample JSON schemas?",
+                    "Visit `/docs/` or test files interactively inside `/playground/`.",
+                ),
+            ],
+            "primary_cta": ("Explore API & SDK Docs", "/docs/"),
+            "secondary_cta": ("Deploy Airgap VPC", "/airgap/"),
+            "related_links": [
+                ("VergeDocs vs LlamaParse", "/compare/vergedocs-vs-llamaparse/"),
+                ("VergeDocs vs Unstructured", "/compare/vergedocs-vs-unstructured/"),
+                ("Air-Gapped RAG VPC Architecture", "/guides/air-gapped-rag-document-ingestion-vpc/"),
+            ],
+        }
+    )
+
+
+_RAG_ENG_SPECS: list[dict] = [
+    {
+        "slug": "visio-vsdx-directed-graph-rag-mermaid",
+        "category": "Diagrams & Topology · Visio .vsdx",
+        "title": "Extract Visio (.vsdx) Directed Graphs & Mermaid Diagrams for RAG — VergeDocs",
+        "description": "Parse Microsoft Visio (.vsdx) multi-page XML archives into FromSheet -> ToSheet directed edge lists and Mermaid graphs without Windows Visio.",
+        "h1": "Extract Visio (<code>.vsdx</code>) directed graphs &amp; Mermaid topologies.",
+        "lead": "Flattening Visio `.vsdx` diagrams to PDF or OCR destroys the arrow directions connecting firewalls, substations, and microservices. VergeDocs parses OPC `visio/pages/page*.xml` directly at `3.31 ms` p50 to emit `FromSheet -> ToSheet` edges.",
+        "summary": ("Topology Over OCR", "Reading XML Connect elements preserves exact source-to-target flow directions and connector labels that vision OCR models routinely misread."),
+        "code1": """pip install vergedocs\nvergedocs extract network_architecture.vsdx --json --out graph.json""",
+        "code2": """import json\ndoc = json.load(open("graph.json"))\nfor tbl in doc["tables"]:\n    if tbl["name"] == "edges":\n        for src, dst, label in tbl["rows"][:10]:\n            print(f"{src} --> |{label}| {dst}")""",
+    },
+    {
+        "slug": "extract-xps-oxps-fixed-page-archives",
+        "category": "Fixed-Page Print Archives · XPS / OXPS",
+        "title": "Extract Windows XPS & OXPS (.xps / .oxps) Print Archives on Linux — VergeDocs",
+        "description": "Decode Microsoft XPS and OpenXPS (.xps/.oxps) OPC archives into clean reading-order text, Markdown, and chunks on Linux without Windows XPS Viewer.",
+        "h1": "Parse Windows <code>.xps</code> &amp; <code>.oxps</code> print archives on Linux.",
+        "lead": "ERP report servers, CAD plotters, and legacy Windows print-to-file workflows leave millions of `.xps` and `.oxps` documents unusable on macOS and Linux. VergeDocs decodes FixedDocumentSequence XML glyphs in pure Python at `3.79 ms` median p50.",
+        "summary": ("Zero Windows Print Drivers", "Extract reading-order text and multi-page structure from .xps and .oxps archives natively inside Linux containers."),
+        "code1": """pip install vergedocs\nvergedocs extract erp_audit_report.xps --markdown > report.md""",
+        "code2": """from vergedocs import extract_file\ndoc = extract_file("erp_audit_report.oxps")\nprint("Pages:", doc["metadata"]["page_count"])""",
+    },
+    {
+        "slug": "parse-opendocument-ods-odt-odp-zero-libreoffice",
+        "category": "OpenDocument · Zero LibreOffice",
+        "title": "Parse OpenDocument (.ods, .odt, .odp) Without LibreOffice — VergeDocs",
+        "description": "Extract typed spreadsheets (.ods), text documents (.odt), and slides (.odp) in 5 ms using Python stdlib — eliminating 1.5 GB headless LibreOffice containers.",
+        "h1": "Parse OpenDocument (<code>.ods</code> / <code>.odt</code> / <code>.odp</code>) with zero LibreOffice.",
+        "lead": "Most ingestion stacks shell out to `soffice --headless` just to read `.ods` spreadsheets or `.odt` reports, adding 1.5 GB of GUI libraries and profile-lock crashes. VergeDocs parses ISO/IEC 26300 `content.xml` directly in RAM in `5.02 ms` p50.",
+        "summary": ("1.5 GB Image Savings", "Replace fragile soffice subprocess pools with deterministic in-memory ZIP/XML extraction across .ods, .odt, and .odp."),
+        "code1": """pip install vergedocs\nvergedocs extract treasury_ledger.ods --json --out ledger.json""",
+        "code2": """from vergedocs import extract_file\ndoc = extract_file("treasury_ledger.ods")\nfor tbl in doc["tables"]:\n    print(tbl["name"], len(tbl["rows"]), "rows")""",
+    },
+    {
+        "slug": "chunking-project-schedules-for-vector-rag",
+        "category": "RAG Engineering · Schedule Chunking",
+        "title": "WBS-Aware Chunking for Primavera .xer & MS Project .mpp Schedules — VergeDocs",
+        "description": "Why fixed 512-token text splitting destroys Gantt schedule Q&A, and how WBS-grouped chunking preserves critical path and predecessor context.",
+        "h1": "Chunk <code>.mpp</code> &amp; <code>.xer</code> project schedules without breaking WBS context.",
+        "lead": "Splitting a project schedule blindly every 500 tokens detaches tasks from their parent WBS phase and strips predecessor IDs. VergeDocs groups task rows under WBS headings with explicit duration, total float, and predecessor metadata per chunk.",
+        "summary": ("Structure-First RAG", "Every chunk generated by VergeDocs carries its parent WBS section header so LLM answers cite exact task codes and float."),
+        "code1": """vergedocs extract construction_schedule.xer --chunk-size 1500 --json --out chunks.json""",
+        "code2": """import json\ndoc = json.load(open("chunks.json"))\nfor c in doc["chunks"][:3]:\n    print(c["section"], "->", len(c["text"]), "chars")""",
+    },
+    {
+        "slug": "extract-outlook-msg-attachments-and-headers",
+        "category": "eDiscovery · Outlook .msg",
+        "title": "Batch-Extract Outlook (.msg) Email Exhibits & Attachment SHA-256 Hashes — VergeDocs",
+        "description": "Parse standalone Outlook .msg OLE2 files into clean UTF-8 Markdown, RFC headers, and attachment manifests inside a zero-egress container.",
+        "h1": "Batch-extract Outlook <code>.msg</code> exhibits &amp; attachment digests offline.",
+        "lead": "Litigation productions and compliance audits often deliver thousands of loose `.msg` files exported from Outlook. VergeDocs Airgap decodes OLE2 `__substg1.0_*` properties cleanly on Linux without Outlook desktop or Windows MAPI.",
+        "summary": ("Zero MAPI Dependencies", "Decode ANSI and Unicode .msg streams cleanly in Linux Docker containers while recording attachment hashes for chain-of-custody."),
+        "code1": """curl -s -X POST http://127.0.0.1:8080/v1/extract -F "file=@exhibit_042.msg" > msg.json""",
+        "code2": """import json\ndoc = json.load(open("msg.json"))\nprint(doc["metadata"].get("subject"), doc["metadata"].get("attachments_count"))""",
+    },
+    {
+        "slug": "parse-legacy-rtf-court-filings-python",
+        "category": "Legal & Legacy Text · RTF",
+        "title": "Parse Legacy CP1252 .rtf Court Filings & Statutory Symbols in Python — VergeDocs",
+        "description": "Extract clean UTF-8 Markdown and tables from legacy Rich Text Format (.rtf) legal filings while preserving §, ¶, and typographic escapes in ~6 ms.",
+        "h1": "Decode legacy <code>.rtf</code> legal filings &amp; statutory symbols cleanly.",
+        "lead": "Decades of court filings, medical transcriptions, and contract redlines live in `.rtf` files containing `\\'a7` (`§`), `\\'b6` (`¶`), and nested table control words. VergeDocs Open Core parses `.rtf` cleanly in pure Python (`5.94 ms` median p50).",
+        "summary": ("Pure-Python RTF Engine", "Preserves statutory section symbols, headings, and exhibit tables without Pandoc or LibreOffice subprocesses."),
+        "code1": """pip install vergedocs\nvergedocs extract appellate_brief.rtf --markdown > brief.md""",
+        "code2": """from vergedocs import extract_file\ndoc = extract_file("appellate_brief.rtf")\nprint("§ preserved:", "§" in doc["markdown"])""",
+    },
+    {
+        "slug": "zero-dependency-python-rag-container-alpine",
+        "category": "DevOps & Docker · Lean Images",
+        "title": "Shrink Python RAG Containers by Eliminating Poppler, LibreOffice & JVM — VergeDocs",
+        "description": "Build sub-150 MB Python RAG ingestion microservices using zero-dependency VergeDocs Open Core and slim Airgap sidecars.",
+        "h1": "Shrink Python RAG containers by removing Poppler, LibreOffice &amp; JVM.",
+        "lead": "Bloated 3–5 GB ingestion images slow Kubernetes autoscaling and fail CVE scanners due to hundreds of unused OS packages. Offloading legacy formats to zero-dependency `vergedocs` keeps Python workers lean and deterministic.",
+        "summary": ("Minimal CVE Footprint", "Zero C-extension compilation, zero JDK, and zero LibreOffice packages inside your Python RAG worker image."),
+        "code1": """# Minimal Dockerfile with zero OS binary dependencies
+FROM python:3.12-slim
+RUN pip install --no-cache-dir vergedocs""",
+        "code2": """docker build -t rag-worker-slim . && docker images rag-worker-slim""",
+    },
+    {
+        "slug": "ed25519-offline-airgap-license-verification",
+        "category": "Security Architecture · Cryptography",
+        "title": "How Offline Ed25519 License Verification Works in VergeDocs Airgap — VergeDocs",
+        "description": "Technical deep-dive into VergeDocs Airgap's offline Ed25519 signed license token (vd_airgap_v1) enabling true zero-egress VPC and SCIF deployments.",
+        "h1": "Offline <code>Ed25519</code> license verification inside zero-egress enclaves.",
+        "lead": "True airgap software cannot phone home to a SaaS licensing server. VergeDocs Airgap embeds an Ed25519 public key inside the container and verifies `vd_airgap_v1.<payload>.<sig>` tokens strictly in RAM.",
+        "summary": ("Zero Phone-Home Cryptography", "Verify entitlement tier, seat/VPC scope, and expiration locally in sub-millisecond memory with zero outbound sockets."),
+        "code1": """docker run --rm --network=none -e VERGEDOCS_LICENSE_KEY="$VD_KEY" vergedocs/airgap""",
+        "code2": """# Verify health inside isolated bridge network
+curl -s http://127.0.0.1:8080/v1/health | jq '{airgap_mode, license_verified}'""",
+    },
+    {
+        "slug": "kubernetes-networkpolicy-zero-egress-document-parser",
+        "category": "Kubernetes · Zero-Trust Security",
+        "title": "Harden Document Parsers with Deny-All Kubernetes NetworkPolicies — VergeDocs",
+        "description": "Production Kubernetes Deployment and NetworkPolicy YAML for running vergedocs/airgap with zero egress, read-only rootfs, and non-root securityContext.",
+        "h1": "Harden <code>vergedocs/airgap</code> with deny-all Kubernetes NetworkPolicies.",
+        "lead": "Regulated security teams verify airgap claims at the CNI layer, not in vendor brochures. Apply a strict `egress: []` `NetworkPolicy` alongside `readOnlyRootFilesystem: true` and `runAsNonRoot: true`.",
+        "summary": ("Defense-in-Depth Manifest", "Verify zero-egress enforcement directly inside Kubernetes with Calico/Cilium NetworkPolicies and dropped Linux capabilities."),
+        "code1": """apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vergedocs-zero-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: vergedocs-airgap
+  policyTypes: ["Egress"]
+  egress: []""",
+        "code2": """kubectl apply -f vergedocs-zero-egress.yaml && kubectl get netpol""",
+    },
+    {
+        "slug": "hybrid-pdf-ocr-plus-vergedocs-router",
+        "category": "Pipeline Architecture · Hybrid Routing",
+        "title": "Build a Hybrid Document Router: PDF OCR + VergeDocs Dark Formats — VergeDocs",
+        "description": "Route scanned PDFs to Docling or LlamaParse while routing .mpp, .xer, .vsdx, .pub, .mdb, .pst, .wpd, .ods, and .xps to VergeDocs deterministically.",
+        "h1": "Route scanned PDFs to OCR &amp; legacy binaries to <code>VergeDocs</code>.",
+        "lead": "No single parser wins at every file type. The cleanest enterprise ingestion architecture routes visual/scanned PDFs to an OCR engine and routes proprietary binary and structured formats to VergeDocs.",
+        "summary": ("Best Tool Per Format", "Eliminate unsupported-extension dead letters by dispatching by file magic header and extension before chunking."),
+        "code1": """from pathlib import Path
+from vergedocs import extract_file
+
+OPENCORE_EXTS = {".xer", ".vsdx", ".ods", ".odt", ".odp", ".xps", ".oxps", ".eml", ".rtf"}""",
+        "code2": """def route_file(path: str):
+    if Path(path).suffix.lower() in OPENCORE_EXTS:
+        return extract_file(path)
+    return {"route": "airgap_or_pdf_ocr", "path": path}""",
+    },
+    {
+        "slug": "sanitize-1099-tin-pii-before-llm-indexing",
+        "category": "Data Privacy · PII Redaction",
+        "title": "Mask Taxpayer TINs & SSNs in IRS FIRE Files Before AI Indexing — VergeDocs",
+        "description": "How VergeDocs Open Core automatically masks 9-digit SSNs and EINs (***-**-XXXX) when extracting IRS FIRE 1099 files for engineering audits and AI agents.",
+        "h1": "Automatically mask 1099 <code>TIN</code> PII before LLM indexing.",
+        "lead": "Feeding raw tax batches into vector databases or agent prompts risks permanent SSN leakage. VergeDocs Open Core masks payee TINs (`***-**-6789` / `**-***6789`) by default while preserving Box 1 control tie-outs.",
+        "summary": ("Safe by Default", "Keep full unmasked SSNs strictly inside local 1099 Converter filings while masking TINs automatically in AI and CLI pipelines."),
+        "code1": """pip install vergedocs\nvergedocs extract sample_fire_1099.txt --markdown | grep -E "\\*\\*\\*-\\*\\*" """,
+        "code2": """from vergedocs import extract_file\ndoc = extract_file("sample_fire_1099.txt")\nprint("Control tie-out:", doc["metadata"]["control_tie_out_passed"])""",
+    },
+    {
+        "slug": "migrate-access-mdb-accdb-to-duckdb-parquet",
+        "category": "Data Engineering · Access to Parquet",
+        "title": "Migrate Microsoft Access (.mdb / .accdb) Tables to DuckDB & Parquet on Linux — VergeDocs",
+        "description": "Extract Jet (.mdb) and ACE (.accdb) tables via VergeDocs Airgap on Linux and materialize them into DuckDB and Apache Parquet analytics files.",
+        "h1": "Migrate Access (<code>.mdb</code> / <code>.accdb</code>) to DuckDB &amp; Parquet on Linux.",
+        "lead": "Retiring departmental Access databases into modern Lakehouse or DuckDB tables normally stalls on Windows-only ODBC drivers. Extract typed JSON tables from VergeDocs Airgap on Linux and write Parquet directly.",
+        "summary": ("Linux Lakehouse Path", "Skip Windows Access Runtime completely and land legacy departmental tables straight into DuckDB or Parquet."),
+        "code1": """curl -s -X POST http://127.0.0.1:8080/v1/extract -F "file=@assets.accdb" > access.json""",
+        "code2": """import duckdb, json, pandas as pd
+doc = json.load(open("access.json"))
+for tbl in doc["tables"]:
+    df = pd.DataFrame(tbl["rows"], columns=tbl["columns"])
+    df.to_parquet(f"{tbl['name']}.parquet", index=False)""",
+    },
+    {
+        "slug": "primavera-xer-vs-ms-project-mpp-schema-normalization",
+        "category": "Capital Projects · Data Modeling",
+        "title": "Normalize Primavera .xer & MS Project .mpp Schedules Into One Schema — VergeDocs",
+        "description": "Unify subcontractor Primavera P6 (.xer) and Microsoft Project (.mpp) schedules into one consistent JSON task, WBS, and float analytics schema.",
+        "h1": "Unify <code>.xer</code> &amp; <code>.mpp</code> subcontractor schedules into one schema.",
+        "lead": "Owner-operators receive `.xer` schedules from civil contractors and `.mpp` schedules from MEP subcontractors. VergeDocs extracts normalized WBS codes, durations, total float, and predecessor dependencies across both formats.",
+        "summary": ("Cross-Contractor Analytics", "Run one portfolio delay and float-erosion query across mixed .xer and .mpp project submissions."),
+        "code1": """vergedocs extract civil_schedule.xer --json --out civil.json\nVERGEDOCS_URL=http://127.0.0.1:8080 vergedocs extract mep_schedule.mpp --json --out mep.json""",
+        "code2": """import json\nfor fn in ("civil.json", "mep.json"):\n    d = json.load(open(fn))\n    print(fn, d["format"], d["metadata"])""",
+    },
+    {
+        "slug": "audit-legacy-ole2-compound-files-magic-bytes",
+        "category": "Forensics & IT Inventory · OLE2",
+        "title": "Classify Legacy OLE2 Binaries (.mpp, .pub, .msg, .vsd) by Magic Bytes & CLSID — VergeDocs",
+        "description": "Identify misnamed or extensionless OLE2 Compound Files (.mpp, .pub, .msg, .vsd) vs Jet/ACE (.mdb/.accdb) and WordPerfect (.wpd) during IT share audits.",
+        "h1": "Classify legacy binaries by magic header &amp; <code>OLE2</code> CLSID.",
+        "lead": "Decades-old file servers often contain files missing extensions or saved with wrong suffixes. Inspecting the first 20 bytes and OLE2 root CLSID cleanly routes `.mpp`, `.pub`, `.msg`, `.mdb`, `.accdb`, and `.wpd` files before extraction.",
+        "summary": ("Deterministic Triage", "Route files by byte-level magic signatures rather than trusting brittle filename extensions alone."),
+        "code1": """python -c '
+from pathlib import Path
+for p in Path("archive").rglob("*"):
+    if p.is_file():
+        hdr = p.read_bytes()[:20]
+        if hdr.startswith(b"\\xd0\\xcf\\x11\\xe0"):
+            print("OLE2:", p)
+        elif hdr.startswith(b"\\xffWPC"):
+            print("WordPerfect:", p)
+'""",
+        "code2": """# Confirm Jet/ACE Access signatures at offset 0x04
+python -c 'print(open("db.accdb", "rb").read(20)[4:19])'""",
+    },
+    {
+        "slug": "nodejs-typescript-legacy-document-extraction",
+        "category": "Node.js & TypeScript · Zero Deps",
+        "title": "Parse .xer, .vsdx, .ods & .eml in Node.js 18+ With Zero npm Dependencies — VergeDocs",
+        "description": "Use the MIT-licensed vergedocs npm package in Node.js and TypeScript backends to parse legacy enterprise files with zero transitive dependencies.",
+        "h1": "Extract legacy formats in <code>Node.js</code> &amp; TypeScript with zero npm deps.",
+        "lead": "TypeScript APIs and MCP tooling shouldn't require spawning Python subprocesses or installing native C++ bindings. `npm install vergedocs` ships pure Node.js 18+ ESM/CLI extractors with zero external dependencies.",
+        "summary": ("Zero Supply-Chain Bloat", "Zero third-party npm packages means instant `npm ci` installs and minimal `package-lock.json` audit surface."),
+        "code1": """npm install vergedocs\nnpx vergedocs extract construction_schedule.xer --json""",
+        "code2": """import { extractFile } from "vergedocs";
+const result = await extractFile("network_architecture.vsdx");
+console.log(result.format, result.metadata);""",
+    },
+    {
+        "slug": "vergedocs-cloud-api-vs-airgap-compliance-matrix",
+        "category": "Architecture Decision · Cloud vs Airgap",
+        "title": "VergeDocs Cloud API vs Airgap VPC: Honest Compliance Matrix — VergeDocs",
+        "description": "Compare VergeDocs zero-retention Cloud API (api.vergedocs.com) against self-hosted zero-egress Airgap VPC Docker (vergedocs/airgap) and Desktop Tools.",
+        "h1": "Choose Ephemeral <code>Cloud API</code> vs Zero-Egress <code>Airgap VPC</code>.",
+        "lead": "Every VergeDocs deployment tier publishes clear data-handling boundaries. Use ephemeral TLS 1.3 Cloud API endpoints for rapid prototyping and non-restricted docs, or deploy `vergedocs/airgap` inside your VPC when data must never leave your perimeter.",
+        "summary": ("Clear Data Boundaries", "Never guess where bytes travel: Cloud API parses strictly in volatile RAM; Airgap Docker runs with zero internet egress inside your VPC."),
+        "code1": """# Cloud API (ephemeral in-memory TLS 1.3)
+curl -s -X POST https://api.vergedocs.com/v1/extract \\
+  -H "Authorization: Bearer $VERGEDOCS_API_KEY" \\
+  -F "file=@schedule.xer" """,
+        "code2": """# Airgap VPC (zero outbound egress, offline Ed25519 license)
+curl -s -X POST http://127.0.0.1:8080/v1/extract \\
+  -F "file=@schedule.mpp" """,
+    },
+]
+
+for _rag in _RAG_ENG_SPECS:
+    GUIDES.append(
+        {
+            "slug": _rag["slug"],
+            "category": _rag["category"],
+            "read_time": "5 min engineering guide",
+            "title": _rag["title"],
+            "description": _rag["description"],
+            "h1": _rag["h1"],
+            "lead": _rag["lead"],
+            "summary_box": _rag["summary"],
+            "steps": [
+                (
+                    "Install or start the appropriate VergeDocs runtime",
+                    "Use zero-dependency MIT Open Core (`pip install vergedocs` / `npm install vergedocs`) or launch `vergedocs/airgap` for proprietary binary formats.",
+                    _rag["code1"],
+                ),
+                (
+                    "Execute deterministic extraction and inspect structured output",
+                    "Verify metadata, typed tables, and section-aware Markdown chunks directly from stdout or JSON.",
+                    _rag["code2"],
+                ),
+                (
+                    "Integrate into your production RAG or migration workflow",
+                    "Pass `chunks` directly to your embedding pipeline while retaining `metadata` fields for filtered search.",
+                    """# Benchmark corpus validation & invariants check
+vergedocs formats""",
+                ),
+            ],
+            "checklist": [
+                "Verified zero unnecessary OS dependencies (no JVM, Windows COM, or LibreOffice).",
+                "Structured `metadata`, `tables`, and `chunks` confirmed in JSON output.",
+                "Deployment boundary (Open Core local vs Cloud ephemeral vs Airgap zero-egress) matched to data classification.",
+            ],
+            "faqs": [
+                (
+                    "Is extraction 100% deterministic?",
+                    "Yes. Identical input bytes always produce identical structured JSON, tables, and Markdown chunks.",
+                ),
+                (
+                    "Can I test supported formats in the browser first?",
+                    "Yes. Visit `/playground/` to test local client-side parsing with zero uploads.",
+                ),
+                (
+                    "Where can I verify published latency and invariant benchmarks?",
+                    "See `/benchmarks/` for reproducible methodology and measured median/p95 timings.",
+                ),
+            ],
+            "primary_cta": ("Read Technical Docs", "/docs/"),
+            "secondary_cta": ("Deploy Airgap VPC", "/airgap/"),
+            "related_links": [
+                ("Formats & Specs Directory", "/formats/"),
+                ("Security & Trust Center", "/security/"),
+                ("Public Parser Benchmarks", "/benchmarks/"),
+            ],
+        }
+    )

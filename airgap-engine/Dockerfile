@@ -68,7 +68,7 @@ RUN groupadd --gid 10001 vergedocs && \
 WORKDIR /app
 
 COPY --from=builder /opt/venv /opt/venv
-COPY ole2_parser.py license_manager.py keygen_cli.py extractors.py server.py /app/
+COPY ole2_parser.py license_manager.py keygen_cli.py redactor.py chunker.py extractors.py server.py /app/
 
 RUN chown -R vergedocs:vergedocs /app && \
     if [ -d /opt/mpxj ]; then chown -R vergedocs:vergedocs /opt/mpxj; fi

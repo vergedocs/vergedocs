@@ -22,6 +22,8 @@ from pathlib import Path
 from typing import Any, Optional, Sequence
 
 from admin_ui import APP_VERSION, AdminServer
+from copier_templates import SUPPORTED_VENDORS, generate_copier_template
+from dlq import DeadLetterQueue
 from graph_sender import GraphConfig, GraphMailSender, RelayMessage
 from license_gate import LicenseGate, verify_license_key
 from smtp_relay import RelayStats, SmtpConfig, SmtpRelayServer
@@ -35,6 +37,7 @@ class RelayAppConfig:
     admin_port: int = 8090
     admin_enabled: bool = True
     license_key: str = ""
+    dlq_path: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -66,6 +69,7 @@ class RelayAppConfig:
                 "port": self.admin_port,
             },
             "license_key": self.license_key,
+            "dlq_path": self.dlq_path,
         }
 
     @classmethod
@@ -114,6 +118,7 @@ class RelayAppConfig:
             admin_port=int(admin_d.get("port", 8090)),
             admin_enabled=bool(admin_d.get("enabled", True)),
             license_key=license_key,
+            dlq_path=str(data.get("dlq_path", "") or os.environ.get("VERGEDOCS_DLQ_PATH", "")).strip(),
         )
 
 
@@ -140,6 +145,7 @@ async def _run_serve(config: RelayAppConfig, config_path: Optional[Path]) -> int
     stats = RelayStats()
     license_gate = LicenseGate(config.license_key)
     graph_sender = GraphMailSender(config.graph)
+    dlq = DeadLetterQueue(config.dlq_path or None)
 
     async def _handle_scan(message: RelayMessage, _copier_ip: str):
         return await asyncio.to_thread(graph_sender.send_mail, message)
@@ -149,6 +155,7 @@ async def _run_serve(config: RelayAppConfig, config_path: Optional[Path]) -> int
         _handle_scan,
         license_gate=license_gate,
         stats=stats,
+        dlq=dlq,
     )
 
     def _persist_if_configured() -> None:
@@ -168,6 +175,7 @@ async def _run_serve(config: RelayAppConfig, config_path: Optional[Path]) -> int
             graph_sender,
             host=config.admin_host,
             port=config.admin_port,
+            dlq=dlq,
             on_config_saved=_persist_if_configured,
             on_license_updated=_update_license_value,
         )
@@ -261,6 +269,22 @@ def _cmd_test_graph(args: argparse.Namespace) -> int:
     return 0 if result.get("ok") else 1
 
 
+def _cmd_copier_template(args: argparse.Namespace) -> int:
+    tpl = generate_copier_template(
+        args.vendor,
+        relay_host=args.relay_host,
+        smtp_port=args.smtp_port,
+        sender_address=args.sender,
+        auth_enabled=bool(args.auth_user),
+        auth_username=args.auth_user or "",
+    )
+    if args.json:
+        print(json.dumps(tpl, indent=2))
+    else:
+        print(tpl["text_template"])
+    return 0
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     cfg_path = Path(args.config) if args.config else None
     cfg = load_config(cfg_path)
@@ -311,6 +335,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_graph = sub.add_parser("test-graph", help="Verify Microsoft 365 Entra OAuth 2.0 credentials.")
     p_graph.add_argument("--config", default="relay.json", help="Path to relay JSON config file.")
     p_graph.set_defaults(func=_cmd_test_graph)
+
+    p_tpl = sub.add_parser("copier-template", help="Generate LAN SMTP setup instructions for an office copier/MFP.")
+    p_tpl.add_argument("vendor", choices=list(SUPPORTED_VENDORS), help="Copier/MFP brand.")
+    p_tpl.add_argument("--relay-host", default="192.168.1.50", help="LAN IP of host running Scan Relay.")
+    p_tpl.add_argument("--smtp-port", type=int, default=2525, help="Scan Relay SMTP port (default 2525).")
+    p_tpl.add_argument("--sender", default="scans@yourdomain.com", help="Microsoft 365 default sender address.")
+    p_tpl.add_argument("--auth-user", default="", help="Optional local SMTP AUTH username.")
+    p_tpl.add_argument("--json", action="store_true", help="Output template as JSON.")
+    p_tpl.set_defaults(func=_cmd_copier_template)
 
     return parser
 

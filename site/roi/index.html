@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Airgap ROI &amp; TCO Calculator — Cloud Per-Page vs. VergeDocs Flat Rate</title>
+  <meta name="description" content="Calculate Year-1 and 3-Year TCO savings comparing per-page cloud document APIs against VergeDocs Airgap flat annual VPC licensing ($12,000 or $25,000/yr).">
+  <link rel="canonical" href="https://vergedocs.com/roi/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/portals.css">
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/playground/">Playground</a></li>
+          <li><a href="/airgap/">Airgap VPC</a></li>
+          <li><a href="/security/">Security</a></li>
+          <li><a href="/roi/" aria-current="page">ROI</a></li>
+          <li><a href="/docs/">Docs</a></li>
+          <li><a href="/benchmarks/">Benchmarks</a></li>
+          <li><a href="/pricing/">Pricing</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/playground/">Playground</a></li>
+        <li><a href="/airgap/">Airgap VPC</a></li>
+        <li><a href="/security/">Security Trust Center</a></li>
+        <li><a href="/roi/" aria-current="page">ROI Calculator</a></li>
+        <li><a href="/docs/">Docs &amp; SDKs</a></li>
+        <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+        <div class="vd-section-head" style="margin-bottom:0;">
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>TCO &amp; Payback Model</span>
+          <h1 class="vd-h1">Cloud per-page metering vs. VergeDocs Airgap flat-rate VPC.</h1>
+          <p class="vd-lead">
+            Per-page SaaS document APIs punish high-volume RAG ingestion and re-indexing. Model your Year-1 savings, 3-Year TCO, and payback period against flat <code>$12,000/yr</code> and <code>$25,000/yr</code> VergeDocs Airgap licenses.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-roi-grid" data-roi-root>
+          <!-- Left Controls Panel -->
+          <div class="vd-roi-panel">
+            <h2 class="vd-h3" style="margin-bottom:20px;color:var(--vd-pine);">Workload &amp; Baseline Parameters</h2>
+
+            <div class="vd-roi-control">
+              <div class="vd-roi-control-head">
+                <label for="roi-pages">Monthly Document Volume (Pages)</label>
+                <span class="vd-roi-readout" data-roi-pages-val>250,000 pages/mo</span>
+              </div>
+              <input id="roi-pages" type="range" class="vd-range" min="10000" max="5000000" step="10000" value="250000" data-roi-pages>
+              <div class="vd-pill-row" style="margin-top:8px;">
+                <button type="button" class="vd-filter-btn" data-roi-preset="25000">25k/mo</button>
+                <button type="button" class="vd-filter-btn" data-roi-preset="100000">100k/mo</button>
+                <button type="button" class="vd-filter-btn is-active" data-roi-preset="250000">250k/mo</button>
+                <button type="button" class="vd-filter-btn" data-roi-preset="1000000">1M/mo</button>
+                <button type="button" class="vd-filter-btn" data-roi-preset="5000000">5M/mo</button>
+              </div>
+            </div>
+
+            <div class="vd-roi-control">
+              <div class="vd-roi-control-head">
+                <label>Document Extraction Tier</label>
+                <span class="vd-roi-readout" data-roi-rate-label>$0.015 / page baseline</span>
+              </div>
+              <div class="vd-pill-row" role="group" aria-label="Document complexity tier">
+                <button type="button" class="vd-filter-btn" data-roi-complexity="standard">Standard ($10 / 1k pages)</button>
+                <button type="button" class="vd-filter-btn is-active" data-roi-complexity="complex">Complex Multi-Modal / Binary ($30 / 1k pages)</button>
+              </div>
+            </div>
+
+            <div class="vd-roi-control">
+              <div class="vd-roi-control-head">
+                <label>Cloud Per-Page Competitor Model</label>
+              </div>
+              <div class="vd-pill-row" role="group" aria-label="Competitor pricing baseline">
+                <button type="button" class="vd-filter-btn is-active" data-roi-comp="cloud_ai">Cloud Document AI ($15–$45 / 1k)</button>
+                <button type="button" class="vd-filter-btn" data-roi-comp="rag_saas">Managed RAG Parser ($10–$30 / 1k)</button>
+                <button type="button" class="vd-filter-btn" data-roi-comp="low_cost">Basic OCR API ($3–$12 / 1k)</button>
+              </div>
+            </div>
+
+            <div class="vd-roi-control">
+              <div class="vd-roi-control-head">
+                <label for="roi-seats">Engineering &amp; Ops Team Seats</label>
+                <span class="vd-roi-readout" data-roi-seats-val>8 seats</span>
+              </div>
+              <input id="roi-seats" type="range" class="vd-range" min="1" max="100" step="1" value="8" data-roi-seats>
+              <p style="margin:6px 0 0;font-size:0.8rem;color:var(--vd-ink-muted);">
+                Reflects per-seat SaaS / legacy desktop seat fees ($45/seat/mo avoided when consolidated on Airgap).
+              </p>
+            </div>
+
+            <div class="vd-roi-control">
+              <div class="vd-roi-control-head">
+                <label>VergeDocs Airgap Flat Annual License</label>
+              </div>
+              <div class="vd-pill-row" role="group" aria-label="VergeDocs Airgap tier">
+                <button type="button" class="vd-filter-btn is-active" data-roi-tier="12000">Airgap Standard ($12,000/yr · 8 vCPU)</button>
+                <button type="button" class="vd-filter-btn" data-roi-tier="25000">Enterprise Unlimited ($25,000/yr)</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Results Panel -->
+          <div class="vd-roi-results">
+            <span class="vd-eyebrow" style="color:var(--vd-emerald);margin-bottom:6px;"><span class="vd-eyebrow-dot"></span>Live TCO Comparison</span>
+            <h2 class="vd-h2" style="color:var(--vd-mineral);">Projected Annual &amp; 3-Year Savings</h2>
+
+            <div class="vd-roi-kpis">
+              <div class="vd-roi-kpi vd-roi-kpi--hero">
+                <span class="vd-roi-kpi-label">Year-1 Net Savings</span>
+                <strong class="vd-roi-kpi-val" data-roi-y1-save>$0</strong>
+                <span class="vd-roi-kpi-sub" data-roi-y1-pct>0% lower spend</span>
+              </div>
+              <div class="vd-roi-kpi vd-roi-kpi--hero">
+                <span class="vd-roi-kpi-label">3-Year TCO Savings</span>
+                <strong class="vd-roi-kpi-val" data-roi-y3-save>$0</strong>
+                <span class="vd-roi-kpi-sub">Cumulative 36-month delta</span>
+              </div>
+              <div class="vd-roi-kpi">
+                <span class="vd-roi-kpi-label">Payback Period</span>
+                <strong class="vd-roi-kpi-val" data-roi-payback>0.0 mo</strong>
+                <span class="vd-roi-kpi-sub">Break-even vs. cloud metering</span>
+              </div>
+              <div class="vd-roi-kpi">
+                <span class="vd-roi-kpi-label">Airgap Effective Rate</span>
+                <strong class="vd-roi-kpi-val" data-roi-eff-rate>$0.00 / 1k</strong>
+                <span class="vd-roi-kpi-sub" data-roi-annual-pages>3.0M pages / year</span>
+              </div>
+            </div>
+
+            <div class="vd-roi-bars">
+              <div class="vd-roi-bar-row">
+                <div class="vd-roi-bar-meta">
+                  <span>Cloud Per-Page API + Seats (Annual)</span>
+                  <strong data-roi-cloud-yr>$0 / yr</strong>
+                </div>
+                <div class="vd-roi-bar-track">
+                  <div class="vd-roi-bar-fill vd-roi-bar-fill--cloud" style="width:100%;" data-roi-bar-cloud></div>
+                </div>
+              </div>
+              <div class="vd-roi-bar-row">
+                <div class="vd-roi-bar-meta">
+                  <span>VergeDocs Airgap Flat Rate (Annual)</span>
+                  <strong style="color:var(--vd-emerald);" data-roi-vd-yr>$12,000 / yr</strong>
+                </div>
+                <div class="vd-roi-bar-track">
+                  <div class="vd-roi-bar-fill vd-roi-bar-fill--airgap" style="width:15%;" data-roi-bar-vd></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="vd-btn-row">
+              <a class="vd-btn vd-btn--primary" href="/airgap/#airgap-pricing">Request Evaluation / PO</a>
+              <a class="vd-btn vd-btn--outline-light" href="/security/">Inspect Trust Center</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Detailed 3-Year Breakdown Table -->
+        <div style="margin-top:44px;">
+          <div class="vd-section-head" style="margin-bottom:20px;">
+            <span class="vd-eyebrow">Transparent Math</span>
+            <h2 class="vd-h2">3-Year Cumulative Cost Breakdown</h2>
+            <p class="vd-lead">All assumptions update dynamically from your slider inputs. Zero hidden overage tiers or per-page fees on VergeDocs Airgap.</p>
+          </div>
+          <div class="vd-table-wrap">
+            <table class="vd-table">
+              <thead>
+                <tr>
+                  <th>Cost Model</th>
+                  <th>Year 1</th>
+                  <th>Year 2 Cumulative</th>
+                  <th>Year 3 Cumulative</th>
+                  <th>Dark Binary Support (.mpp/.xer/.pub/FIRE)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Cloud Per-Page API Baseline</strong></td>
+                  <td data-tbl-cloud-y1>$0</td>
+                  <td data-tbl-cloud-y2>$0</td>
+                  <td data-tbl-cloud-y3>$0</td>
+                  <td><span class="vd-pill-muted">PDF/Office only (unsupported binary formats)</span></td>
+                </tr>
+                <tr>
+                  <td><strong>VergeDocs Airgap Flat Rate</strong></td>
+                  <td data-tbl-vd-y1>$12,000</td>
+                  <td data-tbl-vd-y2>$24,000</td>
+                  <td data-tbl-vd-y3>$36,000</td>
+                  <td><span class="vd-pill-ok">All 19 Formats · Zero Egress</span></td>
+                </tr>
+                <tr>
+                  <td><strong>Net Savings with VergeDocs</strong></td>
+                  <td><strong style="color:var(--vd-steel);" data-tbl-save-y1>$0</strong></td>
+                  <td><strong style="color:var(--vd-steel);" data-tbl-save-y2>$0</strong></td>
+                  <td><strong style="color:var(--vd-steel);" data-tbl-save-y3>$0</strong></td>
+                  <td><span class="vd-pill-ok" data-tbl-rec>Airgap Standard Recommended</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <div class="vd-footer-grid">
+        <div>
+          <a class="vd-brand" href="/"><img src="/assets/vergedocs-mark-dark.svg" alt="" width="24" height="24"><span>VergeDocs</span></a>
+          <p class="vd-footer-note">Precision document parsing, zero-egress Airgap VPC containers, and local migration tools for legacy enterprise file formats.</p>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Platform</h4>
+          <ul>
+            <li><a href="/playground/">Live Playground</a></li>
+            <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/security/">Trust Center</a></li>
+            <li><a href="/roi/">ROI Calculator</a></li>
+            <li><a href="/docs/">API &amp; MCP Docs</a></li>
+            <li><a href="/benchmarks/">Benchmarks</a></li>
+            <li><a href="/pricing/">All Pricing</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Migration Tools</h4>
+          <ul>
+            <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+            <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+            <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Company &amp; Legal</h4>
+          <ul>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="mailto:support@vergedocs.com">support@vergedocs.com</a></li>
+            <li><a href="mailto:billing@vergedocs.com">billing@vergedocs.com</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="vd-footer-bottom">
+        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>vergedocs.com &middot; api.vergedocs.com</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+  <script>
+    (function () {
+      var pagesInput = document.querySelector("[data-roi-pages]");
+      var seatsInput = document.querySelector("[data-roi-seats]");
+      var pagesVal = document.querySelector("[data-roi-pages-val]");
+      var seatsVal = document.querySelector("[data-roi-seats-val]");
+      var rateLabel = document.querySelector("[data-roi-rate-label]");
+      var presetBtns = document.querySelectorAll("[data-roi-preset]");
+      var compBtns = document.querySelectorAll("[data-roi-complexity]");
+      var modelBtns = document.querySelectorAll("[data-roi-comp]");
+      var tierBtns = document.querySelectorAll("[data-roi-tier]");
+
+      var RATES = {
+        cloud_ai: { standard: 15, complex: 45 },
+        rag_saas: { standard: 10, complex: 30 },
+        low_cost: { standard: 3, complex: 12 }
+      };
+
+      var st = {
+        pagesPerMo: 250000,
+        complexity: "complex",
+        model: "cloud_ai",
+        seats: 8,
+        airgapAnnual: 12000
+      };
+
+      function fmtMoney(n) {
+        var sign = n < 0 ? "-" : "";
+        return sign + "$" + Math.round(Math.abs(n)).toLocaleString("en-US");
+      }
+
+      function recalc() {
+        var ratePer1k = RATES[st.model][st.complexity];
+        var annualPages = st.pagesPerMo * 12;
+        var cloudApiAnnual = (st.pagesPerMo / 1000) * ratePer1k * 12;
+        var seatCostAnnual = st.seats * 45 * 12;
+        var totalCloudAnnual = cloudApiAnnual + seatCostAnnual;
+        var y1Save = totalCloudAnnual - st.airgapAnnual;
+        var y3Save = y1Save * 3;
+        var pct = totalCloudAnnual > 0 ? Math.round((y1Save / totalCloudAnnual) * 100) : 0;
+        var paybackMonths = totalCloudAnnual > 0 ? (st.airgapAnnual / (totalCloudAnnual / 12)) : 99;
+        var effPer1k = annualPages > 0 ? (st.airgapAnnual / (annualPages / 1000)) : 0;
+
+        if (pagesVal) pagesVal.textContent = st.pagesPerMo.toLocaleString("en-US") + " pages/mo";
+        if (seatsVal) seatsVal.textContent = st.seats + (st.seats === 1 ? " seat" : " seats");
+        if (rateLabel) rateLabel.textContent = "$" + (ratePer1k / 1000).toFixed(3) + " / page ($" + ratePer1k + " / 1k)";
+
+        document.querySelector("[data-roi-y1-save]").textContent = y1Save >= 0 ? fmtMoney(y1Save) : ("-" + fmtMoney(Math.abs(y1Save)));
+        document.querySelector("[data-roi-y1-pct]").textContent = y1Save >= 0 ? (pct + "% lower annual spend") : "Cloud API cheaper at low volume";
+        document.querySelector("[data-roi-y3-save]").textContent = y3Save >= 0 ? fmtMoney(y3Save) : ("-" + fmtMoney(Math.abs(y3Save)));
+        document.querySelector("[data-roi-payback]").textContent = paybackMonths < 1 ? (Math.max(1, Math.round(paybackMonths * 30)) + " days") : (paybackMonths.toFixed(1) + " mo");
+        document.querySelector("[data-roi-eff-rate]").textContent = "$" + effPer1k.toFixed(2) + " / 1k";
+        document.querySelector("[data-roi-annual-pages]").textContent = (annualPages >= 1000000 ? (annualPages / 1000000).toFixed(1) + "M" : Math.round(annualPages / 1000) + "k") + " pages / year";
+
+        document.querySelector("[data-roi-cloud-yr]").textContent = fmtMoney(totalCloudAnnual) + " / yr";
+        document.querySelector("[data-roi-vd-yr]").textContent = fmtMoney(st.airgapAnnual) + " / yr";
+
+        var maxVal = Math.max(totalCloudAnnual, st.airgapAnnual, 1);
+        document.querySelector("[data-roi-bar-cloud]").style.width = Math.max(6, Math.round((totalCloudAnnual / maxVal) * 100)) + "%";
+        document.querySelector("[data-roi-bar-vd]").style.width = Math.max(6, Math.round((st.airgapAnnual / maxVal) * 100)) + "%";
+
+        document.querySelector("[data-tbl-cloud-y1]").textContent = fmtMoney(totalCloudAnnual);
+        document.querySelector("[data-tbl-cloud-y2]").textContent = fmtMoney(totalCloudAnnual * 2);
+        document.querySelector("[data-tbl-cloud-y3]").textContent = fmtMoney(totalCloudAnnual * 3);
+        document.querySelector("[data-tbl-vd-y1]").textContent = fmtMoney(st.airgapAnnual);
+        document.querySelector("[data-tbl-vd-y2]").textContent = fmtMoney(st.airgapAnnual * 2);
+        document.querySelector("[data-tbl-vd-y3]").textContent = fmtMoney(st.airgapAnnual * 3);
+        document.querySelector("[data-tbl-save-y1]").textContent = fmtMoney(y1Save);
+        document.querySelector("[data-tbl-save-y2]").textContent = fmtMoney(y1Save * 2);
+        document.querySelector("[data-tbl-save-y3]").textContent = fmtMoney(y1Save * 3);
+        document.querySelector("[data-tbl-rec]").textContent = st.pagesPerMo >= 1500000 ? "Enterprise Unlimited Recommended" : (st.airgapAnnual === 25000 ? "Enterprise Unlimited Selected" : "Airgap Standard Selected");
+      }
+
+      pagesInput.addEventListener("input", function () {
+        st.pagesPerMo = parseInt(pagesInput.value, 10) || 10000;
+        presetBtns.forEach(function (b) { b.classList.toggle("is-active", parseInt(b.getAttribute("data-roi-preset"), 10) === st.pagesPerMo); });
+        recalc();
+      });
+
+      seatsInput.addEventListener("input", function () {
+        st.seats = parseInt(seatsInput.value, 10) || 1;
+        recalc();
+      });
+
+      presetBtns.forEach(function (b) {
+        b.addEventListener("click", function () {
+          st.pagesPerMo = parseInt(b.getAttribute("data-roi-preset"), 10);
+          pagesInput.value = String(st.pagesPerMo);
+          presetBtns.forEach(function (x) { x.classList.toggle("is-active", x === b); });
+          recalc();
+        });
+      });
+
+      compBtns.forEach(function (b) {
+        b.addEventListener("click", function () {
+          st.complexity = b.getAttribute("data-roi-complexity");
+          compBtns.forEach(function (x) { x.classList.toggle("is-active", x === b); });
+          recalc();
+        });
+      });
+
+      modelBtns.forEach(function (b) {
+        b.addEventListener("click", function () {
+          st.model = b.getAttribute("data-roi-comp");
+          modelBtns.forEach(function (x) { x.classList.toggle("is-active", x === b); });
+          recalc();
+        });
+      });
+
+      tierBtns.forEach(function (b) {
+        b.addEventListener("click", function () {
+          st.airgapAnnual = parseInt(b.getAttribute("data-roi-tier"), 10);
+          tierBtns.forEach(function (x) { x.classList.toggle("is-active", x === b); });
+          recalc();
+        });
+      });
+
+      recalc();
+    })();
+  </script>
+</body>
+</html>

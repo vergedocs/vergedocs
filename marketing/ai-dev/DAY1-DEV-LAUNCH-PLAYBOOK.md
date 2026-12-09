@@ -1,7 +1,7 @@
 # Day-1 Developer Launch Playbook — VergeDocs
 
 **Canonical Brand Configuration (Clean-Room):**
-- **Brand:** VergeDocs (operated by **Taurus Silver LLC**)
+- **Brand:** VergeDocs (© 2026 VergeDocs)
 - **Website:** `https://vergedocs.com`
 - **Cloud API:** `https://api.vergedocs.com`
 - **Air-Gapped Container:** **VergeDocs Airgap** (`docker run vergedocs/airgap`)
@@ -151,4 +151,4 @@ OpenAPI 3.1 spec and reproducible parser benchmarks are at `https://vergedocs.co
 - [ ] Run `mcp-publisher publish` via DNS/HTTP domain proof (100% personal-account free).
 - [ ] Verify `GET https://registry.modelcontextprotocol.io/v0.1/servers?search=com.vergedocs` returns `status=active`, `latest=true`.
 - [ ] Verify auto-ingestion into PulseMCP, Smithery, and Glama within 24–72h.
-- [ ] Verify support contact `support@vergedocs.com` and legal operator **Taurus Silver LLC** across all package metadata and registry manifests.
+- [ ] Verify support contact `support@vergedocs.com` and brand copyright **© 2026 VergeDocs** across all package metadata and registry manifests.

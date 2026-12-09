@@ -22,7 +22,7 @@ vergedocs-1099 = "cli:main"
 vergedocs-1099-gui = "app_gui:main"
 
 [tool.setuptools]
-py-modules = ["fire_parser", "license_gate", "cli", "app_gui"]
+py-modules = ["fire_parser", "iris_exchange", "license_gate", "cli", "app_gui"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

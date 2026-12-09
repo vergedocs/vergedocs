@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Enterprise Trust Center &amp; Zero-Egress Verification — VergeDocs</title>
+  <meta name="description" content="Verifiable zero-egress architecture, Docker --network none verification, Kubernetes NetworkPolicy egress: [], SIG Lite &amp; CAIQ v4 readiness, CycloneDX 1.5 SBOM breakdown, and transparent compliance disclosure.">
+  <link rel="canonical" href="https://vergedocs.com/security/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/portals.css">
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/playground/">Playground</a></li>
+          <li><a href="/airgap/">Airgap VPC</a></li>
+          <li><a href="/security/" aria-current="page">Security</a></li>
+          <li><a href="/roi/">ROI</a></li>
+          <li><a href="/docs/">Docs</a></li>
+          <li><a href="/benchmarks/">Benchmarks</a></li>
+          <li><a href="/pricing/">Pricing</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/playground/">Playground</a></li>
+        <li><a href="/airgap/">Airgap VPC</a></li>
+        <li><a href="/security/" aria-current="page">Security Trust Center</a></li>
+        <li><a href="/roi/">ROI Calculator</a></li>
+        <li><a href="/docs/">Docs &amp; SDKs</a></li>
+        <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+        <div class="vd-hero-grid">
+          <div>
+            <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>VergeDocs Enterprise Trust Center</span>
+            <h1 class="vd-h1">Verifiable zero-egress architecture — inspect every byte boundary.</h1>
+            <p class="vd-lead">
+              Security claims are backed by reproducible Docker &amp; Kubernetes isolation controls, offline Ed25519 cryptography, a 25-component CycloneDX 1.5 SBOM, and honest compliance disclosures.
+            </p>
+            <div class="vd-btn-row">
+              <a class="vd-btn vd-btn--primary" href="#verify-egress">Run Egress Verification</a>
+              <a class="vd-btn vd-btn--outline-light" href="#sbom-breakdown">Inspect CycloneDX SBOM</a>
+            </div>
+          </div>
+
+          <!-- Zero-Egress Verification Diagram -->
+          <div class="vd-diagram-box" aria-label="Verifiable zero-egress architecture diagram">
+            <svg viewBox="0 0 540 310" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Customer enclave showing zero-egress CNI NetworkPolicy and RAM-only execution">
+              <rect x="12" y="12" width="388" height="286" rx="12" fill="#0B2219" stroke="#34D399" stroke-width="1.5" stroke-dasharray="6 4"/>
+              <text x="28" y="36" fill="#34D399" font-family="ui-monospace, Consolas, monospace" font-size="10.5" font-weight="600">CUSTOMER ENCLAVE · PSS RESTRICTED · UID 10001</text>
+
+              <rect x="30" y="60" width="138" height="72" rx="8" fill="#103226" stroke="#2E5A44"/>
+              <text x="44" y="84" fill="#F6F8F7" font-family="Inter, sans-serif" font-size="11.5" font-weight="600">Authorized Client</text>
+              <text x="44" y="102" fill="#D4DCE0" font-family="ui-monospace, Consolas, monospace" font-size="9.5">airgap-client="true"</text>
+              <text x="44" y="118" fill="#8E9CA6" font-family="ui-monospace, Consolas, monospace" font-size="9">ClusterIP :8080</text>
+
+              <line x1="168" y1="96" x2="212" y2="96" stroke="#34D399" stroke-width="1.8"/>
+              <polygon points="212,91 222,96 212,101" fill="#34D399"/>
+
+              <rect x="224" y="54" width="160" height="114" rx="8" fill="#081B14" stroke="#34D399" stroke-width="1.5"/>
+              <text x="238" y="76" fill="#34D399" font-family="ui-monospace, Consolas, monospace" font-size="10.5" font-weight="600">vergedocs/airgap</text>
+              <text x="238" y="95" fill="#F6F8F7" font-family="Inter, sans-serif" font-size="11" font-weight="600">Read-Only Root FS</text>
+              <text x="238" y="112" fill="#D4DCE0" font-family="ui-monospace, Consolas, monospace" font-size="9.5">cap_drop: ALL</text>
+              <text x="238" y="128" fill="#D4DCE0" font-family="ui-monospace, Consolas, monospace" font-size="9.5">RAM io.BytesIO + tmpfs</text>
+              <text x="238" y="144" fill="#8E9CA6" font-family="ui-monospace, Consolas, monospace" font-size="9">0 Filename / PII Logs</text>
+              <text x="238" y="158" fill="#8E9CA6" font-family="ui-monospace, Consolas, monospace" font-size="9">Local Ed25519 Verify</text>
+
+              <rect x="30" y="186" width="354" height="92" rx="8" fill="#103226" stroke="#2E5A44"/>
+              <text x="46" y="210" fill="#34D399" font-family="ui-monospace, Consolas, monospace" font-size="10" font-weight="600">CRYPTOGRAPHIC &amp; AUDIT CONTROLS</text>
+              <text x="46" y="230" fill="#F6F8F7" font-family="Inter, sans-serif" font-size="10.5">RFC 8032 Ed25519 Offline Key · Deterministic PII/TIN Redactor</text>
+              <text x="46" y="248" fill="#D4DCE0" font-family="ui-monospace, Consolas, monospace" font-size="8.5">VERGEDOCS_TELEMETRY=0 · DO_NOT_TRACK=1 · CDX 1.5 SBOM (25)</text>
+              <text x="46" y="264" fill="#8E9CA6" font-family="ui-monospace, Consolas, monospace" font-size="9">Audit log strictly: method, path, status, elapsed_ms, bytes</text>
+
+              <rect x="418" y="88" width="108" height="134" rx="8" fill="#06140F" stroke="#8E9CA6" stroke-dasharray="4 4"/>
+              <text x="432" y="116" fill="#8E9CA6" font-family="ui-monospace, Consolas, monospace" font-size="10" font-weight="600">EGRESS: []</text>
+              <line x1="400" y1="150" x2="418" y2="150" stroke="#8E9CA6" stroke-dasharray="3 3"/>
+              <circle cx="409" cy="150" r="9" fill="#081B14" stroke="#F87171" stroke-width="1.6"/>
+              <line x1="403" y1="144" x2="415" y2="156" stroke="#F87171" stroke-width="1.6"/>
+              <text x="432" y="142" fill="#D4DCE0" font-family="ui-monospace, Consolas, monospace" font-size="9">DNS Blocked</text>
+              <text x="432" y="160" fill="#D4DCE0" font-family="ui-monospace, Consolas, monospace" font-size="9">1.1.1.1 Blocked</text>
+              <text x="432" y="178" fill="#D4DCE0" font-family="ui-monospace, Consolas, monospace" font-size="9">IMDS Blocked</text>
+              <text x="432" y="196" fill="#8E9CA6" font-family="ui-monospace, Consolas, monospace" font-size="8.5">--network none</text>
+            </svg>
+          </div>
+        </div>
+
+        <div class="vd-sec-kpi-strip">
+          <div class="vd-sec-kpi">
+            <span class="vd-sec-kpi-label">Outbound Egress</span>
+            <strong class="vd-sec-kpi-val">0 Bytes</strong>
+            <span class="vd-sec-kpi-sub">--network none &amp; egress: []</span>
+          </div>
+          <div class="vd-sec-kpi">
+            <span class="vd-sec-kpi-label">CycloneDX 1.5 SBOM</span>
+            <strong class="vd-sec-kpi-val">25 Components</strong>
+            <span class="vd-sec-kpi-sub">1 third-party PyPI pkg (cryptography)</span>
+          </div>
+          <div class="vd-sec-kpi">
+            <span class="vd-sec-kpi-label">Container Identity</span>
+            <strong class="vd-sec-kpi-val">UID 10001</strong>
+            <span class="vd-sec-kpi-sub">Non-root · read-only rootfs</span>
+          </div>
+          <div class="vd-sec-kpi">
+            <span class="vd-sec-kpi-label">Third-Party Subprocessors</span>
+            <strong class="vd-sec-kpi-val">None (0)</strong>
+            <span class="vd-sec-kpi-sub">Airgap executes 100% locally</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Honest Compliance Disclosure -->
+    <section class="vd-section vd-section--tight">
+      <div class="vd-container">
+        <div class="vd-callout">
+          <strong>Transparent Compliance Disclosure (CAIQ v4 A&amp;A-01 &amp; SIG Lite A.2):</strong>
+          VergeDocs does <strong>not</strong> currently hold third-party SOC 2 Type II, ISO 27001, HITRUST, or FedRAMP authorizations. Instead, <strong>VergeDocs Airgap</strong> is packaged software deployed strictly inside your own already-accredited VPC, Kubernetes cluster, or disconnected enclave behind a deny-all egress firewall (<code>egress: []</code> / <code>--network none</code>) with zero vendor access or subprocessors. For hosted Cloud API requests (<code>api.vergedocs.com</code>), documents are parsed strictly in volatile RAM over TLS 1.3 and discarded immediately upon response.
+        </div>
+      </div>
+    </section>
+
+    <!-- Docker & Kubernetes Zero-Egress Verification -->
+    <section id="verify-egress" class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Reproducible Isolation Proofs</span>
+          <h2 class="vd-h2">Verify zero outbound egress in 30 seconds.</h2>
+          <p class="vd-lead">
+            Don't take our word for it. Boot <code>vergedocs/airgap</code> with Docker's <code>--network none</code> flag or apply our Kubernetes <code>NetworkPolicy</code> with <code>egress: []</code> and verify DNS, external TCP, and cloud IMDS sockets all fail closed.
+          </p>
+        </div>
+
+        <div class="vd-grid-2">
+          <div class="vd-code-box">
+            <div class="vd-code-head">
+              <span>Docker: --network none --read-only --cap-drop ALL</span>
+              <button type="button" class="vd-copy-btn" data-copy-target="#sec-docker-cmd">Copy</button>
+            </div>
+            <pre id="sec-docker-cmd"><code># 1. Start hardened zero-egress container
+docker run -d \
+  --name vergedocs-airgap \
+  --network none \
+  --read-only \
+  --user 10001:10001 \
+  --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m \
+  -e VERGEDOCS_TELEMETRY=0 \
+  -e DO_NOT_TRACK=1 \
+  -e VERGEDOCS_EVAL_MODE=1 \
+  vergedocs/airgap:1.0.0
+
+# 2. Prove /v1/health passes &amp; DNS / 1.1.1.1 / IMDS fail
+docker exec -i vergedocs-airgap python - &lt;&lt;'PY'
+import json, socket, urllib.request
+h = json.loads(urllib.request.urlopen("http://127.0.0.1:8080/v1/health").read())
+assert h["airgap"] is True and h["outbound_egress"] == "disabled"
+for fn in [
+  lambda: socket.getaddrinfo("example.com", 443),
+  lambda: socket.create_connection(("1.1.1.1", 443), timeout=2),
+  lambda: socket.create_connection(("169.254.169.254", 80), timeout=2),
+]:
+  try: fn(); raise AssertionError("Egress succeeded!")
+  except OSError as e: print("PASS blocked:", e)
+PY</code></pre>
+          </div>
+
+          <div class="vd-code-box">
+            <div class="vd-code-head">
+              <span>Kubernetes: NetworkPolicy (egress: []) + PSS Restricted</span>
+              <button type="button" class="vd-copy-btn" data-copy-target="#sec-k8s-yaml">Copy</button>
+            </div>
+            <pre id="sec-k8s-yaml"><code>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vergedocs-airgap-zero-egress
+  namespace: vergedocs-airgap
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: vergedocs-airgap
+      app.kubernetes.io/component: extraction-engine
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              vergedocs.com/airgap-client: "true"
+      ports:
+        - protocol: TCP
+          port: 8080
+  # Empty egress denies 100% of outbound traffic (DNS + internet + IMDS)
+  egress: []</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SIG Lite & CAIQ v4 Readiness Summary -->
+    <section class="vd-section" data-tabs>
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Pre-Answered TPRM Questionnaires</span>
+          <h2 class="vd-h2">SIG Lite &amp; CSA CAIQ v4 Readiness Summary.</h2>
+          <p class="vd-lead">
+            Completed control mappings for InfoSec and Third-Party Risk Management (TPRM) reviews, grounded strictly in <code>vergedocs/airgap</code> v1.0.0 behavior.
+          </p>
+        </div>
+
+        <div class="vd-segment-wrap" style="justify-content:flex-start;margin-bottom:24px;">
+          <div class="vd-segments" role="tablist" aria-label="Security questionnaire view">
+            <button type="button" class="vd-segment-btn is-active" role="tab" aria-selected="true" data-tab-target="caiq">CAIQ v4 Summary (CSA CCM)</button>
+            <button type="button" class="vd-segment-btn" role="tab" aria-selected="false" data-tab-target="sig">SIG Lite Domains (A–H)</button>
+          </div>
+        </div>
+
+        <div class="vd-tab-panel is-active" role="tabpanel" data-tab-panel="caiq">
+          <div class="vd-table-wrap">
+            <table class="vd-table">
+              <thead>
+                <tr>
+                  <th>Control ID</th>
+                  <th>CSA CCM v4 Domain</th>
+                  <th>Status</th>
+                  <th>VergeDocs Airgap Implementation</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><span class="vd-pill-mono">A&amp;A-01</span></td><td>Audit &amp; Assurance</td><td><span class="vd-pill-muted">No (Disclosed)</span></td><td>No SOC 2 Type II / ISO 27001 / FedRAMP cert; customer retains 100% data inside their own audited enclave.</td></tr>
+                <tr><td><span class="vd-pill-mono">AIS-01 / 04</span></td><td>Application Security</td><td><span class="vd-pill-ok">Yes</span></td><td>Pre-check <code>Content-Length</code> (413 above 100 MiB), Python 3.12 stdlib HTTP server, single PyPI pkg <code>cryptography</code>.</td></tr>
+                <tr><td><span class="vd-pill-mono">CEK-01 / 03</span></td><td>Cryptography &amp; Keys</td><td><span class="vd-pill-ok">Yes</span></td><td>Offline RFC 8032 Ed25519 signature verification; cluster secrets compatible with AWS KMS CMK / Vault.</td></tr>
+                <tr><td><span class="vd-pill-mono">DSP-01 / 04 / 07</span></td><td>Data Security &amp; Privacy</td><td><span class="vd-pill-ok">Zero Retention</span></td><td>RAM-only <code>io.BytesIO</code> parsing, default TIN masking (<code>***-**-1234</code>), zero LLM training, zero storage.</td></tr>
+                <tr><td><span class="vd-pill-mono">GRC-02 / HRS-04</span></td><td>Subprocessors &amp; Access</td><td><span class="vd-pill-ok">None (0)</span></td><td>Zero subprocessors and zero vendor network path or SSH/backdoor access to customer VPCs.</td></tr>
+                <tr><td><span class="vd-pill-mono">IAM-02 / IVS-01 / 06</span></td><td>Container &amp; Network</td><td><span class="vd-pill-ok">PSS Restricted</span></td><td>Non-root UID 10001, <code>readOnlyRootFilesystem: true</code>, <code>capabilities.drop: ["ALL"]</code>, <code>NetworkPolicy egress: []</code>.</td></tr>
+                <tr><td><span class="vd-pill-mono">LOG-01 / STA-01</span></td><td>Audit Logs &amp; SBOM</td><td><span class="vd-pill-ok">Yes</span></td><td>4-field payload-free stderr audit log (zero filenames/PII); CycloneDX 1.5 SBOM + <code>SHA256SUMS</code>.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="vd-tab-panel" role="tabpanel" data-tab-panel="sig" hidden>
+          <div class="vd-table-wrap">
+            <table class="vd-table">
+              <thead>
+                <tr>
+                  <th>SIG Lite Domain</th>
+                  <th>Key Control Area</th>
+                  <th>Posture</th>
+                  <th>Evidence &amp; Artifacts</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>Domain A</strong></td><td>Enterprise Risk &amp; Subprocessors</td><td><span class="vd-pill-ok">0 Subprocessors</span></td><td>Self-hosted enclave model; SOC 2 / ISO 27001 absence explicitly disclosed in <code>SIG-LITE-COMPLETED.md</code>.</td></tr>
+                <tr><td><strong>Domain B</strong></td><td>Security Contact &amp; Triage SLA</td><td><span class="vd-pill-ok">24h Ack / 72h Triage</span></td><td>Dedicated intake at <code>support@vergedocs.com</code>; support prohibits sending live PII/PHI/TINs.</td></tr>
+                <tr><td><strong>Domain C</strong></td><td>Data Classification &amp; Retention</td><td><span class="vd-pill-ok">Stateless RAM</span></td><td>13 native parsers in volatile RAM; optional adapters wiped in <code>try/finally</code> on RAM-backed <code>emptyDir</code>.</td></tr>
+                <tr><td><strong>Domain D &amp; E</strong></td><td>Access &amp; Offline Cryptography</td><td><span class="vd-pill-ok">Ed25519 Offline</span></td><td><code>ClusterIP :8080</code> only; <code>automountServiceAccountToken: false</code>; 64-byte Ed25519 signature check.</td></tr>
+                <tr><td><strong>Domain F</strong></td><td>Network Zero-Egress</td><td><span class="vd-pill-ok">Verified Blocked</span></td><td>Automated proof script <code>enterprise/offline/verify-airgap-egress.sh</code> + Terraform zero-IGW modules.</td></tr>
+                <tr><td><strong>Domain G &amp; H</strong></td><td>Supply Chain &amp; Patch SLAs</td><td><span class="vd-pill-ok">72h Critical CVE</span></td><td>CycloneDX 1.5 SBOM, <code>SHA256SUMS</code> verification, immutable digest pinning, zero auto-updates.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CycloneDX 1.5 SBOM Component Breakdown -->
+    <section id="sbom-breakdown" class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Supply Chain Transparency</span>
+          <h2 class="vd-h2">CycloneDX 1.5 SBOM Component Breakdown (25 Components).</h2>
+          <p class="vd-lead">
+            Exact component inventory from <code>enterprise/sbom/vergedocs-airgap-sbom.cdx.json</code> for <code>pkg:oci/vergedocs-airgap@1.0.0</code>. Minimal core image relies on Python 3.12 stdlib + a single third-party package (<code>cryptography@50.0.2</code>).
+          </p>
+        </div>
+
+        <div class="vd-pill-row" style="margin-bottom:20px;" role="group" aria-label="Filter SBOM components">
+          <button type="button" class="vd-filter-btn is-active" data-sbom-filter="all">All Components (25)</button>
+          <button type="button" class="vd-filter-btn" data-sbom-filter="core">VergeDocs Core (5)</button>
+          <button type="button" class="vd-filter-btn" data-sbom-filter="stdlib">Python 3.12 &amp; Stdlib (13)</button>
+          <button type="button" class="vd-filter-btn" data-sbom-filter="pypi">Third-Party PyPI (1)</button>
+          <button type="button" class="vd-filter-btn" data-sbom-filter="adapter">Optional Adapters (6)</button>
+        </div>
+
+        <div class="vd-table-wrap">
+          <table class="vd-table" data-sbom-table>
+            <thead>
+              <tr>
+                <th>Component</th>
+                <th>Category</th>
+                <th>Type</th>
+                <th>Version</th>
+                <th>Role / SHA-256 Digest</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/server.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td class="vd-hash-mono">127b4f242c570ec80453606246e6305a9ee6134cb585368e1af4ea17debd0f05</td></tr>
+              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/extractors.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td class="vd-hash-mono">2959acd9309f42522ac985e43c93725024a6454315dc27a08a41ff62fb3c6e80</td></tr>
+              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/license_manager.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td class="vd-hash-mono">1e3a641e65c09e5b9aaf622f990b3289bf4e156a6fdb72c87aa52f001a9f7f81</td></tr>
+              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/ole2_parser.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td>Pure-Python OLE2 Compound File Binary Format parser</td></tr>
+              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/keygen_cli.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td>Offline Ed25519 license keypair &amp; verification CLI</td></tr>
+              <tr data-sbom-cat="pypi"><td><code>cryptography</code></td><td>Third-Party PyPI</td><td>library</td><td>50.0.2</td><td>Only third-party Python package (RFC 8032 Ed25519 verification)</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python</code></td><td>Python 3.12 Base</td><td>container</td><td>3.12-slim</td><td>Minimal Debian Bookworm Python 3.12 runtime image</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:http.server</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>Zero-bloat ThreadingHTTPServer</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:io</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>In-memory io.BytesIO zero-retention buffers</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:zipfile</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>OPC/ODF archive inspection with zip-bomb bounds</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:xml.etree.ElementTree</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>XML parsing without external DTD/network entity resolution</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:email</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>RFC 5322 &amp; MIME multipart parsing</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:csv</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>Delimited CSV/TSV parsing</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:json</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>Canonical JSON serialization</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:threading</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>Bounded worker semaphore &amp; async batch jobs</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:tempfile</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>Ephemeral /tmp sandbox wiped in try/finally</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:hashlib</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>SHA-256 attachment &amp; Bates custody hashing</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:hmac</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>Constant-time token comparison</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:struct</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>Binary header &amp; CFBF sector unpacking</td></tr>
+              <tr data-sbom-cat="adapter"><td><code>libreoffice-writer</code></td><td>Optional Adapter</td><td>application</td><td>deb-bookworm</td><td>Included only when built with <code>WITH_ADAPTERS=1</code></td></tr>
+              <tr data-sbom-cat="adapter"><td><code>libreoffice-draw</code></td><td>Optional Adapter</td><td>application</td><td>deb-bookworm</td><td>Included only when built with <code>WITH_ADAPTERS=1</code></td></tr>
+              <tr data-sbom-cat="adapter"><td><code>mdbtools</code></td><td>Optional Adapter</td><td>application</td><td>deb-bookworm</td><td>Included only when built with <code>WITH_ADAPTERS=1</code></td></tr>
+              <tr data-sbom-cat="adapter"><td><code>pst-utils</code></td><td>Optional Adapter</td><td>application</td><td>deb-bookworm</td><td>Included only when built with <code>WITH_ADAPTERS=1</code></td></tr>
+              <tr data-sbom-cat="adapter"><td><code>default-jre-headless</code></td><td>Optional Adapter</td><td>application</td><td>deb-bookworm</td><td>Included only when built with <code>WITH_ADAPTERS=1</code></td></tr>
+              <tr data-sbom-cat="adapter"><td><code>mpxj</code></td><td>Optional Adapter</td><td>application</td><td>optional-jar-hook</td><td>Optional MS Project JAR hook (zero JVM in core image)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--cypress">
+      <div class="vd-container">
+        <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
+          <span class="vd-eyebrow">Security Review &amp; Procurement</span>
+          <h2 class="vd-h2">Request an offline evaluation key or full SBOM / CAIQ pack.</h2>
+          <p class="vd-lead">
+            Email security inquiries to <code>support@vergedocs.com</code> or purchase orders / W-9 requests to <code>billing@vergedocs.com</code>.
+          </p>
+          <div class="vd-btn-row" style="justify-content:center;">
+            <a class="vd-btn vd-btn--primary" href="/airgap/#airgap-pricing">Compare Airgap Tiers</a>
+            <a class="vd-btn vd-btn--outline-light" href="/roi/">Calculate TCO Savings</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <div class="vd-footer-grid">
+        <div>
+          <a class="vd-brand" href="/"><img src="/assets/vergedocs-mark-dark.svg" alt="" width="24" height="24"><span>VergeDocs</span></a>
+          <p class="vd-footer-note">Precision document parsing, zero-egress Airgap VPC containers, and local migration tools for legacy enterprise file formats.</p>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Platform</h4>
+          <ul>
+            <li><a href="/playground/">Live Playground</a></li>
+            <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/security/">Trust Center</a></li>
+            <li><a href="/roi/">ROI Calculator</a></li>
+            <li><a href="/docs/">API &amp; MCP Docs</a></li>
+            <li><a href="/benchmarks/">Benchmarks</a></li>
+            <li><a href="/pricing/">All Pricing</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Migration Tools</h4>
+          <ul>
+            <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+            <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+            <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Company &amp; Legal</h4>
+          <ul>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="mailto:support@vergedocs.com">support@vergedocs.com</a></li>
+            <li><a href="mailto:billing@vergedocs.com">billing@vergedocs.com</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="vd-footer-bottom">
+        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>vergedocs.com &middot; api.vergedocs.com</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+  <script>
+    (function () {
+      var btns = document.querySelectorAll("[data-sbom-filter]");
+      var rows = document.querySelectorAll("[data-sbom-table] tbody tr");
+      btns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var cat = btn.getAttribute("data-sbom-filter");
+          btns.forEach(function (b) { b.classList.toggle("is-active", b === btn); });
+          rows.forEach(function (tr) {
+            tr.style.display = (cat === "all" || tr.getAttribute("data-sbom-cat") === cat) ? "" : "none";
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

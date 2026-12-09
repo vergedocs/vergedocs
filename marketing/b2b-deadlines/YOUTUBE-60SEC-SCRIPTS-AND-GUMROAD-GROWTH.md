@@ -1,6 +1,6 @@
 # 60-Second YouTube Search Scripts & Gumroad Affiliate Playbook (VergeDocs)
 
-**Brand:** VergeDocs (Operated by **Taurus Silver LLC**) · **Domain:** `https://vergedocs.com` · **Support:** `support@vergedocs.com`  
+**Brand:** VergeDocs (© 2026 VergeDocs) · **Domain:** `https://vergedocs.com` · **Support:** `support@vergedocs.com`  
 **Goal:** Capture high-intent organic search traffic on YouTube (where IT admins, CPAs, and church/school staff search exact error codes and deadline fixes) and pair it with a zero-cold-spam 25–30% Gumroad affiliate & partner engine.
 
 ---

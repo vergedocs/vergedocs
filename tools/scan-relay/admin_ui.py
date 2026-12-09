@@ -19,7 +19,10 @@ import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Optional
+from urllib.parse import parse_qs, urlparse
 
+from copier_templates import generate_all_copier_templates, generate_copier_template
+from dlq import DeadLetterQueue
 from graph_sender import (
     GraphConfig,
     GraphMailSender,
@@ -421,6 +424,8 @@ DASHBOARD_HTML = f"""<!doctype html>
   <nav class="tabs" role="tablist">
     <button class="tab-btn active" data-tab="overview" onclick="selectTab('overview')">Overview</button>
     <button class="tab-btn" data-tab="copiers" onclick="selectTab('copiers')">Copier Allowlist</button>
+    <button class="tab-btn" data-tab="templates" onclick="selectTab('templates')">Copier Templates</button>
+    <button class="tab-btn" data-tab="dlq" onclick="selectTab('dlq')">Dead-Letter Queue</button>
     <button class="tab-btn" data-tab="entra" onclick="selectTab('entra')">Microsoft 365 Entra</button>
     <button class="tab-btn" data-tab="license" onclick="selectTab('license')">Offline License</button>
   </nav>
@@ -508,6 +513,55 @@ DASHBOARD_HTML = f"""<!doctype html>
         <button class="btn btn-primary" type="button" onclick="saveAllowlist()">Save Copier Settings</button>
       </div>
       <div id="allowlist-msg" class="status-msg"></div>
+    </div>
+  </section>
+
+  <section id="panel-templates" class="panel">
+    <div class="card">
+      <h2>Copier Configuration Template Generator</h2>
+      <p class="desc">Generate ready-to-apply LAN SMTP settings for Ricoh, Canon, Brother, HP, Xerox, Konica Minolta, and Kyocera MFPs.</p>
+      <div class="row">
+        <div>
+          <label for="tpl-vendor">Copier / MFP Brand</label>
+          <select id="tpl-vendor" onchange="loadCopierTemplate()" style="width:100%;padding:9px 12px;border:1px solid var(--silver);border-radius:7px;background:var(--mineral);font-size:13.5px;">
+            <option value="ricoh">Ricoh (Web Image Monitor)</option>
+            <option value="canon">Canon (imageRUNNER Remote UI)</option>
+            <option value="brother">Brother (Web Based Management)</option>
+            <option value="hp">HP (Embedded Web Server)</option>
+            <option value="xerox">Xerox (CentreWare / EWS)</option>
+            <option value="konica_minolta">Konica Minolta (bizhub Web Connection)</option>
+            <option value="kyocera">Kyocera (Command Center RX)</option>
+          </select>
+        </div>
+        <div>
+          <label for="tpl-host">Relay LAN IP / Hostname</label>
+          <input id="tpl-host" type="text" value="192.168.1.50" />
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" onclick="loadCopierTemplate()">Generate Template</button>
+      </div>
+      <pre id="tpl-output" style="margin-top:14px;background:var(--pine);color:var(--mineral);padding:14px;border-radius:8px;font-size:12px;overflow-x:auto;white-space:pre-wrap;">Select a copier brand and click Generate Template.</pre>
+    </div>
+  </section>
+
+  <section id="panel-dlq" class="panel">
+    <div class="card">
+      <h2>Persistent Dead-Letter Queue (DLQ)</h2>
+      <p class="desc">Failed Microsoft Graph deliveries queued for manual or API retry. Zero-PII inspection: only copier IP, timestamps, counts, and error codes are displayed.</p>
+      <div class="actions" style="margin-bottom:14px;">
+        <button class="btn btn-primary" type="button" onclick="retryAllDlq()">Retry All Pending</button>
+        <button class="btn btn-secondary" type="button" onclick="refreshDlq()">Refresh Queue</button>
+      </div>
+      <div id="dlq-msg" class="status-msg"></div>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Copier IP</th><th>Attempts</th><th>Size (KB)</th><th>Status</th><th>Error</th><th>Action</th></tr>
+        </thead>
+        <tbody id="dlq-tbody">
+          <tr><td colspan="7" style="color:var(--muted);">No queued failures in DLQ.</td></tr>
+        </tbody>
+      </table>
     </div>
   </section>
 
@@ -737,7 +791,51 @@ async function activateLicense() {{
   refreshStatus();
 }}
 
+async function loadCopierTemplate() {{
+  const vendor = document.getElementById('tpl-vendor').value;
+  const host = encodeURIComponent(document.getElementById('tpl-host').value.trim() || '192.168.1.50');
+  const res = await fetch('/api/copier-templates?vendor=' + encodeURIComponent(vendor) + '&relay_host=' + host, {{ cache: 'no-store' }});
+  const data = await res.json();
+  document.getElementById('tpl-output').textContent = data.template ? data.template.text_template : (data.error || 'Unable to generate template.');
+}}
+
+async function refreshDlq() {{
+  const res = await fetch('/api/dlq', {{ cache: 'no-store' }});
+  const data = await res.json();
+  const tbody = document.getElementById('dlq-tbody');
+  if (!data.entries || data.entries.length === 0) {{
+    tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);">No queued failures in DLQ.</td></tr>';
+    return;
+  }}
+  tbody.innerHTML = data.entries.map(item =>
+    '<tr>' +
+    '<td><code>' + item.id + '</code></td>' +
+    '<td><code>' + item.copier_ip + '</code></td>' +
+    '<td>' + item.attempts + '</td>' +
+    '<td>' + item.payload_kb + '</td>' +
+    '<td><span class="badge badge-warn">' + item.status + '</span></td>' +
+    '<td>' + item.error + '</td>' +
+    '<td><button class="btn btn-secondary" type="button" onclick="retryDlqId(\\'' + item.id + '\\')">Retry</button></td>' +
+    '</tr>'
+  ).join('');
+}}
+
+async function retryDlqId(id) {{
+  const r = await postJson('/api/dlq/retry', {{ id }});
+  showMsg('dlq-msg', !!r.data.ok, r.data.ok ? ('Retried ' + id + ' successfully.') : (r.data.error || 'Retry failed.'));
+  refreshDlq();
+  refreshStatus();
+}}
+
+async function retryAllDlq() {{
+  const r = await postJson('/api/dlq/retry', {{ all: true }});
+  showMsg('dlq-msg', !!r.data.ok, 'Delivered ' + (r.data.delivered || 0) + ' of ' + (r.data.attempted || 0) + ' queued scan(s).');
+  refreshDlq();
+  refreshStatus();
+}}
+
 refreshStatus();
+refreshDlq();
 setInterval(refreshStatus, 5000);
 </script>
 </body>
@@ -755,6 +853,7 @@ class AdminServer:
         *,
         host: str = "127.0.0.1",
         port: int = 8090,
+        dlq: Optional[DeadLetterQueue] = None,
         on_config_saved: Optional[Callable[[], None]] = None,
         on_license_updated: Optional[Callable[[str], None]] = None,
     ) -> None:
@@ -762,6 +861,9 @@ class AdminServer:
         self.graph_sender = graph_sender
         self.host = host
         self.port = port
+        self.dlq: DeadLetterQueue = dlq or getattr(relay_server, "dlq", None) or DeadLetterQueue()
+        if getattr(relay_server, "dlq", None) is None:
+            relay_server.dlq = self.dlq
         self._on_config_saved = on_config_saved
         self._on_license_updated = on_license_updated
         self._httpd: Optional[ThreadingHTTPServer] = None
@@ -797,6 +899,7 @@ class AdminServer:
             },
             "license": self.relay_server.license_gate.status_dict(),
             "stats": self.relay_server.stats.snapshot(),
+            "dlq": self.dlq.summary(),
             "tiers": [
                 {
                     "code": t.code,
@@ -847,7 +950,9 @@ class AdminServer:
                 return parsed
 
             def do_GET(self) -> None:  # noqa: N802
-                path = self.path.split("?", 1)[0]
+                parsed = urlparse(self.path)
+                path = parsed.path
+                query = parse_qs(parsed.query, keep_blank_values=False)
                 if path in ("/", "/index.html"):
                     body = DASHBOARD_HTML.encode("utf-8")
                     self.send_response(HTTPStatus.OK)
@@ -860,6 +965,54 @@ class AdminServer:
 
                 if path == "/api/status":
                     self._send_json(HTTPStatus.OK, admin.build_status_payload())
+                    return
+
+                if path == "/api/dlq":
+                    include_delivered = query.get("include_delivered", ["0"])[0].lower() in {"1", "true", "yes"}
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "summary": admin.dlq.summary(),
+                            "entries": admin.dlq.list_entries(include_delivered=include_delivered),
+                        },
+                    )
+                    return
+
+                if path == "/api/copier-templates":
+                    smtp_cfg = admin.relay_server.config
+                    graph_cfg = admin.graph_sender.config
+                    relay_host = query.get("relay_host", ["192.168.1.50"])[0]
+                    try:
+                        smtp_port = int(query.get("smtp_port", [str(admin.relay_server.bound_port or smtp_cfg.port)])[0])
+                    except ValueError:
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Invalid smtp_port"})
+                        return
+                    sender = query.get("sender", [graph_cfg.default_sender or "scans@yourdomain.com"])[0]
+                    vendor = query.get("vendor", [None])[0]
+                    if vendor:
+                        try:
+                            tpl = generate_copier_template(
+                                vendor,
+                                relay_host=relay_host,
+                                smtp_port=smtp_port,
+                                sender_address=sender,
+                                auth_enabled=smtp_cfg.auth_required,
+                                auth_username=smtp_cfg.auth_username,
+                            )
+                        except ValueError as exc:
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                            return
+                        self._send_json(HTTPStatus.OK, {"ok": True, "template": tpl})
+                        return
+                    templates = generate_all_copier_templates(
+                        relay_host=relay_host,
+                        smtp_port=smtp_port,
+                        sender_address=sender,
+                        auth_enabled=smtp_cfg.auth_required,
+                        auth_username=smtp_cfg.auth_username,
+                    )
+                    self._send_json(HTTPStatus.OK, {"ok": True, "templates": templates})
                     return
 
                 self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})
@@ -1018,6 +1171,28 @@ class AdminServer:
                             "message": f"Test scan relayed via Microsoft Graph ({send_res.upload_mode}).",
                         },
                     )
+                    return
+
+                if path == "/api/dlq/retry":
+                    entry_id = str(data.get("id", "")).strip()
+                    if entry_id:
+                        res = admin.dlq.retry_entry(
+                            entry_id,
+                            admin.graph_sender.send_mail,
+                            stats=admin.relay_server.stats,
+                        )
+                        if not res.get("found", True):
+                            self._send_json(HTTPStatus.NOT_FOUND, res)
+                            return
+                        status_code = HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_GATEWAY
+                        self._send_json(status_code, res)
+                        return
+
+                    res_all = admin.dlq.retry_all(
+                        admin.graph_sender.send_mail,
+                        stats=admin.relay_server.stats,
+                    )
+                    self._send_json(HTTPStatus.OK, res_all)
                     return
 
                 self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})

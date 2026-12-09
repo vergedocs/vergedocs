@@ -1,0 +1,21 @@
+apiVersion: v2
+name: vergedocs-airgap
+description: Self-hosted, zero-egress, zero-retention deterministic document extraction engine for regulated VPCs and air-gapped Kubernetes enclaves.
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+home: https://vergedocs.com/airgap/
+keywords:
+  - vergedocs
+  - airgap
+  - document-extraction
+  - zero-egress
+  - rag
+  - ed25519
+maintainers:
+  - name: VergeDocs
+    email: support@vergedocs.com
+    url: https://vergedocs.com
+annotations:
+  artifacthub.io/license: Commercial
+  vergedocs.com/copyright: "© 2026 VergeDocs"

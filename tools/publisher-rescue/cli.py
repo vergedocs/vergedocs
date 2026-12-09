@@ -20,6 +20,11 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
+from audit_report import (
+    DEFAULT_AUDIT_FILENAME,
+    build_migration_audit,
+    write_audit_report,
+)
 from converter import (
     DEFAULT_TIMEOUT_SECONDS,
     SUPPORTED_FORMATS,
@@ -136,6 +141,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Do not write conversion-report.csv to output_dir.",
     )
     p_convert.add_argument(
+        "--audit-html",
+        dest="audit_html",
+        type=Path,
+        default=None,
+        help="Optional path to write the executive EOL migration HTML audit report.",
+    )
+    p_convert.add_argument(
         "--json",
         dest="json_output",
         action="store_true",
@@ -188,6 +200,25 @@ def build_parser() -> argparse.ArgumentParser:
         dest="json_output",
         action="store_true",
         help="Print engine status as JSON.",
+    )
+
+    # audit subcommand
+    p_audit = sub.add_parser(
+        "audit",
+        help="Inspect a folder of .pub files and generate an executive Oct 2026 EOL migration HTML report.",
+    )
+    p_audit.add_argument("input_dir", type=Path, help="Source folder containing .pub files.")
+    p_audit.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help=f"Output HTML path (default: <input_dir>/{DEFAULT_AUDIT_FILENAME}).",
+    )
+    p_audit.add_argument(
+        "--json",
+        dest="json_output",
+        action="store_true",
+        help="Print audit summary as JSON.",
     )
 
     # gui subcommand
@@ -273,6 +304,11 @@ def _cmd_convert(
         return EXIT_ERROR
 
     summary = result.to_summary_dict()
+    if getattr(args, "audit_html", None):
+        audit_summary = build_migration_audit(args.input_dir, batch_result=result)
+        audit_path = write_audit_report(args.audit_html, audit_summary)
+        summary["audit_html_path"] = str(audit_path)
+
     if args.json_output:
         print(json.dumps(summary, indent=2))
     else:
@@ -365,6 +401,32 @@ def _cmd_check_engine(args: argparse.Namespace) -> int:
     return EXIT_OK if available else EXIT_ERROR
 
 
+def _cmd_audit(args: argparse.Namespace) -> int:
+    try:
+        summary = build_migration_audit(args.input_dir)
+    except FileNotFoundError as exc:
+        if args.json_output:
+            print(json.dumps({"error": str(exc)}, indent=2))
+        else:
+            print(f"[ERROR] {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    out_path = args.out or (Path(args.input_dir) / DEFAULT_AUDIT_FILENAME)
+    written = write_audit_report(out_path, summary)
+    payload = summary.to_dict()
+    payload["audit_html_path"] = str(written)
+    if args.json_output:
+        print(json.dumps(payload, indent=2))
+    else:
+        print(f"{summary.title}")
+        print(f"  Files: {summary.total_files} ({summary.valid_files} valid, {summary.corrupt_files} corrupt)")
+        print(f"  Pages / Frames: {summary.total_pages} / {summary.total_frames}")
+        print(f"  Embedded Media: {summary.total_embedded_media}")
+        print(f"  Missing Fonts:  {len(summary.missing_font_fallbacks)}")
+        print(f"  Report HTML:    {written}")
+    return EXIT_OK
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -380,6 +442,8 @@ def main(
         return _cmd_inspect_license(args, public_key_override=public_key)
     if args.command == "check-engine":
         return _cmd_check_engine(args)
+    if args.command == "audit":
+        return _cmd_audit(args)
     if args.command == "gui":
         from app_gui import launch_gui
 

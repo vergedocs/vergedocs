@@ -1,0 +1,144 @@
+# Default values for vergedocs-airgap.
+# © 2026 VergeDocs — https://vergedocs.com/airgap/
+
+replicaCount: 2
+revisionHistoryLimit: 3
+
+image:
+  repository: vergedocs/airgap
+  tag: "1.0.0"
+  # Production recommendation: mirror to your private registry and pin by immutable @sha256 digest.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  automount: false
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  privileged: false
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
+service:
+  # ClusterIP only — never expose VergeDocs Airgap directly to the public internet.
+  type: ClusterIP
+  port: 8080
+  targetPort: 8080
+  internalTrafficPolicy: Cluster
+  annotations: {}
+
+env:
+  host: "0.0.0.0"
+  port: 8080
+  maxBytes: 104857600
+  telemetry: "0"
+  doNotTrack: "1"
+  evalMode: "0"
+
+license:
+  # Reference an existing Kubernetes Secret containing VERGEDOCS_LICENSE_KEY and VERGEDOCS_PUBLIC_KEY.
+  # Leave empty to manage the Secret via this chart (inject values at deploy time or via SealedSecrets/Vault).
+  existingSecret: ""
+  secretName: ""
+  # Offline Ed25519 token: vd_airgap_v1.<base64url_payload>.<base64url_sig>
+  licenseKey: "REPLACE_WITH_SIGNED_VD_AIRGAP_V1_LICENSE_TOKEN"
+  # VergeDocs Ed25519 public verification key (PEM or compact base64url 32-byte key)
+  publicKey: "REPLACE_WITH_VERGEDOCS_ED25519_PUBLIC_KEY"
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+    ephemeral-storage: 64Mi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+    ephemeral-storage: 256Mi
+
+tmpfs:
+  sizeLimit: 256Mi
+
+probes:
+  path: /v1/health
+  startup:
+    initialDelaySeconds: 2
+    periodSeconds: 3
+    timeoutSeconds: 3
+    failureThreshold: 10
+  readiness:
+    initialDelaySeconds: 3
+    periodSeconds: 10
+    timeoutSeconds: 3
+    successThreshold: 1
+    failureThreshold: 3
+  liveness:
+    initialDelaySeconds: 10
+    periodSeconds: 30
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+networkPolicy:
+  enabled: true
+  # Authorized caller pods must carry this label to reach ClusterIP :8080.
+  ingressClientLabelKey: vergedocs.com/airgap-client
+  ingressClientLabelValue: "true"
+  # Optional namespaceSelector matchLabels to restrict callers to a single namespace.
+  namespaceSelector: {}
+  # Optional Prometheus scraper ingress rule (egress remains strictly [] regardless).
+  allowPrometheusScrape: false
+  prometheusNamespaceLabels:
+    kubernetes.io/metadata.name: monitoring
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 75
+  targetMemoryUtilizationPercentage: 80
+
+serviceMonitor:
+  enabled: true
+  namespace: ""
+  interval: 30s
+  scrapeTimeout: 10s
+  path: /metrics
+  port: http
+  labels: {}
+
+terminationGracePeriodSeconds: 30
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

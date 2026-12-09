@@ -706,8 +706,8 @@ def generate_irs_fire(out_path: Path) -> dict[str, Any]:
     _place(t, 7, 9, "000000001")  # Strictly synthetic dummy TIN
     _place(t, 16, 5, "00000")     # Synthetic TCC
     _place(t, 28, 1, "T")         # Test File Indicator = 'T'
-    _place(t, 30, 40, "TAURUS SILVER BENCHMARK TRANSMITTER")
-    _place(t, 110, 40, "TAURUS SILVER SYNTHETIC CO")
+    _place(t, 30, 40, "NORTHWIND LOGISTICS TRANSMITTER")
+    _place(t, 110, 40, "ACME INDUSTRIAL SYNTHETIC CO")
     _place(t, 190, 40, "100 BENCHMARK PLAZA SUITE 400")
     _place(t, 230, 40, "PHOENIX")
     _place(t, 270, 2, "AZ")

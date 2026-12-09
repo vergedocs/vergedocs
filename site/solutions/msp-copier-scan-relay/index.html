@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MSP &amp; IT Fleet Scan-to-Email Rescue for M365 SMTP 535 5.7.139 — VergeDocs</title>
+  <meta name="description" content="Eliminate Exchange Online 535 5.7.139 Basic Auth scan failures across Ricoh, Canon, HP, Xerox, Konica Minolta, Brother, and Kyocera fleets with local OAuth 2.0 Graph relays.">
+  <link rel="canonical" href="https://vergedocs.com/solutions/msp-copier-scan-relay/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="MSP &amp; IT Fleet Scan-to-Email Rescue for M365 SMTP 535 5.7.139 — VergeDocs">
+  <meta property="og:description" content="Eliminate Exchange Online 535 5.7.139 Basic Auth scan failures across Ricoh, Canon, HP, Xerox, Konica Minolta, Brother, and Kyocera fleets with local OAuth 2.0 Graph relays.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://vergedocs.com/solutions/msp-copier-scan-relay/">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/portals.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "MSP & IT Fleet Scan-to-Email Rescue for M365 SMTP 535 5.7.139 — VergeDocs",
+  "description": "Eliminate Exchange Online 535 5.7.139 Basic Auth scan failures across Ricoh, Canon, HP, Xerox, Konica Minolta, Brother, and Kyocera fleets with local OAuth 2.0 Graph relays.",
+  "datePublished": "2026-12-09",
+  "dateModified": "2026-12-09",
+  "url": "https://vergedocs.com/solutions/msp-copier-scan-relay/",
+  "author": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Which Scan Relay license fits an MSP managing 20+ SMB clients?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "MSP 5-Site Pack ($399 one-time) covers up to 5 client deployments, while MSP Unlimited ($625 one-time) covers unlimited client sites permanently with zero recurring fees."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does Scan Relay require opening inbound firewall ports from the internet?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. All connections to Microsoft Graph are outbound HTTPS (`443`) from your local relay host. Port `2525` stays strictly inside the client's printer/server VLAN."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How does Scan Relay compare to SMTP2GO?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "See our side-by-side breakdown at `/compare/vergedocs-vs-smtp2go-scan-relay/`."
+      }
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://vergedocs.com/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Industry Solutions",
+      "item": "https://vergedocs.com/solutions/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Managed Service Providers (MSPs) & Enterprise IT",
+      "item": "https://vergedocs.com/solutions/msp-copier-scan-relay/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/playground/">Playground</a></li>
+          <li><a href="/formats/">Formats</a></li>
+          <li><a href="/solutions/" aria-current="page">Solutions</a></li>
+          <li><a href="/docs/">Docs</a></li>
+          <li><a href="/security/">Security</a></li>
+          <li><a href="/roi/">ROI</a></li>
+          <li><a href="/benchmarks/">Benchmarks</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/playground/">Playground</a></li>
+        <li><a href="/formats/">Formats</a></li>
+        <li><a href="/solutions/" aria-current="page">Solutions</a></li>
+        <li><a href="/docs/">Docs</a></li>
+        <li><a href="/security/">Security</a></li>
+        <li><a href="/roi/">ROI</a></li>
+        <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+      </ul>
+      <div class="vd-btn-row" style="margin-top:0;">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container vd-hero-grid">
+        <div>
+        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/solutions/">Industry Solutions</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Managed Service Providers (MSPs) &amp; Enterprise IT</span></nav>
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Microsoft 365 · SMTP 535 5.7.139 Fix</span>
+          <h1 class="vd-h1">Restore Scan-to-Email across every client copier fleet — zero monthly SaaS tax.</h1>
+          <p class="vd-lead">Microsoft 365&#x27;s retirement of SMTP Basic Auth (<code class="vd-inline-code">535 5.7.139</code>) bricks Scan-to-Email on thousands of perfectly functional office MFPs. Instead of paying per-tenant monthly SMTP2GO/SendGrid fees or weakening Conditional Access, MSPs deploy VergeDocs Scan Relay locally on each client LAN.</p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Get Scan Relay ($99–$625) &rarr;</a>
+            <a class="vd-btn vd-btn--outline-light" href="/copiers/">Browse 30 Copier Brand Guides</a>
+          </div>
+        </div>
+        <div class="vd-spec-grid" aria-label="Sector deployment profile">
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Copier Compatibility</span>
+            <span class="vd-spec-val">Ricoh, Canon, HP, Xerox, Konica, Brother, Kyocera, Sharp+</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Auth Upstream</span>
+            <span class="vd-spec-val">Entra ID OAuth 2.0 + Microsoft Graph Mail.Send</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">LAN Security</span>
+            <span class="vd-spec-val">Strict Copier Static IP Allowlist · 0 Attachment Disk Storage</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">MSP Pricing</span>
+            <span class="vd-spec-val">$99 Single · $249 Multi · $399 MSP 5-Pack · $625 Unlimited</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Why Generic Pipelines Stall</span>
+          <h2 class="vd-h2">Domain challenges solved for Managed Service Providers (MSPs) &amp; Enterprise IT.</h2>
+        </div>
+        <div class="vd-grid-3">
+          <article class="vd-card">
+            <span class="vd-card-tag">Operational Bottleneck 01</span>
+            <h3 class="vd-h3">Recurring Per-Client SMTP SaaS Subscriptions</h3>
+            <p>Cloud SMTP relays charge monthly recurring fees per client or message tier and route sensitive HR/legal scans through third-party servers. Scan Relay is a one-time perpetual license with zero middleman.</p>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Operational Bottleneck 02</span>
+            <h3 class="vd-h3">Legacy Firmware Cannot Speak OAuth 2.0 or TLS 1.3</h3>
+            <p>Older Ricoh MP, Xerox WorkCentre, and Konica Minolta bizhub devices have reached firmware EOL and only speak plain LAN SMTP or TLS 1.0. Scan Relay bridges the LAN hop cleanly to modern Graph TLS 1.3.</p>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Operational Bottleneck 03</span>
+            <h3 class="vd-h3">Direct Send Port 25 Blocks &amp; Anti-Spoofing Rejections</h3>
+            <p>ISP outbound port 25 filtering, dynamic WAN IPs, and external-recipient limitations break Exchange Online Direct Send across small-office clients.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Deployment Blueprint</span>
+          <h2 class="vd-h2">Three steps to production inside your perimeter.</h2>
+        </div>
+        <ol class="vd-step-list" style="max-width:860px;">
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">01</span>
+              <h3 class="vd-h3">Create a scoped Entra ID App Registration per client tenant</h3>
+            </div>
+            <p>Register an Entra app with Graph <code class="vd-inline-code">Mail.Send</code> and lock it via Exchange Application RBAC (<code class="vd-inline-code">New-ManagementRoleAssignment</code>) strictly to <code class="vd-inline-code">scans@clientdomain.com</code>.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Reference Command</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#sol-step-1">Copy</button>
+              </div>
+              <pre id="sol-step-1"><code>New-ServicePrincipal -AppId &quot;&lt;APP_ID&gt;&quot; -ObjectId &quot;&lt;ENTERPRISE_OBJECT_ID&gt;&quot;
+New-ManagementRoleAssignment -App &quot;&lt;APP_ID&gt;&quot; -Role &quot;Application Mail.Send&quot; \
+  -CustomResourceScope &quot;scans@clientdomain.com&quot; </code></pre>
+            </div>
+          </li>
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">02</span>
+              <h3 class="vd-h3">Deploy Scan Relay as a lightweight Windows Service or Linux container</h3>
+            </div>
+            <p>Run Scan Relay on an existing on-prem server, Hyper-V/VMware guest, or tiny Linux host with <code class="vd-inline-code">allowed_client_ips</code> restricted to copier static IPs.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Reference Command</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#sol-step-2">Copy</button>
+              </div>
+              <pre id="sol-step-2"><code># Verify local relay listener and test delivery before touching the MFP
+python -c &#x27;import smtplib; s=smtplib.SMTP(&quot;192.168.10.15&quot;,2525); s.sendmail(&quot;scans@client.com&quot;,[&quot;it@client.com&quot;],&quot;Subject: OK\r\n\r\nGraph relay ready&quot;)&#x27;</code></pre>
+            </div>
+          </li>
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">03</span>
+              <h3 class="vd-h3">Re-point client copier web consoles using brand-specific instructions</h3>
+            </div>
+            <p>Follow our 30 brand-and-model rescue guides under <code class="vd-inline-code">/copiers/</code> for Ricoh Web Image Monitor, Canon Remote UI, HP EWS, Xerox CentreWare, and Kyocera Command Center RX.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Reference Command</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#sol-step-3">Copy</button>
+              </div>
+              <pre id="sol-step-3"><code># Standard MFP LAN SMTP settings:
+# SMTP Server: 192.168.10.15 (local Scan Relay host)
+# Port:        2525
+# Auth:        Disabled on LAN hop (enforced via IP allowlist on relay)</code></pre>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Recommended Format Specifications</span>
+          <h2 class="vd-h2">Key formats for Managed Service Providers (MSPs) &amp; Enterprise IT.</h2>
+        </div>
+        <div class="vd-grid-3">
+          <article class="vd-card">
+            <span class="vd-card-tag">Core Format</span>
+            <h3 class="vd-h3">XPS / OXPS Spools (.xps)</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/formats/xps-oxps/">Inspect format spec &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Core Format</span>
+            <h3 class="vd-h3">Outlook Message (.msg)</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/formats/outlook-msg/">Inspect format spec &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Core Format</span>
+            <h3 class="vd-h3">Microsoft Publisher (.pub)</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/formats/ms-publisher-pub/">Inspect format spec &rarr;</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Technical FAQ</span>
+          <h2 class="vd-h2">Frequently asked engineering questions.</h2>
+        </div>
+        <div class="vd-faq-list">
+          <details class="vd-faq-item" open>
+            <summary>Which Scan Relay license fits an MSP managing 20+ SMB clients?</summary>
+            <div class="vd-faq-body"><p>MSP 5-Site Pack ($399 one-time) covers up to 5 client deployments, while MSP Unlimited ($625 one-time) covers unlimited client sites permanently with zero recurring fees.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>Does Scan Relay require opening inbound firewall ports from the internet?</summary>
+            <div class="vd-faq-body"><p>No. All connections to Microsoft Graph are outbound HTTPS (<code class="vd-inline-code">443</code>) from your local relay host. Port <code class="vd-inline-code">2525</code> stays strictly inside the client&#x27;s printer/server VLAN.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>How does Scan Relay compare to SMTP2GO?</summary>
+            <div class="vd-faq-body"><p>See our side-by-side breakdown at <code class="vd-inline-code">/compare/vergedocs-vs-smtp2go-scan-relay/</code>.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Continue Exploring</span>
+          <h2 class="vd-h2">Related formats, solutions, and rescue guides.</h2>
+        </div>
+        <div class="vd-grid-3">
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">Browse All 30 Copier Brand Guides</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/copiers/">Read reference &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">Scan Relay vs SMTP2GO</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/compare/vergedocs-vs-smtp2go-scan-relay/">Read reference &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">Fix M365 535 5.7.139 Walkthrough</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/guides/fix-microsoft-365-535-5-7-139-copier-scan/">Read reference &rarr;</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section class="vd-section vd-section--cypress">
+      <div class="vd-container">
+        <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
+          <span class="vd-eyebrow">Deploy With Confidence</span>
+          <h2 class="vd-h2">Start locally or request an offline Airgap VPC pilot.</h2>
+          <p class="vd-lead">Review our Security &amp; Trust Center or compute TCO inside the interactive ROI Calculator.</p>
+          <div class="vd-btn-row" style="justify-content:center;">
+            <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Get Scan Relay ($99–$625)</a>
+            <a class="vd-btn vd-btn--outline-light" href="/copiers/">Browse 30 Copier Brand Guides</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <div class="vd-footer-grid">
+        <div>
+          <a class="vd-brand" href="/">
+            <img src="/assets/vergedocs-mark-dark.svg" alt="" width="24" height="24">
+            <span>VergeDocs</span>
+          </a>
+          <p class="vd-footer-note">
+            Precision document parsing, zero-egress Airgap VPC containers, and local migration tools for legacy enterprise file formats.
+          </p>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Platform &amp; Portals</h4>
+          <ul>
+            <li><a href="/playground/">Live Playground</a></li>
+            <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/security/">Security &amp; Trust</a></li>
+            <li><a href="/docs/">Documentation</a></li>
+            <li><a href="/roi/">ROI Calculator</a></li>
+            <li><a href="/benchmarks/">Benchmarks</a></li>
+            <li><a href="/pricing/">All Pricing</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Solutions &amp; Directories</h4>
+          <ul>
+            <li><a href="/formats/">Format Directory</a></li>
+            <li><a href="/solutions/">Industry Solutions</a></li>
+            <li><a href="/guides/">Technical Guides</a></li>
+            <li><a href="/compare/">Parser Comparisons</a></li>
+            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Migration Tools &amp; Legal</h4>
+          <ul>
+            <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+            <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+            <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="mailto:support@vergedocs.com">support@vergedocs.com</a></li>
+            <li><a href="mailto:billing@vergedocs.com">billing@vergedocs.com</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="vd-footer-bottom">
+        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>vergedocs.com &middot; api.vergedocs.com</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

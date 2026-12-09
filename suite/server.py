@@ -24,6 +24,7 @@ Copyright (c) 2026 VergeDocs — https://vergedocs.com — support@vergedocs.com
 
 from __future__ import annotations
 
+import argparse
 import json
 import mimetypes
 import os
@@ -39,20 +40,39 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
 SUITE_DIR = Path(__file__).resolve().parent
-STATIC_DIR = SUITE_DIR / "static"
-REPO_ROOT = SUITE_DIR.parent
-AIRGAP_ENGINE_DIR = REPO_ROOT / "airgap-engine"
-DEFAULT_CORPUS_DIR = REPO_ROOT / "benchmarks" / "corpus"
+_FROZEN_ROOT = Path(getattr(sys, "_MEIPASS", SUITE_DIR))
+if getattr(sys, "frozen", False):
+    STATIC_DIR = _FROZEN_ROOT / "static"
+    REPO_ROOT = _FROZEN_ROOT
+    AIRGAP_ENGINE_DIR = _FROZEN_ROOT / "airgap-engine"
+    DEFAULT_CORPUS_DIR = _FROZEN_ROOT / "benchmarks" / "corpus"
+else:
+    STATIC_DIR = SUITE_DIR / "static"
+    REPO_ROOT = SUITE_DIR.parent
+    AIRGAP_ENGINE_DIR = REPO_ROOT / "airgap-engine"
+    DEFAULT_CORPUS_DIR = REPO_ROOT / "benchmarks" / "corpus"
 
-if str(AIRGAP_ENGINE_DIR) not in sys.path:
-    sys.path.insert(0, str(AIRGAP_ENGINE_DIR))
+if str(SUITE_DIR) not in sys.path:
+    sys.path.insert(0, str(SUITE_DIR))
+if AIRGAP_ENGINE_DIR.is_dir() and str(AIRGAP_ENGINE_DIR) not in sys.path:
+    sys.path.append(str(AIRGAP_ENGINE_DIR))
 
+from batch_export import (  # noqa: E402
+    SUPPORTED_EXPORT_FORMATS,
+    export_directory,
+    get_19_format_registry_summary,
+)
 from extractors import (  # noqa: E402
     ADAPTER_FORMATS,
     NATIVE_FORMATS,
     ExtractionError,
     extract_document,
     list_supported_formats,
+)
+from license_gate import (  # noqa: E402
+    SuiteLicenseError,
+    SuiteLicenseGate,
+    verify_license,
 )
 
 PRODUCT_NAME = "VergeDocs Suite"
@@ -397,6 +417,7 @@ class VergeDocsSuiteServer(ThreadingHTTPServer):
         corpus_dir: Path | None = None,
         max_bytes: int | None = None,
         quiet_logs: bool = False,
+        public_key: bytes | str | None = None,
     ) -> None:
         self.static_dir = (static_dir or STATIC_DIR).resolve()
         self.corpus_dir = (corpus_dir or DEFAULT_CORPUS_DIR).resolve()
@@ -406,6 +427,7 @@ class VergeDocsSuiteServer(ThreadingHTTPServer):
             else int(os.environ.get("VERGEDOCS_SUITE_MAX_BYTES", str(DEFAULT_MAX_BYTES)))
         )
         self.quiet_logs = quiet_logs
+        self.license_gate = SuiteLicenseGate(public_key=public_key, use_stored_license=False)
         super().__init__(server_address, VergeDocsSuiteHandler)
 
 
@@ -563,9 +585,29 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
                 "product": PRODUCT_NAME,
                 "top8_formats": build_top8_formats(),
                 "engine_formats": list_supported_formats(),
+                "registry_summary": get_19_format_registry_summary(),
             }
             self._send_json(HTTPStatus.OK, payload)
             self._audit_log("GET", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
+            return
+
+        if clean_path == "/api/registry":
+            payload = {
+                "status": "ok",
+                **get_19_format_registry_summary(),
+            }
+            self._send_json(HTTPStatus.OK, payload)
+            self._audit_log("GET", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
+            return
+
+        if clean_path == "/api/license":
+            try:
+                claims = self.server.license_gate.get_claims()
+                self._send_json(HTTPStatus.OK, {"status": "ok", "valid": True, "license": claims.to_dict()})
+                self._audit_log("GET", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
+            except SuiteLicenseError as exc:
+                self._send_error_json(HTTPStatus.BAD_REQUEST, exc.code, exc.message)
+                self._audit_log("GET", clean_path, HTTPStatus.BAD_REQUEST, (time.perf_counter() - t0) * 1000.0)
             return
 
         if clean_path == "/api/samples":
@@ -625,6 +667,31 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
         t0 = time.perf_counter()
         parsed = urlparse(self.path)
         clean_path = parsed.path.rstrip("/") or "/"
+
+        if clean_path == "/api/license":
+            raw_len = self.headers.get("Content-Length", "0")
+            try:
+                length = int(raw_len)
+            except ValueError:
+                self._send_error_json(HTTPStatus.BAD_REQUEST, "invalid_content_length", "Invalid Content-Length header.")
+                return
+            if length <= 0 or length > 64 * 1024:
+                self._send_error_json(HTTPStatus.BAD_REQUEST, "invalid_payload", "Invalid license request size.")
+                return
+            try:
+                req = json.loads(self.rfile.read(length).decode("utf-8"))
+                token = str(req.get("license_key", "")).strip() if isinstance(req, dict) else ""
+                persist = _parse_bool(req.get("persist") if isinstance(req, dict) else False, False)
+                claims = self.server.license_gate.activate_token(token, persist=persist)
+                self._send_json(HTTPStatus.OK, {"status": "ok", "valid": True, "license": claims.to_dict()})
+                self._audit_log("POST", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
+            except SuiteLicenseError as exc:
+                self._send_error_json(HTTPStatus.BAD_REQUEST, exc.code, exc.message)
+                self._audit_log("POST", clean_path, HTTPStatus.BAD_REQUEST, (time.perf_counter() - t0) * 1000.0)
+            except Exception:
+                self._send_error_json(HTTPStatus.BAD_REQUEST, "invalid_json", "Invalid JSON license payload.")
+                self._audit_log("POST", clean_path, HTTPStatus.BAD_REQUEST, (time.perf_counter() - t0) * 1000.0)
+            return
 
         if clean_path != "/api/preview":
             self._send_error_json(HTTPStatus.NOT_FOUND, "not_found", "Unknown endpoint.")
@@ -746,6 +813,7 @@ def create_server(
     corpus_dir: Path | None = None,
     max_bytes: int | None = None,
     quiet_logs: bool = False,
+    public_key: bytes | str | None = None,
 ) -> VergeDocsSuiteServer:
     """Create a configured VergeDocsSuiteServer instance."""
     return VergeDocsSuiteServer(
@@ -754,12 +822,96 @@ def create_server(
         corpus_dir=corpus_dir,
         max_bytes=max_bytes,
         quiet_logs=quiet_logs,
+        public_key=public_key,
     )
 
 
-def main() -> int:
-    host = os.environ.get("VERGEDOCS_SUITE_HOST", "127.0.0.1")
-    port = int(os.environ.get("VERGEDOCS_SUITE_PORT", "8085"))
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="vergedocs-suite",
+        description="VergeDocs Suite — Zero-retention local commercial document viewer & batch exporter.",
+        epilog="© 2026 VergeDocs · https://vergedocs.com · support@vergedocs.com",
+    )
+    parser.add_argument("--version", action="version", version=f"{PRODUCT_NAME} {PRODUCT_VERSION}")
+    sub = parser.add_subparsers(dest="command")
+
+    p_serve = sub.add_parser("serve", help="Start the local VergeDocs Suite web workbench (default).")
+    p_serve.add_argument("--host", default=os.environ.get("VERGEDOCS_SUITE_HOST", "127.0.0.1"))
+    p_serve.add_argument("--port", type=int, default=int(os.environ.get("VERGEDOCS_SUITE_PORT", "8085")))
+
+    p_formats = sub.add_parser("formats", help="Print the 19-format extraction registry summary as JSON.")
+    p_formats.add_argument("--json", action="store_true", default=True, help="Output JSON (default).")
+
+    p_batch = sub.add_parser("batch-export", help="Batch-extract a directory to Markdown, CSV, JSON, and HTML.")
+    p_batch.add_argument("input_dir", type=Path, help="Input directory of documents.")
+    p_batch.add_argument("output_dir", type=Path, help="Output directory for exported artifacts.")
+    p_batch.add_argument(
+        "--formats",
+        default=",".join(SUPPORTED_EXPORT_FORMATS),
+        help="Comma-separated export formats (md,csv,json,html).",
+    )
+    p_batch.add_argument("--license", default=None, help="Optional offline Ed25519 license key or file.")
+    p_batch.add_argument("--public-key", default=None, help="Optional Ed25519 public key override.")
+    p_batch.add_argument("--json", action="store_true", help="Print batch summary as JSON.")
+
+    p_lic = sub.add_parser("verify-license", help="Offline-verify a VergeDocs Suite Ed25519 license key.")
+    p_lic.add_argument("--key", required=True, help="License token (vd_suite_v1.<payload>.<sig>).")
+    p_lic.add_argument("--public-key", default=None, help="Optional Ed25519 public key override.")
+
+    return parser
+
+
+def _normalize_dash_flag_values(raw_argv: list[str]) -> list[str]:
+    """Rewrite `--key/-flag` pairs to `--key=-flag` so base64url values starting with '-' work."""
+    out: list[str] = []
+    value_flags = {"--key", "--public-key", "--license"}
+    i = 0
+    while i < len(raw_argv):
+        tok = raw_argv[i]
+        if tok in value_flags and i + 1 < len(raw_argv):
+            out.append(f"{tok}={raw_argv[i + 1]}")
+            i += 2
+            continue
+        out.append(tok)
+        i += 1
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    norm_argv = _normalize_dash_flag_values(sys.argv[1:] if argv is None else list(argv))
+    args = parser.parse_args(norm_argv)
+
+    if args.command == "formats":
+        print(json.dumps(get_19_format_registry_summary(), indent=2))
+        return 0
+
+    if args.command == "verify-license":
+        try:
+            claims = verify_license(args.key, public_key=args.public_key)
+            print(json.dumps({"valid": True, "license": claims.to_dict()}, indent=2))
+            return 0
+        except SuiteLicenseError as exc:
+            print(json.dumps({"valid": False, "code": exc.code, "error": exc.message}, indent=2))
+            return 2
+
+    if args.command == "batch-export":
+        gate = SuiteLicenseGate(license_token=args.license, public_key=args.public_key)
+        try:
+            gate.get_claims()
+        except SuiteLicenseError as exc:
+            print(json.dumps({"error_code": exc.code, "error": exc.message}, indent=2), file=sys.stderr)
+            return 2
+        fmts = [f.strip() for f in str(args.formats).split(",") if f.strip()]
+        res = export_directory(args.input_dir, args.output_dir, formats=fmts, license_gate=gate)
+        if args.json:
+            print(json.dumps(res.to_dict(), indent=2))
+        else:
+            print(f"Exported {res.exported_count}/{res.total_discovered} file(s) to {res.output_dir}")
+        return 0 if res.error_count == 0 else 1
+
+    host = getattr(args, "host", os.environ.get("VERGEDOCS_SUITE_HOST", "127.0.0.1"))
+    port = int(getattr(args, "port", int(os.environ.get("VERGEDOCS_SUITE_PORT", "8085"))))
     server = create_server(host=host, port=port)
 
     def _handle_shutdown(_signum: int, _frame: Any) -> None:
