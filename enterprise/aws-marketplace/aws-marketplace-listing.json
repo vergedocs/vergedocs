@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "product_title": "VergeDocs Airgap",
-  "product_subtitle": "Zero-Egress Self-Hosted Legacy Document Extraction Engine for RAG & ETL",
+  "product_subtitle": "Zero-Egress Self-Hosted Legacy Document Extraction Engine for RAG & ETL — Unlimited Volume Inside Your Private AWS VPC",
   "product_code_placeholder": "REPLACE_WITH_AWS_MARKETPLACE_PRODUCT_CODE",
   "version": "1.0.0",
   "vendor": "VergeDocs",
@@ -37,6 +37,41 @@
     "Data Analytics & ETL",
     "AI & Machine Learning Data Preparation",
     "Document Processing & Compliance"
+  ],
+  "search_keywords": [
+    "zero-egress document parser",
+    "air-gapped RAG ETL",
+    "self-hosted document extraction VPC",
+    "Primavera XER parser",
+    "Microsoft Project MPP extractor",
+    "Visio VSDX to Mermaid Markdown",
+    "Outlook PST MSG EML extraction",
+    "Microsoft Publisher PUB converter",
+    "IRS FIRE 1099 parser",
+    "table-preserving RAG chunker",
+    "HIPAA GovCloud document processing",
+    "LlamaParse Unstructured Textract airgap alternative"
+  ],
+  "buyer_highlights": [
+    "Zero Egress & Zero Cloud Uploads: Runs inside air-gapped EKS/ECS/Docker VPCs with Kubernetes NetworkPolicy egress: [] so sensitive schedules, litigation mail, and PHI never cross your tenant boundary.",
+    "Unlimited Document Volume, Flat Annual Pricing: Eliminate unpredictable per-page OCR and agentic credit spikes ($12000/yr Standard VPC or $25000/yr Enterprise Unlimited).",
+    "19 Deterministic Native Format Parsers: Extract clean Markdown, JSON, and CSV from .xer, .mpp, .vsdx, .pub, .pst, .mdb, .accdb, .wpd, .xps, .ods, .odt, .odp, .eml, .mbox, .rtf, .fire, .docx, .xlsx, and .csv without LLM hallucinations.",
+    "Table-Preserving RAG Chunker: Token-budgeted JSON chunking repeats Markdown table headers across chunk boundaries so retrieval pipelines never lose column context.",
+    "Built-In PII, HIPAA & 1099 TIN Redaction + CycloneDX 1.5 SBOM: Deterministic masking prior to vector indexing alongside verifiable container supply-chain artifacts."
+  ],
+  "competitive_differentiators": [
+    {
+      "incumbent_pain_point": "Cloud SaaS parsers fail InfoSec/CISO review when proprietary schedules, patient files, or M&A mail must leave the VPC",
+      "vergedocs_solution": "100% self-hosted container with zero outbound calls, optional AWS Marketplace metering defaulting to OFF (AWS_MARKETPLACE_METERING=0), and non-root UID 10001 execution."
+    },
+    {
+      "incumbent_pain_point": "Per-page billing and agentic credit multipliers trigger 10x cost spikes on large enterprise corpora",
+      "vergedocs_solution": "Predictable flat-rate annual VPC subscription with unlimited document volume and deterministic sub-second local parsing."
+    },
+    {
+      "incumbent_pain_point": "Generic OCR/VLM pipelines fail silently on .xer, .mpp, .vsdx, .pub, .pst, .mdb, .wpd, and .fire or break wide Markdown tables across RAG chunks",
+      "vergedocs_solution": "19 specialized native parsers with WBS/Gantt extraction, Mermaid flowchart topology, and header-repeating RAG chunks."
+    }
   ],
   "pricing_model": "Contract with Consumption (Annual VPC Subscription)",
   "pricing_dimensions": {

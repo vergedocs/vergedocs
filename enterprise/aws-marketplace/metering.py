@@ -110,7 +110,12 @@ class MarketplaceMeteringClient:
         else:
             raw_pkv = str(self._env.get(ENV_PUBLIC_KEY_VERSION, "1")).strip() or "1"
             self.public_key_version = int(raw_pkv)
-        self.region_name = region_name or self._env.get(ENV_AWS_REGION) or "us-east-1"
+        self.region_name = (
+            region_name
+            or self._env.get(ENV_AWS_REGION)
+            or self._env.get("AWS_DEFAULT_REGION")
+            or None
+        )
         self._client = client
 
     def _get_client(self) -> Any:

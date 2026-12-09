@@ -454,19 +454,30 @@ Resources:
       AssumeRolePolicyDocument:
         Fn::If:
           - HasOidcProvider
-          - Version: "2012-10-17"
-            Statement:
-              - Effect: Allow
-                Principal:
-                  Federated:
-                    Ref: EKSClusterOidcProviderArn
-                Action: "sts:AssumeRoleWithWebIdentity"
-                Condition:
-                  StringEquals:
-                    Fn::Sub:
-                      - '{"${OidcUrl}:sub":"system:serviceaccount:vergedocs-airgap:vergedocs-airgap","${OidcUrl}:aud":"sts.amazonaws.com"}'
-                      - OidcUrl:
-                          Ref: EKSClusterOidcProviderUrl
+          - Fn::Sub:
+              - |
+                {
+                  "Version": "2012-10-17",
+                  "Statement": [
+                    {
+                      "Effect": "Allow",
+                      "Principal": {
+                        "Federated": "${OidcArn}"
+                      },
+                      "Action": "sts:AssumeRoleWithWebIdentity",
+                      "Condition": {
+                        "StringEquals": {
+                          "${OidcUrl}:sub": "system:serviceaccount:vergedocs-airgap:vergedocs-airgap",
+                          "${OidcUrl}:aud": "sts.amazonaws.com"
+                        }
+                      }
+                    }
+                  ]
+                }
+              - OidcArn:
+                  Ref: EKSClusterOidcProviderArn
+                OidcUrl:
+                  Ref: EKSClusterOidcProviderUrl
           - Version: "2012-10-17"
             Statement:
               - Effect: Allow
