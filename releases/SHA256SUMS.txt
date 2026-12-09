@@ -1,0 +1,3 @@
+ca3eb68725a4278eb1842bd59a653d80ab957403490cd56ff786e7990d91f708  VergeDocs-ScanRelay-1.0.0-win64.exe
+a179855d33730d20ae8d1b82735c75a6929f1c84ee7bd03970cd5878e7a9c92f  VergeDocs-PublisherRescue-1.0.0-win64.exe
+2a9760d20aefdaab26fb6423bf3ccd83a5720262117c0e9b8675f30b6bca7151  VergeDocs-1099Converter-1.0.0-win64.exe

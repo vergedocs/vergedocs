@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VergeDocs Suite — Top-8 Commercial File Viewer</title>
+  <meta name="description" content="Zero-retention local workbench for inspecting legacy commercial document formats." />
+  <link rel="icon" type="image/svg+xml" href="/static/vergedocs-mark.svg" />
+  <link rel="stylesheet" href="/static/suite.css" />
+</head>
+<body>
+  <div class="vd-app">
+    <!-- Top Bar -->
+    <header class="vd-topbar" role="banner">
+      <div class="vd-topbar-inner">
+        <div class="vd-brand-group">
+          <a href="/" class="vd-brand" id="brand-home" aria-label="VergeDocs Suite Home">
+            <img src="/static/vergedocs-mark.svg" alt="" width="24" height="24" />
+            <span class="vd-brand-name">VergeDocs <span class="vd-brand-accent">Suite</span></span>
+          </a>
+          <span class="vd-plan-pill" title="Commercial Workbench Licensing">$79/yr Solo · $199/yr 5-Seat Team</span>
+        </div>
+
+        <div class="vd-topbar-actions" role="toolbar" aria-label="Document Export Actions">
+          <button type="button" class="vd-btn vd-btn--ghost-dark" id="btn-export-md" disabled>
+            <span class="vd-label-full">Export Markdown</span>
+            <span class="vd-label-compact" aria-hidden="true">.MD</span>
+          </button>
+          <button type="button" class="vd-btn vd-btn--primary" id="btn-export-json" disabled>
+            <span class="vd-label-full">Export JSON</span>
+            <span class="vd-label-compact" aria-hidden="true">.JSON</span>
+          </button>
+          <button
+            type="button"
+            class="vd-btn vd-btn--icon-dark"
+            id="btn-toggle-inspector"
+            aria-expanded="false"
+            aria-controls="inspector-panel"
+            title="Toggle Metadata Inspector"
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.35" />
+              <line x1="10" y1="2.5" x2="10" y2="13.5" stroke="currentColor" stroke-width="1.35" />
+            </svg>
+            <span class="vd-btn-label-desktop">Inspector</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Top-8 Commercial Formats Rail -->
+    <nav class="vd-format-rail" aria-label="Top-8 Commercial Formats">
+      <div class="vd-format-rail-inner">
+        <span class="vd-rail-label">Top-8</span>
+        <div class="vd-format-pills" id="format-pills" role="tablist" aria-label="Commercial format switcher">
+          <button type="button" class="vd-pill" data-format-id="mpp" role="tab" aria-selected="false">.mpp</button>
+          <button type="button" class="vd-pill" data-format-id="pub" role="tab" aria-selected="false">.pub</button>
+          <button type="button" class="vd-pill" data-format-id="vsdx" role="tab" aria-selected="false">.vsdx</button>
+          <button type="button" class="vd-pill" data-format-id="mdb" role="tab" aria-selected="false">.mdb</button>
+          <button type="button" class="vd-pill" data-format-id="pst-msg" role="tab" aria-selected="false">.pst / .msg</button>
+          <button type="button" class="vd-pill is-active" data-format-id="xer" role="tab" aria-selected="true">.xer</button>
+          <button type="button" class="vd-pill" data-format-id="wpd" role="tab" aria-selected="false">.wpd</button>
+          <button type="button" class="vd-pill" data-format-id="ods-xps" role="tab" aria-selected="false">.ods / .xps</button>
+        </div>
+        <div class="vd-format-hint" id="format-hint" aria-live="polite">
+          <span class="vd-hint-dot"></span>
+          <span class="vd-hint-text" id="format-hint-text">Primavera P6 schedules — WBS hierarchy, activities, and predecessors.</span>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Main Workbench -->
+    <main class="vd-workbench" id="workbench" data-inspector="closed">
+      <!-- Primary Preview Canvas -->
+      <section class="vd-canvas-shell" aria-label="Document Preview Workbench">
+        <!-- Inline Error / Status Notice -->
+        <div class="vd-alert" id="alert-banner" role="alert" hidden>
+          <div class="vd-alert-body">
+            <strong class="vd-alert-title" id="alert-title">Unable to preview file</strong>
+            <p class="vd-alert-msg" id="alert-message"></p>
+          </div>
+          <button type="button" class="vd-alert-close" id="btn-dismiss-alert" aria-label="Dismiss notice">&times;</button>
+        </div>
+
+        <!-- Hidden File Input -->
+        <input
+          type="file"
+          id="file-input"
+          class="sr-only"
+          accept=".xer,.vsdx,.ods,.odt,.odp,.rtf,.txt,.eml,.mbox,.xps,.oxps,.docx,.xlsx,.csv,.tsv,.mpp,.pub,.mdb,.accdb,.pst,.wpd"
+        />
+
+        <!-- Empty / Dropzone + Enterprise Samples View -->
+        <div class="vd-card vd-landing-card" id="empty-state">
+          <div class="vd-dropzone" id="dropzone" tabindex="0" role="region" aria-label="File upload dropzone">
+            <div class="vd-dropzone-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+                <path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7l-5-5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                <path d="M14 2v5h5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                <path d="M12 17v-6m0 0-2.5 2.5M12 11l2.5 2.5" stroke="#2E5A44" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+            <h1 class="vd-drop-title">Drop a commercial file to inspect locally</h1>
+            <p class="vd-drop-subtitle">
+              Deterministic in-memory extraction for <strong>.xer</strong>, <strong>.vsdx</strong>, <strong>.ods</strong>, <strong>.rtf</strong>, <strong>.eml</strong>, <strong>.xps</strong>, and IRS <strong>1099</strong> — zero cloud upload, zero retention.
+            </p>
+            <div class="vd-drop-actions">
+              <button type="button" class="vd-btn vd-btn--pine" id="btn-choose-file">Open Local File</button>
+              <span class="vd-drop-meta">or drag &amp; drop onto this canvas</span>
+            </div>
+          </div>
+
+          <div class="vd-samples-section" aria-labelledby="samples-heading">
+            <div class="vd-samples-head">
+              <div>
+                <h2 class="vd-samples-title" id="samples-heading">Load Real Enterprise Sample</h2>
+                <p class="vd-samples-sub">Instant local parsing against our synthetic enterprise corpus — zero upload friction.</p>
+              </div>
+              <span class="vd-latency-pill">
+                <span class="vd-status-dot"></span>
+                In-Memory · &lt;6 ms typical
+              </span>
+            </div>
+
+            <div class="vd-samples-grid" id="samples-grid">
+              <!-- Populated dynamically from /api/samples with static fallback -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Loaded Document Canvas -->
+        <div class="vd-card vd-doc-card" id="document-state" hidden>
+          <!-- Document Header -->
+          <div class="vd-doc-header">
+            <div class="vd-doc-identity">
+              <span class="vd-format-badge" id="doc-format-badge">.XER</span>
+              <div class="vd-doc-titles">
+                <h1 class="vd-doc-filename" id="doc-filename">construction_schedule.xer</h1>
+                <div class="vd-doc-submeta" id="doc-submeta">
+                  <span id="doc-latency">0.0 ms</span>
+                  <span aria-hidden="true">·</span>
+                  <span id="doc-bytes">0 KB</span>
+                  <span aria-hidden="true">·</span>
+                  <span class="vd-zero-tag">Zero-Retention In-Memory</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="vd-doc-controls">
+              <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" id="btn-open-another">Open File</button>
+              <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" id="btn-show-samples">Samples</button>
+            </div>
+          </div>
+
+          <!-- 3-Tab Preview Switcher -->
+          <div class="vd-tabs-bar">
+            <div class="vd-segmented" role="tablist" aria-label="Preview modes">
+              <button
+                type="button"
+                class="vd-tab is-active"
+                id="tab-rendered"
+                data-tab="rendered"
+                role="tab"
+                aria-selected="true"
+                aria-controls="panel-rendered"
+              >
+                Rendered Tables &amp; Outline
+              </button>
+              <button
+                type="button"
+                class="vd-tab"
+                id="tab-markdown"
+                data-tab="markdown"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-markdown"
+              >
+                RAG Markdown
+              </button>
+              <button
+                type="button"
+                class="vd-tab"
+                id="tab-json"
+                data-tab="json"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-json"
+              >
+                Structured JSON
+              </button>
+            </div>
+
+            <div class="vd-tabs-utility" id="tabs-utility">
+              <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" id="btn-copy-active" hidden>Copy</button>
+            </div>
+          </div>
+
+          <!-- Tab Panel 1: Rendered Tables & Outline -->
+          <div class="vd-tab-panel" id="panel-rendered" role="tabpanel" aria-labelledby="tab-rendered">
+            <div class="vd-summary-strip" id="rendered-summary"></div>
+            <div class="vd-rendered-body" id="rendered-body"></div>
+          </div>
+
+          <!-- Tab Panel 2: RAG Markdown -->
+          <div class="vd-tab-panel" id="panel-markdown" role="tabpanel" aria-labelledby="tab-markdown" hidden>
+            <div class="vd-code-meta" id="markdown-meta"></div>
+            <pre class="vd-code-surface" id="markdown-code"></pre>
+          </div>
+
+          <!-- Tab Panel 3: Structured JSON -->
+          <div class="vd-tab-panel" id="panel-json" role="tabpanel" aria-labelledby="tab-json" hidden>
+            <div class="vd-code-meta" id="json-meta"></div>
+            <pre class="vd-code-surface" id="json-code"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- Collapsible Right-Hand Metadata Inspector -->
+      <aside class="vd-inspector" id="inspector-panel" aria-label="Document Metadata Inspector" hidden>
+        <div class="vd-inspector-head">
+          <h2 class="vd-inspector-title">Metadata Inspector</h2>
+          <button type="button" class="vd-inspector-close" id="btn-close-inspector" aria-label="Close Inspector">&times;</button>
+        </div>
+
+        <div class="vd-inspector-body" id="inspector-body">
+          <p class="vd-inspector-empty">Open a local file or load an enterprise sample to inspect deterministic parser metadata and RAG chunks.</p>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Subtle Bottom Upgrade Strip -->
+    <footer class="vd-upgrade-bar" role="contentinfo">
+      <div class="vd-upgrade-inner">
+        <div class="vd-upgrade-cta">
+          <span>Need unattended batch API or air-gapped Docker VPC?</span>
+          <a href="https://vergedocs.com/#airgap" target="_blank" rel="noopener noreferrer" class="vd-upgrade-link">
+            VergeDocs Airgap &rarr;
+          </a>
+        </div>
+        <div class="vd-footer-meta">
+          <span>&copy; 2026 VergeDocs</span>
+          <span aria-hidden="true">·</span>
+          <a href="mailto:support@vergedocs.com">support@vergedocs.com</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Toast notification -->
+  <div class="vd-toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/static/suite.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,788 @@
+#!/usr/bin/env python3
+"""VergeDocs Suite — Local Zero-Retention Top-8 Commercial File Viewer Workbench.
+
+Clean-room local HTTP server (default 127.0.0.1:8085) serving the VergeDocs Suite
+web workbench and exposing deterministic, in-memory document preview endpoints
+backed by the VergeDocs extraction engine.
+
+Endpoints:
+    GET  /                       — VergeDocs Suite workbench UI
+    GET  /static/<asset>         — Static frontend assets
+    GET  /api/health             — Local server health & zero-retention status
+    GET  /api/formats            — Top-8 commercial formats & live engine availability
+    GET  /api/samples            — Built-in synthetic enterprise sample catalog
+    GET  /api/samples/<id>       — Preview a built-in enterprise sample in memory
+    POST /api/preview            — Preview an uploaded file (multipart/binary) or sample
+
+Security & Privacy guarantees:
+    - Local loopback binding by default (127.0.0.1:8085)
+    - Zero retention: native parsers run strictly in memory with no disk persistence
+    - Zero filename or document payload logging
+
+Copyright (c) 2026 VergeDocs — https://vergedocs.com — support@vergedocs.com
+"""
+
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+import re
+import signal
+import sys
+import threading
+import time
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, unquote, urlparse
+
+SUITE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = SUITE_DIR / "static"
+REPO_ROOT = SUITE_DIR.parent
+AIRGAP_ENGINE_DIR = REPO_ROOT / "airgap-engine"
+DEFAULT_CORPUS_DIR = REPO_ROOT / "benchmarks" / "corpus"
+
+if str(AIRGAP_ENGINE_DIR) not in sys.path:
+    sys.path.insert(0, str(AIRGAP_ENGINE_DIR))
+
+from extractors import (  # noqa: E402
+    ADAPTER_FORMATS,
+    NATIVE_FORMATS,
+    ExtractionError,
+    extract_document,
+    list_supported_formats,
+)
+
+PRODUCT_NAME = "VergeDocs Suite"
+PRODUCT_VERSION = "1.0.0"
+SUPPORT_EMAIL = "support@vergedocs.com"
+WEBSITE_URL = "https://vergedocs.com"
+DEFAULT_MAX_BYTES = 25 * 1024 * 1024  # 25 MiB in-memory safety ceiling
+
+# Curated built-in synthetic enterprise samples from benchmarks/corpus
+SAMPLE_SPECS: list[dict[str, str]] = [
+    {
+        "id": "construction-schedule",
+        "filename": "construction_schedule.xer",
+        "title": "Construction Schedule",
+        "badge": ".XER",
+        "format": "xer",
+        "format_group": "xer",
+        "category": "Primavera P6",
+        "description": "60-task WBS schedule with critical-path predecessor links.",
+    },
+    {
+        "id": "network-architecture",
+        "filename": "network_architecture.vsdx",
+        "title": "Network Diagram",
+        "badge": ".VSDX",
+        "format": "vsdx",
+        "format_group": "vsdx",
+        "category": "Microsoft Visio",
+        "description": "Multi-page topology with shapes, nodes, and connector graph.",
+    },
+    {
+        "id": "financial-ledger",
+        "filename": "financial_ledger.ods",
+        "title": "Financial Ledger",
+        "badge": ".ODS",
+        "format": "ods",
+        "format_group": "ods-xps",
+        "category": "OpenDocument",
+        "description": "3-sheet accounting ledger with summary and chart of accounts.",
+    },
+    {
+        "id": "legal-brief",
+        "filename": "legal_brief.rtf",
+        "title": "Legal Brief",
+        "badge": ".RTF",
+        "format": "rtf",
+        "format_group": "wpd",
+        "category": "Rich Text",
+        "description": "Structured legal filing with sections and exhibit table.",
+    },
+    {
+        "id": "irs-fire-1099",
+        "filename": "irs_fire_1099.txt",
+        "title": "IRS FIRE 1099",
+        "badge": "1099",
+        "format": "fire",
+        "format_group": "ods-xps",
+        "category": "IRS Pub. 1220",
+        "description": "750-byte fixed-width 1099 records with automatic TIN masking.",
+    },
+    {
+        "id": "ediscovery-thread",
+        "filename": "ediscovery_thread.eml",
+        "title": "eDiscovery Thread",
+        "badge": ".EML",
+        "format": "eml",
+        "format_group": "pst-msg",
+        "category": "RFC 5322 Email",
+        "description": "Custodian email chain with SHA-256 attachment manifest.",
+    },
+]
+
+SAMPLE_BY_ID: dict[str, dict[str, str]] = {item["id"]: item for item in SAMPLE_SPECS}
+SAMPLE_BY_FILENAME: dict[str, dict[str, str]] = {item["filename"]: item for item in SAMPLE_SPECS}
+
+# Top-8 Commercial Formats featured in VergeDocs Suite
+TOP8_FORMAT_GROUPS: list[dict[str, Any]] = [
+    {
+        "id": "mpp",
+        "label": ".mpp",
+        "name": "Microsoft Project",
+        "extensions": [".mpp"],
+        "engine_keys": ["mpp"],
+        "summary": "Gantt schedules, task hierarchies, durations, and dependencies.",
+        "sample_id": None,
+    },
+    {
+        "id": "pub",
+        "label": ".pub",
+        "name": "Microsoft Publisher",
+        "extensions": [".pub"],
+        "engine_keys": ["pub"],
+        "summary": "Legacy desktop publishing brochures, newsletters, and layouts.",
+        "sample_id": None,
+    },
+    {
+        "id": "vsdx",
+        "label": ".vsdx",
+        "name": "Microsoft Visio",
+        "extensions": [".vsdx"],
+        "engine_keys": ["vsdx"],
+        "summary": "Pages, nested shapes, text blocks, and directed connector edges.",
+        "sample_id": "network-architecture",
+    },
+    {
+        "id": "mdb",
+        "label": ".mdb",
+        "name": "Microsoft Access",
+        "extensions": [".mdb", ".accdb"],
+        "engine_keys": ["mdb", "accdb"],
+        "summary": "Relational Jet/ACE tables exported cleanly to structured rows.",
+        "sample_id": None,
+    },
+    {
+        "id": "pst-msg",
+        "label": ".pst / .msg",
+        "name": "Outlook & Email",
+        "extensions": [".pst", ".eml", ".mbox"],
+        "engine_keys": ["eml", "mbox", "pst"],
+        "summary": "Email headers, thread bodies, and SHA-256 attachment manifests.",
+        "sample_id": "ediscovery-thread",
+    },
+    {
+        "id": "xer",
+        "label": ".xer",
+        "name": "Primavera P6",
+        "extensions": [".xer"],
+        "engine_keys": ["xer"],
+        "summary": "WBS hierarchy, activity tables, float metrics, and predecessors.",
+        "sample_id": "construction-schedule",
+    },
+    {
+        "id": "wpd",
+        "label": ".wpd",
+        "name": "WordPerfect & RTF",
+        "extensions": [".wpd", ".rtf"],
+        "engine_keys": ["wpd", "rtf"],
+        "summary": "Legal filings, pleadings, and legacy word-processing documents.",
+        "sample_id": "legal-brief",
+    },
+    {
+        "id": "ods-xps",
+        "label": ".ods / .xps",
+        "name": "OpenDoc, XPS & FIRE",
+        "extensions": [".ods", ".odt", ".odp", ".xps", ".oxps", ".txt"],
+        "engine_keys": ["ods", "odt", "odp", "xps", "fire"],
+        "summary": "OpenDocument workbooks, fixed-page XPS, and IRS FIRE 1099.",
+        "sample_id": "financial-ledger",
+    },
+]
+
+STATIC_MIME_OVERRIDES: dict[str, str] = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".json": "application/json; charset=utf-8",
+    ".ico": "image/x-icon",
+}
+
+
+# ---------------------------------------------------------------------------
+# Binary-Safe Multipart Form Parser (Zero External Dependencies)
+# ---------------------------------------------------------------------------
+
+
+def parse_multipart_form(content_type: str, body: bytes) -> tuple[bytes | None, str | None, dict[str, str]]:
+    """Parse multipart/form-data preserving arbitrary binary file bytes."""
+    m = re.search(r'boundary=(?:"([^"]+)"|([^\s;]+))', content_type, re.IGNORECASE)
+    if not m:
+        raise ExtractionError("bad_multipart", "Missing multipart boundary in Content-Type header.", status_code=400)
+
+    boundary_str = m.group(1) or m.group(2)
+    delimiter = b"--" + boundary_str.encode("latin-1")
+
+    parts = body.split(delimiter)
+    file_bytes: bytes | None = None
+    filename: str | None = None
+    fields: dict[str, str] = {}
+
+    for part in parts[1:]:
+        if part.startswith(b"--"):
+            break
+        if part.startswith(b"\r\n"):
+            part = part[2:]
+        elif part.startswith(b"\n"):
+            part = part[1:]
+
+        if part.endswith(b"\r\n"):
+            part = part[:-2]
+        elif part.endswith(b"\n"):
+            part = part[:-1]
+
+        header_end = part.find(b"\r\n\r\n")
+        sep_len = 4
+        if header_end == -1:
+            header_end = part.find(b"\n\n")
+            sep_len = 2
+        if header_end == -1:
+            continue
+
+        raw_headers = part[:header_end].decode("latin-1", errors="replace")
+        payload = part[header_end + sep_len :]
+
+        disp_line = ""
+        for hline in raw_headers.splitlines():
+            if hline.lower().startswith("content-disposition:"):
+                disp_line = hline.split(":", 1)[1].strip()
+                break
+        if not disp_line:
+            continue
+
+        name_m = re.search(r'\bname="([^"]*)"', disp_line, re.IGNORECASE)
+        field_name = name_m.group(1) if name_m else ""
+
+        fname_m = re.search(r'\bfilename="([^"]*)"', disp_line, re.IGNORECASE)
+        fname_ext_m = re.search(r"\bfilename\*=UTF-8''([^\s;]+)", disp_line, re.IGNORECASE)
+        part_filename: str | None = None
+        if fname_ext_m:
+            part_filename = unquote(fname_ext_m.group(1))
+        elif fname_m:
+            part_filename = fname_m.group(1)
+
+        if part_filename is not None or field_name == "file":
+            if file_bytes is None:
+                file_bytes = payload
+                filename = part_filename
+        elif field_name:
+            fields[field_name] = payload.decode("utf-8", errors="replace").strip()
+
+    return file_bytes, filename, fields
+
+
+def _parse_bool(val: Any, default: bool = False) -> bool:
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    text = str(val).strip().lower()
+    if not text:
+        return default
+    return text in {"1", "true", "yes", "on"}
+
+
+def _sanitize_display_name(raw_name: str | None) -> str:
+    """Keep only a clean display basename; strip any client directory segments."""
+    if not raw_name:
+        return "document"
+    cleaned = raw_name.replace("\\", "/").rsplit("/", 1)[-1].strip()
+    cleaned = re.sub(r"[\x00-\x1f\x7f]", "", cleaned)
+    return cleaned[:180] or "document"
+
+
+def build_samples_catalog(corpus_dir: Path) -> list[dict[str, Any]]:
+    """Build catalog metadata for the bundled synthetic enterprise corpus."""
+    items: list[dict[str, Any]] = []
+    for spec in SAMPLE_SPECS:
+        path = corpus_dir / spec["filename"]
+        available = path.is_file()
+        byte_size = path.stat().st_size if available else 0
+        items.append(
+            {
+                **spec,
+                "byte_size": byte_size,
+                "available": available,
+            }
+        )
+    return items
+
+
+def build_top8_formats() -> list[dict[str, Any]]:
+    """Merge curated Top-8 format groups with live engine/adapter availability."""
+    live = {item["format"]: item for item in list_supported_formats()}
+    groups: list[dict[str, Any]] = []
+    for grp in TOP8_FORMAT_GROUPS:
+        engines = [live[k] for k in grp["engine_keys"] if k in live]
+        native_ready = any(e["mode"] == "native" and e["available"] for e in engines)
+        any_ready = any(e["available"] for e in engines)
+        mode = "native" if native_ready else ("adapter" if any_ready else "adapter-optional")
+        groups.append(
+            {
+                "id": grp["id"],
+                "label": grp["label"],
+                "name": grp["name"],
+                "extensions": grp["extensions"],
+                "summary": grp["summary"],
+                "sample_id": grp["sample_id"],
+                "mode": mode,
+                "available": any_ready,
+                "engines": [
+                    {
+                        "format": e["format"],
+                        "mode": e["mode"],
+                        "available": e["available"],
+                        "required_binary": e.get("required_binary"),
+                        "install_hint": e.get("install_hint"),
+                    }
+                    for e in engines
+                ],
+            }
+        )
+    return groups
+
+
+def resolve_sample(sample_ref: str, corpus_dir: Path) -> tuple[dict[str, str], bytes]:
+    """Load an allowlisted synthetic enterprise sample strictly into memory."""
+    key = sample_ref.strip()
+    spec = SAMPLE_BY_ID.get(key) or SAMPLE_BY_FILENAME.get(key)
+    if spec is None:
+        raise ExtractionError(
+            "sample_not_found",
+            f"Unknown enterprise sample '{key}'. Call GET /api/samples for available samples.",
+            status_code=404,
+        )
+    sample_path = (corpus_dir / spec["filename"]).resolve()
+    corpus_root = corpus_dir.resolve()
+    if corpus_root not in sample_path.parents or not sample_path.is_file():
+        raise ExtractionError(
+            "sample_unavailable",
+            f"Sample fixture '{spec['filename']}' is not present in the local corpus directory.",
+            status_code=404,
+        )
+    return spec, sample_path.read_bytes()
+
+
+# ---------------------------------------------------------------------------
+# HTTP Server Implementation
+# ---------------------------------------------------------------------------
+
+
+class VergeDocsSuiteServer(ThreadingHTTPServer):
+    """Multi-threaded local workbench server for VergeDocs Suite."""
+
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(
+        self,
+        server_address: tuple[str, int],
+        *,
+        static_dir: Path | None = None,
+        corpus_dir: Path | None = None,
+        max_bytes: int | None = None,
+        quiet_logs: bool = False,
+    ) -> None:
+        self.static_dir = (static_dir or STATIC_DIR).resolve()
+        self.corpus_dir = (corpus_dir or DEFAULT_CORPUS_DIR).resolve()
+        self.max_bytes = (
+            max_bytes
+            if max_bytes is not None
+            else int(os.environ.get("VERGEDOCS_SUITE_MAX_BYTES", str(DEFAULT_MAX_BYTES)))
+        )
+        self.quiet_logs = quiet_logs
+        super().__init__(server_address, VergeDocsSuiteHandler)
+
+
+class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
+    """Zero-retention HTTP handler for VergeDocs Suite UI & /api/* routes."""
+
+    server: VergeDocsSuiteServer
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        # Suppress default stdlib request logs so filenames/query strings are never written.
+        return
+
+    def _audit_log(self, method: str, clean_path: str, status: int, elapsed_ms: float) -> None:
+        if self.server.quiet_logs:
+            return
+        sys.stderr.write(
+            f"[vergedocs-suite] method={method} path={clean_path} status={status} elapsed_ms={elapsed_ms:.2f}\n"
+        )
+        sys.stderr.flush()
+
+    def _send_bytes(
+        self,
+        status: int,
+        content_type: str,
+        body: bytes,
+        *,
+        cache_control: str = "no-store",
+    ) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", cache_control)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-VergeDocs-Zero-Retention", "true")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        self._send_bytes(status, "application/json; charset=utf-8", body, cache_control="no-store")
+
+    def _send_error_json(
+        self,
+        status: int,
+        code: str,
+        message: str,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        err: dict[str, Any] = {"code": code, "message": message}
+        if details:
+            err["details"] = details
+        self._send_json(status, {"status": "error", "error": err})
+
+    def _serve_static_file(self, rel_path: str, clean_path: str, t0: float) -> None:
+        normalized = rel_path.lstrip("/")
+        if not normalized or ".." in Path(normalized).parts:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "not_found", "Static asset not found.")
+            self._audit_log("GET", clean_path, HTTPStatus.NOT_FOUND, (time.perf_counter() - t0) * 1000.0)
+            return
+
+        target = (self.server.static_dir / normalized).resolve()
+        if self.server.static_dir not in target.parents or not target.is_file():
+            self._send_error_json(HTTPStatus.NOT_FOUND, "not_found", "Static asset not found.")
+            self._audit_log("GET", clean_path, HTTPStatus.NOT_FOUND, (time.perf_counter() - t0) * 1000.0)
+            return
+
+        ext = target.suffix.lower()
+        ctype = STATIC_MIME_OVERRIDES.get(ext) or mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        cache_hdr = "no-cache" if ext in {".html", ".js", ".css"} else "public, max-age=3600"
+        self._send_bytes(HTTPStatus.OK, ctype, target.read_bytes(), cache_control=cache_hdr)
+        self._audit_log("GET", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
+
+    def _run_preview(
+        self,
+        file_bytes: bytes,
+        *,
+        filename: str | None = None,
+        format_hint: str | None = None,
+        chunk_size: int = 1500,
+        unmask_tin: bool = False,
+        sample_meta: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        result = extract_document(
+            file_bytes,
+            filename=filename,
+            format_hint=format_hint,
+            chunk_size=chunk_size,
+            unmask_tin=unmask_tin,
+            watermark=False,
+        )
+        display_name = _sanitize_display_name(filename or (sample_meta["filename"] if sample_meta else None))
+        payload: dict[str, Any] = {
+            "status": "ok",
+            "product": PRODUCT_NAME,
+            "zero_retention": True,
+            "filename": display_name,
+            "byte_size": len(file_bytes),
+            **result,
+        }
+        if sample_meta:
+            payload["sample"] = {
+                "id": sample_meta["id"],
+                "title": sample_meta["title"],
+                "badge": sample_meta["badge"],
+                "category": sample_meta["category"],
+            }
+        return payload
+
+    def do_GET(self) -> None:  # noqa: N802
+        t0 = time.perf_counter()
+        parsed = urlparse(self.path)
+        clean_path = parsed.path.rstrip("/") or "/"
+
+        if clean_path == "/":
+            self._serve_static_file("index.html", clean_path, t0)
+            return
+
+        if clean_path in {"/favicon.ico", "/favicon.svg"}:
+            self._serve_static_file("vergedocs-mark.svg", clean_path, t0)
+            return
+
+        if clean_path.startswith("/static/"):
+            rel = clean_path[len("/static/") :]
+            self._serve_static_file(rel, clean_path, t0)
+            return
+
+        if clean_path in {"/suite.css", "/suite.js", "/vergedocs-mark.svg"}:
+            self._serve_static_file(clean_path.lstrip("/"), clean_path, t0)
+            return
+
+        if clean_path == "/api/health":
+            samples = build_samples_catalog(self.server.corpus_dir)
+            payload = {
+                "status": "ok",
+                "product": PRODUCT_NAME,
+                "version": PRODUCT_VERSION,
+                "support": SUPPORT_EMAIL,
+                "website": WEBSITE_URL,
+                "zero_retention": True,
+                "plans": {"solo": "$79/yr", "team_5_seat": "$199/yr"},
+                "formats_count": len(NATIVE_FORMATS) + len(ADAPTER_FORMATS),
+                "native_formats_count": len(NATIVE_FORMATS),
+                "samples_count": sum(1 for s in samples if s["available"]),
+            }
+            self._send_json(HTTPStatus.OK, payload)
+            self._audit_log("GET", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
+            return
+
+        if clean_path == "/api/formats":
+            payload = {
+                "status": "ok",
+                "product": PRODUCT_NAME,
+                "top8_formats": build_top8_formats(),
+                "engine_formats": list_supported_formats(),
+            }
+            self._send_json(HTTPStatus.OK, payload)
+            self._audit_log("GET", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
+            return
+
+        if clean_path == "/api/samples":
+            samples = build_samples_catalog(self.server.corpus_dir)
+            payload = {
+                "status": "ok",
+                "product": PRODUCT_NAME,
+                "zero_retention": True,
+                "samples_count": len(samples),
+                "samples": samples,
+            }
+            self._send_json(HTTPStatus.OK, payload)
+            self._audit_log("GET", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
+            return
+
+        if clean_path.startswith("/api/samples/"):
+            sample_id = unquote(clean_path[len("/api/samples/") :]).strip()
+            query = parse_qs(parsed.query, keep_blank_values=False)
+            unmask_tin = _parse_bool(query.get("unmask_tin", [None])[0], False)
+            chunk_size_str = query.get("chunk_size", [None])[0]
+            try:
+                chunk_size = 1500
+                if chunk_size_str:
+                    chunk_size = max(200, min(32000, int(chunk_size_str)))
+                spec, data = resolve_sample(sample_id, self.server.corpus_dir)
+                payload = self._run_preview(
+                    data,
+                    filename=spec["filename"],
+                    format_hint=spec["format"],
+                    chunk_size=chunk_size,
+                    unmask_tin=unmask_tin,
+                    sample_meta=spec,
+                )
+                self._send_json(HTTPStatus.OK, payload)
+                self._audit_log("GET", "/api/samples/:id", HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
+            except ValueError:
+                self._send_error_json(HTTPStatus.BAD_REQUEST, "invalid_chunk_size", "chunk_size must be an integer.")
+                self._audit_log("GET", "/api/samples/:id", HTTPStatus.BAD_REQUEST, (time.perf_counter() - t0) * 1000.0)
+            except ExtractionError as exc:
+                self._send_error_json(exc.status_code, exc.code, exc.message, details=exc.details)
+                self._audit_log("GET", "/api/samples/:id", exc.status_code, (time.perf_counter() - t0) * 1000.0)
+            except Exception:
+                self._send_error_json(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    "internal_error",
+                    "Unexpected preview error.",
+                )
+                self._audit_log(
+                    "GET", "/api/samples/:id", HTTPStatus.INTERNAL_SERVER_ERROR, (time.perf_counter() - t0) * 1000.0
+                )
+            return
+
+        self._send_error_json(HTTPStatus.NOT_FOUND, "not_found", "Unknown endpoint.")
+        self._audit_log("GET", clean_path, HTTPStatus.NOT_FOUND, (time.perf_counter() - t0) * 1000.0)
+
+    def do_POST(self) -> None:  # noqa: N802
+        t0 = time.perf_counter()
+        parsed = urlparse(self.path)
+        clean_path = parsed.path.rstrip("/") or "/"
+
+        if clean_path != "/api/preview":
+            self._send_error_json(HTTPStatus.NOT_FOUND, "not_found", "Unknown endpoint.")
+            self._audit_log("POST", clean_path, HTTPStatus.NOT_FOUND, (time.perf_counter() - t0) * 1000.0)
+            return
+
+        raw_len = self.headers.get("Content-Length")
+        if raw_len is None:
+            self._send_error_json(HTTPStatus.LENGTH_REQUIRED, "length_required", "Content-Length header is required.")
+            self._audit_log("POST", clean_path, HTTPStatus.LENGTH_REQUIRED, (time.perf_counter() - t0) * 1000.0)
+            return
+
+        try:
+            content_length = int(raw_len)
+        except ValueError:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "invalid_content_length", "Invalid Content-Length header.")
+            self._audit_log("POST", clean_path, HTTPStatus.BAD_REQUEST, (time.perf_counter() - t0) * 1000.0)
+            return
+
+        if content_length <= 0:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "empty_payload", "Request body is empty.")
+            self._audit_log("POST", clean_path, HTTPStatus.BAD_REQUEST, (time.perf_counter() - t0) * 1000.0)
+            return
+
+        if content_length > self.server.max_bytes:
+            self._send_error_json(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                "payload_too_large",
+                f"File exceeds the {self.server.max_bytes // (1024 * 1024)} MB in-memory preview limit.",
+                details={"max_bytes": self.server.max_bytes},
+            )
+            self._audit_log(
+                "POST", clean_path, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, (time.perf_counter() - t0) * 1000.0
+            )
+            return
+
+        body = self.rfile.read(content_length)
+        query = parse_qs(parsed.query, keep_blank_values=False)
+
+        content_type = self.headers.get("Content-Type", "")
+        filename: str | None = self.headers.get("X-Filename") or query.get("filename", [None])[0]
+        format_hint: str | None = self.headers.get("X-Format") or query.get("format", [None])[0]
+        unmask_tin = _parse_bool(self.headers.get("X-Unmask-Tin") or query.get("unmask_tin", [None])[0], False)
+        chunk_size_str: Any = self.headers.get("X-Chunk-Size") or query.get("chunk_size", [None])[0]
+
+        file_bytes: bytes | None = body
+        sample_meta: dict[str, str] | None = None
+
+        try:
+            ctype_lower = content_type.lower()
+            if ctype_lower.startswith("multipart/form-data"):
+                file_bytes, mp_filename, fields = parse_multipart_form(content_type, body)
+                if mp_filename:
+                    filename = mp_filename
+                if "format" in fields and not format_hint:
+                    format_hint = fields["format"]
+                if "unmask_tin" in fields:
+                    unmask_tin = _parse_bool(fields["unmask_tin"], unmask_tin)
+                if "chunk_size" in fields:
+                    chunk_size_str = fields["chunk_size"]
+            elif ctype_lower.startswith("application/json"):
+                try:
+                    req_json = json.loads(body.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    raise ExtractionError("invalid_json", "Request body is not valid JSON.", status_code=400) from exc
+                if not isinstance(req_json, dict) or not req_json.get("sample"):
+                    raise ExtractionError(
+                        "missing_sample",
+                        "JSON preview requests must specify a 'sample' identifier.",
+                        status_code=400,
+                    )
+                sample_meta, file_bytes = resolve_sample(str(req_json["sample"]), self.server.corpus_dir)
+                filename = sample_meta["filename"]
+                format_hint = sample_meta["format"]
+                if "unmask_tin" in req_json:
+                    unmask_tin = _parse_bool(req_json["unmask_tin"], unmask_tin)
+                if "chunk_size" in req_json:
+                    chunk_size_str = req_json["chunk_size"]
+
+            if not file_bytes:
+                raise ExtractionError("missing_file", "No file bytes were received in the request.", status_code=400)
+
+            chunk_size = 1500
+            if chunk_size_str is not None and str(chunk_size_str).strip():
+                try:
+                    chunk_size = max(200, min(32000, int(chunk_size_str)))
+                except (ValueError, TypeError) as exc:
+                    raise ExtractionError("invalid_chunk_size", "chunk_size must be an integer.", status_code=400) from exc
+
+            payload = self._run_preview(
+                file_bytes,
+                filename=filename,
+                format_hint=format_hint,
+                chunk_size=chunk_size,
+                unmask_tin=unmask_tin,
+                sample_meta=sample_meta,
+            )
+            self._send_json(HTTPStatus.OK, payload)
+            self._audit_log("POST", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
+        except ExtractionError as exc:
+            self._send_error_json(exc.status_code, exc.code, exc.message, details=exc.details)
+            self._audit_log("POST", clean_path, exc.status_code, (time.perf_counter() - t0) * 1000.0)
+        except Exception:
+            self._send_error_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                "internal_error",
+                "Unexpected preview extraction error.",
+            )
+            self._audit_log(
+                "POST", clean_path, HTTPStatus.INTERNAL_SERVER_ERROR, (time.perf_counter() - t0) * 1000.0
+            )
+
+
+def create_server(
+    host: str = "127.0.0.1",
+    port: int = 8085,
+    *,
+    static_dir: Path | None = None,
+    corpus_dir: Path | None = None,
+    max_bytes: int | None = None,
+    quiet_logs: bool = False,
+) -> VergeDocsSuiteServer:
+    """Create a configured VergeDocsSuiteServer instance."""
+    return VergeDocsSuiteServer(
+        (host, port),
+        static_dir=static_dir,
+        corpus_dir=corpus_dir,
+        max_bytes=max_bytes,
+        quiet_logs=quiet_logs,
+    )
+
+
+def main() -> int:
+    host = os.environ.get("VERGEDOCS_SUITE_HOST", "127.0.0.1")
+    port = int(os.environ.get("VERGEDOCS_SUITE_PORT", "8085"))
+    server = create_server(host=host, port=port)
+
+    def _handle_shutdown(_signum: int, _frame: Any) -> None:
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            signal.signal(sig, _handle_shutdown)
+        except (ValueError, OSError):
+            pass
+
+    sys.stderr.write(
+        f"[vergedocs-suite] starting product=\"{PRODUCT_NAME}\" version={PRODUCT_VERSION} "
+        f"url=http://{host}:{port} zero_retention=true\n"
+    )
+    sys.stderr.flush()
+
+    try:
+        server.serve_forever()
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
