@@ -1,0 +1,33 @@
+{
+  "$schema": "https://glama.ai/mcp/schemas/server.json",
+  "maintainers": [
+    "vergedocs-eng"
+  ],
+  "name": "VergeDocs",
+  "description": "Deterministic, zero-dependency stdio MCP server for offline extraction of legacy enterprise documents (.xer, .vsdx, .ods/.odt/.odp, .rtf, IRS FIRE 1099, .eml/.mbox, .docx/.xlsx/.csv/.xps) into RAG-ready Markdown, typed tables, and chunks.",
+  "repository": "https://github.com/vergedocs/vergedocs",
+  "homepage": "https://vergedocs.com",
+  "license": "MIT",
+  "transport": [
+    "stdio"
+  ],
+  "tools": [
+    "extract_document",
+    "list_formats"
+  ],
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "rag",
+    "document-extraction",
+    "primavera",
+    "xer",
+    "visio",
+    "vsdx",
+    "irs-fire",
+    "1099",
+    "opendocument",
+    "rtf",
+    "airgap"
+  ]
+}

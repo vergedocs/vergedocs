@@ -1,0 +1,130 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.vergedocs/vergedocs",
+  "title": "VergeDocs",
+  "description": "Deterministic offline document extraction for legacy enterprise files (.xer, .vsdx, 1099, .rtf).",
+  "version": "0.1.0",
+  "websiteUrl": "https://vergedocs.com",
+  "repository": {
+    "url": "https://github.com/vergedocs/vergedocs",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "vergedocs",
+      "version": "0.1.0",
+      "runtimeHint": "npx",
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "description": "Start the VergeDocs stdio JSON-RPC 2.0 MCP server."
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "VERGEDOCS_URL",
+          "description": "Optional self-hosted VergeDocs Airgap base URL (e.g. http://localhost:8080) for legacy binary formats (.mpp, .pub, .mdb, .accdb, .wpd, .pst).",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "string"
+        },
+        {
+          "name": "VERGEDOCS_API_KEY",
+          "description": "Optional VergeDocs Cloud API key (https://api.vergedocs.com) for hosted legacy binary document extraction.",
+          "isRequired": false,
+          "isSecret": true,
+          "format": "string"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      }
+    },
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "vergedocs",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "description": "Start the offline VergeDocs stdio JSON-RPC 2.0 MCP server (13 native formats, zero dependencies)."
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ],
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "license": "MIT",
+      "copyright": "© 2026 VergeDocs",
+      "contact": "dev@vergedocs.com",
+      "support": "support@vergedocs.com",
+      "protocolVersions": [
+        "2024-11-05",
+        "2025-03-26",
+        "2025-06-18"
+      ],
+      "tools": [
+        {
+          "name": "extract_document",
+          "description": "Deterministically extract structured RAG-ready Markdown, tables, metadata, and section-aware chunks from a local enterprise document (.xer, .vsdx, .ods, .odt, .odp, .rtf, IRS FIRE 1099, .eml, .mbox, .docx, .xlsx, .csv, .xps) offline, with optional routing to VergeDocs Airgap or Cloud API for legacy binaries (.mpp, .pub, .mdb, .accdb, .wpd, .pst).",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Local filesystem path to the document to extract."
+              },
+              "output_format": {
+                "type": "string",
+                "enum": [
+                  "markdown",
+                  "json"
+                ],
+                "default": "markdown",
+                "description": "Return clean RAG-ready Markdown ('markdown') or full structured JSON ('json')."
+              },
+              "format_hint": {
+                "type": "string",
+                "description": "Optional explicit format override (e.g. 'xer', 'vsdx', 'fire', 'rtf', 'csv')."
+              },
+              "chunk_size": {
+                "type": "integer",
+                "minimum": 200,
+                "maximum": 32000,
+                "default": 1500,
+                "description": "Target chunk character size for deterministic RAG chunks."
+              },
+              "unmask_tin": {
+                "type": "boolean",
+                "default": false,
+                "description": "When true, disable default TIN masking on IRS FIRE 1099 records."
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_formats",
+          "description": "List supported document formats across built-in offline local extractors (13 formats) and VergeDocs Airgap / Cloud API enterprise binary formats (.mpp, .pub, .mdb, .accdb, .wpd, .pst).",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  }
+}

@@ -133,3 +133,5 @@ Need `.mpp`, `.pub`, `.mdb`/`.accdb`, `.wpd`, or `.pst` inside a regulated or ai
 ---
 
 *© 2026 VergeDocs · MIT License*
+
+<!-- mcp-name: io.github.vergedocs/vergedocs -->

@@ -1,0 +1,35 @@
+# Smithery configuration file: https://smithery.ai/docs/config#smitheryyaml
+# VergeDocs stdio MCP server — https://vergedocs.com
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    additionalProperties: false
+    description: >-
+      No configuration is required for offline extraction (.xer, .csv/.tsv,
+      IRS FIRE 1099 in Node.js, or all 13 local formats when Python vergedocs
+      is installed). Optionally configure VergeDocs Airgap or VergeDocs Cloud
+      API to extract legacy binary formats (.mpp, .pub, .mdb, .accdb, .wpd, .pst).
+    properties:
+      vergedocsUrl:
+        type: string
+        description: >-
+          Optional self-hosted VergeDocs Airgap base URL (e.g. http://localhost:8080).
+      vergedocsApiKey:
+        type: string
+        description: >-
+          Optional VergeDocs Cloud API key (https://api.vergedocs.com).
+  commandFunction: |-
+    (config) => {
+      const env = {};
+      if (config && config.vergedocsUrl) {
+        env.VERGEDOCS_URL = String(config.vergedocsUrl);
+      }
+      if (config && config.vergedocsApiKey) {
+        env.VERGEDOCS_API_KEY = String(config.vergedocsApiKey);
+      }
+      return Object.keys(env).length > 0
+        ? { command: 'npx', args: ['-y', 'vergedocs', 'mcp'], env }
+        : { command: 'npx', args: ['-y', 'vergedocs', 'mcp'] };
+    }
+  exampleConfig: {}
