@@ -12,8 +12,8 @@
     "./mcp": "./src/mcp.js"
   },
   "bin": {
-    "vergedocs": "./bin/vergedocs.js",
-    "vergedocs-mcp": "./bin/vergedocs-mcp.js"
+    "vergedocs": "bin/vergedocs.js",
+    "vergedocs-mcp": "bin/vergedocs-mcp.js"
   },
   "files": [
     "bin",
@@ -46,7 +46,7 @@
   "homepage": "https://vergedocs.com",
   "repository": {
     "type": "git",
-    "url": "https://github.com/vergedocs/vergedocs.git"
+    "url": "git+https://github.com/vergedocs/vergedocs.git"
   },
   "bugs": {
     "url": "https://github.com/vergedocs/vergedocs/issues"
