@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vergedocs-publisher-rescue"
+version = "1.0.0"
+description = "Offline bulk Microsoft Publisher (.pub) folder converter to PDF, DOCX, and PPTX via local LibreOffice."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "cryptography>=42.0.0",
+]
+
+[project.urls]
+Homepage = "https://vergedocs.com/tools/publisher-rescue/"
+Support = "mailto:support@vergedocs.com"
+
+[project.scripts]
+vergedocs-pub-rescue = "cli:main"
+
+[tool.setuptools]
+py-modules = ["converter", "license_gate", "cli", "app_gui"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

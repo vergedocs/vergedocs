@@ -1,0 +1,1046 @@
+"""VergeDocs Scan Relay — Local Web Admin & Setup Dashboard.
+
+Zero-dependency, zero-CDN local administration console on 127.0.0.1:8090.
+Styled with the VergeDocs Deep Sovereign Pine & Brushed Silver palette:
+    - Deep Sovereign Pine : #081B14
+    - Deep Cypress        : #103226
+    - Forest Steel        : #2E5A44
+    - Emerald Signal      : #34D399
+    - Brushed Silver      : #D4DCE0
+    - Mineral White       : #F6F8F7
+
+Copyright (c) 2026 VergeDocs. All rights reserved.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Callable, Optional
+
+from graph_sender import (
+    GraphConfig,
+    GraphMailSender,
+    GraphSenderError,
+    RelayMessage,
+    ScanAttachment,
+)
+from license_gate import PURCHASE_URL, SUPPORT_EMAIL, TIERS
+from smtp_relay import SmtpRelayServer
+
+
+APP_VERSION = "1.0.0"
+MAX_API_BODY_BYTES = 64 * 1024
+
+# Minimal valid single-page PDF generated strictly in memory for the "Send Test Scan" button.
+TEST_SCAN_PDF_BYTES = (
+    b"%PDF-1.4\n"
+    b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
+    b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
+    b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+    b"/Resources << /Font << /F1 5 0 R >> >> >> endobj\n"
+    b"4 0 obj << /Length 76 >> stream\n"
+    b"BT /F1 16 Tf 72 720 Td (VergeDocs Scan Relay - Test Scan Verified) Tj ET\n"
+    b"endstream endobj\n"
+    b"5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n"
+    b"xref\n0 6\n0000000000 65535 f \n"
+    b"0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n"
+    b"0000000241 00000 n \n0000000368 00000 n \n"
+    b"trailer << /Size 6 /Root 1 0 R >>\nstartxref\n438\n%%EOF\n"
+)
+
+
+DASHBOARD_HTML = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VergeDocs Scan Relay — Local Admin</title>
+<style>
+  :root {{
+    --pine: #081B14;
+    --cypress: #103226;
+    --steel: #2E5A44;
+    --emerald: #34D399;
+    --silver: #D4DCE0;
+    --mineral: #F6F8F7;
+    --ink: #0B1F17;
+    --muted: #4B6359;
+    --white: #FFFFFF;
+    --danger: #DC2626;
+    --warn: #D97706;
+    --radius: 10px;
+  }}
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0;
+    background: var(--mineral);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }}
+  header {{
+    background: var(--pine);
+    color: var(--white);
+    border-bottom: 1px solid var(--steel);
+  }}
+  .header-inner {{
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 18px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }}
+  .brand {{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }}
+  .brand-mark {{
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: var(--cypress);
+    border: 1px solid var(--steel);
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    color: var(--emerald);
+    letter-spacing: -0.03em;
+    font-size: 14px;
+  }}
+  .brand-title {{
+    font-size: 16px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }}
+  .brand-sub {{
+    font-size: 12px;
+    color: var(--silver);
+  }}
+  .header-pills {{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }}
+  .pill {{
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--cypress);
+    border: 1px solid var(--steel);
+    font-size: 12px;
+    color: var(--silver);
+  }}
+  .dot {{
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--emerald);
+    display: inline-block;
+  }}
+  .container {{
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 24px;
+  }}
+  .banner {{
+    background: var(--cypress);
+    color: var(--white);
+    border: 1px solid var(--steel);
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }}
+  .banner-text {{
+    font-size: 13.5px;
+    color: var(--silver);
+  }}
+  .banner-text strong {{
+    color: var(--white);
+  }}
+  .tabs {{
+    display: inline-flex;
+    background: var(--white);
+    border: 1px solid var(--silver);
+    border-radius: var(--radius);
+    padding: 4px;
+    gap: 4px;
+    margin-bottom: 22px;
+    flex-wrap: wrap;
+  }}
+  .tab-btn {{
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 8px 16px;
+    border-radius: 7px;
+    font-size: 13.5px;
+    font-weight: 550;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }}
+  .tab-btn.active {{
+    background: var(--pine);
+    color: var(--white);
+  }}
+  .panel {{ display: none; }}
+  .panel.active {{ display: block; }}
+  .kpi-grid {{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }}
+  .card {{
+    background: var(--white);
+    border: 1px solid var(--silver);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 18px;
+  }}
+  .kpi-label {{
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }}
+  .kpi-value {{
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--pine);
+    letter-spacing: -0.02em;
+  }}
+  .kpi-meta {{
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
+  }}
+  h2 {{
+    margin: 0 0 6px;
+    font-size: 16px;
+    color: var(--pine);
+  }}
+  p.desc {{
+    margin: 0 0 16px;
+    font-size: 13.5px;
+    color: var(--muted);
+  }}
+  .row {{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+    margin-bottom: 14px;
+  }}
+  label {{
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--pine);
+    margin-bottom: 5px;
+  }}
+  input[type="text"], input[type="password"], input[type="email"], textarea {{
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid var(--silver);
+    border-radius: 7px;
+    font-size: 13.5px;
+    font-family: inherit;
+    color: var(--ink);
+    background: var(--mineral);
+  }}
+  textarea {{
+    min-height: 92px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+  }}
+  input:focus, textarea:focus {{
+    outline: 2px solid var(--steel);
+    border-color: var(--steel);
+    background: var(--white);
+  }}
+  .checkbox-row {{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+    font-size: 13.5px;
+    color: var(--ink);
+  }}
+  .actions {{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+  }}
+  .btn {{
+    padding: 9px 16px;
+    border-radius: 7px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+  }}
+  .btn-primary {{
+    background: var(--pine);
+    color: var(--white);
+  }}
+  .btn-primary:hover {{
+    background: var(--cypress);
+  }}
+  .btn-secondary {{
+    background: var(--white);
+    color: var(--pine);
+    border-color: var(--steel);
+  }}
+  .btn-secondary:hover {{
+    background: var(--mineral);
+  }}
+  .btn-emerald {{
+    background: var(--emerald);
+    color: var(--pine);
+  }}
+  .status-msg {{
+    margin-top: 12px;
+    font-size: 13px;
+    padding: 10px 12px;
+    border-radius: 7px;
+    display: none;
+  }}
+  .status-msg.ok {{
+    display: block;
+    background: #ECFDF5;
+    border: 1px solid #A7F3D0;
+    color: #065F46;
+  }}
+  .status-msg.err {{
+    display: block;
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    color: #991B1B;
+  }}
+  table {{
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }}
+  th, td {{
+    text-align: left;
+    padding: 10px 10px;
+    border-bottom: 1px solid var(--silver);
+  }}
+  th {{
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }}
+  .badge {{
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }}
+  .badge-ok {{ background: #ECFDF5; color: #065F46; }}
+  .badge-err {{ background: #FEF2F2; color: #991B1B; }}
+  .badge-warn {{ background: #FFFBEB; color: #92400E; }}
+  .steps {{
+    list-style: none;
+    padding: 0;
+    margin: 0 0 18px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+  }}
+  .steps li {{
+    background: var(--mineral);
+    border: 1px solid var(--silver);
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 12.5px;
+  }}
+  .steps strong {{
+    display: block;
+    color: var(--pine);
+    margin-bottom: 4px;
+  }}
+  footer {{
+    max-width: 1080px;
+    margin: 12px auto 32px;
+    padding: 0 24px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }}
+  footer a {{ color: var(--steel); text-decoration: none; }}
+</style>
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-mark">VD</div>
+      <div>
+        <div class="brand-title">VergeDocs Scan Relay</div>
+        <div class="brand-sub">On-Premises SMTP to Microsoft 365 Graph Bridge &bull; v{APP_VERSION}</div>
+      </div>
+    </div>
+    <div class="header-pills">
+      <span class="pill"><span class="dot"></span><span id="pill-smtp">Listening...</span></span>
+      <span class="pill" id="pill-tier">Free Trial</span>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <div class="banner" id="license-banner">
+    <div class="banner-text" id="license-banner-text">Loading license status...</div>
+    <button class="btn btn-emerald" type="button" onclick="selectTab('license')">Manage License</button>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="overview" onclick="selectTab('overview')">Overview</button>
+    <button class="tab-btn" data-tab="copiers" onclick="selectTab('copiers')">Copier Allowlist</button>
+    <button class="tab-btn" data-tab="entra" onclick="selectTab('entra')">Microsoft 365 Entra</button>
+    <button class="tab-btn" data-tab="license" onclick="selectTab('license')">Offline License</button>
+  </nav>
+
+  <section id="panel-overview" class="panel active">
+    <div class="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">Delivered Scans</div>
+        <div class="kpi-value" id="kpi-delivered">0</div>
+        <div class="kpi-meta" id="kpi-attachments">0 attachments relayed</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Failed / Rejected</div>
+        <div class="kpi-value" id="kpi-rejected">0</div>
+        <div class="kpi-meta" id="kpi-rejected-detail">IP / Auth / Graph / License</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Active Copiers</div>
+        <div class="kpi-value" id="kpi-copiers">0</div>
+        <div class="kpi-meta" id="kpi-copier-cap">Session copier count</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Relay Uptime</div>
+        <div class="kpi-value" id="kpi-uptime">0s</div>
+        <div class="kpi-meta">Zero disk retention &bull; Zero PII</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Send Test Scan</h2>
+      <p class="desc">Generates an in-memory PDF test scan and relays it through your Microsoft 365 Graph configuration without writing any file to disk.</p>
+      <div class="row">
+        <div>
+          <label for="test-recipient">Recipient Email Address</label>
+          <input id="test-recipient" type="email" placeholder="you@yourdomain.com" />
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" onclick="sendTestScan()">Send Test Scan</button>
+        <button class="btn btn-secondary" type="button" onclick="testGraphToken('test-scan-msg')">Verify OAuth Token</button>
+      </div>
+      <div id="test-scan-msg" class="status-msg"></div>
+    </div>
+
+    <div class="card">
+      <h2>Live Zero-PII Delivery Log</h2>
+      <p class="desc">Operational telemetry only. No recipient addresses, subjects, filenames, or scanned document bytes are logged or persisted to disk.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Copier IP</th>
+            <th>Attachments</th>
+            <th>Size (KB)</th>
+            <th>Status</th>
+            <th>Outcome</th>
+          </tr>
+        </thead>
+        <tbody id="events-tbody">
+          <tr><td colspan="6" style="color:var(--muted);">No scans relayed yet in this session.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="panel-copiers" class="panel">
+    <div class="card">
+      <h2>Authorized Office Copiers &amp; MFPs</h2>
+      <p class="desc">Only IPv4/IPv6 addresses or CIDR subnets listed below may connect to the local SMTP listener. Point Ricoh, Konica Minolta, Brother, HP, or Xerox devices to this server's LAN IP and port.</p>
+      <div>
+        <label for="allowlist-input">Allowed Copier IPs / CIDR Subnets (one per line)</label>
+        <textarea id="allowlist-input" placeholder="127.0.0.1&#10;192.168.1.42&#10;192.168.1.0/24"></textarea>
+      </div>
+      <div class="row" style="margin-top:14px;">
+        <div>
+          <label for="smtp-auth-user">Optional Local SMTP Username</label>
+          <input id="smtp-auth-user" type="text" placeholder="Leave blank for IP-only allowlist" />
+        </div>
+        <div>
+          <label for="smtp-auth-pass">Optional Local SMTP Password</label>
+          <input id="smtp-auth-pass" type="password" placeholder="Leave blank to keep unchanged" />
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" onclick="saveAllowlist()">Save Copier Settings</button>
+      </div>
+      <div id="allowlist-msg" class="status-msg"></div>
+    </div>
+  </section>
+
+  <section id="panel-entra" class="panel">
+    <div class="card">
+      <h2>Microsoft 365 Entra ID Setup (5 Minutes)</h2>
+      <p class="desc">Replaces retired Exchange Online SMTP Basic Auth (<code>535 5.7.139</code>) with OAuth 2.0 Client Credentials and Microsoft Graph <code>Mail.Send</code>.</p>
+      <ol class="steps">
+        <li><strong>1. Register App</strong>Entra Admin Center &rarr; App registrations &rarr; New registration (Single tenant).</li>
+        <li><strong>2. Add Mail.Send</strong>API permissions &rarr; Microsoft Graph &rarr; Application &rarr; <code>Mail.Send</code>.</li>
+        <li><strong>3. Grant Consent</strong>Click <em>Grant admin consent</em> and create a Client Secret under Certificates &amp; secrets.</li>
+        <li><strong>4. Save &amp; Verify</strong>Paste Tenant ID, Client ID, Secret, and Default Sender UPN below.</li>
+      </ol>
+      <div class="row">
+        <div>
+          <label for="entra-tenant">Directory (Tenant) ID</label>
+          <input id="entra-tenant" type="text" placeholder="00000000-0000-0000-0000-000000000000" />
+        </div>
+        <div>
+          <label for="entra-client">Application (Client) ID</label>
+          <input id="entra-client" type="text" placeholder="00000000-0000-0000-0000-000000000000" />
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="entra-secret">Client Secret Value</label>
+          <input id="entra-secret" type="password" placeholder="Paste new secret (leave blank to keep stored secret)" />
+        </div>
+        <div>
+          <label for="entra-sender">Default Sender Mailbox (UPN)</label>
+          <input id="entra-sender" type="email" placeholder="scans@yourdomain.com" />
+        </div>
+      </div>
+      <label class="checkbox-row">
+        <input id="entra-force-sender" type="checkbox" />
+        Always send as Default Sender Mailbox (overrides copier <code>MAIL FROM</code>)
+      </label>
+      <label class="checkbox-row">
+        <input id="entra-save-sent" type="checkbox" />
+        Save relayed scans in the mailbox's Sent Items folder
+      </label>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" onclick="saveGraphConfig()">Save Entra Settings</button>
+        <button class="btn btn-secondary" type="button" onclick="testGraphToken('entra-msg')">Test Graph Token</button>
+      </div>
+      <div id="entra-msg" class="status-msg"></div>
+    </div>
+  </section>
+
+  <section id="panel-license" class="panel">
+    <div class="card">
+      <h2>Offline Ed25519 License</h2>
+      <p class="desc">One-time perpetual license verified 100% locally with Ed25519. Zero monthly relay fees and zero phone-home telemetry.</p>
+      <table style="margin-bottom:16px;">
+        <thead>
+          <tr><th>Tier</th><th>Copier Capacity</th><th>One-Time Price</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>1-Copier</td><td>1 office copier / MFP</td><td>$99</td></tr>
+          <tr><td>Office 5-Copier</td><td>Up to 5 copiers</td><td>$149</td></tr>
+          <tr><td>Multi-Site 25-Copier</td><td>Up to 25 copiers</td><td>$290</td></tr>
+          <tr><td>MSP Unlimited</td><td>Unlimited copiers</td><td>$625</td></tr>
+        </tbody>
+      </table>
+      <div>
+        <label for="license-key-input">License Key (<code>vd_relay_v1.&lt;payload&gt;.&lt;sig&gt;</code>)</label>
+        <textarea id="license-key-input" placeholder="vd_relay_v1...."></textarea>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" onclick="activateLicense()">Activate Offline License</button>
+        <a class="btn btn-secondary" href="{PURCHASE_URL}" target="_blank" rel="noopener">Get License Key</a>
+      </div>
+      <div id="license-msg" class="status-msg"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>&copy; 2026 VergeDocs &bull; Local On-Premises Scan Relay</span>
+  <span><a href="{PURCHASE_URL}" target="_blank" rel="noopener">{PURCHASE_URL}</a> &bull; <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a></span>
+</footer>
+
+<script>
+let initialLoaded = false;
+
+function selectTab(name) {{
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
+}}
+
+function showMsg(id, ok, text) {{
+  const el = document.getElementById(id);
+  el.className = 'status-msg ' + (ok ? 'ok' : 'err');
+  el.textContent = text;
+}}
+
+function formatUptime(sec) {{
+  if (sec < 60) return sec + 's';
+  const m = Math.floor(sec / 60);
+  if (m < 60) return m + 'm ' + (sec % 60) + 's';
+  const h = Math.floor(m / 60);
+  return h + 'h ' + (m % 60) + 'm';
+}}
+
+function badgeClass(status) {{
+  if (status === 'delivered') return 'badge badge-ok';
+  if (status.startsWith('rejected')) return 'badge badge-warn';
+  return 'badge badge-err';
+}}
+
+async function refreshStatus() {{
+  try {{
+    const res = await fetch('/api/status', {{ cache: 'no-store' }});
+    const data = await res.json();
+    const s = data.stats;
+    const lic = data.license;
+    const smtp = data.smtp;
+    const graph = data.graph;
+
+    document.getElementById('pill-smtp').textContent = 'SMTP ' + smtp.host + ':' + smtp.port;
+    document.getElementById('pill-tier').textContent = lic.tier_label;
+    document.getElementById('license-banner-text').innerHTML = '<strong>' + lic.tier_label + ':</strong> ' + lic.banner;
+
+    document.getElementById('kpi-delivered').textContent = s.total_delivered;
+    document.getElementById('kpi-attachments').textContent = s.total_attachments + ' attachments (' + Math.round(s.total_bytes_relayed / 1024) + ' KB)';
+    const rejected = s.total_failed + s.total_rejected_ip + s.total_rejected_auth + s.total_rejected_license + s.total_rejected_size;
+    document.getElementById('kpi-rejected').textContent = rejected;
+    document.getElementById('kpi-rejected-detail').textContent =
+      'Failed ' + s.total_failed + ' • IP ' + s.total_rejected_ip + ' • Auth ' + s.total_rejected_auth + ' • Lic ' + s.total_rejected_license;
+    document.getElementById('kpi-copiers').textContent = lic.active_copiers;
+    document.getElementById('kpi-copier-cap').textContent =
+      lic.max_copiers === null ? 'Unlimited copiers' : 'Cap: ' + lic.max_copiers + ' copier(s)';
+    document.getElementById('kpi-uptime').textContent = formatUptime(s.uptime_seconds);
+
+    const tbody = document.getElementById('events-tbody');
+    if (!s.recent_events || s.recent_events.length === 0) {{
+      tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);">No scans relayed yet in this session.</td></tr>';
+    }} else {{
+      tbody.innerHTML = s.recent_events.map(ev =>
+        '<tr>' +
+        '<td>' + ev.timestamp_utc + '</td>' +
+        '<td><code>' + ev.copier_ip + '</code></td>' +
+        '<td>' + ev.attachment_count + '</td>' +
+        '<td>' + ev.payload_kb + '</td>' +
+        '<td><span class="' + badgeClass(ev.status) + '">' + ev.status + '</span></td>' +
+        '<td>' + ev.detail + '</td>' +
+        '</tr>'
+      ).join('');
+    }}
+
+    if (!initialLoaded) {{
+      initialLoaded = true;
+      document.getElementById('allowlist-input').value = (smtp.allowed_ips || []).join('\\n');
+      document.getElementById('smtp-auth-user').value = smtp.auth_username || '';
+      document.getElementById('entra-tenant').value = graph.tenant_id || '';
+      document.getElementById('entra-client').value = graph.client_id || '';
+      document.getElementById('entra-sender').value = graph.default_sender || '';
+      document.getElementById('entra-force-sender').checked = !!graph.force_default_sender;
+      document.getElementById('entra-save-sent').checked = !!graph.save_to_sent_items;
+      if (graph.default_sender && !document.getElementById('test-recipient').value) {{
+        document.getElementById('test-recipient').value = graph.default_sender;
+      }}
+      if (graph.has_client_secret) {{
+        document.getElementById('entra-secret').placeholder = 'Stored (leave blank to keep existing secret)';
+      }}
+    }}
+  }} catch (e) {{
+    console.error(e);
+  }}
+}}
+
+async function postJson(url, payload) {{
+  const res = await fetch(url, {{
+    method: 'POST',
+    headers: {{ 'Content-Type': 'application/json' }},
+    body: JSON.stringify(payload)
+  }});
+  const data = await res.json();
+  return {{ status: res.status, data }};
+}}
+
+async function saveAllowlist() {{
+  const lines = document.getElementById('allowlist-input').value
+    .split(/\\r?\\n|,/)
+    .map(s => s.trim())
+    .filter(Boolean);
+  const auth_username = document.getElementById('smtp-auth-user').value.trim();
+  const auth_password = document.getElementById('smtp-auth-pass').value;
+  const r = await postJson('/api/config/allowlist', {{ allowed_ips: lines, auth_username, auth_password }});
+  showMsg('allowlist-msg', !!r.data.ok, r.data.message || r.data.error || 'Updated.');
+  refreshStatus();
+}}
+
+async function saveGraphConfig() {{
+  const payload = {{
+    tenant_id: document.getElementById('entra-tenant').value.trim(),
+    client_id: document.getElementById('entra-client').value.trim(),
+    client_secret: document.getElementById('entra-secret').value,
+    default_sender: document.getElementById('entra-sender').value.trim(),
+    force_default_sender: document.getElementById('entra-force-sender').checked,
+    save_to_sent_items: document.getElementById('entra-save-sent').checked
+  }};
+  const r = await postJson('/api/config/graph', payload);
+  if (r.data.ok) document.getElementById('entra-secret').value = '';
+  showMsg('entra-msg', !!r.data.ok, r.data.message || r.data.error || 'Saved.');
+  refreshStatus();
+}}
+
+async function testGraphToken(targetId) {{
+  showMsg(targetId, true, 'Contacting Microsoft Entra ID OAuth 2.0 endpoint...');
+  const r = await postJson('/api/test-token', {{}});
+  showMsg(targetId, !!r.data.ok, r.data.message || r.data.error || 'Done.');
+}}
+
+async function sendTestScan() {{
+  const recipient = document.getElementById('test-recipient').value.trim();
+  showMsg('test-scan-msg', true, 'Relaying in-memory test PDF scan...');
+  const r = await postJson('/api/test-scan', {{ recipient }});
+  showMsg('test-scan-msg', !!r.data.ok, r.data.message || r.data.error || 'Done.');
+  refreshStatus();
+}}
+
+async function activateLicense() {{
+  const license_key = document.getElementById('license-key-input').value.trim();
+  const r = await postJson('/api/license', {{ license_key }});
+  showMsg('license-msg', !!r.data.ok, r.data.message || r.data.error || 'Updated.');
+  refreshStatus();
+}}
+
+refreshStatus();
+setInterval(refreshStatus, 5000);
+</script>
+</body>
+</html>
+"""
+
+
+class AdminServer:
+    """Local HTTP administration dashboard server (default 127.0.0.1:8090)."""
+
+    def __init__(
+        self,
+        relay_server: SmtpRelayServer,
+        graph_sender: GraphMailSender,
+        *,
+        host: str = "127.0.0.1",
+        port: int = 8090,
+        on_config_saved: Optional[Callable[[], None]] = None,
+        on_license_updated: Optional[Callable[[str], None]] = None,
+    ) -> None:
+        self.relay_server = relay_server
+        self.graph_sender = graph_sender
+        self.host = host
+        self.port = port
+        self._on_config_saved = on_config_saved
+        self._on_license_updated = on_license_updated
+        self._httpd: Optional[ThreadingHTTPServer] = None
+        self._thread: Optional[threading.Thread] = None
+        self._bound_port = port
+
+    @property
+    def bound_port(self) -> int:
+        return self._bound_port
+
+    def build_status_payload(self) -> dict[str, Any]:
+        smtp_cfg = self.relay_server.config
+        graph_cfg = self.graph_sender.config
+        return {
+            "version": APP_VERSION,
+            "smtp": {
+                "host": smtp_cfg.host,
+                "port": self.relay_server.bound_port,
+                "hostname": smtp_cfg.hostname,
+                "allowed_ips": self.relay_server.allowlist.entries(),
+                "auth_required": smtp_cfg.auth_required,
+                "auth_username": smtp_cfg.auth_username,
+                "max_message_bytes": smtp_cfg.max_message_bytes,
+            },
+            "graph": {
+                "tenant_id": graph_cfg.tenant_id,
+                "client_id": graph_cfg.client_id,
+                "has_client_secret": bool(graph_cfg.client_secret),
+                "default_sender": graph_cfg.default_sender,
+                "force_default_sender": graph_cfg.force_default_sender,
+                "save_to_sent_items": graph_cfg.save_to_sent_items,
+                "configured": graph_cfg.is_configured(),
+            },
+            "license": self.relay_server.license_gate.status_dict(),
+            "stats": self.relay_server.stats.snapshot(),
+            "tiers": [
+                {
+                    "code": t.code,
+                    "label": t.label,
+                    "price_usd": t.price_usd,
+                    "max_copiers": t.max_copiers,
+                }
+                for t in TIERS.values()
+                if t.code != "trial"
+            ],
+        }
+
+    def _make_handler(self) -> type[BaseHTTPRequestHandler]:
+        admin = self
+
+        class _Handler(BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+                # Silence default stderr access logs to avoid leaking local URLs/metadata.
+                return
+
+            def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+                body = json.dumps(payload).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _read_json_body(self) -> Optional[dict[str, Any]]:
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Invalid Content-Length"})
+                    return None
+                if length < 0 or length > MAX_API_BODY_BYTES:
+                    self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": "Request body too large"})
+                    return None
+                raw = self.rfile.read(length) if length > 0 else b"{}"
+                try:
+                    parsed = json.loads(raw.decode("utf-8"))
+                except Exception:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Invalid JSON body"})
+                    return None
+                if not isinstance(parsed, dict):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Expected JSON object"})
+                    return None
+                return parsed
+
+            def do_GET(self) -> None:  # noqa: N802
+                path = self.path.split("?", 1)[0]
+                if path in ("/", "/index.html"):
+                    body = DASHBOARD_HTML.encode("utf-8")
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+
+                if path == "/api/status":
+                    self._send_json(HTTPStatus.OK, admin.build_status_payload())
+                    return
+
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})
+
+            def do_POST(self) -> None:  # noqa: N802
+                path = self.path.split("?", 1)[0]
+                data = self._read_json_body()
+                if data is None:
+                    return
+
+                if path == "/api/config/allowlist":
+                    raw_ips = data.get("allowed_ips", [])
+                    if not isinstance(raw_ips, list):
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "allowed_ips must be a list"})
+                        return
+                    auth_user = data.get("auth_username")
+                    auth_pass = data.get("auth_password")
+                    new_pass = None
+                    if isinstance(auth_user, str) and not auth_user.strip():
+                        new_pass = ""
+                    elif isinstance(auth_pass, str) and auth_pass:
+                        new_pass = auth_pass
+
+                    try:
+                        cleaned = admin.relay_server.update_allowlist_and_auth(
+                            [str(x) for x in raw_ips],
+                            auth_username=str(auth_user) if auth_user is not None else None,
+                            auth_password=new_pass,
+                        )
+                    except ValueError as exc:
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"Invalid IP/CIDR entry: {exc}"})
+                        return
+
+                    if admin._on_config_saved:
+                        admin._on_config_saved()
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "allowed_ips": cleaned,
+                            "message": f"Saved {len(cleaned)} allowlist entry(ies).",
+                        },
+                    )
+                    return
+
+                if path == "/api/config/graph":
+                    cur = admin.graph_sender.config
+                    new_secret = str(data.get("client_secret", "")) or cur.client_secret
+                    updated = GraphConfig(
+                        tenant_id=str(data.get("tenant_id", cur.tenant_id)).strip(),
+                        client_id=str(data.get("client_id", cur.client_id)).strip(),
+                        client_secret=new_secret,
+                        default_sender=str(data.get("default_sender", cur.default_sender)).strip(),
+                        force_default_sender=bool(data.get("force_default_sender", cur.force_default_sender)),
+                        save_to_sent_items=bool(data.get("save_to_sent_items", cur.save_to_sent_items)),
+                        timeout_seconds=cur.timeout_seconds,
+                        max_retries=cur.max_retries,
+                        base_backoff_seconds=cur.base_backoff_seconds,
+                        inline_attachment_limit_bytes=cur.inline_attachment_limit_bytes,
+                        upload_chunk_bytes=cur.upload_chunk_bytes,
+                        max_attachment_bytes=cur.max_attachment_bytes,
+                    )
+                    admin.graph_sender.update_config(updated)
+                    if admin._on_config_saved:
+                        admin._on_config_saved()
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {"ok": True, "message": "Microsoft 365 Entra configuration saved."},
+                    )
+                    return
+
+                if path == "/api/license":
+                    key = str(data.get("license_key", "")).strip()
+                    info = admin.relay_server.license_gate.update_license_key(key)
+                    if info.valid and admin._on_license_updated:
+                        admin._on_license_updated(key)
+                    if info.valid and admin._on_config_saved:
+                        admin._on_config_saved()
+                    status_code = HTTPStatus.OK if info.valid else HTTPStatus.BAD_REQUEST
+                    self._send_json(
+                        status_code,
+                        {
+                            "ok": info.valid,
+                            "message": (
+                                f"Activated {info.tier.label} license offline."
+                                if info.valid
+                                else info.reason
+                            ),
+                            "license": admin.relay_server.license_gate.status_dict(),
+                        },
+                    )
+                    return
+
+                if path == "/api/test-token":
+                    result = admin.graph_sender.test_connection()
+                    code = HTTPStatus.OK if result.get("ok") else HTTPStatus.BAD_GATEWAY
+                    self._send_json(code, result)
+                    return
+
+                if path == "/api/test-scan":
+                    recipient = str(data.get("recipient", "")).strip() or admin.graph_sender.config.default_sender.strip()
+                    if not recipient or "@" not in recipient:
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"ok": False, "error": "Enter a valid recipient email address for the test scan."},
+                        )
+                        return
+
+                    check = admin.relay_server.license_gate.check_and_record_scan("127.0.0.1")
+                    if not check.allowed:
+                        admin.relay_server.stats.record_rejected_license("127.0.0.1", check.reason)
+                        self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": check.reason})
+                        return
+
+                    test_msg = RelayMessage(
+                        mail_from=admin.graph_sender.config.default_sender or recipient,
+                        rcpt_to=[recipient],
+                        subject="VergeDocs Scan Relay — Test Scan Verified",
+                        body_text=(
+                            "Your local VergeDocs Scan Relay successfully delivered this in-memory "
+                            "PDF test scan via Microsoft 365 Graph OAuth 2.0."
+                        ),
+                        attachments=[
+                            ScanAttachment(
+                                filename="vergedocs-test-scan.pdf",
+                                content_type="application/pdf",
+                                data=TEST_SCAN_PDF_BYTES,
+                            )
+                        ],
+                    )
+                    try:
+                        send_res = admin.graph_sender.send_mail(test_msg)
+                    except GraphSenderError as exc:
+                        admin.relay_server.stats.record_failed(
+                            "127.0.0.1",
+                            1,
+                            len(TEST_SCAN_PDF_BYTES),
+                            f"Test scan failed (HTTP {exc.status_code})" if exc.status_code else "Test scan failed",
+                        )
+                        self._send_json(
+                            HTTPStatus.BAD_GATEWAY,
+                            {"ok": False, "error": str(exc)},
+                        )
+                        return
+
+                    admin.relay_server.stats.record_delivered(
+                        "127.0.0.1",
+                        1,
+                        len(TEST_SCAN_PDF_BYTES),
+                        upload_mode=send_res.upload_mode,
+                    )
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "message": f"Test scan relayed via Microsoft Graph ({send_res.upload_mode}).",
+                        },
+                    )
+                    return
+
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})
+
+        return _Handler
+
+    def start(self) -> None:
+        if self._httpd is not None:
+            return
+        self._httpd = ThreadingHTTPServer((self.host, self.port), self._make_handler())
+        self._bound_port = int(self._httpd.server_address[1])
+        self._thread = threading.Thread(
+            target=self._httpd.serve_forever,
+            name="vergedocs-admin-ui",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def stop(self) -> None:
+        if self._httpd is not None:
+            self._httpd.shutdown()
+            self._httpd.server_close()
+            self._httpd = None
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+            self._thread = None

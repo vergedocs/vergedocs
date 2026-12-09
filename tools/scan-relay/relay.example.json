@@ -1,0 +1,33 @@
+{
+  "smtp": {
+    "host": "0.0.0.0",
+    "port": 2525,
+    "hostname": "vergedocs-scan-relay.local",
+    "allowed_ips": [
+      "127.0.0.1",
+      "192.168.1.0/24"
+    ],
+    "auth_username": "",
+    "auth_password": "",
+    "max_message_bytes": 36700160,
+    "command_timeout_seconds": 60.0
+  },
+  "graph": {
+    "tenant_id": "00000000-0000-0000-0000-000000000000",
+    "client_id": "00000000-0000-0000-0000-000000000000",
+    "client_secret": "",
+    "default_sender": "scans@yourdomain.com",
+    "force_default_sender": true,
+    "save_to_sent_items": false,
+    "timeout_seconds": 30.0,
+    "max_retries": 3,
+    "base_backoff_seconds": 0.5,
+    "inline_attachment_limit_bytes": 3145728
+  },
+  "admin": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 8090
+  },
+  "license_key": ""
+}

@@ -1,0 +1,1042 @@
+"""VergeDocs 1099 Converter — Localhost Desktop UI (127.0.0.1, Zero SSN Cloud Uploads).
+
+Zero-dependency local web desktop interface built on Python's stdlib
+`http.server.ThreadingHTTPServer` bound strictly to `127.0.0.1` (plus optional
+native Tkinter dialog launcher via `--tk`). Processes IRS Pub. 1220 FIRE files
+100% in memory with zero external network calls and zero temporary files.
+
+Visual palette:
+    Deep Sovereign Pine  #081B14
+    Deep Cypress         #103226
+    Forest Steel         #2E5A44
+    Emerald Signal       #34D399
+    Brushed Silver       #D4DCE0
+    Mineral White        #F6F8F7
+
+Copyright (c) 2026 VergeDocs (https://vergedocs.com/tools/1099-converter/)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import threading
+import webbrowser
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from fire_parser import (
+    FireParseResult,
+    format_currency,
+    mask_tin,
+    parse_fire_text,
+    render_iris_csv,
+)
+from license_gate import (
+    LicenseError,
+    LicenseStatus,
+    resolve_license_status,
+)
+
+LOCALHOST = "127.0.0.1"
+MAX_REQUEST_BYTES = 50 * 1024 * 1024  # 50 MiB local safety cap
+PRODUCT_NAME = "VergeDocs 1099 Converter"
+PRODUCT_VERSION = "1.0.0"
+
+CSP_HEADER = (
+    "default-src 'none'; "
+    "style-src 'unsafe-inline'; "
+    "script-src 'unsafe-inline'; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "base-uri 'none'; "
+    "form-action 'self'"
+)
+
+UI_HTML = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VergeDocs 1099 Converter — Local IRS FIRE to IRIS</title>
+  <style>
+    :root {
+      --pine: #081B14;
+      --cypress: #103226;
+      --steel: #2E5A44;
+      --emerald: #34D399;
+      --silver: #D4DCE0;
+      --mineral: #F6F8F7;
+      --white: #FFFFFF;
+      --ink: #0F231C;
+      --muted: #4C635A;
+      --danger: #B91C1C;
+      --danger-bg: #FEF2F2;
+      --warn: #92400E;
+      --warn-bg: #FFFBEB;
+      --radius: 12px;
+      --font-sans: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: "Cascadia Code", "Consolas", "SFMono-Regular", Menlo, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--mineral);
+      color: var(--ink);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .topbar {
+      background: var(--pine);
+      color: var(--mineral);
+      border-bottom: 1px solid var(--steel);
+      padding: 16px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 17px;
+      letter-spacing: -0.01em;
+    }
+    .brand-sub {
+      color: var(--silver);
+      font-weight: 400;
+      font-size: 13px;
+      margin-left: 6px;
+    }
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--cypress);
+      border: 1px solid var(--steel);
+      color: var(--silver);
+    }
+    .pill-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      display: inline-block;
+    }
+    .pill-btn {
+      cursor: pointer;
+      color: var(--mineral);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .pill-btn:hover {
+      border-color: var(--emerald);
+      background: #143D2F;
+    }
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 24px 56px;
+    }
+    .license-drawer {
+      background: var(--cypress);
+      color: var(--mineral);
+      border: 1px solid var(--steel);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 22px;
+      display: none;
+    }
+    .license-drawer.open { display: block; }
+    .license-drawer h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      color: var(--white);
+    }
+    .license-drawer p {
+      margin: 0 0 12px;
+      font-size: 13px;
+      color: var(--silver);
+    }
+    .license-input-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .license-input {
+      flex: 1;
+      min-width: 260px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--steel);
+      background: var(--pine);
+      color: var(--mineral);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+    }
+    .license-msg {
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: var(--emerald);
+    }
+    .license-msg.err { color: #FCA5A5; }
+    .card {
+      background: var(--white);
+      border: 1px solid var(--silver);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .dropzone {
+      border: 2px dashed var(--steel);
+      border-radius: var(--radius);
+      background: var(--mineral);
+      padding: 36px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .dropzone.dragover {
+      border-color: var(--emerald);
+      background: #ECFDF5;
+    }
+    .dropzone h2 {
+      margin: 0 0 6px;
+      font-size: 19px;
+      color: var(--pine);
+    }
+    .dropzone p {
+      margin: 0 0 16px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-primary {
+      background: var(--pine);
+      color: var(--mineral);
+      border-color: var(--pine);
+    }
+    .btn-primary:hover { background: var(--cypress); }
+    .btn-emerald {
+      background: var(--emerald);
+      color: var(--pine);
+      border-color: var(--emerald);
+    }
+    .btn-emerald:hover { background: #2AC58C; }
+    .btn-outline {
+      background: var(--white);
+      color: var(--pine);
+      border-color: var(--steel);
+    }
+    .btn-outline:hover { background: var(--mineral); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .hidden { display: none !important; }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .metric {
+      background: var(--pine);
+      color: var(--mineral);
+      border: 1px solid var(--steel);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .metric-label {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--silver);
+      margin-bottom: 4px;
+    }
+    .metric-val {
+      font-size: 20px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+    }
+    .metric-val.pass { color: var(--emerald); }
+    .metric-val.fail { color: #FCA5A5; }
+    .metric-sub {
+      font-size: 12px;
+      color: var(--silver);
+      margin-top: 3px;
+    }
+    .action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .btn-group {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .banner {
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-size: 13.5px;
+      margin-bottom: 18px;
+      border: 1px solid;
+    }
+    .banner-preview {
+      background: #F0FDF4;
+      border-color: var(--steel);
+      color: var(--pine);
+    }
+    .banner-error {
+      background: var(--danger-bg);
+      border-color: #FCA5A5;
+      color: var(--danger);
+    }
+    .section-title {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--pine);
+    }
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--silver);
+      border-radius: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th {
+      background: var(--mineral);
+      color: var(--pine);
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--silver);
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    td {
+      padding: 9px 12px;
+      border-bottom: 1px solid #E8EEEC;
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    .mono { font-family: var(--font-mono); }
+    .num { text-align: right; font-family: var(--font-mono); }
+    .badge-pass {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: #DCFCE7;
+      color: #166534;
+    }
+    .badge-fail {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: #FEE2E2;
+      color: #991B1B;
+    }
+    .issue-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13px;
+    }
+    .issue-list li { margin-bottom: 5px; }
+    footer {
+      margin-top: 32px;
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <path d="M4 6L14 23L24 6H19.4L14 15.6L8.6 6H4Z" fill="#D4DCE0"/>
+        <polygon points="14,3 17.5,9 10.5,9" fill="#34D399"/>
+      </svg>
+      <span>VergeDocs 1099 Converter</span>
+      <span class="brand-sub">IRS FIRE Pub. 1220 &rarr; IRIS CSV</span>
+    </div>
+    <div class="status-row">
+      <span class="pill"><span class="pill-dot"></span>100% Localhost (127.0.0.1) &middot; 0 SSNs Uploaded</span>
+      <button type="button" id="licenseToggleBtn" class="pill pill-btn">License: Free Preview (3 Payees)</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="licenseDrawer" class="license-drawer" aria-label="Offline License Key">
+      <h3>Offline Ed25519 License Activation</h3>
+      <p>Paste your <code>vd_1099_v1.&lt;payload&gt;.&lt;sig&gt;</code> key to unlock unlimited payees and unmasked 9-digit TINs. Verified 100% locally — zero network calls.</p>
+      <div class="license-input-row">
+        <input id="licenseInput" class="license-input" type="text" placeholder="vd_1099_v1.eyJ..." autocomplete="off" spellcheck="false">
+        <button type="button" id="verifyLicenseBtn" class="btn btn-emerald">Verify Offline Key</button>
+        <button type="button" id="clearLicenseBtn" class="btn btn-outline">Use Free Preview</button>
+      </div>
+      <div id="licenseMessage" class="license-msg"></div>
+    </section>
+
+    <section class="card">
+      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Select 750-byte IRS FIRE file">
+        <h2>Select a 750-Byte IRS FIRE File</h2>
+        <p>Drop a Publication 1220 <code>.txt</code> file here or choose from your workstation. Supports 1099-NEC, 1099-MISC, 1099-INT, and 1099-DIV.</p>
+        <input id="fileInput" type="file" accept=".txt,.fire,.dat,text/plain" class="hidden">
+        <button type="button" id="browseBtn" class="btn btn-primary">Choose FIRE File</button>
+      </div>
+    </section>
+
+    <section id="resultsArea" class="hidden">
+      <div class="metrics" id="metricsGrid"></div>
+
+      <div id="previewBanner" class="banner banner-preview hidden"></div>
+      <div id="errorBanner" class="banner banner-error hidden"></div>
+
+      <div class="card">
+        <div class="action-bar">
+          <div>
+            <h3 class="section-title" style="margin-bottom:2px;" id="fileTitle">Conversion Ready</h3>
+            <div style="font-size:13px;color:var(--muted);" id="fileSubtitle"></div>
+          </div>
+          <div class="btn-group">
+            <button type="button" id="downloadCsvBtn" class="btn btn-primary">Download IRIS CSV</button>
+            <button type="button" id="downloadJsonBtn" class="btn btn-outline">Download Tie-Out Report (.json)</button>
+          </div>
+        </div>
+
+        <h4 class="section-title">Payer Control Tie-Out (Sum of B-Records vs. C-Record)</h4>
+        <div class="table-wrap" style="margin-bottom:22px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Form</th>
+                <th>Payer</th>
+                <th>Payees (B / C)</th>
+                <th>Box</th>
+                <th class="num">Sum of B-Records</th>
+                <th class="num">C-Record Control</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="tieOutBody"></tbody>
+          </table>
+        </div>
+
+        <h4 class="section-title" id="payeeTableHeading">Exported Payees</h4>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Form</th>
+                <th>Recipient Name</th>
+                <th>TIN</th>
+                <th>City / State</th>
+                <th>ZIP (Text)</th>
+                <th>Account #</th>
+                <th class="num">Box 1</th>
+                <th class="num">Box 4</th>
+              </tr>
+            </thead>
+            <tbody id="payeeBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      &copy; 2026 VergeDocs &middot; vergedocs.com/tools/1099-converter/ &middot; support@vergedocs.com<br>
+      Independent local file-conversion utility — not affiliated with or endorsed by the IRS.
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      let currentLicenseKey = "";
+      let currentFileName = "";
+      let currentFileText = "";
+      let lastResponse = null;
+
+      const dropzone = document.getElementById("dropzone");
+      const fileInput = document.getElementById("fileInput");
+      const browseBtn = document.getElementById("browseBtn");
+      const licenseToggleBtn = document.getElementById("licenseToggleBtn");
+      const licenseDrawer = document.getElementById("licenseDrawer");
+      const licenseInput = document.getElementById("licenseInput");
+      const verifyLicenseBtn = document.getElementById("verifyLicenseBtn");
+      const clearLicenseBtn = document.getElementById("clearLicenseBtn");
+      const licenseMessage = document.getElementById("licenseMessage");
+      const resultsArea = document.getElementById("resultsArea");
+      const metricsGrid = document.getElementById("metricsGrid");
+      const previewBanner = document.getElementById("previewBanner");
+      const errorBanner = document.getElementById("errorBanner");
+      const fileTitle = document.getElementById("fileTitle");
+      const fileSubtitle = document.getElementById("fileSubtitle");
+      const tieOutBody = document.getElementById("tieOutBody");
+      const payeeBody = document.getElementById("payeeBody");
+      const payeeTableHeading = document.getElementById("payeeTableHeading");
+      const downloadCsvBtn = document.getElementById("downloadCsvBtn");
+      const downloadJsonBtn = document.getElementById("downloadJsonBtn");
+
+      function esc(val) {
+        return String(val == null ? "" : val)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      licenseToggleBtn.addEventListener("click", () => {
+        licenseDrawer.classList.toggle("open");
+      });
+
+      browseBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        fileInput.click();
+      });
+
+      dropzone.addEventListener("click", () => fileInput.click());
+      dropzone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropzone.classList.add("dragover");
+      });
+      dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+      dropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          handleFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      fileInput.addEventListener("change", () => {
+        if (fileInput.files && fileInput.files.length > 0) {
+          handleFile(fileInput.files[0]);
+        }
+      });
+
+      verifyLicenseBtn.addEventListener("click", async () => {
+        const key = licenseInput.value.trim();
+        licenseMessage.className = "license-msg";
+        if (!key) {
+          licenseMessage.className = "license-msg err";
+          licenseMessage.textContent = "Paste a vd_1099_v1 license key first.";
+          return;
+        }
+        try {
+          const resp = await fetch("/api/license/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ license_key: key })
+          });
+          const data = await resp.json();
+          if (!resp.ok || !data.valid) {
+            licenseMessage.className = "license-msg err";
+            licenseMessage.textContent = data.error || "License verification failed.";
+            return;
+          }
+          currentLicenseKey = key;
+          const tierLabel = data.status.tier === "firm" ? "Practice/Firm" : "Standard";
+          licenseToggleBtn.textContent = "Licensed: " + tierLabel + " (" + data.status.org + ")";
+          licenseMessage.textContent = "Verified offline (Ed25519): " + data.status.org + " — unlimited unmasked exports enabled.";
+          if (currentFileText) {
+            await runConvert();
+          }
+        } catch (err) {
+          licenseMessage.className = "license-msg err";
+          licenseMessage.textContent = "Local server error verifying license.";
+        }
+      });
+
+      clearLicenseBtn.addEventListener("click", async () => {
+        currentLicenseKey = "";
+        licenseInput.value = "";
+        licenseToggleBtn.textContent = "License: Free Preview (3 Payees)";
+        licenseMessage.className = "license-msg";
+        licenseMessage.textContent = "Switched to Free Preview mode (first 3 payees, masked TINs).";
+        if (currentFileText) {
+          await runConvert();
+        }
+      });
+
+      function handleFile(file) {
+        currentFileName = file.name;
+        const reader = new FileReader();
+        reader.onload = async () => {
+          currentFileText = reader.result || "";
+          await runConvert();
+        };
+        reader.readAsText(file, "ISO-8859-1");
+      }
+
+      async function runConvert() {
+        const resp = await fetch("/api/convert", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: currentFileName,
+            content: currentFileText,
+            license_key: currentLicenseKey || null
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          resultsArea.classList.remove("hidden");
+          errorBanner.classList.remove("hidden");
+          errorBanner.innerHTML = "<strong>Error:</strong> " + esc(data.error || "Conversion failed.");
+          return;
+        }
+        lastResponse = data;
+        renderResults(data);
+      }
+
+      function renderResults(data) {
+        resultsArea.classList.remove("hidden");
+        const rep = data.report;
+        const rc = rep.record_counts || {};
+        const exp = rep.export || {};
+
+        let totalBox1Cents = 0;
+        let totalBox4Cents = 0;
+        (rep.payers || []).forEach((p) => {
+          if (p.box_tie_outs && p.box_tie_outs["1"]) totalBox1Cents += p.box_tie_outs["1"].computed_cents;
+          if (p.box_tie_outs && p.box_tie_outs["4"]) totalBox4Cents += p.box_tie_outs["4"].computed_cents;
+        });
+
+        function fmtUSD(cents) {
+          const sign = cents < 0 ? "-$" : "$";
+          const abs = Math.abs(cents);
+          return sign + Math.floor(abs / 100).toLocaleString("en-US") + "." + String(abs % 100).padStart(2, "0");
+        }
+
+        metricsGrid.innerHTML = [
+          `<div class="metric"><div class="metric-label">Control Tie-Out</div><div class="metric-val ${rep.tie_out_passed ? "pass" : "fail"}">${rep.tie_out_passed ? "PASS" : "FAIL"}</div><div class="metric-sub">${rep.errors.length} error(s), ${rep.warnings.length} warning(s)</div></div>`,
+          `<div class="metric"><div class="metric-label">Records Parsed</div><div class="metric-val">${rc.total || 0}</div><div class="metric-sub">T:${rc.T||0} A:${rc.A||0} B:${rc.B||0} C:${rc.C||0} K:${rc.K||0} F:${rc.F||0}</div></div>`,
+          `<div class="metric"><div class="metric-label">Box 1 Total</div><div class="metric-val">${fmtUSD(totalBox1Cents)}</div><div class="metric-sub">Sum of B-records (cents exact)</div></div>`,
+          `<div class="metric"><div class="metric-label">Box 4 Fed Withheld</div><div class="metric-val">${fmtUSD(totalBox4Cents)}</div><div class="metric-sub">Exporting ${exp.payees_exported} of ${exp.payees_in_file} payees</div></div>`
+        ].join("");
+
+        if (exp.mode === "preview") {
+          previewBanner.classList.remove("hidden");
+          previewBanner.innerHTML =
+            "<strong>Free Preview Mode:</strong> Full-file reconciliation verified all " +
+            esc(exp.payees_in_file) +
+            " payee(s) locally. CSV export is capped at the first <strong>" +
+            esc(exp.payees_exported) +
+            " payees</strong> with <strong>masked TINs</strong>. Click the License button above to unlock unlimited unmasked IRIS CSV export ($49 Standard / $149 Practice).";
+        } else {
+          previewBanner.classList.add("hidden");
+        }
+
+        if (rep.errors && rep.errors.length > 0) {
+          errorBanner.classList.remove("hidden");
+          const items = rep.errors.map((e) => `<li>Line ${esc(e.line)} [${esc(e.code)}]: ${esc(e.message)}</li>`).join("");
+          errorBanner.innerHTML = "<strong>Validation Issues Found:</strong><ul class='issue-list'>" + items + "</ul>";
+        } else {
+          errorBanner.classList.add("hidden");
+        }
+
+        fileTitle.textContent = rep.source_file;
+        fileSubtitle.textContent =
+          (exp.mode === "licensed" ? "Licensed Export (Unmasked TINs)" : "Free Preview Export (Masked TINs, Max 3 Payees)") +
+          " · Leading zeros preserved on TINs, ZIPs, and Account Numbers";
+
+        const tieRows = [];
+        (rep.payers || []).forEach((p) => {
+          Object.values(p.box_tie_outs || {}).forEach((b) => {
+            tieRows.push(
+              `<tr>` +
+              `<td class="mono">${esc(p.form_type)}</td>` +
+              `<td>${esc(p.payer_name)}</td>` +
+              `<td class="mono">${esc(p.b_record_count)} / ${esc(p.c_record_payee_count)}</td>` +
+              `<td>${esc(b.box_label)}</td>` +
+              `<td class="num">${esc(b.computed_formatted)}</td>` +
+              `<td class="num">${esc(b.control_total_formatted)}</td>` +
+              `<td><span class="${b.passed ? "badge-pass" : "badge-fail"}">${b.passed ? "PASS" : "MISMATCH"}</span></td>` +
+              `</tr>`
+            );
+          });
+        });
+        tieOutBody.innerHTML = tieRows.join("") || `<tr><td colspan="7">No payer records found.</td></tr>`;
+
+        const previewRows = data.preview_rows || [];
+        payeeTableHeading.textContent =
+          "Exported Payees (" + exp.payees_exported + " of " + exp.payees_in_file +
+          (exp.tins_masked ? " — TINs Masked" : " — Full Unmasked") + ")";
+
+        payeeBody.innerHTML = previewRows.map((r) =>
+          `<tr>` +
+          `<td class="mono">${esc(r.form_type)}</td>` +
+          `<td>${esc(r.recipient_name)}</td>` +
+          `<td class="mono">${esc(r.recipient_tin)}</td>` +
+          `<td>${esc(r.city)}, ${esc(r.state)}</td>` +
+          `<td class="mono">${esc(r.zip_code)}</td>` +
+          `<td class="mono">${esc(r.account_number)}</td>` +
+          `<td class="num">${esc(r.box_1)}</td>` +
+          `<td class="num">${esc(r.box_4)}</td>` +
+          `</tr>`
+        ).join("") || `<tr><td colspan="8">No payee rows parsed.</td></tr>`;
+      }
+
+      function triggerDownload(filename, text, mime) {
+        const blob = new Blob([text], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      downloadCsvBtn.addEventListener("click", () => {
+        if (!lastResponse) return;
+        const stem = (currentFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
+        triggerDownload(stem + "_iris.csv", lastResponse.csv, "text/csv;charset=utf-8");
+      });
+
+      downloadJsonBtn.addEventListener("click", () => {
+        if (!lastResponse) return;
+        const stem = (currentFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
+        triggerDownload(
+          stem + "_reconciliation.json",
+          JSON.stringify(lastResponse.report, null, 2) + "\n",
+          "application/json;charset=utf-8"
+        );
+      });
+    })();
+  </script>
+</body>
+</html>
+"""
+
+
+def _build_preview_rows(
+    result: FireParseResult,
+    status: LicenseStatus,
+    *,
+    table_cap: int = 250,
+) -> list[dict[str, str]]:
+    """Build lightweight table rows respecting license cap and TIN masking."""
+    rows: list[dict[str, str]] = []
+    limit = status.max_payees if status.max_payees is not None else table_cap
+    for payer, payee in result.all_payees:
+        if len(rows) >= limit:
+            break
+        tin_val = mask_tin(payee.payee_tin, payee.tin_type) if status.mask_tins else payee.payee_tin
+        rows.append(
+            {
+                "form_type": payer.form_type,
+                "recipient_name": payee.payee_name_1,
+                "recipient_tin": tin_val,
+                "city": payee.payee_city,
+                "state": payee.payee_state,
+                "zip_code": payee.payee_zip,
+                "account_number": payee.account_number,
+                "box_1": format_currency(payee.amounts_cents.get("1", 0)),
+                "box_4": format_currency(payee.amounts_cents.get("4", 0)),
+            }
+        )
+    return rows
+
+
+def create_server(
+    *,
+    port: int = 0,
+    public_key: bytes | str | None = None,
+) -> ThreadingHTTPServer:
+    """Create the localhost-only HTTP server strictly bound to 127.0.0.1."""
+
+    class LocalConverterHandler(BaseHTTPRequestHandler):
+        server_version = f"VergeDocs1099/{PRODUCT_VERSION}"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            # Suppress default stderr request logs so no filenames or PII leak to consoles.
+            return
+
+        def _send_security_headers(self) -> None:
+            self.send_header("Content-Security-Policy", CSP_HEADER)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Cache-Control", "no-store")
+
+        def _send_json(self, status_code: int, payload: dict[str, Any]) -> None:
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(status_code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self._send_security_headers()
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _read_json_body(self) -> dict[str, Any]:
+            length_hdr = self.headers.get("Content-Length", "0")
+            try:
+                length = int(length_hdr)
+            except ValueError as exc:
+                raise ValueError("Invalid Content-Length header.") from exc
+            if length < 0 or length > MAX_REQUEST_BYTES:
+                raise ValueError("Request body exceeds local size limit.")
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            data = json.loads(raw.decode("utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("JSON body must be an object.")
+            return data
+
+        def do_GET(self) -> None:
+            if self.path in ("/", "/index.html"):
+                body = UI_HTML.encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self._send_security_headers()
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            if self.path == "/api/health":
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "status": "ok",
+                        "product": PRODUCT_NAME,
+                        "version": PRODUCT_VERSION,
+                        "bind": LOCALHOST,
+                        "offline": True,
+                    },
+                )
+                return
+
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
+
+        def do_POST(self) -> None:
+            try:
+                body = self._read_json_body()
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if self.path == "/api/license/verify":
+                key = body.get("license_key")
+                if not isinstance(key, str) or not key.strip():
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"valid": False, "error": "License key is required."},
+                    )
+                    return
+                try:
+                    status = resolve_license_status(token=key, public_key=public_key)
+                except LicenseError as exc:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"valid": False, "code": exc.code, "error": exc.message},
+                    )
+                    return
+                self._send_json(HTTPStatus.OK, {"valid": True, "status": status.to_dict()})
+                return
+
+            if self.path == "/api/convert":
+                content = body.get("content")
+                filename = str(body.get("filename") or "fire_input.txt")
+                license_key = body.get("license_key")
+
+                if not isinstance(content, str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Missing 'content' string."})
+                    return
+
+                try:
+                    status = resolve_license_status(
+                        token=license_key if isinstance(license_key, str) and license_key.strip() else None,
+                        public_key=public_key,
+                    )
+                except LicenseError as exc:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": exc.message, "code": exc.code},
+                    )
+                    return
+
+                parsed = parse_fire_text(content, source_name=Path(filename).name)
+                csv_text, exported_count = render_iris_csv(
+                    parsed,
+                    max_payees=status.max_payees,
+                    mask_tins=status.mask_tins,
+                )
+                report = parsed.to_reconciliation_dict(
+                    mask_tins=status.mask_tins,
+                    export_mode=status.mode,
+                    license_tier=status.tier,
+                    payees_exported=exported_count,
+                )
+                preview_rows = _build_preview_rows(parsed, status)
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "license": status.to_dict(),
+                        "report": report,
+                        "csv": csv_text,
+                        "preview_rows": preview_rows,
+                    },
+                )
+                return
+
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
+
+    return ThreadingHTTPServer((LOCALHOST, port), LocalConverterHandler)
+
+
+def launch_tk_launcher(url: str, server: ThreadingHTTPServer) -> None:
+    """Optional minimal Tkinter desktop wrapper that keeps the 127.0.0.1 server alive."""
+    import tkinter as tk
+
+    root = tk.Tk()
+    root.title(PRODUCT_NAME)
+    root.configure(bg="#081B14")
+    root.geometry("460x210")
+    root.resizable(False, False)
+
+    tk.Label(
+        root,
+        text="VergeDocs 1099 Converter",
+        font=("Segoe UI", 14, "bold"),
+        fg="#F6F8F7",
+        bg="#081B14",
+    ).pack(pady=(22, 4))
+    tk.Label(
+        root,
+        text="100% Localhost (127.0.0.1) · Zero SSN Cloud Uploads",
+        font=("Segoe UI", 10),
+        fg="#34D399",
+        bg="#081B14",
+    ).pack(pady=(0, 14))
+    tk.Label(
+        root,
+        text=f"Local Workspace: {url}",
+        font=("Consolas", 10),
+        fg="#D4DCE0",
+        bg="#103226",
+        padx=12,
+        pady=6,
+    ).pack(pady=(0, 16))
+
+    btn_frame = tk.Frame(root, bg="#081B14")
+    btn_frame.pack()
+    tk.Button(
+        btn_frame,
+        text="Open Converter in Browser",
+        command=lambda: webbrowser.open(url),
+        bg="#34D399",
+        fg="#081B14",
+        font=("Segoe UI", 10, "bold"),
+        relief="flat",
+        padx=14,
+        pady=6,
+    ).pack(side="left", padx=6)
+
+    def _shutdown() -> None:
+        threading.Thread(target=server.shutdown, daemon=True).start()
+        root.destroy()
+
+    tk.Button(
+        btn_frame,
+        text="Quit",
+        command=_shutdown,
+        bg="#2E5A44",
+        fg="#F6F8F7",
+        font=("Segoe UI", 10),
+        relief="flat",
+        padx=14,
+        pady=6,
+    ).pack(side="left", padx=6)
+
+    root.protocol("WM_DELETE_WINDOW", _shutdown)
+    root.mainloop()
+
+
+def run_gui(
+    *,
+    port: int = 0,
+    open_browser: bool = True,
+    use_tk: bool = False,
+) -> int:
+    """Start the 127.0.0.1 desktop UI server and wait until interrupted."""
+    server = create_server(port=port)
+    actual_port = server.server_address[1]
+    url = f"http://{LOCALHOST}:{actual_port}/"
+
+    print(f"{PRODUCT_NAME} v{PRODUCT_VERSION}")
+    print(f"Local UI running at: {url} (bound strictly to 127.0.0.1 — zero cloud uploads)")
+
+    if open_browser:
+        threading.Timer(0.25, lambda: webbrowser.open(url)).start()
+
+    if use_tk:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            launch_tk_launcher(url, server)
+        finally:
+            server.shutdown()
+            server.server_close()
+        return 0
+
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down local server.")
+    finally:
+        server.server_close()
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="vergedocs-1099-gui",
+        description="Launch the local 127.0.0.1 VergeDocs 1099 Converter desktop UI.",
+    )
+    parser.add_argument("--port", type=int, default=0, help="Local TCP port on 127.0.0.1 (0 = auto).")
+    parser.add_argument("--no-browser", action="store_true", help="Do not auto-open the web browser.")
+    parser.add_argument("--tk", action="store_true", help="Show the Tkinter desktop controller window.")
+    args = parser.parse_args(argv)
+    return run_gui(port=args.port, open_browser=not args.no_browser, use_tk=args.tk)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

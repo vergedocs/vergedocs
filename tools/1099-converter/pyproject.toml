@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vergedocs-1099-converter"
+version = "1.0.0"
+description = "Offline IRS Publication 1220 FIRE 750-byte to IRS IRIS CSV converter with control tie-out reconciliation."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary - VergeDocs" }
+dependencies = [
+    "cryptography>=42.0.0",
+]
+
+[project.urls]
+Homepage = "https://vergedocs.com/tools/1099-converter/"
+Support = "mailto:support@vergedocs.com"
+
+[project.scripts]
+vergedocs-1099 = "cli:main"
+vergedocs-1099-gui = "app_gui:main"
+
+[tool.setuptools]
+py-modules = ["fire_parser", "license_gate", "cli", "app_gui"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
