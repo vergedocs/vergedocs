@@ -1,6 +1,6 @@
 {
   "brand": "VergeDocs",
-  "timestamp_utc": "2026-12-09 07:03:00 UTC",
+  "timestamp_utc": "2026-12-09 16:58:11 UTC",
   "environment": {
     "python": "3.12.6",
     "os": "Windows 10",
@@ -13,14 +13,14 @@
     "billing_requests": 500,
     "unexpected_errors": 0,
     "error_rate_pct": 0.0,
-    "total_elapsed_s": 7.071,
-    "req_per_sec": 141.42,
-    "p50_ms": 95.165,
-    "p95_ms": 414.937,
-    "airgap_p50_ms": 14.652,
-    "airgap_p95_ms": 42.755,
-    "billing_p50_ms": 313.095,
-    "billing_p95_ms": 452.865
+    "total_elapsed_s": 6.812,
+    "req_per_sec": 146.8,
+    "p50_ms": 100.945,
+    "p95_ms": 422.122,
+    "airgap_p50_ms": 14.142,
+    "airgap_p95_ms": 82.843,
+    "billing_p50_ms": 283.811,
+    "billing_p95_ms": 451.588
   },
   "errors_sample": []
 }

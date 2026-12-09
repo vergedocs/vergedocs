@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:6120e6f8-e278-58d2-93bb-b4494b2ad7f6",
+  "serialNumber": "urn:uuid:10d97906-fea3-5f0e-9827-d8674b1b761f",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-09T00:00:00Z",
@@ -215,13 +215,7 @@
           }
         }
       ],
-      "purl": "pkg:generic/python-stdlib/http.server@3.12",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "240ba27e5469b77e14bcd0f912f778fcff79cfd423b281dab0cdb1ac4bb0f32f"
-        }
-      ]
+      "purl": "pkg:generic/python-stdlib/http.server@3.12"
     },
     {
       "type": "library",
@@ -253,13 +247,7 @@
           }
         }
       ],
-      "purl": "pkg:generic/python-stdlib/zipfile@3.12",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "269f55652b6c6e7815a5f719ceec19f8ad5c85e9df613642332eee57b681f362"
-        }
-      ]
+      "purl": "pkg:generic/python-stdlib/zipfile@3.12"
     },
     {
       "type": "library",
@@ -275,13 +263,7 @@
           }
         }
       ],
-      "purl": "pkg:generic/python-stdlib/xml.etree.ElementTree@3.12",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "bd8570fa4b3c22dcdb7510ae02a98d6a87d317007cdb8402cc16ca19fa4350ef"
-        }
-      ]
+      "purl": "pkg:generic/python-stdlib/xml.etree.ElementTree@3.12"
     },
     {
       "type": "library",
@@ -297,13 +279,7 @@
           }
         }
       ],
-      "purl": "pkg:generic/python-stdlib/email@3.12",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "f4b71b7b51a7eebc46bbb6470cf6da746cbb5e9548a6bc2a57b84f451efd9769"
-        }
-      ]
+      "purl": "pkg:generic/python-stdlib/email@3.12"
     },
     {
       "type": "library",
@@ -319,13 +295,7 @@
           }
         }
       ],
-      "purl": "pkg:generic/python-stdlib/csv@3.12",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "8486cb388fe0db87ec3f3330117ee3a9d70fc98baa82b24a1d369e71e571f018"
-        }
-      ]
+      "purl": "pkg:generic/python-stdlib/csv@3.12"
     },
     {
       "type": "library",
@@ -341,13 +311,7 @@
           }
         }
       ],
-      "purl": "pkg:generic/python-stdlib/json@3.12",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "feb17670e443e5db2723f217727dcc5d5e155c40e4e6935b16061c88542f24e7"
-        }
-      ]
+      "purl": "pkg:generic/python-stdlib/json@3.12"
     },
     {
       "type": "library",
@@ -363,13 +327,7 @@
           }
         }
       ],
-      "purl": "pkg:generic/python-stdlib/threading@3.12",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "99d160b5f8b13dd6132555ec62e5012328654dd434ac7cff91364501a5f30153"
-        }
-      ]
+      "purl": "pkg:generic/python-stdlib/threading@3.12"
     },
     {
       "type": "library",
@@ -385,13 +343,7 @@
           }
         }
       ],
-      "purl": "pkg:generic/python-stdlib/tempfile@3.12",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "325262b226e4d8ec1ef92b825f603e54b767b5add31792acfc3ab6f2b8be73ce"
-        }
-      ]
+      "purl": "pkg:generic/python-stdlib/tempfile@3.12"
     },
     {
       "type": "library",
@@ -407,13 +359,7 @@
           }
         }
       ],
-      "purl": "pkg:generic/python-stdlib/hashlib@3.12",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "f0c8900585062c567a283cb782c3c867f86c38516e30f1f98a04ffa775b9a013"
-        }
-      ]
+      "purl": "pkg:generic/python-stdlib/hashlib@3.12"
     },
     {
       "type": "library",
@@ -429,13 +375,7 @@
           }
         }
       ],
-      "purl": "pkg:generic/python-stdlib/hmac@3.12",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "b3a1c91643beb33a3d31ef4048500cd852c46967595d332ed64358d807205192"
-        }
-      ]
+      "purl": "pkg:generic/python-stdlib/hmac@3.12"
     },
     {
       "type": "library",
@@ -451,19 +391,13 @@
           }
         }
       ],
-      "purl": "pkg:generic/python-stdlib/struct@3.12",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "eadbcc540c3b6496e52449e712eca3694e31e1d935af0f1e26cff0e3cc370945"
-        }
-      ]
+      "purl": "pkg:generic/python-stdlib/struct@3.12"
     },
     {
       "type": "library",
-      "bom-ref": "pkg:pypi/cryptography@50.0.2",
+      "bom-ref": "pkg:pypi/cryptography@42.0.0",
       "name": "cryptography",
-      "version": "50.0.2",
+      "version": "42.0.0",
       "scope": "required",
       "description": "Offline RFC 8032 Ed25519 signature verification (cryptography>=42.0.0)",
       "licenses": [
@@ -471,17 +405,11 @@
           "expression": "Apache-2.0 OR BSD-3-Clause"
         }
       ],
-      "purl": "pkg:pypi/cryptography@50.0.2",
+      "purl": "pkg:pypi/cryptography@42.0.0",
       "properties": [
         {
           "name": "vergedocs:requirement_spec",
           "value": "cryptography>=42.0.0"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "9ad86e52b4dde0544e0a9518ad322a863cfab3a4fd763019ad5ee7675a0c9b6a"
         }
       ]
     },
@@ -640,7 +568,7 @@
         "pkg:pypi/python-stdlib-hashlib@3.12",
         "pkg:pypi/python-stdlib-hmac@3.12",
         "pkg:pypi/python-stdlib-struct@3.12",
-        "pkg:pypi/cryptography@50.0.2",
+        "pkg:pypi/cryptography@42.0.0",
         "pkg:deb/debian/libreoffice-writer?arch=amd64",
         "pkg:deb/debian/libreoffice-draw?arch=amd64",
         "pkg:deb/debian/mdbtools?arch=amd64",

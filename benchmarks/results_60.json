@@ -1,6 +1,6 @@
 {
   "brand": "VergeDocs",
-  "timestamp_utc": "2026-12-09 07:02:51 UTC",
+  "timestamp_utc": "2026-12-09 16:58:03 UTC",
   "environment": {
     "python": "3.12.6",
     "os": "Windows 10",
@@ -16,10 +16,10 @@
     "adversarial_handled": 18,
     "adversarial_zero_crash_pct": 100.0,
     "unhandled_crashes": 0,
-    "p50_ms": 0.57,
-    "p95_ms": 4.688,
-    "mean_ms": 1.374,
-    "peak_rss_delta_mb": 3.043,
+    "p50_ms": 0.499,
+    "p95_ms": 4.555,
+    "mean_ms": 1.282,
+    "peak_rss_delta_mb": 2.148,
     "leftover_temp_files": 0
   },
   "clean_results": [
@@ -29,8 +29,8 @@
       "bytes": 846,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.637,
-      "p95_ms": 0.85,
+      "p50_ms": 0.531,
+      "p95_ms": 0.663,
       "chunks": 5
     },
     {
@@ -39,8 +39,8 @@
       "bytes": 5527,
       "passed": true,
       "status": "ok",
-      "p50_ms": 9.559,
-      "p95_ms": 11.002,
+      "p50_ms": 10.25,
+      "p95_ms": 11.811,
       "chunks": 11
     },
     {
@@ -49,8 +49,8 @@
       "bytes": 2356,
       "passed": true,
       "status": "ok",
-      "p50_ms": 2.669,
-      "p95_ms": 4.414,
+      "p50_ms": 2.703,
+      "p95_ms": 2.911,
       "chunks": 7
     },
     {
@@ -59,8 +59,8 @@
       "bytes": 1086,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.87,
-      "p95_ms": 2.826,
+      "p50_ms": 0.525,
+      "p95_ms": 2.137,
       "chunks": 5
     },
     {
@@ -69,8 +69,8 @@
       "bytes": 1492,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.775,
-      "p95_ms": 0.903,
+      "p50_ms": 0.782,
+      "p95_ms": 1.022,
       "chunks": 8
     },
     {
@@ -79,8 +79,8 @@
       "bytes": 1200,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.229,
-      "p95_ms": 0.296,
+      "p50_ms": 0.217,
+      "p95_ms": 0.246,
       "chunks": 2
     },
     {
@@ -89,8 +89,8 @@
       "bytes": 1200,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.236,
-      "p95_ms": 0.245,
+      "p50_ms": 0.217,
+      "p95_ms": 0.232,
       "chunks": 2
     },
     {
@@ -99,8 +99,8 @@
       "bytes": 1451,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.264,
-      "p95_ms": 0.289,
+      "p50_ms": 0.243,
+      "p95_ms": 0.257,
       "chunks": 1
     },
     {
@@ -109,8 +109,8 @@
       "bytes": 1451,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.317,
-      "p95_ms": 0.401,
+      "p50_ms": 0.262,
+      "p95_ms": 0.282,
       "chunks": 1
     },
     {
@@ -119,8 +119,8 @@
       "bytes": 1240,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.337,
-      "p95_ms": 0.382,
+      "p50_ms": 0.252,
+      "p95_ms": 0.322,
       "chunks": 2
     },
     {
@@ -129,8 +129,8 @@
       "bytes": 1240,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.236,
-      "p95_ms": 0.284,
+      "p50_ms": 0.204,
+      "p95_ms": 0.217,
       "chunks": 2
     },
     {
@@ -139,8 +139,8 @@
       "bytes": 302,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.82,
-      "p95_ms": 1.444,
+      "p50_ms": 0.693,
+      "p95_ms": 1.26,
       "chunks": 1
     },
     {
@@ -149,8 +149,8 @@
       "bytes": 80,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.637,
-      "p95_ms": 0.68,
+      "p50_ms": 0.596,
+      "p95_ms": 0.621,
       "chunks": 1
     },
     {
@@ -159,8 +159,8 @@
       "bytes": 4512,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.513,
-      "p95_ms": 0.633,
+      "p50_ms": 0.398,
+      "p95_ms": 0.505,
       "chunks": 4
     },
     {
@@ -169,8 +169,8 @@
       "bytes": 4512,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.529,
-      "p95_ms": 0.57,
+      "p50_ms": 0.423,
+      "p95_ms": 0.5,
       "chunks": 4
     },
     {
@@ -179,8 +179,8 @@
       "bytes": 567,
       "passed": true,
       "status": "ok",
-      "p50_ms": 2.641,
-      "p95_ms": 4.037,
+      "p50_ms": 2.035,
+      "p95_ms": 4.327,
       "chunks": 3
     },
     {
@@ -189,8 +189,8 @@
       "bytes": 136,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.581,
-      "p95_ms": 0.921,
+      "p50_ms": 0.726,
+      "p95_ms": 1.067,
       "chunks": 2
     },
     {
@@ -199,8 +199,8 @@
       "bytes": 821,
       "passed": true,
       "status": "ok",
-      "p50_ms": 2.838,
-      "p95_ms": 3.031,
+      "p50_ms": 2.683,
+      "p95_ms": 3.219,
       "chunks": 3
     },
     {
@@ -209,8 +209,8 @@
       "bytes": 821,
       "passed": true,
       "status": "ok",
-      "p50_ms": 3.007,
-      "p95_ms": 4.125,
+      "p50_ms": 2.96,
+      "p95_ms": 3.457,
       "chunks": 3
     },
     {
@@ -219,8 +219,8 @@
       "bytes": 887,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.353,
-      "p95_ms": 0.553,
+      "p50_ms": 0.358,
+      "p95_ms": 0.432,
       "chunks": 1
     },
     {
@@ -229,8 +229,8 @@
       "bytes": 887,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.336,
-      "p95_ms": 0.365,
+      "p50_ms": 0.214,
+      "p95_ms": 0.267,
       "chunks": 1
     },
     {
@@ -239,8 +239,8 @@
       "bytes": 1705,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.401,
-      "p95_ms": 0.467,
+      "p50_ms": 0.361,
+      "p95_ms": 0.443,
       "chunks": 2
     },
     {
@@ -249,8 +249,8 @@
       "bytes": 1705,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.51,
-      "p95_ms": 0.585,
+      "p50_ms": 0.351,
+      "p95_ms": 0.383,
       "chunks": 2
     },
     {
@@ -259,8 +259,8 @@
       "bytes": 51,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.48,
-      "p95_ms": 1.357,
+      "p50_ms": 0.385,
+      "p95_ms": 0.806,
       "chunks": 1
     },
     {
@@ -269,8 +269,8 @@
       "bytes": 57,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.427,
-      "p95_ms": 0.463,
+      "p50_ms": 0.426,
+      "p95_ms": 0.527,
       "chunks": 1
     },
     {
@@ -279,8 +279,8 @@
       "bytes": 512,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.183,
-      "p95_ms": 0.317,
+      "p50_ms": 0.174,
+      "p95_ms": 0.273,
       "chunks": 2
     },
     {
@@ -289,8 +289,8 @@
       "bytes": 512,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.17,
-      "p95_ms": 0.208,
+      "p50_ms": 0.173,
+      "p95_ms": 0.191,
       "chunks": 2
     },
     {
@@ -299,8 +299,8 @@
       "bytes": 3584,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.886,
-      "p95_ms": 2.422,
+      "p50_ms": 0.794,
+      "p95_ms": 2.696,
       "chunks": 5
     },
     {
@@ -309,8 +309,8 @@
       "bytes": 3584,
       "passed": true,
       "status": "ok",
-      "p50_ms": 1.255,
-      "p95_ms": 1.477,
+      "p50_ms": 1.136,
+      "p95_ms": 1.153,
       "chunks": 6
     },
     {
@@ -319,8 +319,8 @@
       "bytes": 3584,
       "passed": true,
       "status": "ok",
-      "p50_ms": 1.367,
-      "p95_ms": 1.733,
+      "p50_ms": 1.025,
+      "p95_ms": 1.646,
       "chunks": 6
     },
     {
@@ -329,8 +329,8 @@
       "bytes": 3584,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.912,
-      "p95_ms": 1.298,
+      "p50_ms": 0.531,
+      "p95_ms": 1.071,
       "chunks": 5
     },
     {
@@ -339,8 +339,8 @@
       "bytes": 3584,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.72,
-      "p95_ms": 0.839,
+      "p50_ms": 0.554,
+      "p95_ms": 0.561,
       "chunks": 5
     },
     {
@@ -349,8 +349,8 @@
       "bytes": 12288,
       "passed": true,
       "status": "ok",
-      "p50_ms": 1.048,
-      "p95_ms": 1.123,
+      "p50_ms": 0.823,
+      "p95_ms": 1.105,
       "chunks": 5
     },
     {
@@ -359,8 +359,8 @@
       "bytes": 12288,
       "passed": true,
       "status": "ok",
-      "p50_ms": 1.127,
-      "p95_ms": 1.256,
+      "p50_ms": 0.924,
+      "p95_ms": 1.259,
       "chunks": 5
     },
     {
@@ -369,8 +369,8 @@
       "bytes": 12288,
       "passed": true,
       "status": "ok",
-      "p50_ms": 1.013,
-      "p95_ms": 1.111,
+      "p50_ms": 1.017,
+      "p95_ms": 1.394,
       "chunks": 5
     },
     {
@@ -379,8 +379,8 @@
       "bytes": 12288,
       "passed": true,
       "status": "ok",
-      "p50_ms": 1.013,
-      "p95_ms": 1.273,
+      "p50_ms": 1.029,
+      "p95_ms": 1.085,
       "chunks": 5
     },
     {
@@ -389,8 +389,8 @@
       "bytes": 149,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.42,
-      "p95_ms": 0.458,
+      "p50_ms": 0.293,
+      "p95_ms": 0.374,
       "chunks": 4
     },
     {
@@ -399,8 +399,8 @@
       "bytes": 126,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.257,
-      "p95_ms": 0.291,
+      "p50_ms": 0.284,
+      "p95_ms": 0.417,
       "chunks": 3
     },
     {
@@ -409,8 +409,8 @@
       "bytes": 1054,
       "passed": true,
       "status": "ok",
-      "p50_ms": 1.786,
-      "p95_ms": 1.945,
+      "p50_ms": 1.689,
+      "p95_ms": 1.875,
       "chunks": 6
     },
     {
@@ -419,8 +419,8 @@
       "bytes": 846,
       "passed": true,
       "status": "ok",
-      "p50_ms": 1.388,
-      "p95_ms": 1.757,
+      "p50_ms": 0.96,
+      "p95_ms": 1.161,
       "chunks": 4
     },
     {
@@ -429,8 +429,8 @@
       "bytes": 4096,
       "passed": true,
       "status": "ok",
-      "p50_ms": 0.437,
-      "p95_ms": 0.698,
+      "p50_ms": 0.463,
+      "p95_ms": 1.073,
       "chunks": 3
     },
     {
@@ -439,8 +439,8 @@
       "bytes": 1857,
       "passed": true,
       "status": "ok",
-      "p50_ms": 14.908,
-      "p95_ms": 17.285,
+      "p50_ms": 14.47,
+      "p95_ms": 14.894,
       "chunks": 4
     }
   ],
@@ -453,8 +453,8 @@
       "actual_status": "rejected",
       "error_code": "parse_error",
       "passed": true,
-      "p50_ms": 0.103,
-      "p95_ms": 0.145
+      "p50_ms": 0.073,
+      "p95_ms": 0.098
     },
     {
       "file": "44_adv_corrupt_header.pub",
@@ -464,8 +464,8 @@
       "actual_status": "rejected",
       "error_code": "parse_error",
       "passed": true,
-      "p50_ms": 0.049,
-      "p95_ms": 0.063
+      "p50_ms": 0.046,
+      "p95_ms": 0.055
     },
     {
       "file": "45_adv_corrupt_header.mdb",
@@ -475,8 +475,8 @@
       "actual_status": "rejected",
       "error_code": "parse_error",
       "passed": true,
-      "p50_ms": 0.04,
-      "p95_ms": 0.053
+      "p50_ms": 0.034,
+      "p95_ms": 0.038
     },
     {
       "file": "46_adv_truncated.accdb",
@@ -486,8 +486,8 @@
       "actual_status": "rejected",
       "error_code": "parse_error",
       "passed": true,
-      "p50_ms": 0.037,
-      "p95_ms": 0.049
+      "p50_ms": 0.03,
+      "p95_ms": 0.034
     },
     {
       "file": "47_adv_corrupt_header.wpd",
@@ -497,8 +497,8 @@
       "actual_status": "rejected",
       "error_code": "parse_error",
       "passed": true,
-      "p50_ms": 0.069,
-      "p95_ms": 0.07
+      "p50_ms": 0.038,
+      "p95_ms": 0.041
     },
     {
       "file": "48_adv_corrupt_header.pst",
@@ -508,8 +508,8 @@
       "actual_status": "rejected",
       "error_code": "parse_error",
       "passed": true,
-      "p50_ms": 0.051,
-      "p95_ms": 0.053
+      "p50_ms": 0.03,
+      "p95_ms": 0.033
     },
     {
       "file": "49_adv_encrypted.wpd",
@@ -519,8 +519,8 @@
       "actual_status": "rejected",
       "error_code": "encrypted_document",
       "passed": true,
-      "p50_ms": 0.063,
-      "p95_ms": 0.081
+      "p50_ms": 0.052,
+      "p95_ms": 0.055
     },
     {
       "file": "50_adv_zip_bomb.vsdx.adv_bin",
@@ -530,8 +530,8 @@
       "actual_status": "rejected",
       "error_code": "zip_bomb_detected",
       "passed": true,
-      "p50_ms": 0.066,
-      "p95_ms": 0.077
+      "p50_ms": 0.072,
+      "p95_ms": 0.099
     },
     {
       "file": "51_adv_zip_too_many_entries.docx.adv_bin",
@@ -541,8 +541,8 @@
       "actual_status": "rejected",
       "error_code": "zip_too_many_entries",
       "passed": true,
-      "p50_ms": 11.124,
-      "p95_ms": 11.567
+      "p50_ms": 10.737,
+      "p95_ms": 11.781
     },
     {
       "file": "52_adv_zip_path_traversal.zip.adv_bin",
@@ -552,8 +552,8 @@
       "actual_status": "rejected",
       "error_code": "path_traversal_detected",
       "passed": true,
-      "p50_ms": 0.113,
-      "p95_ms": 0.149
+      "p50_ms": 0.099,
+      "p95_ms": 0.15
     },
     {
       "file": "53_adv_malformed_ole2_fat.mpp",
@@ -563,8 +563,8 @@
       "actual_status": "rejected",
       "error_code": "parse_error",
       "passed": true,
-      "p50_ms": 0.084,
-      "p95_ms": 0.117
+      "p50_ms": 0.088,
+      "p95_ms": 0.108
     },
     {
       "file": "54_adv_malformed_zip.docx.adv_bin",
@@ -574,8 +574,8 @@
       "actual_status": "rejected",
       "error_code": "invalid_archive",
       "passed": true,
-      "p50_ms": 0.04,
-      "p95_ms": 0.05
+      "p50_ms": 0.036,
+      "p95_ms": 0.042
     },
     {
       "file": "55_adv_malformed_xer.xer",
@@ -585,8 +585,8 @@
       "actual_status": "rejected",
       "error_code": "parse_error",
       "passed": true,
-      "p50_ms": 0.03,
-      "p95_ms": 0.039
+      "p50_ms": 0.025,
+      "p95_ms": 0.03
     },
     {
       "file": "56_adv_malformed_fire.fire",
@@ -596,8 +596,8 @@
       "actual_status": "rejected",
       "error_code": "parse_error",
       "passed": true,
-      "p50_ms": 0.04,
-      "p95_ms": 0.057
+      "p50_ms": 0.027,
+      "p95_ms": 0.031
     },
     {
       "file": "57_adv_malformed_rtf.rtf",
@@ -607,8 +607,8 @@
       "actual_status": "rejected",
       "error_code": "parse_error",
       "passed": true,
-      "p50_ms": 0.026,
-      "p95_ms": 0.034
+      "p50_ms": 0.021,
+      "p95_ms": 0.024
     },
     {
       "file": "58_adv_deeply_nested_xml.docx",
@@ -618,8 +618,8 @@
       "actual_status": "ok",
       "error_code": "",
       "passed": true,
-      "p50_ms": 0.672,
-      "p95_ms": 0.753
+      "p50_ms": 0.565,
+      "p95_ms": 0.619
     },
     {
       "file": "59_adv_invalid_utf8_unicode.csv",
@@ -629,8 +629,8 @@
       "actual_status": "ok",
       "error_code": "",
       "passed": true,
-      "p50_ms": 0.48,
-      "p95_ms": 0.554
+      "p50_ms": 0.392,
+      "p95_ms": 0.414
     },
     {
       "file": "60_adv_truncated_ods.ods.adv_bin",
@@ -640,8 +640,8 @@
       "actual_status": "rejected",
       "error_code": "parse_error",
       "passed": true,
-      "p50_ms": 0.083,
-      "p95_ms": 0.107
+      "p50_ms": 0.056,
+      "p95_ms": 0.07
     }
   ]
 }

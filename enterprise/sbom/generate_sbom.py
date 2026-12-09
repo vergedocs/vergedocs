@@ -100,11 +100,9 @@ OPTIONAL_ADAPTERS = (
 
 
 def sha256_file(path: pathlib.Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    """Compute cross-OS deterministic SHA-256 (normalizing CRLF to LF for text sources)."""
+    data = path.read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -112,7 +110,7 @@ def sha256_bytes(data: bytes) -> str:
 
 
 def detect_cryptography_version(requirements_path: pathlib.Path) -> tuple[str, str]:
-    """Return (version_string, requirement_spec) for cryptography."""
+    """Return deterministic (version_string, requirement_spec) for cryptography."""
     spec = "cryptography>=42.0.0"
     if requirements_path.is_file():
         for raw_line in requirements_path.read_text(encoding="utf-8").splitlines():
@@ -120,12 +118,8 @@ def detect_cryptography_version(requirements_path: pathlib.Path) -> tuple[str, s
             if line and not line.startswith("#") and line.lower().startswith("cryptography"):
                 spec = line
                 break
-    try:
-        installed = importlib.metadata.version("cryptography")
-        return installed, spec
-    except importlib.metadata.PackageNotFoundError:
-        m = re.search(r"([0-9]+\.[0-9]+\.[0-9]+)", spec)
-        return (m.group(1) if m else "42.0.0"), spec
+    m = re.search(r"([0-9]+\.[0-9]+\.[0-9]+)", spec)
+    return (m.group(1) if m else "42.0.0"), spec
 
 
 def stdlib_module_hash(module_name: str) -> str | None:
@@ -199,9 +193,6 @@ def build_sbom(repo_root: pathlib.Path, timestamp: str = DEFAULT_TIMESTAMP) -> d
             "licenses": [{"license": {"id": "PSF-2.0"}}],
             "purl": f"pkg:generic/python-stdlib/{mod_name}@{py_ver}",
         }
-        mod_hash = stdlib_module_hash(mod_name)
-        if mod_hash:
-            comp["hashes"] = [{"alg": "SHA-256", "content": mod_hash}]
         components.append(comp)
         dep_refs.append(bom_ref)
 
@@ -221,13 +212,6 @@ def build_sbom(repo_root: pathlib.Path, timestamp: str = DEFAULT_TIMESTAMP) -> d
             {"name": "vergedocs:requirement_spec", "value": crypto_spec},
         ],
     }
-    try:
-        dist = importlib.metadata.distribution("cryptography")
-        init_file = pathlib.Path(str(dist.locate_file("cryptography/__init__.py")))
-        if init_file.is_file():
-            crypto_comp["hashes"] = [{"alg": "SHA-256", "content": sha256_file(init_file)}]
-    except Exception:
-        pass
     components.append(crypto_comp)
     dep_refs.append(crypto_ref)
 

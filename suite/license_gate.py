@@ -393,9 +393,14 @@ class SuiteLicenseGate:
         stripped = raw.strip()
         if not stripped:
             return None
-        candidate = Path(stripped)
-        if candidate.is_file():
-            return candidate.read_text(encoding="utf-8").strip()
+        if stripped.startswith(f"{TOKEN_PREFIX}."):
+            return stripped
+        try:
+            candidate = Path(stripped)
+            if candidate.is_file():
+                return candidate.read_text(encoding="utf-8").strip()
+        except OSError:
+            pass
         return stripped
 
     def get_claims(self, *, now: datetime | None = None) -> SuiteLicenseClaims:

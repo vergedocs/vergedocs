@@ -54,7 +54,7 @@ All compiled via `C:\work\_build_venv\Scripts\python.exe` (`PYTHONNOUSERSITE=1`)
 - `VergeDocs-ScanRelay-1.0.0-win64.exe` (`12,959,230 B`) — Persistent DLQ + 7-brand copier templates (`Ricoh`, `Canon`, `Brother`, `HP`, `Xerox`, `Konica Minolta`, `Kyocera`).
 - `VergeDocs-PublisherRescue-1.0.0-win64.exe` (`14,500,532 B`) — Publisher Oct 2026 EOL HTML migration audit report generator.
 - `VergeDocs-1099Converter-1.0.0-win64.exe` (`15,291,774 B`) — Bidirectional Pub. 1220 FIRE <-> IRIS CSV/XML across 7 1099 forms + strict TIN/EIN prefix diagnostics.
-- `VergeDocs-Suite-1.0.0-win64.exe` (`12,353,133 B`) — 19-format local workbench, batch directory exporter (`md`/`csv`/`json`/`html`), and offline Ed25519 CLI gate.
+- `VergeDocs-Suite-1.0.0-win64.exe` (`12,354,877 B`) — 19-format local workbench, batch directory exporter (`md`/`csv`/`json`/`html`), and offline Ed25519 CLI gate.
 
 ### E. Go-To-Market Vault, 100 Researched Accounts & Ads (`gtm/`, `marketing/`)
 - [`gtm/target-intelligence-100.csv`](./gtm/target-intelligence-100.csv) & [`gtm/target-intelligence-100.md`](./gtm/target-intelligence-100.md): `100` verified U.S. firms (`25` per segment across `29` states).
