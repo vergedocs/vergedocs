@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-tests:
+    name: Python Suites, Benchmarks & Manifests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test and validation dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest cryptography pyyaml jsonschema
+          pip install --no-deps -e ./packages/python
+
+      - name: Run airgap-engine test suite
+        working-directory: airgap-engine
+        run: python -m pytest -v tests
+
+      - name: Run Python SDK / CLI / MCP test suite
+        working-directory: packages/python
+        run: python -m pytest -v tests
+
+      - name: Run VergeDocs Suite test suite
+        working-directory: suite
+        run: python -m pytest -v tests
+
+      - name: Run Scan Relay test suite
+        working-directory: tools/scan-relay
+        run: python -m pytest -v tests
+
+      - name: Run Publisher Rescue test suite
+        working-directory: tools/publisher-rescue
+        run: python -m pytest -v tests
+
+      - name: Run 1099 Converter test suite
+        working-directory: tools/1099-converter
+        run: python -m pytest -v tests
+
+      - name: Run public parser benchmark suite and verify 100% invariants
+        run: |
+          python benchmarks/run_benchmark.py
+          python -c "
+          import json, pathlib
+          data = json.loads(pathlib.Path('benchmarks/results.json').read_text(encoding='utf-8'))
+          summary = data['summary']
+          assert summary['checks_passed'] == summary['checks_total'], summary
+          assert summary['completeness_pct'] == 100.0, summary
+          print(f'Benchmarks verified: {summary[\"checks_passed\"]}/{summary[\"checks_total\"]} ({summary[\"completeness_pct\"]}%)')
+          "
+
+      - name: Validate MCP registry manifests and OpSec hygiene
+        run: python distribution/mcp-registry/validate_manifests.py
+
+  node-tests:
+    name: Node.js SDK, CLI & MCP Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Node.js test suite
+        working-directory: packages/node
+        run: node --test test/*.test.js
+
+      - name: Verify npm package contents
+        working-directory: packages/node
+        run: npm pack --dry-run
+
+  docker-airgap-smoke:
+    name: Docker Airgap Zero-Egress Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build VergeDocs Airgap image (WITH_ADAPTERS=0)
+        run: |
+          docker build \
+            --build-arg WITH_ADAPTERS=0 \
+            --tag vergedocs/airgap:ci-smoke \
+            --file airgap-engine/Dockerfile \
+            airgap-engine
+
+      - name: Verify --network none container loopback /v1/health
+        run: |
+          set -euo pipefail
+          CONTAINER_NAME="vergedocs-airgap-smoke"
+          cleanup() {
+            docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker run -d \
+            --name "$CONTAINER_NAME" \
+            --network none \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+            vergedocs/airgap:ci-smoke
+
+          for i in $(seq 1 15); do
+            if docker exec "$CONTAINER_NAME" python -c "
+          import json, urllib.request
+          r = urllib.request.urlopen('http://127.0.0.1:8080/v1/health', timeout=2)
+          payload = json.loads(r.read().decode('utf-8'))
+          assert r.status == 200, r.status
+          assert payload.get('status') == 'ok', payload
+          assert payload.get('airgap') is True, payload
+          assert payload.get('outbound_egress') == 'disabled', payload
+          assert payload.get('zero_retention') is True, payload
+          print(json.dumps(payload, indent=2))
+          "; then
+              echo "Airgap zero-egress loopback health check passed."
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "Airgap container failed loopback health check; dumping container logs:" >&2
+          docker logs "$CONTAINER_NAME" >&2 || true
+          exit 1

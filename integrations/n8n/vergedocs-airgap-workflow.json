@@ -1,0 +1,242 @@
+{
+  "name": "VergeDocs Airgap — Zero-Egress Document to RAG Vector Chunks",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vergedocs-ingest",
+        "responseMode": "lastNode",
+        "options": {
+          "binaryPropertyName": "data"
+        }
+      },
+      "id": "1c0f8a10-6b4e-4b2f-9a11-000000000001",
+      "name": "Webhook Ingest",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        220
+      ],
+      "webhookId": "vergedocs-airgap-ingest"
+    },
+    {
+      "parameters": {
+        "triggerOn": "folder",
+        "path": "/data/inbox",
+        "events": [
+          "add"
+        ],
+        "options": {
+          "awaitWriteFinish": true
+        }
+      },
+      "id": "1c0f8a10-6b4e-4b2f-9a11-000000000002",
+      "name": "Watch Folder Trigger",
+      "type": "n8n-nodes-base.localFileTrigger",
+      "typeVersion": 1,
+      "position": [
+        220,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $json.path }}",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      },
+      "id": "1c0f8a10-6b4e-4b2f-9a11-000000000003",
+      "name": "Read Watch File",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        460,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://vergedocs-airgap:8080/v1/extract",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "parameterType": "formData",
+              "name": "chunk_size",
+              "value": "1500"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "id": "1c0f8a10-6b4e-4b2f-9a11-000000000004",
+      "name": "VergeDocs Airgap Extract",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const output = [];\n\nfor (const item of $input.all()) {\n  const payload = item.json || {};\n  const chunks = Array.isArray(payload.chunks) ? payload.chunks : [];\n  const tables = Array.isArray(payload.tables) ? payload.tables : [];\n  const docMetadata = payload.metadata || {};\n\n  const baseMeta = {\n    format: payload.format || 'unknown',\n    media_type: payload.media_type || 'application/octet-stream',\n    engine: payload.engine || 'vergedocs-airgap',\n    elapsed_ms: payload.elapsed_ms || 0,\n    table_count: tables.length,\n    chunk_count: chunks.length,\n    document_metadata: docMetadata,\n  };\n\n  if (chunks.length === 0 && payload.markdown) {\n    output.push({\n      json: {\n        chunk_id: 'chunk_0001',\n        chunk_index: 0,\n        section: 'Document',\n        page_content: payload.markdown,\n        char_count: payload.markdown.length,\n        metadata: baseMeta,\n      },\n    });\n    continue;\n  }\n\n  for (let i = 0; i < chunks.length; i++) {\n    const c = chunks[i];\n    const text = String(c.text || '');\n    output.push({\n      json: {\n        chunk_id: c.id || `chunk_${String(i + 1).padStart(4, '0')}`,\n        chunk_index: typeof c.index === 'number' ? c.index : i,\n        section: c.section || 'Document',\n        page_content: text,\n        char_count: typeof c.char_count === 'number' ? c.char_count : text.length,\n        metadata: {\n          ...baseMeta,\n          chunk_id: c.id || `chunk_${String(i + 1).padStart(4, '0')}`,\n          chunk_index: typeof c.index === 'number' ? c.index : i,\n          section: c.section || 'Document',\n        },\n      },\n    });\n  }\n}\n\nreturn output;"
+      },
+      "id": "1c0f8a10-6b4e-4b2f-9a11-000000000005",
+      "name": "Split RAG Chunks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "chunk-id-field",
+              "name": "chunk_id",
+              "value": "={{ $json.chunk_id }}",
+              "type": "string"
+            },
+            {
+              "id": "page-content-field",
+              "name": "page_content",
+              "value": "={{ $json.page_content }}",
+              "type": "string"
+            },
+            {
+              "id": "section-field",
+              "name": "section",
+              "value": "={{ $json.section }}",
+              "type": "string"
+            },
+            {
+              "id": "metadata-field",
+              "name": "metadata",
+              "value": "={{ $json.metadata }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1c0f8a10-6b4e-4b2f-9a11-000000000006",
+      "name": "RAG Vector Chunk Output",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1240,
+        320
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Ingest": {
+      "main": [
+        [
+          {
+            "node": "VergeDocs Airgap Extract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Watch Folder Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Watch File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Watch File": {
+      "main": [
+        [
+          {
+            "node": "VergeDocs Airgap Extract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VergeDocs Airgap Extract": {
+      "main": [
+        [
+          {
+            "node": "Split RAG Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split RAG Chunks": {
+      "main": [
+        [
+          {
+            "node": "RAG Vector Chunk Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": [
+    {
+      "name": "vergedocs"
+    },
+    {
+      "name": "rag"
+    },
+    {
+      "name": "airgap"
+    }
+  ],
+  "versionId": "a7f2b490-4c9b-4e66-9c21-109920260001"
+}

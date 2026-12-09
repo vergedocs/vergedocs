@@ -1,0 +1,263 @@
+# VergeDocs Airgap — Production-Hardened Zero-Egress Kubernetes Manifest
+# https://vergedocs.com/airgap/ | support@vergedocs.com
+# © 2026 VergeDocs
+#
+# Security Posture:
+#   - Kubernetes Pod Security Standards: restricted
+#   - Non-root execution (UID/GID 10001), read-only root filesystem, drop ALL caps
+#   - Zero node-disk persistence (/tmp backed by RAM emptyDir medium: Memory)
+#   - Strict CNI NetworkPolicy with `egress: []` denying 100% of outbound traffic
+#   - 100% offline Ed25519 (RFC 8032) license verification — zero phone-home
+#
+# Quickstart:
+#   1. Replace placeholder values in Secret `vergedocs-airgap-license` (or inject via
+#      ExternalSecrets / SealedSecrets / Vault / `kubectl create secret`).
+#   2. Mirror `vergedocs/airgap:1.0.0` to your private registry and pin by `@sha256:...`.
+#   3. Apply: `kubectl apply -f k8s/vergedocs-airgap-deployment.yaml`
+#   4. Label authorized caller pods with `vergedocs.com/airgap-client: "true"`.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vergedocs-airgap
+  labels:
+    app.kubernetes.io/part-of: vergedocs-airgap
+    # Enforce Kubernetes Pod Security Standards (Restricted) at namespace admission
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vergedocs-airgap
+  namespace: vergedocs-airgap
+  labels:
+    app.kubernetes.io/name: vergedocs-airgap
+    app.kubernetes.io/component: extraction-engine
+    app.kubernetes.io/part-of: vergedocs-airgap
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: vergedocs-airgap-license
+  namespace: vergedocs-airgap
+  labels:
+    app.kubernetes.io/name: vergedocs-airgap
+    app.kubernetes.io/component: offline-license
+    app.kubernetes.io/part-of: vergedocs-airgap
+type: Opaque
+stringData:
+  # Replace with your signed offline Ed25519 license token from billing@vergedocs.com
+  # Format: vd_airgap_v1.<base64url_canonical_json_payload>.<base64url_ed25519_sig>
+  VERGEDOCS_LICENSE_KEY: "REPLACE_WITH_SIGNED_VD_AIRGAP_V1_LICENSE_TOKEN"
+  # Replace with the VergeDocs Ed25519 public key (PEM or compact base64url 32-byte key)
+  VERGEDOCS_PUBLIC_KEY: "REPLACE_WITH_VERGEDOCS_ED25519_PUBLIC_KEY"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vergedocs-airgap
+  namespace: vergedocs-airgap
+  labels:
+    app.kubernetes.io/name: vergedocs-airgap
+    app.kubernetes.io/component: extraction-engine
+    app.kubernetes.io/part-of: vergedocs-airgap
+    app.kubernetes.io/version: "1.0.0"
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vergedocs-airgap
+      app.kubernetes.io/component: extraction-engine
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: vergedocs-airgap
+        app.kubernetes.io/component: extraction-engine
+        app.kubernetes.io/part-of: vergedocs-airgap
+        app.kubernetes.io/version: "1.0.0"
+      annotations:
+        # Prevent scraping of unintended ports; no metrics endpoint exposes PII
+        prometheus.io/scrape: "false"
+    spec:
+      serviceAccountName: vergedocs-airgap
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      hostNetwork: false
+      hostPID: false
+      hostIPC: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: vergedocs-airgap
+              app.kubernetes.io/component: extraction-engine
+      containers:
+        - name: vergedocs-airgap
+          # Production recommendation: mirror to your private registry and pin by digest:
+          # image: registry.internal.example/vergedocs/airgap:1.0.0@sha256:<verified-digest>
+          image: vergedocs/airgap:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: VERGEDOCS_HOST
+              value: "0.0.0.0"
+            - name: VERGEDOCS_PORT
+              value: "8080"
+            - name: VERGEDOCS_MAX_BYTES
+              value: "104857600"
+            - name: VERGEDOCS_TELEMETRY
+              value: "0"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: VERGEDOCS_EVAL_MODE
+              value: "0"
+            - name: HOME
+              value: "/tmp"
+            - name: VERGEDOCS_LICENSE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vergedocs-airgap-license
+                  key: VERGEDOCS_LICENSE_KEY
+            - name: VERGEDOCS_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vergedocs-airgap-license
+                  key: VERGEDOCS_PUBLIC_KEY
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            privileged: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+              ephemeral-storage: "64Mi"
+            limits:
+              cpu: "2"
+              memory: "2Gi"
+              ephemeral-storage: "256Mi"
+          volumeMounts:
+            - name: tmpfs-scratch
+              mountPath: /tmp
+          startupProbe:
+            httpGet:
+              path: /v1/health
+              port: http
+              scheme: HTTP
+            initialDelaySeconds: 2
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 10
+          readinessProbe:
+            httpGet:
+              path: /v1/health
+              port: http
+              scheme: HTTP
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 3
+            successThreshold: 1
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /v1/health
+              port: http
+              scheme: HTTP
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+      volumes:
+        # RAM-backed tmpfs ensures zero document artifacts ever touch node disks
+        - name: tmpfs-scratch
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vergedocs-airgap
+  namespace: vergedocs-airgap
+  labels:
+    app.kubernetes.io/name: vergedocs-airgap
+    app.kubernetes.io/component: extraction-engine
+    app.kubernetes.io/part-of: vergedocs-airgap
+spec:
+  # ClusterIP only — never expose VergeDocs Airgap to the public internet
+  type: ClusterIP
+  internalTrafficPolicy: Cluster
+  selector:
+    app.kubernetes.io/name: vergedocs-airgap
+    app.kubernetes.io/component: extraction-engine
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vergedocs-airgap-zero-egress
+  namespace: vergedocs-airgap
+  labels:
+    app.kubernetes.io/name: vergedocs-airgap
+    app.kubernetes.io/component: network-isolation
+    app.kubernetes.io/part-of: vergedocs-airgap
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: vergedocs-airgap
+      app.kubernetes.io/component: extraction-engine
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Permit inbound HTTP :8080 strictly from explicitly labeled internal client pods.
+    # To restrict ingress to a single namespace, add `matchLabels` under `namespaceSelector`.
+    - from:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              vergedocs.com/airgap-client: "true"
+      ports:
+        - protocol: TCP
+          port: 8080
+  # Empty egress list denies 100% of outbound network connections (including DNS and internet).
+  # VergeDocs Airgap requires zero outbound connectivity to verify licenses or parse documents.
+  egress: []

@@ -1,3 +1,0 @@
-[console_scripts]
-vergedocs = vergedocs.cli:main
-vergedocs-mcp = vergedocs.mcp_server:main
