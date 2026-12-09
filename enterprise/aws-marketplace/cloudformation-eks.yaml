@@ -1,0 +1,603 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  VergeDocs Airgap — Private-only VPC, KMS-encrypted secrets, and strictly scoped
+  AWS Marketplace Container IAM role for Amazon EKS and Amazon ECS deployments.
+  © 2026 VergeDocs — https://vergedocs.com/airgap/
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: AWS Marketplace Container Configuration
+        Parameters:
+          - MarketplaceImageUri
+          - MarketplaceProductCode
+          - UsageDimension
+          - EnableMarketplaceMetering
+      - Label:
+          default: Private Air-Gapped VPC Network
+        Parameters:
+          - ClusterName
+          - VpcCidr
+          - PrivateSubnet1Cidr
+          - PrivateSubnet2Cidr
+          - EnableVpcEndpoints
+      - Label:
+          default: EKS IRSA & Offline Ed25519 License Secrets
+        Parameters:
+          - EKSClusterOidcProviderArn
+          - EKSClusterOidcProviderUrl
+          - LicenseKeySecretValue
+          - PublicKeySecretValue
+    ParameterLabels:
+      MarketplaceImageUri:
+        default: AWS Marketplace ECR Image URI
+      MarketplaceProductCode:
+        default: AWS Marketplace Product Code
+      UsageDimension:
+        default: Annual Usage Dimension
+      EnableMarketplaceMetering:
+        default: Enable AWS Marketplace Metering (0 = Zero-Egress Offline)
+
+  VergeDocsDeploymentHints:
+    KubernetesEKS:
+      Namespace: vergedocs-airgap
+      PodSecurityStandard: restricted
+      ServiceAccountAnnotation: "eks.amazonaws.com/role-arn: <MarketplaceWorkloadRoleArn>"
+      ContainerSecurityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilitiesDrop:
+          - ALL
+      NetworkPolicyGuidance: >-
+        Apply enterprise/helm/vergedocs-airgap/templates/networkpolicy.yaml with egress: []
+        when EnableMarketplaceMetering=0 (100% zero-egress). When EnableMarketplaceMetering=1,
+        permit egress TCP/443 strictly to VPC PrivateLink endpoint security group.
+    AmazonECS:
+      LaunchType: FARGATE
+      NetworkMode: awsvpc
+      AssignPublicIp: DISABLED
+      Subnets:
+        - PrivateSubnet1
+        - PrivateSubnet2
+      TaskRoleArn: MarketplaceWorkloadRoleArn
+      ExecutionRoleArn: SecretsExecutionRoleArn
+      ReadonlyRootFilesystem: true
+      PortMapping: 8080
+      HealthCheckCommand:
+        - CMD-SHELL
+        - python -c "import urllib.request, sys; r = urllib.request.urlopen('http://127.0.0.1:8080/v1/health', timeout=3); sys.exit(0 if r.status == 200 else 1)"
+
+Parameters:
+  MarketplaceImageUri:
+    Type: String
+    Default: "709825985650.dkr.ecr.us-east-1.amazonaws.com/vergedocs/airgap:1.0.0"
+    AllowedPattern: "^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/[a-z0-9._/-]+(:[A-Za-z0-9._-]+|@sha256:[a-f0-9]{64})$"
+    ConstraintDescription: Must be a valid AWS Marketplace ECR image URI with tag or sha256 digest.
+    Description: AWS Marketplace ECR image URI for VergeDocs Airgap (linux/amd64).
+
+  MarketplaceProductCode:
+    Type: String
+    Default: "REPLACE_WITH_PRODUCT_CODE"
+    Description: AWS Marketplace ProductCode assigned to your VergeDocs Airgap listing.
+
+  UsageDimension:
+    Type: String
+    Default: "airgap_core_annual"
+    AllowedValues:
+      - airgap_core_annual
+      - airgap_regulated_annual
+    Description: AWS Marketplace annual pricing dimension.
+
+  EnableMarketplaceMetering:
+    Type: String
+    Default: "0"
+    AllowedValues:
+      - "0"
+      - "1"
+    Description: >-
+      Keep "0" (default) for strict zero-egress offline operation (--network none / egress: []).
+      Set to "1" only when metering directly via AWS Marketplace Metering API.
+
+  ClusterName:
+    Type: String
+    Default: "vergedocs-airgap-eks"
+    Description: Resource name prefix for VPC, KMS, and EKS/ECS integration resources.
+
+  VpcCidr:
+    Type: String
+    Default: "10.42.0.0/16"
+    AllowedPattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+    Description: CIDR block for the isolated private-only VPC.
+
+  PrivateSubnet1Cidr:
+    Type: String
+    Default: "10.42.1.0/24"
+    AllowedPattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+    Description: CIDR block for isolated private subnet 1 (no IGW, no NAT).
+
+  PrivateSubnet2Cidr:
+    Type: String
+    Default: "10.42.2.0/24"
+    AllowedPattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+    Description: CIDR block for isolated private subnet 2 (no IGW, no NAT).
+
+  EnableVpcEndpoints:
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Provision PrivateLink VPC endpoints (ECR, STS, Logs, SecretsManager, S3) without internet routes.
+
+  EKSClusterOidcProviderArn:
+    Type: String
+    Default: ""
+    Description: Optional EKS OIDC Provider ARN for IRSA (leave blank for ECS Fargate trust policy).
+
+  EKSClusterOidcProviderUrl:
+    Type: String
+    Default: ""
+    Description: Optional EKS OIDC issuer URL without https:// prefix (for example, oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE).
+
+  LicenseKeySecretValue:
+    Type: String
+    NoEcho: true
+    Default: "REPLACE_WITH_SIGNED_VD_AIRGAP_V1_LICENSE_TOKEN"
+    Description: Signed offline Ed25519 license token (vd_airgap_v1.<payload>.<sig>).
+
+  PublicKeySecretValue:
+    Type: String
+    NoEcho: true
+    Default: "REPLACE_WITH_VERGEDOCS_ED25519_PUBLIC_KEY"
+    Description: VergeDocs Ed25519 public verification key (PEM or base64url).
+
+Conditions:
+  HasOidcProvider:
+    Fn::Not:
+      - Fn::Equals:
+          - Ref: EKSClusterOidcProviderArn
+          - ""
+  CreateVpcEndpoints:
+    Fn::Equals:
+      - Ref: EnableVpcEndpoints
+      - "true"
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # 1. Private-Only VPC & Isolated Subnets (Zero IGW, Zero NAT, Zero Public Routes)
+  # ---------------------------------------------------------------------------
+  AirgapVPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock:
+        Ref: VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value:
+            Fn::Sub: "${ClusterName}-airgap-vpc"
+        - Key: Application
+          Value: vergedocs-airgap
+        - Key: Isolation
+          Value: private-only
+
+  PrivateSubnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId:
+        Ref: AirgapVPC
+      CidrBlock:
+        Ref: PrivateSubnet1Cidr
+      AvailabilityZone:
+        Fn::Select:
+          - 0
+          - Fn::GetAZs:
+              Ref: AWS::Region
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value:
+            Fn::Sub: "${ClusterName}-private-1"
+        - Key: kubernetes.io/role/internal-elb
+          Value: "1"
+
+  PrivateSubnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId:
+        Ref: AirgapVPC
+      CidrBlock:
+        Ref: PrivateSubnet2Cidr
+      AvailabilityZone:
+        Fn::Select:
+          - 1
+          - Fn::GetAZs:
+              Ref: AWS::Region
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value:
+            Fn::Sub: "${ClusterName}-private-2"
+        - Key: kubernetes.io/role/internal-elb
+          Value: "1"
+
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId:
+        Ref: AirgapVPC
+      Tags:
+        - Key: Name
+          Value:
+            Fn::Sub: "${ClusterName}-private-rt"
+
+  PrivateSubnet1RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Ref: PrivateSubnet1
+      RouteTableId:
+        Ref: PrivateRouteTable
+
+  PrivateSubnet2RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Ref: PrivateSubnet2
+      RouteTableId:
+        Ref: PrivateRouteTable
+
+  WorkloadSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: VergeDocs Airgap private-only workload security group
+      VpcId:
+        Ref: AirgapVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          CidrIp:
+            Ref: VpcCidr
+          Description: Allow internal VPC callers to VergeDocs Airgap HTTP port 8080
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp:
+            Ref: VpcCidr
+          Description: Restrict outbound HTTPS strictly to VPC-internal PrivateLink endpoints
+      Tags:
+        - Key: Name
+          Value:
+            Fn::Sub: "${ClusterName}-workload-sg"
+
+  VpcEndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: PrivateLink VPC endpoint security group (VPC-internal HTTPS only)
+      VpcId:
+        Ref: AirgapVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp:
+            Ref: VpcCidr
+          Description: Allow HTTPS from VPC workloads to AWS PrivateLink endpoints
+      Tags:
+        - Key: Name
+          Value:
+            Fn::Sub: "${ClusterName}-vpce-sg"
+
+  EcrApiVpcEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateVpcEndpoints
+    Properties:
+      VpcId:
+        Ref: AirgapVPC
+      ServiceName:
+        Fn::Sub: "com.amazonaws.${AWS::Region}.ecr.api"
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds:
+        - Ref: PrivateSubnet1
+        - Ref: PrivateSubnet2
+      SecurityGroupIds:
+        - Ref: VpcEndpointSecurityGroup
+
+  EcrDkrVpcEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateVpcEndpoints
+    Properties:
+      VpcId:
+        Ref: AirgapVPC
+      ServiceName:
+        Fn::Sub: "com.amazonaws.${AWS::Region}.ecr.dkr"
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds:
+        - Ref: PrivateSubnet1
+        - Ref: PrivateSubnet2
+      SecurityGroupIds:
+        - Ref: VpcEndpointSecurityGroup
+
+  StsVpcEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateVpcEndpoints
+    Properties:
+      VpcId:
+        Ref: AirgapVPC
+      ServiceName:
+        Fn::Sub: "com.amazonaws.${AWS::Region}.sts"
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds:
+        - Ref: PrivateSubnet1
+        - Ref: PrivateSubnet2
+      SecurityGroupIds:
+        - Ref: VpcEndpointSecurityGroup
+
+  SecretsManagerVpcEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateVpcEndpoints
+    Properties:
+      VpcId:
+        Ref: AirgapVPC
+      ServiceName:
+        Fn::Sub: "com.amazonaws.${AWS::Region}.secretsmanager"
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds:
+        - Ref: PrivateSubnet1
+        - Ref: PrivateSubnet2
+      SecurityGroupIds:
+        - Ref: VpcEndpointSecurityGroup
+
+  S3GatewayVpcEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateVpcEndpoints
+    Properties:
+      VpcId:
+        Ref: AirgapVPC
+      ServiceName:
+        Fn::Sub: "com.amazonaws.${AWS::Region}.s3"
+      VpcEndpointType: Gateway
+      RouteTableIds:
+        - Ref: PrivateRouteTable
+
+  # ---------------------------------------------------------------------------
+  # 2. Customer-Managed KMS Key & KMS-Encrypted License/Marketplace Secrets
+  # ---------------------------------------------------------------------------
+  AirgapKmsKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description:
+        Fn::Sub: "${ClusterName} CMK encrypting VergeDocs Airgap Secrets Manager credentials"
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnableRootAccountAdministration
+            Effect: Allow
+            Principal:
+              AWS:
+                Fn::Sub: "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+            Action: "kms:*"
+            Resource: "*"
+          - Sid: AllowSecretsManagerAndLogsEncryption
+            Effect: Allow
+            Principal:
+              Service:
+                - secretsmanager.amazonaws.com
+                - Fn::Sub: "logs.${AWS::Region}.amazonaws.com"
+            Action:
+              - "kms:Encrypt"
+              - "kms:Decrypt"
+              - "kms:ReEncrypt*"
+              - "kms:GenerateDataKey*"
+              - "kms:DescribeKey"
+            Resource: "*"
+      Tags:
+        - Key: Application
+          Value: vergedocs-airgap
+
+  AirgapKmsAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName:
+        Fn::Sub: "alias/${ClusterName}-airgap"
+      TargetKeyId:
+        Ref: AirgapKmsKey
+
+  AirgapLicenseSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name:
+        Fn::Sub: "${ClusterName}/vergedocs-airgap/license"
+      Description: KMS-encrypted offline Ed25519 license and optional AWS Marketplace config
+      KmsKeyId:
+        Ref: AirgapKmsKey
+      SecretString:
+        Fn::Sub:
+          - '{"VERGEDOCS_LICENSE_KEY":"${LicKey}","VERGEDOCS_PUBLIC_KEY":"${PubKey}","AWS_MARKETPLACE_PRODUCT_CODE":"${ProdCode}","AWS_MARKETPLACE_USAGE_DIMENSION":"${UsageDim}","AWS_MARKETPLACE_METERING":"${MeterFlag}"}'
+          - LicKey:
+              Ref: LicenseKeySecretValue
+            PubKey:
+              Ref: PublicKeySecretValue
+            ProdCode:
+              Ref: MarketplaceProductCode
+            UsageDim:
+              Ref: UsageDimension
+            MeterFlag:
+              Ref: EnableMarketplaceMetering
+      Tags:
+        - Key: Application
+          Value: vergedocs-airgap
+
+  # ---------------------------------------------------------------------------
+  # 3. Scoped IAM Roles (Runtime Role Strictly Scoped to Marketplace Metering)
+  # ---------------------------------------------------------------------------
+  MarketplaceWorkloadRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName:
+        Fn::Sub: "${ClusterName}-marketplace-metering-role"
+      Description: >-
+        Runtime IAM role for VergeDocs Airgap strictly scoped to AWS Marketplace
+        RegisterUsage and MeterUsage permissions only.
+      AssumeRolePolicyDocument:
+        Fn::If:
+          - HasOidcProvider
+          - Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Principal:
+                  Federated:
+                    Ref: EKSClusterOidcProviderArn
+                Action: "sts:AssumeRoleWithWebIdentity"
+                Condition:
+                  StringEquals:
+                    Fn::Sub:
+                      - '{"${OidcUrl}:sub":"system:serviceaccount:vergedocs-airgap:vergedocs-airgap","${OidcUrl}:aud":"sts.amazonaws.com"}'
+                      - OidcUrl:
+                          Ref: EKSClusterOidcProviderUrl
+          - Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Principal:
+                  Service:
+                    - ecs-tasks.amazonaws.com
+                Action: "sts:AssumeRole"
+      Policies:
+        - PolicyName: AwsMarketplaceMeteringOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: AllowAwsMarketplaceContainerMeteringOnly
+                Effect: Allow
+                Action:
+                  - "aws-marketplace:RegisterUsage"
+                  - "aws-marketplace:MeterUsage"
+                Resource: "*"
+      Tags:
+        - Key: Application
+          Value: vergedocs-airgap
+
+  SecretsExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName:
+        Fn::Sub: "${ClusterName}-secrets-execution-role"
+      Description: Execution role for ECS/EKS secret injection and private ECR image pulls
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - ecs-tasks.amazonaws.com
+            Action: "sts:AssumeRole"
+      Policies:
+        - PolicyName: ReadEncryptedAirgapSecrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadAirgapLicenseSecret
+                Effect: Allow
+                Action:
+                  - "secretsmanager:GetSecretValue"
+                Resource:
+                  Ref: AirgapLicenseSecret
+              - Sid: DecryptAirgapKmsKey
+                Effect: Allow
+                Action:
+                  - "kms:Decrypt"
+                Resource:
+                  Fn::GetAtt:
+                    - AirgapKmsKey
+                    - Arn
+              - Sid: PullMarketplaceEcrImage
+                Effect: Allow
+                Action:
+                  - "ecr:GetAuthorizationToken"
+                  - "ecr:BatchCheckLayerAvailability"
+                  - "ecr:GetDownloadUrlForLayer"
+                  - "ecr:BatchGetImage"
+                Resource: "*"
+      Tags:
+        - Key: Application
+          Value: vergedocs-airgap
+
+Outputs:
+  VpcId:
+    Description: Isolated private-only VPC ID (zero IGW, zero NAT)
+    Value:
+      Ref: AirgapVPC
+
+  PrivateSubnetIds:
+    Description: Comma-separated private subnet IDs for EKS node groups or ECS Fargate tasks
+    Value:
+      Fn::Join:
+        - ","
+        - - Ref: PrivateSubnet1
+          - Ref: PrivateSubnet2
+
+  WorkloadSecurityGroupId:
+    Description: Security group allowing internal VPC TCP/8080 and PrivateLink-only egress
+    Value:
+      Ref: WorkloadSecurityGroup
+
+  KmsKeyArn:
+    Description: Customer-managed KMS CMK ARN encrypting VergeDocs Airgap secrets
+    Value:
+      Fn::GetAtt:
+        - AirgapKmsKey
+        - Arn
+
+  LicenseSecretArn:
+    Description: KMS-encrypted Secrets Manager ARN containing Ed25519 license & Marketplace config
+    Value:
+      Ref: AirgapLicenseSecret
+
+  MarketplaceWorkloadRoleArn:
+    Description: Runtime IAM role ARN strictly scoped to aws-marketplace:RegisterUsage and MeterUsage
+    Value:
+      Fn::GetAtt:
+        - MarketplaceWorkloadRole
+        - Arn
+
+  SecretsExecutionRoleArn:
+    Description: Execution IAM role ARN for secret retrieval and private ECR pulls
+    Value:
+      Fn::GetAtt:
+        - SecretsExecutionRole
+        - Arn
+
+  MarketplaceImageUri:
+    Description: Configured AWS Marketplace ECR container image URI
+    Value:
+      Ref: MarketplaceImageUri
+
+  KubernetesDeploymentHint:
+    Description: EKS Helm install command using IRSA role and private-only defaults
+    Value:
+      Fn::Sub: >-
+        helm upgrade --install vergedocs-airgap ./enterprise/helm/vergedocs-airgap
+        --namespace vergedocs-airgap --create-namespace
+        --set serviceAccount.annotations."eks\.amazonaws\.com/role-arn"=${MarketplaceWorkloadRole.Arn}
+        --set image.repository=${MarketplaceImageUri}
+
+  EcsTaskDefinitionHint:
+    Description: ECS Fargate awsvpc guidance (assignPublicIp=DISABLED, readonlyRootFilesystem=true)
+    Value:
+      Fn::Sub: >-
+        Use taskRoleArn=${MarketplaceWorkloadRole.Arn},
+        executionRoleArn=${SecretsExecutionRole.Arn},
+        image=${MarketplaceImageUri}, port=8080,
+        subnets=[${PrivateSubnet1},${PrivateSubnet2}], assignPublicIp=DISABLED

@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.0",
+  "product_title": "VergeDocs Airgap",
+  "product_subtitle": "Zero-Egress Self-Hosted Legacy Document Extraction Engine for RAG & ETL",
+  "product_code_placeholder": "REPLACE_WITH_AWS_MARKETPLACE_PRODUCT_CODE",
+  "version": "1.0.0",
+  "vendor": "VergeDocs",
+  "copyright": "© 2026 VergeDocs",
+  "support_email": "support@vergedocs.com",
+  "product_url": "https://vergedocs.com/airgap/",
+  "documentation_url": "https://vergedocs.com/docs/",
+  "architecture": "x86_64/linux",
+  "container_platform": "linux/amd64",
+  "supported_formats_count": 19,
+  "supported_formats": [
+    ".csv",
+    ".docx",
+    ".eml",
+    ".fire",
+    ".mbox",
+    ".odp",
+    ".ods",
+    ".odt",
+    ".rtf",
+    ".vsdx",
+    ".xer",
+    ".xlsx",
+    ".xps",
+    ".accdb",
+    ".mdb",
+    ".mpp",
+    ".pst",
+    ".pub",
+    ".wpd"
+  ],
+  "categories": [
+    "Data Analytics & ETL",
+    "AI & Machine Learning Data Preparation",
+    "Document Processing & Compliance"
+  ],
+  "pricing_model": "Contract with Consumption (Annual VPC Subscription)",
+  "pricing_dimensions": {
+    "airgap_core_annual": {
+      "dimension_key": "airgap_core_annual",
+      "display_name": "Standard VPC (Annual)",
+      "annual_price_usd": 12000,
+      "price_display": "$12000/yr",
+      "billing_period": "annual",
+      "max_cores": 8,
+      "description": "Up to 8 vCPU cores across production and staging clusters, all 19 supported document formats, offline Ed25519 licensing, unlimited document volume, and 100 MiB max payload per request."
+    },
+    "airgap_regulated_annual": {
+      "dimension_key": "airgap_regulated_annual",
+      "display_name": "Enterprise Unlimited / Regulated (Annual)",
+      "annual_price_usd": 25000,
+      "price_display": "$25000/yr",
+      "billing_period": "annual",
+      "max_cores": "unlimited",
+      "description": "Unlimited vCPU cores and cluster replicas for GovCloud, HIPAA, Legal, and disconnected enclaves, multi-environment offline Ed25519 keys, signed OCI tarball + CycloneDX 1.5 SBOM, and priority vulnerability SLAs."
+    }
+  },
+  "security_highlights": {
+    "trust_center_url": "https://vergedocs.com/security/",
+    "summary": "Zero-egress, zero-retention self-hosted container running inside customer-controlled private VPCs with non-root UID 10001 execution, read-only root filesystem, and optional AWS Marketplace metering defaulting to OFF.",
+    "controls": [
+      "Strict zero-egress architecture (Kubernetes NetworkPolicy egress: [] / Docker --network none)",
+      "In-memory io.BytesIO native parsing with ephemeral RAM-backed tmpfs for optional CLI adapters",
+      "Non-root container execution (UID/GID 10001), readOnlyRootFilesystem: true, capabilities.drop: [ALL]",
+      "Offline RFC 8032 Ed25519 license verification with zero filename, payload, or PII logging",
+      "Optional AWS Marketplace metering strictly gated behind AWS_MARKETPLACE_METERING=1 (defaults to 0)",
+      "Deterministic CycloneDX 1.5 SBOM included in enterprise/sbom/vergedocs-airgap-sbom.cdx.json"
+    ]
+  },
+  "container_delivery": {
+    "ecr_registry": "709825985650.dkr.ecr.us-east-1.amazonaws.com",
+    "ecr_repository_placeholder": "REPLACE_WITH_AWS_MARKETPLACE_ECR_REPO",
+    "image_tag": "1.0.0",
+    "delivery_options": [
+      "Amazon EKS (Helm Chart: enterprise/helm/vergedocs-airgap)",
+      "Amazon EKS / Amazon ECS (CloudFormation: enterprise/aws-marketplace/cloudformation-eks.yaml)",
+      "Self-Managed Air-Gapped Kubernetes & Docker"
+    ]
+  }
+}
