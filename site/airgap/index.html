@@ -19,6 +19,7 @@
       <nav aria-label="Primary">
         <ul class="vd-nav-links">
           <li><a href="/airgap/" aria-current="page">Airgap VPC</a></li>
+          <li><a href="/benchmarks/">Benchmarks</a></li>
           <li><a href="/pricing/">Pricing</a></li>
           <li><a href="/tools/scan-relay/">Scan Relay</a></li>
           <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
@@ -27,7 +28,7 @@
       </nav>
       <div class="vd-nav-actions">
         <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="#airgap-pricing">Compare Tiers</a>
-        <a class="vd-btn vd-btn--primary vd-btn--sm" href="mailto:billing@vergedocs.com?subject=VergeDocs%20Airgap%20Evaluation%20Request">Request Evaluation</a>
+        <button type="button" class="vd-btn vd-btn--primary vd-btn--sm" data-checkout-slot="airgap-eval-request" data-product-name="VergeDocs Airgap VPC Evaluation" data-product-price="Offline Eval Key">Request Evaluation</button>
       </div>
       <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -39,6 +40,7 @@
       <ul>
         <li><a href="/">Home</a></li>
         <li><a href="/airgap/" aria-current="page">Airgap VPC</a></li>
+        <li><a href="/benchmarks/">Benchmarks</a></li>
         <li><a href="/pricing/">Pricing</a></li>
         <li><a href="/tools/scan-relay/">Scan Relay</a></li>
         <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
@@ -59,7 +61,7 @@
           </p>
           <div class="vd-btn-row">
             <a class="vd-btn vd-btn--primary" href="#airgap-pricing">View Annual Licensing</a>
-            <a class="vd-btn vd-btn--outline-light" href="mailto:billing@vergedocs.com?subject=VergeDocs%20Airgap%20Evaluation%20Key%20%2F%20PO%20Request">Request Evaluation / PO</a>
+            <button type="button" class="vd-btn vd-btn--outline-light" data-checkout-slot="airgap-eval-request" data-product-name="VergeDocs Airgap VPC Evaluation" data-product-price="Offline Eval Key">Request Evaluation / PO</button>
           </div>
           <div class="vd-hero-meta">
             <span><strong>Image:</strong> <code>vergedocs/airgap</code></span>
@@ -214,7 +216,7 @@ curl -s -X POST http://localhost:8080/v1/parse \
           <span class="vd-eyebrow">Annual VPC Licensing</span>
           <h2 class="vd-h2">Predictable annual licensing with PO &amp; W-9 support.</h2>
           <p class="vd-lead">
-            No per-page metering, no usage reporting back to VergeDocs, and direct invoicing from Taurus Silver LLC.
+            No per-page metering, no usage reporting back to VergeDocs, and direct annual invoicing from VergeDocs.
           </p>
         </div>
 
@@ -284,6 +286,7 @@ curl -s -X POST http://localhost:8080/v1/parse \
           <ul>
             <li><a href="/pricing/#cloud">Cloud API + MCP</a></li>
             <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/benchmarks/">Benchmarks</a></li>
             <li><a href="/pricing/#suite">VergeDocs Suite</a></li>
             <li><a href="/pricing/">All Pricing</a></li>
           </ul>
@@ -307,7 +310,7 @@ curl -s -X POST http://localhost:8080/v1/parse \
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 Taurus Silver LLC &middot; DBA VergeDocs. All rights reserved.</span>
+        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
         <span>vergedocs.com &middot; docker run vergedocs/airgap</span>
       </div>
     </div>

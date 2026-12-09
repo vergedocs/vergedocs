@@ -4,6 +4,9 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>VergeDocs — Public Parser Accuracy &amp; Latency Benchmark Report</title>
+<meta name="description" content="Reproducible local accuracy and latency benchmarks for VergeDocs native enterprise parsers across Primavera P6, Visio, ODS, RTF, IRS FIRE 1099, and EML." />
+<link rel="canonical" href="https://vergedocs.com/benchmarks/" />
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
 <style>
   :root {
     --vd-pine: #081B14;
@@ -26,7 +29,45 @@
     color: var(--vd-ink);
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
   }
+  .top-nav {
+    background: #06140F;
+    border-bottom: 1px solid rgba(212, 220, 224, 0.14);
+    padding: 12px 24px;
+  }
+  .top-nav-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+  }
+  .top-nav-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--vd-emerald);
+    text-decoration: none;
+    font-size: 0.88rem;
+    font-weight: 600;
+  }
+  .top-nav-back:hover { text-decoration: underline; }
+  .top-nav-links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 18px;
+  }
+  .top-nav-links a {
+    color: var(--vd-silver);
+    text-decoration: none;
+    font-size: 0.86rem;
+    font-weight: 500;
+  }
+  .top-nav-links a:hover { color: var(--vd-emerald); }
   code {
     font-family: var(--vd-font-mono);
     font-size: 0.88em;
@@ -303,7 +344,7 @@
   /* Audit Cards */
   .audit-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
     gap: 16px;
   }
   .audit-card {
@@ -372,16 +413,27 @@
 </style>
 </head>
 <body>
+  <nav class="top-nav" aria-label="Site navigation">
+    <div class="top-nav-inner">
+      <a class="top-nav-back" href="/">&larr; Back to VergeDocs</a>
+      <div class="top-nav-links">
+        <a href="/">Home</a>
+        <a href="/airgap/">Airgap VPC</a>
+        <a href="/pricing/">Pricing</a>
+        <a href="/tools/scan-relay/">Migration Tools</a>
+      </div>
+    </div>
+  </nav>
   <header class="hero">
     <div class="container">
       <div class="brand-bar">
-        <div class="brand-lockup">
+        <a class="brand-lockup" href="/">
           <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 28 28" fill="none" aria-hidden="true">
             <path d="M4 6L14 23L24 6H19.4L14 15.6L8.6 6H4Z" fill="#D4DCE0"/>
             <polygon points="14,3 17.5,9 10.5,9" fill="#34D399"/>
           </svg>
           <span class="brand-name">VergeDocs</span>
-        </div>
+        </a>
         <span class="brand-tag">PUBLIC BENCHMARK · SYNTHETIC ENTERPRISE CORPUS</span>
       </div>
 
@@ -797,7 +849,7 @@
   </main>
 
   <footer>
-    &copy; 2026 Taurus Silver LLC (DBA VergeDocs) &middot; vergedocs.com &middot; api.vergedocs.com &middot; support@vergedocs.com &middot; github.com/vergedocs
+    &copy; 2026 VergeDocs &middot; <a href="/" style="color:inherit;text-decoration:underline;">Home</a> &middot; <a href="/airgap/" style="color:inherit;text-decoration:underline;">Airgap VPC</a> &middot; <a href="/pricing/" style="color:inherit;text-decoration:underline;">Pricing</a> &middot; <a href="/privacy/" style="color:inherit;text-decoration:underline;">Privacy</a> &middot; <a href="/terms/" style="color:inherit;text-decoration:underline;">Terms</a> &middot; <a href="mailto:support@vergedocs.com" style="color:inherit;text-decoration:underline;">support@vergedocs.com</a>
   </footer>
 </body>
 </html>

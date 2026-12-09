@@ -1,0 +1,9 @@
+# VergeDocs Cloudflare Pages Redirects
+
+https://www.vergedocs.com/* https://vergedocs.com/:splat 301
+/benchmark /benchmarks/ 301
+/benchmark/* /benchmarks/ 301
+/scan-relay /tools/scan-relay/ 301
+/publisher-rescue /tools/publisher-rescue/ 301
+/1099-converter /tools/1099-converter/ 301
+/1099 /tools/1099-converter/ 301

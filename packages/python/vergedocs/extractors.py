@@ -1,0 +1,2145 @@
+"""VergeDocs — Deterministic, Zero-Dependency Document Extraction Engine.
+
+Open-core MIT local extractors producing structured, RAG-ready Markdown, tables,
+metadata, and deterministic section-aware chunks strictly in memory.
+
+Supported built-in local formats (13):
+    .xer, .vsdx, .ods, .odt, .odp, .rtf, IRS FIRE 1099 (.fire/.txt),
+    .eml, .mbox, .docx, .xlsx, .csv (.tsv), .xps (.oxps)
+
+Enterprise binary formats (.mpp, .pub, .mdb, .accdb, .wpd, .pst) are available
+via VergeDocs Cloud API (https://api.vergedocs.com) or VergeDocs Airgap
+self-hosted VPC Docker (https://vergedocs.com/airgap/).
+
+Copyright (c) 2026 VergeDocs — https://vergedocs.com
+"""
+
+from __future__ import annotations
+
+import csv
+import email
+import email.policy
+import hashlib
+import html
+import io
+import re
+import time
+import xml.etree.ElementTree as ET
+import zipfile
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+from os import PathLike
+from typing import Any, Callable
+
+# ---------------------------------------------------------------------------
+# Exceptions
+# ---------------------------------------------------------------------------
+
+
+class ExtractionError(Exception):
+    """Base error for extraction failures."""
+
+    def __init__(self, code: str, message: str, status_code: int = 422, details: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+        self.details = details or {}
+
+
+class UnsupportedFormatError(ExtractionError):
+    """Raised when an input format is not recognized or unsupported."""
+
+    def __init__(self, format_hint: str) -> None:
+        super().__init__(
+            code="unsupported_format",
+            message=f"Unsupported document format: '{format_hint}'. Run `vergedocs formats` to see supported local and enterprise formats.",
+            status_code=415,
+            details={"format": format_hint},
+        )
+
+
+
+# ---------------------------------------------------------------------------
+# Shared Utilities (Markdown, Chunking, XML, Safe Decoding)
+# ---------------------------------------------------------------------------
+
+
+def _decode_text(data: bytes) -> str:
+    for enc in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
+        try:
+            return data.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("utf-8", errors="replace")
+
+
+def _local_name(tag: str) -> str:
+    if "}" in tag:
+        return tag.rsplit("}", 1)[1]
+    return tag
+
+
+def _md_escape_cell(value: Any) -> str:
+    text = "" if value is None else str(value)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text.replace("|", "\\|")
+
+
+def _render_markdown_table(columns: list[str], rows: list[list[Any]], max_rows: int | None = None) -> str:
+    if not columns:
+        return ""
+    header = "| " + " | ".join(_md_escape_cell(c) for c in columns) + " |"
+    sep = "| " + " | ".join("---" for _ in columns) + " |"
+    lines = [header, sep]
+    display_rows = rows if max_rows is None else rows[:max_rows]
+    col_count = len(columns)
+    for row in display_rows:
+        padded = list(row[:col_count]) + [""] * max(0, col_count - len(row))
+        lines.append("| " + " | ".join(_md_escape_cell(v) for v in padded) + " |")
+    if max_rows is not None and len(rows) > max_rows:
+        lines.append(f"\n*({len(rows) - max_rows} additional rows omitted from Markdown preview; full data in `tables`.)*")
+    return "\n".join(lines)
+
+
+def _strip_html(raw_html: str) -> str:
+    cleaned = re.sub(r"(?is)<(script|style).*?>.*?</\1>", "", raw_html)
+    cleaned = re.sub(r"(?i)<br\s*/?>", "\n", cleaned)
+    cleaned = re.sub(r"(?i)</(p|div|li|tr|h[1-6])>", "\n", cleaned)
+    cleaned = re.sub(r"<[^>]+>", "", cleaned)
+    cleaned = html.unescape(cleaned)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
+
+
+def build_chunks(markdown: str, chunk_size: int = 1500) -> list[dict[str, Any]]:
+    """Deterministically split Markdown into section-aware RAG chunks."""
+    chunk_size = max(200, int(chunk_size))
+    text = markdown.strip()
+    if not text:
+        return []
+
+    sections: list[tuple[str, str]] = []
+    current_heading = "Document"
+    current_lines: list[str] = []
+
+    for line in text.splitlines():
+        m = re.match(r"^(#{1,4})\s+(.*)$", line)
+        if m:
+            if current_lines:
+                body = "\n".join(current_lines).strip()
+                if body:
+                    sections.append((current_heading, body))
+            current_heading = m.group(2).strip()
+            current_lines = [line]
+        else:
+            current_lines.append(line)
+
+    if current_lines:
+        body = "\n".join(current_lines).strip()
+        if body:
+            sections.append((current_heading, body))
+
+    chunks: list[dict[str, Any]] = []
+    idx = 0
+    for section_title, body in sections:
+        if len(body) <= chunk_size:
+            chunks.append(
+                {
+                    "id": f"chunk_{idx + 1:04d}",
+                    "index": idx,
+                    "section": section_title,
+                    "text": body,
+                    "char_count": len(body),
+                }
+            )
+            idx += 1
+            continue
+
+        # Split oversized sections cleanly along paragraph or line boundaries
+        blocks = body.split("\n\n")
+        buf: list[str] = []
+        buf_len = 0
+        for block in blocks:
+            block_len = len(block)
+            if buf and buf_len + block_len + 2 > chunk_size:
+                chunk_text = "\n\n".join(buf).strip()
+                chunks.append(
+                    {
+                        "id": f"chunk_{idx + 1:04d}",
+                        "index": idx,
+                        "section": section_title,
+                        "text": chunk_text,
+                        "char_count": len(chunk_text),
+                    }
+                )
+                idx += 1
+                buf = []
+                buf_len = 0
+
+            if block_len > chunk_size:
+                # Hard line split for very long single tables/paragraphs
+                lines = block.splitlines()
+                line_buf: list[str] = []
+                line_len = 0
+                for ln in lines:
+                    if line_buf and line_len + len(ln) + 1 > chunk_size:
+                        chunk_text = "\n".join(line_buf).strip()
+                        chunks.append(
+                            {
+                                "id": f"chunk_{idx + 1:04d}",
+                                "index": idx,
+                                "section": section_title,
+                                "text": chunk_text,
+                                "char_count": len(chunk_text),
+                            }
+                        )
+                        idx += 1
+                        line_buf = [ln]
+                        line_len = len(ln)
+                    else:
+                        line_buf.append(ln)
+                        line_len += len(ln) + 1
+                if line_buf:
+                    buf.append("\n".join(line_buf))
+                    buf_len += sum(len(x) + 1 for x in line_buf)
+            else:
+                buf.append(block)
+                buf_len += block_len + 2
+
+        if buf:
+            chunk_text = "\n\n".join(buf).strip()
+            if chunk_text:
+                chunks.append(
+                    {
+                        "id": f"chunk_{idx + 1:04d}",
+                        "index": idx,
+                        "section": section_title,
+                        "text": chunk_text,
+                        "char_count": len(chunk_text),
+                    }
+                )
+                idx += 1
+
+    return chunks
+
+
+def _open_zip(data: bytes, fmt: str) -> zipfile.ZipFile:
+    try:
+        return zipfile.ZipFile(io.BytesIO(data), "r")
+    except zipfile.BadZipFile as exc:
+        raise ExtractionError("invalid_archive", f"Invalid {fmt.upper()} container archive.") from exc
+
+
+# ---------------------------------------------------------------------------
+# 1. Primavera P6 .xer Extractor
+# ---------------------------------------------------------------------------
+
+
+def extract_xer(data: bytes, **_: Any) -> dict[str, Any]:
+    """Parse Primavera P6 .xer (%T/%F/%R) schedules into structured tables & Markdown."""
+    text = _decode_text(data)
+    lines = text.splitlines()
+
+    header_info: dict[str, Any] = {}
+    tables_raw: dict[str, tuple[list[str], list[dict[str, str]]]] = {}
+    current_table: str | None = None
+    current_fields: list[str] = []
+
+    for raw_line in lines:
+        if not raw_line:
+            continue
+        if raw_line.startswith("ERMHDR"):
+            parts = raw_line.split("\t")
+            header_info = {
+                "version": parts[1] if len(parts) > 1 else "",
+                "export_date": parts[2] if len(parts) > 2 else "",
+                "currency": parts[7] if len(parts) > 7 else "",
+            }
+        elif raw_line.startswith("%T\t"):
+            current_table = raw_line.split("\t", 1)[1].strip()
+            current_fields = []
+            tables_raw.setdefault(current_table, ([], []))
+        elif raw_line.startswith("%F\t") and current_table:
+            current_fields = [f.strip() for f in raw_line.split("\t")[1:]]
+            tables_raw[current_table] = (current_fields, tables_raw[current_table][1])
+        elif raw_line.startswith("%R\t") and current_table and current_fields:
+            vals = raw_line.split("\t")[1:]
+            padded = vals + [""] * max(0, len(current_fields) - len(vals))
+            row_dict = {current_fields[i]: padded[i] for i in range(len(current_fields))}
+            tables_raw[current_table][1].append(row_dict)
+        elif raw_line.startswith("%E"):
+            break
+
+    if not tables_raw:
+        raise ExtractionError("parse_error", "No valid Primavera P6 %T/%F/%R tables found in XER input.")
+
+    projects = tables_raw.get("PROJECT", ([], []))[1]
+    wbs_rows = tables_raw.get("PROJWBS", ([], []))[1]
+    tasks = tables_raw.get("TASK", ([], []))[1]
+    preds = tables_raw.get("TASKPRED", ([], []))[1]
+
+    # Build WBS path lookup
+    wbs_by_id = {r.get("wbs_id", ""): r for r in wbs_rows if r.get("wbs_id")}
+
+    def _wbs_path(wbs_id: str) -> str:
+        chain: list[str] = []
+        seen: set[str] = set()
+        curr = wbs_id
+        while curr and curr in wbs_by_id and curr not in seen:
+            seen.add(curr)
+            node = wbs_by_id[curr]
+            label = node.get("wbs_short_name") or node.get("wbs_name") or curr
+            chain.append(label)
+            curr = node.get("parent_wbs_id", "")
+        return " / ".join(reversed(chain))
+
+    task_by_id = {t.get("task_id", ""): t for t in tasks if t.get("task_id")}
+
+    structured_tables: list[dict[str, Any]] = []
+    md_parts: list[str] = ["# Primavera P6 Schedule (XER)"]
+
+    if header_info:
+        meta_line = ", ".join(f"**{k}**: {v}" for k, v in header_info.items() if v)
+        if meta_line:
+            md_parts.append(meta_line)
+
+    # PROJECT table
+    if projects:
+        proj_cols = ["proj_id", "proj_short_name", "plan_start_date", "plan_end_date", "last_recalc_date"]
+        proj_rows = [[p.get(c, "") for c in proj_cols] for p in projects]
+        structured_tables.append({"name": "PROJECT", "columns": proj_cols, "rows": proj_rows})
+        md_parts.append("## Projects\n\n" + _render_markdown_table(proj_cols, proj_rows))
+
+    # PROJWBS table
+    if wbs_rows:
+        wbs_cols = ["wbs_id", "wbs_short_name", "wbs_name", "parent_wbs_id", "wbs_path"]
+        wbs_table_rows = [
+            [
+                w.get("wbs_id", ""),
+                w.get("wbs_short_name", ""),
+                w.get("wbs_name", ""),
+                w.get("parent_wbs_id", ""),
+                _wbs_path(w.get("wbs_id", "")),
+            ]
+            for w in wbs_rows
+        ]
+        structured_tables.append({"name": "PROJWBS", "columns": wbs_cols, "rows": wbs_table_rows})
+        md_parts.append("## Work Breakdown Structure (PROJWBS)\n\n" + _render_markdown_table(wbs_cols, wbs_table_rows))
+
+    # TASK table
+    if tasks:
+        task_cols = [
+            "task_code",
+            "task_name",
+            "wbs_path",
+            "status_code",
+            "target_drtn_hr_cnt",
+            "early_start_date",
+            "early_end_date",
+            "total_float_hr_cnt",
+        ]
+        task_table_rows = [
+            [
+                t.get("task_code", t.get("task_id", "")),
+                t.get("task_name", ""),
+                _wbs_path(t.get("wbs_id", "")),
+                t.get("status_code", ""),
+                t.get("target_drtn_hr_cnt", ""),
+                t.get("early_start_date", t.get("target_start_date", "")),
+                t.get("early_end_date", t.get("target_end_date", "")),
+                t.get("total_float_hr_cnt", ""),
+            ]
+            for t in tasks
+        ]
+        structured_tables.append({"name": "TASK", "columns": task_cols, "rows": task_table_rows})
+        md_parts.append("## Activities (TASK)\n\n" + _render_markdown_table(task_cols, task_table_rows))
+
+    # TASKPRED table
+    if preds:
+        pred_cols = ["pred_task_code", "task_code", "pred_type", "lag_hr_cnt"]
+        pred_table_rows = [
+            [
+                task_by_id.get(p.get("pred_task_id", ""), {}).get("task_code", p.get("pred_task_id", "")),
+                task_by_id.get(p.get("task_id", ""), {}).get("task_code", p.get("task_id", "")),
+                p.get("pred_type", ""),
+                p.get("lag_hr_cnt", "0"),
+            ]
+            for p in preds
+        ]
+        structured_tables.append({"name": "TASKPRED", "columns": pred_cols, "rows": pred_table_rows})
+        md_parts.append("## Predecessor Relationships (TASKPRED)\n\n" + _render_markdown_table(pred_cols, pred_table_rows))
+
+    return {
+        "metadata": {
+            "header": header_info,
+            "tables_discovered": {name: len(rows) for name, (_, rows) in tables_raw.items()},
+            "project_count": len(projects),
+            "wbs_count": len(wbs_rows),
+            "task_count": len(tasks),
+            "predecessor_count": len(preds),
+        },
+        "tables": structured_tables,
+        "markdown": "\n\n".join(md_parts),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 2. Microsoft Visio .vsdx Extractor
+# ---------------------------------------------------------------------------
+
+
+def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
+    """Parse Microsoft Visio .vsdx OPC XML packages into pages, shapes, connectors, and Markdown."""
+    with _open_zip(data, "vsdx") as zf:
+        names = set(zf.namelist())
+
+        # Discover pages from visio/pages/pages.xml + rels if present
+        page_entries: list[tuple[str, str, str]] = []  # (page_id, page_name, target_zip_path)
+        rels_map: dict[str, str] = {}
+        rels_path = "visio/pages/_rels/pages.xml.rels"
+        if rels_path in names:
+            rels_root = ET.fromstring(zf.read(rels_path))
+            for rel in rels_root:
+                if _local_name(rel.tag) == "Relationship":
+                    rid = rel.attrib.get("Id", "")
+                    target = rel.attrib.get("Target", "").lstrip("/")
+                    if not target.startswith("visio/"):
+                        target = f"visio/pages/{target}"
+                    rels_map[rid] = target
+
+        if "visio/pages/pages.xml" in names:
+            pages_root = ET.fromstring(zf.read("visio/pages/pages.xml"))
+            for elem in pages_root.iter():
+                if _local_name(elem.tag) == "Page":
+                    pid = elem.attrib.get("ID", "")
+                    pname = elem.attrib.get("Name", "") or elem.attrib.get("NameU", "") or f"Page-{pid}"
+                    target = ""
+                    for child in elem:
+                        if _local_name(child.tag) == "Rel":
+                            for k, v in child.attrib.items():
+                                if k.endswith("id") and v in rels_map:
+                                    target = rels_map[v]
+                    if target and target in names:
+                        page_entries.append((pid, pname, target))
+
+        if not page_entries:
+            page_files = sorted(
+                (n for n in names if re.match(r"^visio/pages/page\d+\.xml$", n, re.I)),
+                key=lambda s: int(re.search(r"(\d+)", Path(s).stem).group(1)),  # type: ignore[union-attr]
+            )
+            for idx, pf in enumerate(page_files, start=1):
+                page_entries.append((str(idx), f"Page-{idx}", pf))
+
+        if not page_entries:
+            raise ExtractionError("parse_error", "No Visio pages (visio/pages/page*.xml) found in VSDX archive.")
+
+        page_rows: list[list[str]] = []
+        shape_rows: list[list[str]] = []
+        connector_rows: list[list[str]] = []
+        md_parts: list[str] = ["# Visio Diagram (VSDX)"]
+
+        for pid, pname, target in page_entries:
+            page_root = ET.fromstring(zf.read(target))
+            shapes_by_id: dict[str, dict[str, Any]] = {}
+
+            def _walk_shapes(container: ET.Element, parent_id: str = "") -> None:
+                for child in container:
+                    if _local_name(child.tag) == "Shapes":
+                        _walk_shapes(child, parent_id)
+                    elif _local_name(child.tag) == "Shape":
+                        sid = child.attrib.get("ID", "")
+                        sname = child.attrib.get("NameU") or child.attrib.get("Name") or f"Shape-{sid}"
+                        text_chunks: list[str] = []
+                        pin_x = ""
+                        pin_y = ""
+                        for sub in child:
+                            lname = _local_name(sub.tag)
+                            if lname == "Text":
+                                txt = "".join(sub.itertext()).strip()
+                                if txt:
+                                    text_chunks.append(re.sub(r"\s+", " ", txt))
+                            elif lname == "Cell":
+                                cname = sub.attrib.get("N", "")
+                                if cname == "PinX":
+                                    pin_x = sub.attrib.get("V", "")
+                                elif cname == "PinY":
+                                    pin_y = sub.attrib.get("V", "")
+                            elif lname == "Shapes":
+                                _walk_shapes(sub, sid)
+                        label = " ".join(text_chunks).strip()
+                        shapes_by_id[sid] = {
+                            "id": sid,
+                            "name": sname,
+                            "label": label,
+                            "parent_id": parent_id,
+                            "pin_x": pin_x,
+                            "pin_y": pin_y,
+                        }
+
+            _walk_shapes(page_root)
+
+            # Parse Connects (FromSheet = connector, ToSheet = endpoint shape)
+            conn_endpoints: dict[str, dict[str, str]] = {}
+            for elem in page_root.iter():
+                if _local_name(elem.tag) == "Connect":
+                    from_sheet = elem.attrib.get("FromSheet", "")
+                    to_sheet = elem.attrib.get("ToSheet", "")
+                    from_cell = elem.attrib.get("FromCell", "")
+                    if from_sheet and to_sheet:
+                        entry = conn_endpoints.setdefault(from_sheet, {})
+                        if "Begin" in from_cell:
+                            entry["source"] = to_sheet
+                        elif "End" in from_cell:
+                            entry["target"] = to_sheet
+                        elif "source" not in entry:
+                            entry["source"] = to_sheet
+                        else:
+                            entry["target"] = to_sheet
+
+            page_connectors: list[list[str]] = []
+            for conn_id, ep in conn_endpoints.items():
+                src_id = ep.get("source", "")
+                dst_id = ep.get("target", "")
+                src_label = (
+                    shapes_by_id.get(src_id, {}).get("label")
+                    or shapes_by_id.get(src_id, {}).get("name")
+                    or src_id
+                )
+                dst_label = (
+                    shapes_by_id.get(dst_id, {}).get("label")
+                    or shapes_by_id.get(dst_id, {}).get("name")
+                    or dst_id
+                )
+                edge_label = shapes_by_id.get(conn_id, {}).get("label", "")
+                row = [pname, conn_id, src_label, edge_label, dst_label]
+                page_connectors.append(row)
+                connector_rows.append(row)
+
+            page_shapes: list[list[str]] = []
+            for sid, info in shapes_by_id.items():
+                row = [pname, sid, info["name"], info["label"], info["parent_id"]]
+                page_shapes.append(row)
+                shape_rows.append(row)
+
+            page_rows.append([pid, pname, str(len(page_shapes)), str(len(page_connectors))])
+
+            md_parts.append(f"## Page: {pname}")
+            if page_shapes:
+                md_parts.append(
+                    "### Shapes\n\n"
+                    + _render_markdown_table(["Page", "Shape ID", "Name", "Text", "Parent ID"], page_shapes)
+                )
+            if page_connectors:
+                edge_lines = [
+                    f"- **{r[2]}** --({r[3] or 'connects'})--> **{r[4]}**"
+                    for r in page_connectors
+                ]
+                md_parts.append("### Connections\n\n" + "\n".join(edge_lines))
+
+        tables = [
+            {"name": "pages", "columns": ["page_id", "page_name", "shape_count", "connector_count"], "rows": page_rows},
+            {"name": "shapes", "columns": ["page_name", "shape_id", "name", "text", "parent_id"], "rows": shape_rows},
+            {
+                "name": "connectors",
+                "columns": ["page_name", "connector_id", "source", "label", "target"],
+                "rows": connector_rows,
+            },
+        ]
+        return {
+            "metadata": {
+                "page_count": len(page_rows),
+                "shape_count": len(shape_rows),
+                "connector_count": len(connector_rows),
+            },
+            "tables": tables,
+            "markdown": "\n\n".join(md_parts),
+        }
+
+
+# ---------------------------------------------------------------------------
+# 3. OpenDocument (.ods, .odt, .odp) Extractors
+# ---------------------------------------------------------------------------
+
+
+def _odf_extract_meta(zf: zipfile.ZipFile) -> dict[str, str]:
+    meta: dict[str, str] = {}
+    if "meta.xml" not in zf.namelist():
+        return meta
+    try:
+        root = ET.fromstring(zf.read("meta.xml"))
+        for elem in root.iter():
+            lname = _local_name(elem.tag)
+            if lname in {"title", "subject", "creator", "initial-creator", "creation-date", "date"}:
+                val = "".join(elem.itertext()).strip()
+                if val:
+                    meta[lname] = val
+    except ET.ParseError:
+        pass
+    return meta
+
+
+def _odf_cell_text(cell: ET.Element) -> str:
+    paragraphs: list[str] = []
+    for child in cell:
+        if _local_name(child.tag) in {"p", "h"}:
+            txt = "".join(child.itertext()).strip()
+            if txt:
+                paragraphs.append(txt)
+    if paragraphs:
+        return " ".join(paragraphs)
+    return "".join(cell.itertext()).strip()
+
+
+def _odf_parse_table(table_elem: ET.Element, max_repeat_cap: int = 256) -> tuple[str, list[list[str]]]:
+    table_name = ""
+    for k, v in table_elem.attrib.items():
+        if _local_name(k) == "name":
+            table_name = v
+            break
+
+    raw_rows: list[list[str]] = []
+    for row_elem in table_elem:
+        if _local_name(row_elem.tag) != "table-row":
+            continue
+        row_repeat = 1
+        for k, v in row_elem.attrib.items():
+            if _local_name(k) == "number-rows-repeated":
+                try:
+                    row_repeat = max(1, min(int(v), max_repeat_cap))
+                except ValueError:
+                    row_repeat = 1
+
+        cells: list[str] = []
+        for cell_elem in row_elem:
+            lname = _local_name(cell_elem.tag)
+            if lname not in {"table-cell", "covered-table-cell"}:
+                continue
+            col_repeat = 1
+            for k, v in cell_elem.attrib.items():
+                if _local_name(k) == "number-columns-repeated":
+                    try:
+                        col_repeat = max(1, min(int(v), max_repeat_cap))
+                    except ValueError:
+                        col_repeat = 1
+            val = "" if lname == "covered-table-cell" else _odf_cell_text(cell_elem)
+            # Avoid expanding huge trailing empty column runs
+            if not val and col_repeat > 32:
+                continue
+            cells.extend([val] * col_repeat)
+
+        # Strip trailing empty cells
+        while cells and not cells[-1]:
+            cells.pop()
+        if not cells:
+            continue
+        for _ in range(row_repeat):
+            raw_rows.append(list(cells))
+
+    if not raw_rows:
+        return table_name, []
+
+    max_cols = max(len(r) for r in raw_rows)
+    normalized = [r + [""] * (max_cols - len(r)) for r in raw_rows]
+    return table_name, normalized
+
+
+def extract_ods(data: bytes, **_: Any) -> dict[str, Any]:
+    """Parse OpenDocument Spreadsheet (.ods) content.xml into sheets & Markdown tables."""
+    with _open_zip(data, "ods") as zf:
+        if "content.xml" not in zf.namelist():
+            raise ExtractionError("parse_error", "ODS archive missing content.xml.")
+        meta = _odf_extract_meta(zf)
+        root = ET.fromstring(zf.read("content.xml"))
+
+    tables: list[dict[str, Any]] = []
+    md_parts: list[str] = ["# OpenDocument Spreadsheet (ODS)"]
+    sheet_idx = 0
+
+    for elem in root.iter():
+        if _local_name(elem.tag) == "table":
+            sheet_idx += 1
+            tname, rows = _odf_parse_table(elem)
+            sheet_name = tname or f"Sheet{sheet_idx}"
+            if not rows:
+                continue
+            columns = rows[0]
+            data_rows = rows[1:]
+            tables.append({"name": sheet_name, "columns": columns, "rows": data_rows})
+            md_parts.append(f"## Sheet: {sheet_name}\n\n" + _render_markdown_table(columns, data_rows))
+
+    return {
+        "metadata": {**meta, "sheet_count": len(tables)},
+        "tables": tables,
+        "markdown": "\n\n".join(md_parts),
+    }
+
+
+def extract_odt(data: bytes, **_: Any) -> dict[str, Any]:
+    """Parse OpenDocument Text (.odt) content.xml preserving headings, paragraphs, lists, and tables."""
+    with _open_zip(data, "odt") as zf:
+        if "content.xml" not in zf.namelist():
+            raise ExtractionError("parse_error", "ODT archive missing content.xml.")
+        meta = _odf_extract_meta(zf)
+        root = ET.fromstring(zf.read("content.xml"))
+
+    office_text = None
+    for elem in root.iter():
+        if _local_name(elem.tag) == "text":
+            office_text = elem
+            break
+    if office_text is None:
+        raise ExtractionError("parse_error", "ODT content.xml missing office:text body.")
+
+    md_blocks: list[str] = []
+    tables: list[dict[str, Any]] = []
+    tbl_idx = 0
+
+    for child in office_text:
+        lname = _local_name(child.tag)
+        if lname == "h":
+            level = 1
+            for k, v in child.attrib.items():
+                if _local_name(k) == "outline-level":
+                    try:
+                        level = max(1, min(6, int(v)))
+                    except ValueError:
+                        level = 1
+            txt = "".join(child.itertext()).strip()
+            if txt:
+                md_blocks.append(f"{'#' * level} {txt}")
+        elif lname == "p":
+            txt = "".join(child.itertext()).strip()
+            if txt:
+                md_blocks.append(txt)
+        elif lname == "list":
+            items: list[str] = []
+            for item in child.iter():
+                if _local_name(item.tag) == "list-item":
+                    txt = " ".join("".join(p.itertext()).strip() for p in item if _local_name(p.tag) == "p").strip()
+                    if txt:
+                        items.append(f"- {txt}")
+            if items:
+                md_blocks.append("\n".join(items))
+        elif lname == "table":
+            tbl_idx += 1
+            tname, rows = _odf_parse_table(child)
+            if rows:
+                cols = rows[0]
+                body = rows[1:]
+                tables.append({"name": tname or f"Table{tbl_idx}", "columns": cols, "rows": body})
+                md_blocks.append(_render_markdown_table(cols, body))
+
+    return {
+        "metadata": {**meta, "table_count": len(tables)},
+        "tables": tables,
+        "markdown": "\n\n".join(md_blocks),
+    }
+
+
+def extract_odp(data: bytes, **_: Any) -> dict[str, Any]:
+    """Parse OpenDocument Presentation (.odp) content.xml slides, frames, speaker notes, and tables."""
+    with _open_zip(data, "odp") as zf:
+        if "content.xml" not in zf.namelist():
+            raise ExtractionError("parse_error", "ODP archive missing content.xml.")
+        meta = _odf_extract_meta(zf)
+        root = ET.fromstring(zf.read("content.xml"))
+
+    md_parts: list[str] = ["# OpenDocument Presentation (ODP)"]
+    tables: list[dict[str, Any]] = []
+    slide_count = 0
+
+    for elem in root.iter():
+        if _local_name(elem.tag) != "page":
+            continue
+        slide_count += 1
+        slide_name = ""
+        for k, v in elem.attrib.items():
+            if _local_name(k) == "name":
+                slide_name = v
+                break
+        slide_label = slide_name or f"Slide {slide_count}"
+        slide_lines: list[str] = [f"## {slide_label}"]
+        notes_lines: list[str] = []
+
+        for child in elem:
+            clname = _local_name(child.tag)
+            if clname == "notes":
+                for p in child.iter():
+                    if _local_name(p.tag) == "p":
+                        txt = "".join(p.itertext()).strip()
+                        if txt:
+                            notes_lines.append(txt)
+            elif clname == "frame":
+                for sub in child.iter():
+                    slname = _local_name(sub.tag)
+                    if slname == "table":
+                        tname, rows = _odf_parse_table(sub)
+                        if rows:
+                            cols, body = rows[0], rows[1:]
+                            tables.append({"name": tname or f"{slide_label}_table", "columns": cols, "rows": body})
+                            slide_lines.append(_render_markdown_table(cols, body))
+                    elif slname == "p":
+                        txt = "".join(sub.itertext()).strip()
+                        if txt:
+                            slide_lines.append(txt)
+
+        if notes_lines:
+            slide_lines.append("> **Speaker Notes:** " + " ".join(notes_lines))
+        md_parts.append("\n\n".join(slide_lines))
+
+    return {
+        "metadata": {**meta, "slide_count": slide_count, "table_count": len(tables)},
+        "tables": tables,
+        "markdown": "\n\n".join(md_parts),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 4. Rich Text Format (.rtf) Extractor (State-Machine Parser)
+# ---------------------------------------------------------------------------
+
+_RTF_SKIP_DESTINATIONS = frozenset(
+    {
+        "fonttbl",
+        "colortbl",
+        "stylesheet",
+        "info",
+        "pict",
+        "object",
+        "header",
+        "footer",
+        "headerl",
+        "headerr",
+        "headerf",
+        "footerl",
+        "footerr",
+        "footerf",
+        "listtable",
+        "listoverridetable",
+        "revtbl",
+        "rsidtbl",
+        "datastore",
+        "themedata",
+        "colorschememapping",
+        "latentstyles",
+        "xmlnstbl",
+        "mmathPr",
+        "fldinst",
+    }
+)
+
+
+def extract_rtf(data: bytes, **_: Any) -> dict[str, Any]:
+    """Deterministic RTF state-machine parser preserving headings, paragraphs, and tables."""
+    text = _decode_text(data)
+    if not text.lstrip().startswith("{\\rtf"):
+        raise ExtractionError("parse_error", "Input does not start with a valid {\\rtf header.")
+
+    @dataclass
+    class _RtfState:
+        uc: int = 1
+        skip: bool = False
+        bold: bool = False
+        fs: int = 24  # half-points (24 = 12pt)
+        heading_level: int = 0
+
+    stack: list[_RtfState] = [_RtfState()]
+    out_events: list[tuple[str, Any]] = []  # ("text", (str, fs, bold, heading_level)) | ("par", None) | ("cell", None) | ("row", None)
+
+    i = 0
+    n = len(text)
+    pending_hex = bytearray()
+
+    def _flush_hex() -> None:
+        if pending_hex:
+            if not stack[-1].skip:
+                decoded = pending_hex.decode("cp1252", errors="replace")
+                st = stack[-1]
+                out_events.append(("text", (decoded, st.fs, st.bold, st.heading_level)))
+            pending_hex.clear()
+
+    while i < n:
+        ch = text[i]
+        st = stack[-1]
+
+        if ch == "{":
+            _flush_hex()
+            stack.append(
+                _RtfState(
+                    uc=st.uc,
+                    skip=st.skip,
+                    bold=st.bold,
+                    fs=st.fs,
+                    heading_level=st.heading_level,
+                )
+            )
+            i += 1
+        elif ch == "}":
+            _flush_hex()
+            if len(stack) > 1:
+                stack.pop()
+            i += 1
+        elif ch == "\\":
+            i += 1
+            if i >= n:
+                break
+            nxt = text[i]
+            if nxt in ("\\", "{", "}"):
+                _flush_hex()
+                if not st.skip:
+                    out_events.append(("text", (nxt, st.fs, st.bold, st.heading_level)))
+                i += 1
+            elif nxt == "*":
+                _flush_hex()
+                st.skip = True
+                i += 1
+            elif nxt == "'":
+                # Hex byte escape \'hh
+                if i + 2 < n:
+                    hex_str = text[i + 1 : i + 3]
+                    try:
+                        pending_hex.append(int(hex_str, 16))
+                    except ValueError:
+                        pass
+                    i += 3
+                else:
+                    i += 1
+            elif nxt == "~":
+                _flush_hex()
+                if not st.skip:
+                    out_events.append(("text", (" ", st.fs, st.bold, st.heading_level)))
+                i += 1
+            elif nxt in ("_", "-"):
+                _flush_hex()
+                if not st.skip:
+                    out_events.append(("text", ("-", st.fs, st.bold, st.heading_level)))
+                i += 1
+            elif nxt in ("\r", "\n"):
+                _flush_hex()
+                if not st.skip:
+                    out_events.append(("par", None))
+                i += 1
+            elif nxt.isalpha():
+                _flush_hex()
+                j = i
+                while j < n and text[j].isalpha():
+                    j += 1
+                word = text[i:j]
+                # Optional signed numeric parameter
+                k = j
+                if k < n and text[k] == "-":
+                    k += 1
+                while k < n and text[k].isdigit():
+                    k += 1
+                param_str = text[j:k]
+                param = int(param_str) if param_str and param_str != "-" else None
+                # Single delimiter space is consumed
+                if k < n and text[k] == " ":
+                    k += 1
+                i = k
+
+                if word in _RTF_SKIP_DESTINATIONS:
+                    st.skip = True
+                elif word == "uc" and param is not None:
+                    st.uc = max(0, param)
+                elif word == "u" and param is not None:
+                    if not st.skip:
+                        codepoint = param if param >= 0 else param + 65536
+                        try:
+                            out_events.append(("text", (chr(codepoint), st.fs, st.bold, st.heading_level)))
+                        except ValueError:
+                            pass
+                    # Skip `st.uc` replacement characters
+                    skipped = 0
+                    while skipped < st.uc and i < n:
+                        if text[i] == "\\" and i + 3 < n and text[i + 1] == "'":
+                            i += 4
+                        elif text[i] in ("{", "}"):
+                            break
+                        else:
+                            i += 1
+                        skipped += 1
+                elif not st.skip:
+                    if word == "b":
+                        st.bold = param != 0
+                    elif word == "fs" and param is not None:
+                        st.fs = param
+                    elif word == "s" and param is not None and 1 <= param <= 6:
+                        st.heading_level = param
+                    elif word in ("pard", "plain"):
+                        st.bold = False
+                        st.fs = 24
+                        st.heading_level = 0
+                    elif word in ("par", "line"):
+                        out_events.append(("par", None))
+                    elif word == "tab":
+                        out_events.append(("text", ("\t", st.fs, st.bold, st.heading_level)))
+                    elif word == "cell":
+                        out_events.append(("cell", None))
+                    elif word == "row":
+                        out_events.append(("row", None))
+                    elif word == "emdash":
+                        out_events.append(("text", ("—", st.fs, st.bold, st.heading_level)))
+                    elif word == "endash":
+                        out_events.append(("text", ("–", st.fs, st.bold, st.heading_level)))
+                    elif word in ("lquote", "rquote"):
+                        out_events.append(("text", ("'", st.fs, st.bold, st.heading_level)))
+                    elif word in ("ldblquote", "rdblquote"):
+                        out_events.append(("text", ('"', st.fs, st.bold, st.heading_level)))
+            else:
+                _flush_hex()
+                i += 1
+        elif ch in ("\r", "\n"):
+            i += 1
+        else:
+            _flush_hex()
+            if not st.skip:
+                out_events.append(("text", (ch, st.fs, st.bold, st.heading_level)))
+            i += 1
+
+    _flush_hex()
+
+    # Reconstruct paragraphs and RTF tables
+    md_blocks: list[str] = []
+    tables: list[dict[str, Any]] = []
+    cur_text: list[str] = []
+    cur_max_fs = 24
+    cur_all_bold = True
+    cur_has_text = False
+    cur_heading = 0
+
+    current_row: list[str] = []
+    current_table_rows: list[list[str]] = []
+
+    def _flush_table() -> None:
+        nonlocal current_table_rows
+        if current_table_rows:
+            max_cols = max(len(r) for r in current_table_rows)
+            norm = [r + [""] * (max_cols - len(r)) for r in current_table_rows]
+            cols = norm[0]
+            body = norm[1:]
+            tables.append({"name": f"Table{len(tables) + 1}", "columns": cols, "rows": body})
+            md_blocks.append(_render_markdown_table(cols, body))
+            current_table_rows = []
+
+    def _flush_paragraph() -> None:
+        nonlocal cur_text, cur_max_fs, cur_all_bold, cur_has_text, cur_heading
+        raw = "".join(cur_text).strip()
+        if raw:
+            _flush_table()
+            if cur_heading > 0:
+                md_blocks.append(f"{'#' * cur_heading} {raw}")
+            elif cur_max_fs >= 36:
+                md_blocks.append(f"# {raw}")
+            elif cur_max_fs >= 28 or (cur_all_bold and len(raw) <= 80 and not raw.endswith(".")):
+                md_blocks.append(f"## {raw}")
+            else:
+                md_blocks.append(raw)
+        cur_text = []
+        cur_max_fs = 24
+        cur_all_bold = True
+        cur_has_text = False
+        cur_heading = 0
+
+    for ev_type, payload in out_events:
+        if ev_type == "text":
+            piece, fs, bold, hlevel = payload
+            cur_text.append(piece)
+            if piece.strip():
+                cur_has_text = True
+                cur_max_fs = max(cur_max_fs, fs)
+                if not bold:
+                    cur_all_bold = False
+                if hlevel > 0:
+                    cur_heading = hlevel
+        elif ev_type == "cell":
+            current_row.append("".join(cur_text).strip())
+            cur_text = []
+            cur_max_fs = 24
+            cur_all_bold = True
+            cur_has_text = False
+            cur_heading = 0
+        elif ev_type == "row":
+            if cur_text and "".join(cur_text).strip():
+                current_row.append("".join(cur_text).strip())
+                cur_text = []
+            if current_row:
+                current_table_rows.append(current_row)
+                current_row = []
+        elif ev_type == "par":
+            _flush_paragraph()
+
+    _flush_paragraph()
+    _flush_table()
+
+    return {
+        "metadata": {
+            "paragraph_count": len(md_blocks),
+            "table_count": len(tables),
+        },
+        "tables": tables,
+        "markdown": "\n\n".join(md_blocks),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 5. IRS FIRE Fixed-Width 1099 (.fire / .txt) Extractor
+# ---------------------------------------------------------------------------
+
+_IRS_RETURN_TYPES: dict[str, str] = {
+    "A": "1099-MISC",
+    "NE": "1099-NEC",
+    "6": "1099-INT",
+    "1": "1099-DIV",
+    "B": "1099-B",
+    "9": "1099-R",
+    "MC": "1099-K",
+    "3": "1099-G",
+    "5": "1099-C",
+    "S": "1099-S",
+    "7": "1099-PATR",
+    "2": "1098",
+}
+
+
+def _mask_tin(tin: str, tin_type: str = "") -> str:
+    digits = re.sub(r"\D", "", tin)
+    if len(digits) != 9:
+        return "***" if digits else ""
+    if tin_type == "1":  # EIN
+        return f"**-***{digits[5:]}"
+    return f"***-**-{digits[5:]}"
+
+
+def _format_tin(tin: str, tin_type: str, unmask: bool) -> str:
+    digits = re.sub(r"\D", "", tin)
+    if not digits:
+        return ""
+    if not unmask:
+        return _mask_tin(digits, tin_type)
+    if len(digits) == 9:
+        if tin_type == "1":
+            return f"{digits[:2]}-{digits[2:]}"
+        return f"{digits[:3]}-{digits[3:5]}-{digits[5:]}"
+    return digits
+
+
+def _parse_cents(raw: str) -> Decimal:
+    digits = raw.strip()
+    if not digits or not digits.isdigit():
+        return Decimal("0.00")
+    return (Decimal(int(digits)) / Decimal(100)).quantize(Decimal("0.01"))
+
+
+def _looks_like_irs_fire(data: bytes) -> bool:
+    text = _decode_text(data[:4096])
+    lines = [ln for ln in text.splitlines() if ln]
+    if not lines:
+        return False
+    first = lines[0]
+    return len(first) >= 748 and first[0] in {"T", "A", "B"} and first[1:5].isdigit()
+
+
+def extract_fire(data: bytes, *, unmask_tin: bool = False, **_: Any) -> dict[str, Any]:
+    """Parse IRS Pub. 1220 FIRE 750-byte fixed-width 1099 records (T/A/B/C/K/F) into JSON + IRIS CSV rows."""
+    text = _decode_text(data)
+    raw_lines = [ln.rstrip("\r\n") for ln in text.splitlines() if ln.strip()]
+    if not raw_lines:
+        raise ExtractionError("parse_error", "Empty IRS FIRE input.")
+
+    transmitter: dict[str, Any] = {}
+    payers: list[dict[str, Any]] = []
+    payees: list[dict[str, Any]] = []
+    c_records: list[dict[str, Any]] = []
+    k_records: list[dict[str, Any]] = []
+    f_record: dict[str, Any] = {}
+    length_warnings: list[str] = []
+
+    current_payer: dict[str, Any] | None = None
+
+    for line_no, line in enumerate(raw_lines, start=1):
+        rec_type = line[0:1]
+        if len(line) not in (748, 750):
+            length_warnings.append(f"Line {line_no} ({rec_type}): length {len(line)} (expected 750)")
+        rec = line.ljust(750)
+
+        if rec_type == "T":
+            transmitter = {
+                "payment_year": rec[1:5].strip(),
+                "prior_year_indicator": rec[5:6].strip(),
+                "transmitter_tin": _format_tin(rec[6:15], "1", unmask_tin),
+                "tcc": rec[15:20].strip(),
+                "test_indicator": rec[27:28].strip(),
+                "transmitter_name": (rec[29:69].strip() + " " + rec[69:109].strip()).strip(),
+                "company_name": rec[109:149].strip(),
+                "city": rec[229:269].strip(),
+                "state": rec[269:271].strip(),
+                "zip": rec[271:280].strip(),
+                "declared_payee_count": int(rec[295:303].strip() or 0) if rec[295:303].strip().isdigit() else 0,
+                "contact_name": rec[303:343].strip(),
+                "contact_email": rec[358:408].strip(),
+            }
+        elif rec_type == "A":
+            ret_code = rec[25:27].strip()
+            current_payer = {
+                "payer_index": len(payers) + 1,
+                "payment_year": rec[1:5].strip(),
+                "cfsf_indicator": rec[5:6].strip(),
+                "payer_tin": _format_tin(rec[11:20], "1", unmask_tin),
+                "payer_name_control": rec[20:24].strip(),
+                "return_type_code": ret_code,
+                "form_type": _IRS_RETURN_TYPES.get(ret_code, f"1099-{ret_code}"),
+                "amount_codes": rec[27:45].strip(),
+                "payer_name": (rec[52:92].strip() + " " + rec[92:132].strip()).strip(),
+                "address": rec[133:173].strip(),
+                "city": rec[173:213].strip(),
+                "state": rec[213:215].strip(),
+                "zip": rec[215:224].strip(),
+            }
+            payers.append(current_payer)
+        elif rec_type == "B":
+            tin_type = rec[10:11].strip()
+            amounts: dict[str, str] = {}
+            total = Decimal("0.00")
+            for idx in range(18):
+                start = 54 + idx * 12
+                val = _parse_cents(rec[start : start + 12])
+                if val != Decimal("0.00"):
+                    amounts[f"amount_{idx + 1}"] = f"{val:.2f}"
+                    total += val
+            state_tax = _parse_cents(rec[722:734])
+            local_tax = _parse_cents(rec[734:746])
+            payee = {
+                "payment_year": rec[1:5].strip(),
+                "corrected": rec[5:6].strip(),
+                "form_type": current_payer["form_type"] if current_payer else "1099",
+                "payer_tin": current_payer["payer_tin"] if current_payer else "",
+                "payer_name": current_payer["payer_name"] if current_payer else "",
+                "tin_type": "EIN" if tin_type == "1" else "SSN/ITIN",
+                "payee_tin": _format_tin(rec[11:20], tin_type, unmask_tin),
+                "account_number": rec[20:40].strip(),
+                "payee_name": (rec[286:326].strip() + " " + rec[326:366].strip()).strip(),
+                "address": rec[367:407].strip(),
+                "city": rec[447:487].strip(),
+                "state": rec[487:489].strip(),
+                "zip": rec[489:498].strip(),
+                "amounts": amounts,
+                "total_amount": f"{total:.2f}",
+                "state_tax_withheld": f"{state_tax:.2f}",
+                "local_tax_withheld": f"{local_tax:.2f}",
+                "cfsf_state_code": rec[746:748].strip(),
+            }
+            payees.append(payee)
+        elif rec_type == "C":
+            cnt_raw = rec[1:9].strip()
+            ctrl_total = Decimal("0.00")
+            for idx in range(18):
+                start = 15 + idx * 18
+                ctrl_total += _parse_cents(rec[start : start + 18])
+            c_records.append(
+                {
+                    "payer_name": current_payer["payer_name"] if current_payer else "",
+                    "declared_payees": int(cnt_raw) if cnt_raw.isdigit() else 0,
+                    "control_total": f"{ctrl_total:.2f}",
+                }
+            )
+        elif rec_type == "K":
+            cnt_raw = rec[1:9].strip()
+            ctrl_total = Decimal("0.00")
+            for idx in range(18):
+                start = 15 + idx * 18
+                ctrl_total += _parse_cents(rec[start : start + 18])
+            k_records.append(
+                {
+                    "cfsf_state_code": rec[746:748].strip(),
+                    "declared_payees": int(cnt_raw) if cnt_raw.isdigit() else 0,
+                    "control_total": f"{ctrl_total:.2f}",
+                }
+            )
+        elif rec_type == "F":
+            a_cnt = rec[1:9].strip()
+            b_cnt = rec[49:57].strip()
+            f_record = {
+                "declared_payers": int(a_cnt) if a_cnt.isdigit() else 0,
+                "declared_payees": int(b_cnt) if b_cnt.isdigit() else 0,
+            }
+
+    if not (transmitter or payers or payees):
+        raise ExtractionError("parse_error", "No valid IRS FIRE T/A/B records found.")
+
+    # Validation summary
+    validation = {
+        "tin_masked": not unmask_tin,
+        "actual_payers": len(payers),
+        "actual_payees": len(payees),
+        "f_record_payer_match": (f_record.get("declared_payers") == len(payers)) if f_record else None,
+        "f_record_payee_match": (
+            (f_record.get("declared_payees") in (0, len(payees))) if f_record else None
+        ),
+        "length_warnings": length_warnings,
+    }
+
+    # IRIS-ready CSV columns & rows
+    iris_columns = [
+        "Tax Year",
+        "Form Type",
+        "Payer TIN",
+        "Payer Name",
+        "Payee TIN",
+        "Payee Name",
+        "Account Number",
+        "Address",
+        "City",
+        "State",
+        "ZIP",
+        "Amount 1",
+        "Total Payments",
+        "State Tax Withheld",
+    ]
+    iris_rows = [
+        [
+            p["payment_year"],
+            p["form_type"],
+            p["payer_tin"],
+            p["payer_name"],
+            p["payee_tin"],
+            p["payee_name"],
+            p["account_number"],
+            p["address"],
+            p["city"],
+            p["state"],
+            p["zip"],
+            p["amounts"].get("amount_1", "0.00"),
+            p["total_amount"],
+            p["state_tax_withheld"],
+        ]
+        for p in payees
+    ]
+
+    md_parts = ["# IRS FIRE 1099 Filing Extract"]
+    if transmitter:
+        md_parts.append(
+            f"## Transmitter (T Record)\n\n"
+            f"- **Payment Year:** {transmitter.get('payment_year', '')}\n"
+            f"- **Transmitter:** {transmitter.get('transmitter_name', '')}\n"
+            f"- **TCC:** {transmitter.get('tcc', '')}\n"
+            f"- **TIN ({'Unmasked' if unmask_tin else 'Masked'}):** {transmitter.get('transmitter_tin', '')}"
+        )
+    if payers:
+        p_cols = ["Form Type", "Payer TIN", "Payer Name", "City", "State", "ZIP"]
+        p_rows = [[p["form_type"], p["payer_tin"], p["payer_name"], p["city"], p["state"], p["zip"]] for p in payers]
+        md_parts.append("## Payers (A Records)\n\n" + _render_markdown_table(p_cols, p_rows))
+    if iris_rows:
+        md_parts.append("## Payees — IRIS-Ready Schedule (B Records)\n\n" + _render_markdown_table(iris_columns, iris_rows))
+
+    tables = [
+        {"name": "iris_1099_payees", "columns": iris_columns, "rows": iris_rows},
+        {
+            "name": "payers",
+            "columns": ["payment_year", "form_type", "payer_tin", "payer_name", "city", "state", "zip"],
+            "rows": [
+                [p["payment_year"], p["form_type"], p["payer_tin"], p["payer_name"], p["city"], p["state"], p["zip"]]
+                for p in payers
+            ],
+        },
+    ]
+
+    return {
+        "metadata": {
+            "transmitter": transmitter,
+            "payer_count": len(payers),
+            "payee_count": len(payees),
+            "c_records": c_records,
+            "k_records": k_records,
+            "f_record": f_record,
+            "validation": validation,
+            "iris_csv_ready": True,
+        },
+        "tables": tables,
+        "markdown": "\n\n".join(md_parts),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 6. Email (.eml, .mbox) Extractors
+# ---------------------------------------------------------------------------
+
+
+def _parse_single_email(raw_bytes: bytes) -> dict[str, Any]:
+    msg = email.message_from_bytes(raw_bytes, policy=email.policy.default)
+    headers = {
+        "subject": str(msg.get("Subject", "") or ""),
+        "from": str(msg.get("From", "") or ""),
+        "to": str(msg.get("To", "") or ""),
+        "cc": str(msg.get("Cc", "") or ""),
+        "date": str(msg.get("Date", "") or ""),
+        "message_id": str(msg.get("Message-ID", "") or ""),
+    }
+
+    plain_parts: list[str] = []
+    html_parts: list[str] = []
+    attachments: list[dict[str, Any]] = []
+
+    if msg.is_multipart():
+        for part in msg.walk():
+            if part.is_multipart():
+                continue
+            disp = (part.get_content_disposition() or "").lower()
+            fname = part.get_filename()
+            ctype = part.get_content_type()
+            payload = part.get_payload(decode=True) or b""
+            if disp == "attachment" or fname:
+                attachments.append(
+                    {
+                        "filename": fname or "unnamed_attachment",
+                        "content_type": ctype,
+                        "size_bytes": len(payload),
+                        "sha256": hashlib.sha256(payload).hexdigest(),
+                        "disposition": disp or "attachment",
+                    }
+                )
+            elif ctype == "text/plain":
+                plain_parts.append(_decode_text(payload).strip())
+            elif ctype == "text/html":
+                html_parts.append(_strip_html(_decode_text(payload)))
+    else:
+        payload = msg.get_payload(decode=True) or b""
+        if msg.get_content_type() == "text/html":
+            html_parts.append(_strip_html(_decode_text(payload)))
+        else:
+            plain_parts.append(_decode_text(payload).strip())
+
+    body = "\n\n".join(p for p in plain_parts if p) or "\n\n".join(p for p in html_parts if p)
+    return {"headers": headers, "body": body, "attachments": attachments}
+
+
+def extract_eml(data: bytes, **_: Any) -> dict[str, Any]:
+    """Parse RFC 5322 .eml message with headers, body, and SHA-256 attachment manifest."""
+    parsed = _parse_single_email(data)
+    h = parsed["headers"]
+    attachments = parsed["attachments"]
+
+    md_parts = [
+        f"# Email: {h['subject'] or '(No Subject)'}",
+        "\n".join(
+            [
+                f"- **From:** {h['from']}",
+                f"- **To:** {h['to']}",
+                *([] if not h["cc"] else [f"- **Cc:** {h['cc']}"]),
+                f"- **Date:** {h['date']}",
+                *([] if not h["message_id"] else [f"- **Message-ID:** `{h['message_id']}`"]),
+            ]
+        ),
+        "## Body\n\n" + (parsed["body"] or "_(Empty message body)_"),
+    ]
+
+    tables: list[dict[str, Any]] = []
+    if attachments:
+        cols = ["filename", "content_type", "size_bytes", "sha256", "disposition"]
+        rows = [[a[c] for c in cols] for a in attachments]
+        tables.append({"name": "attachments", "columns": cols, "rows": rows})
+        md_parts.append("## Attachment Manifest\n\n" + _render_markdown_table(cols, rows))
+
+    return {
+        "metadata": {
+            "headers": h,
+            "attachment_count": len(attachments),
+            "attachments": attachments,
+        },
+        "tables": tables,
+        "markdown": "\n\n".join(md_parts),
+    }
+
+
+def extract_mbox(data: bytes, **_: Any) -> dict[str, Any]:
+    """Parse RFC 4155 .mbox mailbox strictly in memory into messages & attachment manifests."""
+    # Split on mbox "From " envelope lines at start of file or after newline
+    raw_messages = re.split(rb"(?m)^From [^\r\n]*\r?\n", data)
+    raw_messages = [m for m in raw_messages if m.strip()]
+    if not raw_messages:
+        raise ExtractionError("parse_error", "No messages found in MBOX archive.")
+
+    msg_rows: list[list[Any]] = []
+    att_rows: list[list[Any]] = []
+    md_parts: list[str] = [f"# Mailbox Archive (MBOX — {len(raw_messages)} messages)"]
+
+    for idx, raw_msg in enumerate(raw_messages, start=1):
+        parsed = _parse_single_email(raw_msg)
+        h = parsed["headers"]
+        atts = parsed["attachments"]
+        msg_rows.append([str(idx), h["date"], h["from"], h["to"], h["subject"], str(len(atts))])
+        for a in atts:
+            att_rows.append([str(idx), a["filename"], a["content_type"], str(a["size_bytes"]), a["sha256"]])
+
+        md_parts.append(
+            f"## Message {idx}: {h['subject'] or '(No Subject)'}\n\n"
+            f"- **From:** {h['from']}\n"
+            f"- **To:** {h['to']}\n"
+            f"- **Date:** {h['date']}\n\n"
+            f"{parsed['body'] or '_(Empty body)_'}"
+        )
+
+    tables: list[dict[str, Any]] = [
+        {"name": "messages", "columns": ["index", "date", "from", "to", "subject", "attachment_count"], "rows": msg_rows}
+    ]
+    if att_rows:
+        tables.append(
+            {
+                "name": "attachments",
+                "columns": ["message_index", "filename", "content_type", "size_bytes", "sha256"],
+                "rows": att_rows,
+            }
+        )
+
+    return {
+        "metadata": {
+            "message_count": len(raw_messages),
+            "attachment_count": len(att_rows),
+        },
+        "tables": tables,
+        "markdown": "\n\n".join(md_parts),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 7. Office (.docx, .xlsx, .csv, .xps) Extractors
+# ---------------------------------------------------------------------------
+
+
+def extract_docx(data: bytes, **_: Any) -> dict[str, Any]:
+    """Parse OOXML .docx word/document.xml preserving headings, paragraphs, and tables."""
+    with _open_zip(data, "docx") as zf:
+        if "word/document.xml" not in zf.namelist():
+            raise ExtractionError("parse_error", "DOCX archive missing word/document.xml.")
+        root = ET.fromstring(zf.read("word/document.xml"))
+        core_meta: dict[str, str] = {}
+        if "docProps/core.xml" in zf.namelist():
+            try:
+                core_root = ET.fromstring(zf.read("docProps/core.xml"))
+                for el in core_root.iter():
+                    ln = _local_name(el.tag)
+                    if ln in {"title", "subject", "creator", "created", "modified"}:
+                        val = "".join(el.itertext()).strip()
+                        if val:
+                            core_meta[ln] = val
+            except ET.ParseError:
+                pass
+
+    body = None
+    for elem in root.iter():
+        if _local_name(elem.tag) == "body":
+            body = elem
+            break
+    if body is None:
+        raise ExtractionError("parse_error", "DOCX document.xml missing w:body.")
+
+    md_blocks: list[str] = []
+    tables: list[dict[str, Any]] = []
+
+    def _para_text(p_elem: ET.Element) -> str:
+        parts: list[str] = []
+        for sub in p_elem.iter():
+            ln = _local_name(sub.tag)
+            if ln == "t" and sub.text:
+                parts.append(sub.text)
+            elif ln == "tab":
+                parts.append("\t")
+            elif ln == "br":
+                parts.append("\n")
+        return "".join(parts).strip()
+
+    def _para_heading_level(p_elem: ET.Element) -> int:
+        for sub in p_elem:
+            if _local_name(sub.tag) == "pPr":
+                for prop in sub:
+                    if _local_name(prop.tag) == "pStyle":
+                        for k, v in prop.attrib.items():
+                            if _local_name(k) == "val":
+                                m = re.match(r"(?i)^Heading(\d)$", v)
+                                if m:
+                                    return int(m.group(1))
+                                if v.lower() == "title":
+                                    return 1
+        return 0
+
+    for child in body:
+        lname = _local_name(child.tag)
+        if lname == "p":
+            txt = _para_text(child)
+            if not txt:
+                continue
+            level = _para_heading_level(child)
+            if level > 0:
+                md_blocks.append(f"{'#' * level} {txt}")
+            else:
+                md_blocks.append(txt)
+        elif lname == "tbl":
+            rows: list[list[str]] = []
+            for tr in child:
+                if _local_name(tr.tag) != "tr":
+                    continue
+                row: list[str] = []
+                for tc in tr:
+                    if _local_name(tc.tag) == "tc":
+                        cell_txt = " ".join(_para_text(p) for p in tc if _local_name(p.tag) == "p").strip()
+                        row.append(cell_txt)
+                if row:
+                    rows.append(row)
+            if rows:
+                max_cols = max(len(r) for r in rows)
+                norm = [r + [""] * (max_cols - len(r)) for r in rows]
+                cols, t_rows = norm[0], norm[1:]
+                tables.append({"name": f"Table{len(tables) + 1}", "columns": cols, "rows": t_rows})
+                md_blocks.append(_render_markdown_table(cols, t_rows))
+
+    return {
+        "metadata": {**core_meta, "table_count": len(tables)},
+        "tables": tables,
+        "markdown": "\n\n".join(md_blocks),
+    }
+
+
+def _col_letters_to_index(ref: str) -> int:
+    letters = "".join(ch for ch in ref if ch.isalpha()).upper()
+    idx = 0
+    for ch in letters:
+        idx = idx * 26 + (ord(ch) - ord("A") + 1)
+    return max(0, idx - 1)
+
+
+def extract_xlsx(data: bytes, **_: Any) -> dict[str, Any]:
+    """Pure-ZIP OOXML .xlsx extractor handling sharedStrings, inlineStr, numbers, and sparse cells."""
+    with _open_zip(data, "xlsx") as zf:
+        names = set(zf.namelist())
+        shared_strings: list[str] = []
+        if "xl/sharedStrings.xml" in names:
+            ss_root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+            for si in ss_root:
+                if _local_name(si.tag) == "si":
+                    shared_strings.append("".join(si.itertext()))
+
+        rels_map: dict[str, str] = {}
+        if "xl/_rels/workbook.xml.rels" in names:
+            rels_root = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+            for rel in rels_root:
+                if _local_name(rel.tag) == "Relationship":
+                    target = rel.attrib.get("Target", "").lstrip("/")
+                    if not target.startswith("xl/"):
+                        target = f"xl/{target}"
+                    rels_map[rel.attrib.get("Id", "")] = target
+
+        sheets: list[tuple[str, str]] = []
+        if "xl/workbook.xml" in names:
+            wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
+            for elem in wb_root.iter():
+                if _local_name(elem.tag) == "sheet":
+                    sname = elem.attrib.get("name", "Sheet")
+                    rid = ""
+                    for k, v in elem.attrib.items():
+                        if k.endswith("id"):
+                            rid = v
+                    target = rels_map.get(rid, "")
+                    if target in names:
+                        sheets.append((sname, target))
+
+        if not sheets:
+            sheet_files = sorted(n for n in names if re.match(r"^xl/worksheets/sheet\d+\.xml$", n, re.I))
+            sheets = [(f"Sheet{i + 1}", p) for i, p in enumerate(sheet_files)]
+
+        if not sheets:
+            raise ExtractionError("parse_error", "XLSX archive contains no readable worksheets.")
+
+        tables: list[dict[str, Any]] = []
+        md_parts: list[str] = ["# Excel Workbook (XLSX)"]
+
+        for sheet_name, sheet_path in sheets:
+            s_root = ET.fromstring(zf.read(sheet_path))
+            parsed_rows: list[list[str]] = []
+            max_cols = 0
+
+            for elem in s_root.iter():
+                if _local_name(elem.tag) != "row":
+                    continue
+                row_map: dict[int, str] = {}
+                col_cursor = 0
+                for c_elem in elem:
+                    if _local_name(c_elem.tag) != "c":
+                        continue
+                    ref = c_elem.attrib.get("r", "")
+                    col_idx = _col_letters_to_index(ref) if ref else col_cursor
+                    col_cursor = col_idx + 1
+                    ctype = c_elem.attrib.get("t", "")
+                    val = ""
+                    if ctype == "inlineStr":
+                        val = "".join(c_elem.itertext()).strip()
+                    else:
+                        v_el = next((ch for ch in c_elem if _local_name(ch.tag) == "v"), None)
+                        raw_v = (v_el.text or "") if v_el is not None else ""
+                        if ctype == "s" and raw_v.isdigit():
+                            sidx = int(raw_v)
+                            val = shared_strings[sidx] if 0 <= sidx < len(shared_strings) else raw_v
+                        elif ctype == "b":
+                            val = "TRUE" if raw_v == "1" else "FALSE"
+                        else:
+                            val = raw_v
+                    row_map[col_idx] = val
+
+                if row_map:
+                    width = max(row_map.keys()) + 1
+                    max_cols = max(max_cols, width)
+                    parsed_rows.append([row_map.get(i, "") for i in range(width)])
+
+            if not parsed_rows:
+                continue
+            normalized = [r + [""] * (max_cols - len(r)) for r in parsed_rows]
+            cols, body = normalized[0], normalized[1:]
+            tables.append({"name": sheet_name, "columns": cols, "rows": body})
+            md_parts.append(f"## Sheet: {sheet_name}\n\n" + _render_markdown_table(cols, body))
+
+    return {
+        "metadata": {"sheet_count": len(tables)},
+        "tables": tables,
+        "markdown": "\n\n".join(md_parts),
+    }
+
+
+def extract_csv(data: bytes, **_: Any) -> dict[str, Any]:
+    """Parse delimited CSV/TSV files deterministically into structured tables & Markdown."""
+    text = _decode_text(data)
+    sample = text[:4096]
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+    except csv.Error:
+        dialect = csv.excel
+
+    reader = csv.reader(io.StringIO(text), dialect)
+    rows = [r for r in reader if any(cell.strip() for cell in r)]
+    if not rows:
+        raise ExtractionError("parse_error", "CSV input is empty.")
+
+    max_cols = max(len(r) for r in rows)
+    norm = [r + [""] * (max_cols - len(r)) for r in rows]
+    cols, body = norm[0], norm[1:]
+    tables = [{"name": "csv_data", "columns": cols, "rows": body}]
+    md = "# Delimited Table (CSV)\n\n" + _render_markdown_table(cols, body)
+    return {
+        "metadata": {"row_count": len(body), "column_count": len(cols), "delimiter": dialect.delimiter},
+        "tables": tables,
+        "markdown": md,
+    }
+
+
+def extract_xps(data: bytes, **_: Any) -> dict[str, Any]:
+    """Parse MS-XPS / OpenXPS ZIP packages extracting FixedPage Glyphs sorted by reading order."""
+    with _open_zip(data, "xps") as zf:
+        names = zf.namelist()
+        fpage_files = sorted(
+            (n for n in names if n.lower().endswith(".fpage")),
+            key=lambda s: [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", s)],
+        )
+        if not fpage_files:
+            raise ExtractionError("parse_error", "XPS archive contains no .fpage FixedPage XML entries.")
+
+        md_parts: list[str] = ["# XPS Fixed Document"]
+        page_summaries: list[list[str]] = []
+
+        for page_num, fpage in enumerate(fpage_files, start=1):
+            root = ET.fromstring(zf.read(fpage))
+            glyph_items: list[tuple[float, float, str]] = []
+            for elem in root.iter():
+                if _local_name(elem.tag) == "Glyphs":
+                    ustr = elem.attrib.get("UnicodeString", "")
+                    if not ustr:
+                        continue
+                    try:
+                        oy = float(elem.attrib.get("OriginY", "0"))
+                        ox = float(elem.attrib.get("OriginX", "0"))
+                    except ValueError:
+                        oy, ox = 0.0, 0.0
+                    glyph_items.append((oy, ox, ustr))
+
+            # Group into horizontal lines within 4.0pt Y tolerance
+            glyph_items.sort(key=lambda t: (round(t[0] / 4.0), t[1]))
+            lines: list[str] = []
+            last_band: int | None = None
+            buf: list[str] = []
+            for oy, _ox, ustr in glyph_items:
+                band = round(oy / 4.0)
+                if last_band is not None and band != last_band:
+                    lines.append(" ".join(buf).strip())
+                    buf = []
+                buf.append(ustr)
+                last_band = band
+            if buf:
+                lines.append(" ".join(buf).strip())
+
+            page_text = "\n".join(ln for ln in lines if ln)
+            page_summaries.append([str(page_num), str(len(glyph_items)), str(len(page_text))])
+            md_parts.append(f"## Page {page_num}\n\n{page_text or '_(No extractable glyphs)_'}")
+
+    return {
+        "metadata": {"page_count": len(fpage_files)},
+        "tables": [{"name": "pages", "columns": ["page", "glyph_runs", "char_count"], "rows": page_summaries}],
+        "markdown": "\n\n".join(md_parts),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Format Registry & Dispatch
+# ---------------------------------------------------------------------------
+
+
+class EnterpriseFormatError(ExtractionError):
+    """Raised when a format requires VergeDocs Cloud API or VergeDocs Airgap."""
+
+    def __init__(self, fmt: str, name: str) -> None:
+        super().__init__(
+            code="enterprise_format_required",
+            message=(
+                f"Format '.{fmt}' ({name}) is not included in the open-core local package. "
+                f"Extract .{fmt} files using VergeDocs Cloud API (https://api.vergedocs.com) "
+                f"or self-hosted VergeDocs Airgap VPC Docker (https://vergedocs.com/airgap/)."
+            ),
+            status_code=501,
+            details={
+                "format": fmt,
+                "name": name,
+                "cloud_api": "https://api.vergedocs.com",
+                "airgap_url": "https://vergedocs.com/airgap/",
+                "docker_image": "vergedocs/airgap",
+            },
+        )
+
+
+@dataclass(frozen=True)
+class NativeFormatSpec:
+    extension: str
+    name: str
+    media_type: str
+    engine: str
+    extractor: Callable[..., dict[str, Any]]
+    capabilities: list[str]
+
+
+@dataclass(frozen=True)
+class EnterpriseFormatSpec:
+    extension: str
+    name: str
+    media_type: str
+    availability: str
+    upgrade_url: str
+
+
+NATIVE_FORMATS: dict[str, NativeFormatSpec] = {
+    "xer": NativeFormatSpec(
+        "xer",
+        "Primavera P6 Schedule (XER)",
+        "application/x-primavera-xer",
+        "vergedocs-native-xer",
+        extract_xer,
+        ["tables", "wbs_hierarchy", "predecessors", "markdown", "chunks"],
+    ),
+    "vsdx": NativeFormatSpec(
+        "vsdx",
+        "Microsoft Visio Drawing (VSDX)",
+        "application/vnd.ms-visio.drawing",
+        "vergedocs-native-vsdx",
+        extract_vsdx,
+        ["pages", "shapes", "connectors", "markdown", "chunks"],
+    ),
+    "ods": NativeFormatSpec(
+        "ods",
+        "OpenDocument Spreadsheet (ODS)",
+        "application/vnd.oasis.opendocument.spreadsheet",
+        "vergedocs-native-odf",
+        extract_ods,
+        ["sheets", "tables", "markdown", "chunks"],
+    ),
+    "odt": NativeFormatSpec(
+        "odt",
+        "OpenDocument Text (ODT)",
+        "application/vnd.oasis.opendocument.text",
+        "vergedocs-native-odf",
+        extract_odt,
+        ["headings", "paragraphs", "lists", "tables", "markdown", "chunks"],
+    ),
+    "odp": NativeFormatSpec(
+        "odp",
+        "OpenDocument Presentation (ODP)",
+        "application/vnd.oasis.opendocument.presentation",
+        "vergedocs-native-odf",
+        extract_odp,
+        ["slides", "speaker_notes", "tables", "markdown", "chunks"],
+    ),
+    "rtf": NativeFormatSpec(
+        "rtf",
+        "Rich Text Format (RTF)",
+        "application/rtf",
+        "vergedocs-native-rtf",
+        extract_rtf,
+        ["headings", "paragraphs", "tables", "unicode", "markdown", "chunks"],
+    ),
+    "fire": NativeFormatSpec(
+        "fire",
+        "IRS Pub. 1220 FIRE Fixed-Width 1099",
+        "text/x-irs-fire",
+        "vergedocs-native-fire",
+        extract_fire,
+        ["t_a_b_c_k_f_records", "tin_masking", "iris_csv_rows", "control_validation", "markdown", "chunks"],
+    ),
+    "eml": NativeFormatSpec(
+        "eml",
+        "Email Message (RFC 5322 EML)",
+        "message/rfc822",
+        "vergedocs-native-email",
+        extract_eml,
+        ["headers", "body", "attachment_manifest_sha256", "markdown", "chunks"],
+    ),
+    "mbox": NativeFormatSpec(
+        "mbox",
+        "Email Mailbox Archive (MBOX)",
+        "application/mbox",
+        "vergedocs-native-email",
+        extract_mbox,
+        ["multi_message", "headers", "body", "attachment_manifest_sha256", "markdown", "chunks"],
+    ),
+    "docx": NativeFormatSpec(
+        "docx",
+        "Microsoft Word Document (DOCX)",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "vergedocs-native-ooxml",
+        extract_docx,
+        ["headings", "paragraphs", "tables", "markdown", "chunks"],
+    ),
+    "xlsx": NativeFormatSpec(
+        "xlsx",
+        "Microsoft Excel Workbook (XLSX)",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "vergedocs-native-ooxml",
+        extract_xlsx,
+        ["sheets", "shared_strings", "tables", "markdown", "chunks"],
+    ),
+    "csv": NativeFormatSpec(
+        "csv",
+        "Comma/Delimited Values (CSV)",
+        "text/csv",
+        "vergedocs-native-csv",
+        extract_csv,
+        ["dialect_sniff", "tables", "markdown", "chunks"],
+    ),
+    "xps": NativeFormatSpec(
+        "xps",
+        "XML Paper Specification (XPS/OXPS)",
+        "application/vnd.ms-xpsdocument",
+        "vergedocs-native-xps",
+        extract_xps,
+        ["fixed_pages", "glyph_reading_order", "markdown", "chunks"],
+    ),
+}
+
+ENTERPRISE_FORMATS: dict[str, EnterpriseFormatSpec] = {
+    "mpp": EnterpriseFormatSpec(
+        "mpp",
+        "Microsoft Project Schedule (MPP)",
+        "application/vnd.ms-project",
+        "VergeDocs Cloud API / VergeDocs Airgap",
+        "https://vergedocs.com/airgap/",
+    ),
+    "pub": EnterpriseFormatSpec(
+        "pub",
+        "Microsoft Publisher (PUB)",
+        "application/x-mspublisher",
+        "VergeDocs Cloud API / VergeDocs Airgap",
+        "https://vergedocs.com/airgap/",
+    ),
+    "mdb": EnterpriseFormatSpec(
+        "mdb",
+        "Microsoft Access Legacy Database (MDB)",
+        "application/x-msaccess",
+        "VergeDocs Cloud API / VergeDocs Airgap",
+        "https://vergedocs.com/airgap/",
+    ),
+    "accdb": EnterpriseFormatSpec(
+        "accdb",
+        "Microsoft Access Database (ACCDB)",
+        "application/x-msaccess",
+        "VergeDocs Cloud API / VergeDocs Airgap",
+        "https://vergedocs.com/airgap/",
+    ),
+    "wpd": EnterpriseFormatSpec(
+        "wpd",
+        "Corel WordPerfect Document (WPD)",
+        "application/vnd.wordperfect",
+        "VergeDocs Cloud API / VergeDocs Airgap",
+        "https://vergedocs.com/airgap/",
+    ),
+    "pst": EnterpriseFormatSpec(
+        "pst",
+        "Microsoft Outlook Personal Storage (PST)",
+        "application/vnd.ms-outlook",
+        "VergeDocs Cloud API / VergeDocs Airgap",
+        "https://vergedocs.com/airgap/",
+    ),
+}
+
+FORMAT_ALIASES: dict[str, str] = {
+    "oxps": "xps",
+    "tsv": "csv",
+}
+
+
+def list_supported_formats(include_enterprise: bool = True) -> list[dict[str, Any]]:
+    """Return catalog of built-in local formats and optional VergeDocs Cloud/Airgap formats."""
+    catalog: list[dict[str, Any]] = []
+    for ext, spec in sorted(NATIVE_FORMATS.items()):
+        catalog.append(
+            {
+                "format": ext,
+                "extension": f".{ext}",
+                "name": spec.name,
+                "media_type": spec.media_type,
+                "mode": "local",
+                "engine": spec.engine,
+                "available": True,
+                "capabilities": list(spec.capabilities),
+            }
+        )
+    if include_enterprise:
+        for ext, espec in sorted(ENTERPRISE_FORMATS.items()):
+            catalog.append(
+                {
+                    "format": ext,
+                    "extension": f".{ext}",
+                    "name": espec.name,
+                    "media_type": espec.media_type,
+                    "mode": "enterprise",
+                    "engine": "vergedocs-airgap",
+                    "available": False,
+                    "availability": espec.availability,
+                    "upgrade_url": espec.upgrade_url,
+                }
+            )
+    return catalog
+
+
+list_formats = list_supported_formats
+
+
+def detect_format(data: bytes, filename: str | None = None, format_hint: str | None = None) -> str:
+    """Resolve canonical format identifier from explicit hint, filename extension, or content sniffing."""
+    candidate = ""
+    if format_hint:
+        candidate = format_hint.strip().lower().lstrip(".")
+    elif filename:
+        suffix = Path(filename).suffix.lower().lstrip(".")
+        candidate = suffix
+
+    candidate = FORMAT_ALIASES.get(candidate, candidate)
+
+    # IRS FIRE files commonly arrive with .txt extension
+    if candidate in ("", "txt") and _looks_like_irs_fire(data):
+        return "fire"
+
+    if candidate in NATIVE_FORMATS or candidate in ENTERPRISE_FORMATS:
+        return candidate
+
+    # Content-based sniffing when no/unknown filename supplied
+    head = data[:512]
+    if head.lstrip().startswith(b"{\\rtf"):
+        return "rtf"
+    if head.startswith(b"ERMHDR\t") or b"\n%T\t" in data[:2048]:
+        return "xer"
+    if head.startswith(b"From "):
+        return "mbox"
+    if head.startswith(b"PK\x03\x04"):
+        try:
+            with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+                names = set(zf.namelist())
+                if "word/document.xml" in names:
+                    return "docx"
+                if "xl/workbook.xml" in names:
+                    return "xlsx"
+                if any(n.startswith("visio/pages/") for n in names):
+                    return "vsdx"
+                if any(n.lower().endswith(".fpage") for n in names):
+                    return "xps"
+                if "mimetype" in names:
+                    mt = zf.read("mimetype").decode("ascii", errors="ignore").strip()
+                    if "spreadsheet" in mt:
+                        return "ods"
+                    if "presentation" in mt:
+                        return "odp"
+                    if "text" in mt:
+                        return "odt"
+        except zipfile.BadZipFile:
+            pass
+
+    raise UnsupportedFormatError(candidate or "unknown")
+
+
+def extract_document(
+    data: bytes,
+    *,
+    filename: str | None = None,
+    format_hint: str | None = None,
+    chunk_size: int = 1500,
+    unmask_tin: bool = False,
+) -> dict[str, Any]:
+    """Extract a document strictly in memory into structured RAG-ready JSON, tables, chunks, and Markdown."""
+    if not data:
+        raise ExtractionError("empty_payload", "Document payload is empty.", status_code=400)
+
+    start = time.perf_counter()
+    fmt = detect_format(data, filename=filename, format_hint=format_hint)
+    opts = {"unmask_tin": unmask_tin}
+
+    if fmt in NATIVE_FORMATS:
+        spec = NATIVE_FORMATS[fmt]
+        raw_res = spec.extractor(data, **opts)
+        media_type = spec.media_type
+        engine = spec.engine
+    elif fmt in ENTERPRISE_FORMATS:
+        espec = ENTERPRISE_FORMATS[fmt]
+        raise EnterpriseFormatError(fmt, espec.name)
+    else:
+        raise UnsupportedFormatError(fmt)
+
+    markdown = raw_res.get("markdown", "")
+    metadata = dict(raw_res.get("metadata", {}))
+    tables = list(raw_res.get("tables", []))
+    chunks = build_chunks(markdown, chunk_size=chunk_size)
+    elapsed_ms = round((time.perf_counter() - start) * 1000.0, 3)
+
+    return {
+        "format": fmt,
+        "media_type": media_type,
+        "engine": engine,
+        "elapsed_ms": elapsed_ms,
+        "metadata": metadata,
+        "tables": tables,
+        "markdown": markdown,
+        "chunks": chunks,
+    }
+
+
+def extract_file(
+    path: str | PathLike[str],
+    *,
+    format_hint: str | None = None,
+    chunk_size: int = 1500,
+    unmask_tin: bool = False,
+) -> dict[str, Any]:
+    """Read a local file and extract structured Markdown, tables, metadata, and chunks offline."""
+    file_path = Path(path)
+    if not file_path.is_file():
+        raise FileNotFoundError(f"File not found: {file_path}")
+    data = file_path.read_bytes()
+    return extract_document(
+        data,
+        filename=file_path.name,
+        format_hint=format_hint,
+        chunk_size=chunk_size,
+        unmask_tin=unmask_tin,
+    )

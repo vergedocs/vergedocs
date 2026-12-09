@@ -1,0 +1,53 @@
+{
+  "name": "vergedocs",
+  "version": "0.1.0",
+  "description": "Zero-dependency CLI, JavaScript SDK, and stdio MCP server for VergeDocs — deterministic document extraction for legacy enterprise formats.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./client": "./src/client.js",
+    "./extractors": "./src/extractors.js",
+    "./mcp": "./src/mcp.js"
+  },
+  "bin": {
+    "vergedocs": "./bin/vergedocs.js",
+    "vergedocs-mcp": "./bin/vergedocs-mcp.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "vergedocs",
+    "mcp",
+    "model-context-protocol",
+    "rag",
+    "document-extraction",
+    "primavera",
+    "xer",
+    "irs-fire",
+    "1099",
+    "csv",
+    "airgap",
+    "markdown"
+  ],
+  "author": "VergeDocs <dev@vergedocs.com>",
+  "license": "MIT",
+  "homepage": "https://vergedocs.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vergedocs/vergedocs.git"
+  },
+  "bugs": {
+    "url": "https://github.com/vergedocs/vergedocs/issues"
+  }
+}

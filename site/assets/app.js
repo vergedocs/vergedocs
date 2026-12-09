@@ -1,5 +1,5 @@
 /* VergeDocs Frontend Interactions — vergedocs.com
- * Operated by Taurus Silver LLC (DBA VergeDocs)
+ * Deterministic enterprise document infrastructure
  */
 
 (function () {
@@ -7,12 +7,14 @@
 
   /* Day-1 Checkout Slot Map:
    * Paste live Stripe Payment Link or Gumroad URLs per slot to activate direct checkout.
-   * Empty slots open a clean Taurus Silver LLC billing/order modal with prefilled email.
+   * Empty slots open the Early Access / Airgap Evaluation Request modal posting to /api/waitlist
+   * with automatic graceful fallback to prefilled mailto:billing@vergedocs.com.
    */
   window.VERGEDOCS_CHECKOUT_URLS = window.VERGEDOCS_CHECKOUT_URLS || {
     "cloud-free": "",
     "cloud-pro-stripe": "",
     "cloud-team-stripe": "",
+    "airgap-eval-request": "",
     "airgap-standard-invoice": "",
     "airgap-enterprise-invoice": "",
     "suite-solo-stripe": "",
@@ -251,8 +253,42 @@
     });
   });
 
-  /* 5. Checkout Slot Handler (Day-1 Stripe/Gumroad hook + clean billing fallback modal) */
+  /* 5. Early Access & Airgap Evaluation Lead Capture Modal
+   *    POSTs JSON to /api/waitlist with automatic graceful fallback to
+   *    prefilled mailto:billing@vergedocs.com + instant confirmation state.
+   */
   var modalEl = null;
+  var currentSlotState = { slot: "", product: "", price: "" };
+
+  function buildMailtoHref(state, email, company) {
+    var subject = encodeURIComponent(
+      "VergeDocs Request: " + state.product + (state.price ? " (" + state.price + ")" : "")
+    );
+    var lines = [
+      "Hello VergeDocs Billing,",
+      "",
+      "I would like early access / evaluation provisioning for:",
+      "- Product: " + state.product
+    ];
+    if (state.price) lines.push("- Tier: " + state.price);
+    lines.push("- Slot: " + state.slot);
+    if (email) lines.push("- Work Email: " + email);
+    if (company) lines.push("- Company: " + company);
+    lines.push("", "Notes / deployment size (optional):", "");
+    return "mailto:billing@vergedocs.com?subject=" + subject + "&body=" + encodeURIComponent(lines.join("\n"));
+  }
+
+  function buildPlainSummary(state, email, company) {
+    var lines = [
+      "Product: " + state.product,
+      state.price ? "Tier: " + state.price : null,
+      "Slot: " + state.slot,
+      email ? "Work Email: " + email : null,
+      company ? "Company: " + company : null,
+      "Contact: billing@vergedocs.com"
+    ].filter(Boolean);
+    return lines.join("\n");
+  }
 
   function ensureModal() {
     if (modalEl) return modalEl;
@@ -265,20 +301,164 @@
       '<div class="vd-modal">',
       '  <div class="vd-modal-head">',
       '    <div>',
-      '      <span class="vd-eyebrow" style="margin-bottom:6px;color:#2E5A44;">Taurus Silver LLC · VergeDocs Billing</span>',
-      '      <h3 id="vd-modal-title" class="vd-h3">Order Provisioning</h3>',
+      '      <span class="vd-eyebrow" data-modal-eyebrow style="margin-bottom:6px;color:#2E5A44;">VergeDocs · Early Access</span>',
+      '      <h3 id="vd-modal-title" class="vd-h3">Request Provisioning</h3>',
       '    </div>',
       '    <button type="button" class="vd-modal-close" data-modal-close aria-label="Close">&times;</button>',
       '  </div>',
-      '  <p data-modal-desc style="margin:0;color:#42544D;font-size:0.93rem;">Direct self-serve checkout opens upon activation of this product slot, or you can request an invoice / purchase order immediately.</p>',
+      '  <p data-modal-desc style="margin:0;color:#42544D;font-size:0.92rem;">Enter your work email and organization to receive onboarding details, evaluation credentials, or invoice provisioning.</p>',
       '  <div class="vd-modal-meta" data-modal-meta></div>',
-      '  <div class="vd-btn-row" style="margin-top:18px;">',
-      '    <a class="vd-btn vd-btn--pine" data-modal-mailto href="mailto:billing@vergedocs.com">Email billing@vergedocs.com</a>',
-      '    <button type="button" class="vd-btn vd-btn--outline" data-modal-close>Close</button>',
+      '  <form class="vd-modal-form" data-modal-form novalidate>',
+      '    <div class="vd-field">',
+      '      <label for="vd-lead-email">Work Email</label>',
+      '      <input id="vd-lead-email" name="email" type="email" class="vd-input" required autocomplete="email" placeholder="name@company.com">',
+      '    </div>',
+      '    <div class="vd-field">',
+      '      <label for="vd-lead-company">Company / Organization</label>',
+      '      <input id="vd-lead-company" name="company" type="text" class="vd-input" required autocomplete="organization" placeholder="Acme Engineering">',
+      '    </div>',
+      '    <p class="vd-modal-error" data-modal-error role="alert" hidden></p>',
+      '    <div class="vd-btn-row" style="margin-top:4px;">',
+      '      <button type="submit" class="vd-btn vd-btn--pine" data-modal-submit>Request Access</button>',
+      '      <button type="button" class="vd-btn vd-btn--outline" data-modal-close>Cancel</button>',
+      '    </div>',
+      '    <p class="vd-modal-sublink">Prefer direct email? <a data-modal-mailto href="mailto:billing@vergedocs.com">Send prefilled request to billing@vergedocs.com</a></p>',
+      '  </form>',
+      '  <div class="vd-modal-result" data-modal-result hidden>',
+      '    <span class="vd-modal-badge" data-result-badge>Request Recorded</span>',
+      '    <p data-result-msg></p>',
+      '    <div class="vd-btn-row" style="margin-top:0;">',
+      '      <a class="vd-btn vd-btn--pine" data-result-mailto href="mailto:billing@vergedocs.com">Email billing@vergedocs.com</a>',
+      '      <button type="button" class="vd-btn vd-btn--outline" data-result-copy hidden>Copy Details</button>',
+      '      <button type="button" class="vd-btn vd-btn--outline" data-modal-close>Done</button>',
+      '    </div>',
       '  </div>',
       '</div>'
     ].join("");
     document.body.appendChild(wrap);
+
+    var form = wrap.querySelector("[data-modal-form]");
+    var emailInput = wrap.querySelector("#vd-lead-email");
+    var companyInput = wrap.querySelector("#vd-lead-company");
+    var errorEl = wrap.querySelector("[data-modal-error]");
+    var submitBtn = wrap.querySelector("[data-modal-submit]");
+    var directMailto = wrap.querySelector("[data-modal-mailto]");
+    var resultEl = wrap.querySelector("[data-modal-result]");
+    var resultBadge = wrap.querySelector("[data-result-badge]");
+    var resultMsg = wrap.querySelector("[data-result-msg]");
+    var resultMailto = wrap.querySelector("[data-result-mailto]");
+    var resultCopy = wrap.querySelector("[data-result-copy]");
+
+    function syncMailto() {
+      var href = buildMailtoHref(currentSlotState, emailInput.value.trim(), companyInput.value.trim());
+      directMailto.setAttribute("href", href);
+      resultMailto.setAttribute("href", href);
+    }
+
+    emailInput.addEventListener("input", syncMailto);
+    companyInput.addEventListener("input", syncMailto);
+
+    resultCopy.addEventListener("click", function () {
+      var summary = buildPlainSummary(currentSlotState, emailInput.value.trim(), companyInput.value.trim());
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(summary).then(function () {
+          resultCopy.textContent = "Copied";
+          setTimeout(function () { resultCopy.textContent = "Copy Details"; }, 1600);
+        });
+      }
+    });
+
+    function showResult(mode, email, company) {
+      form.hidden = true;
+      resultEl.hidden = false;
+      var href = buildMailtoHref(currentSlotState, email, company);
+      resultMailto.setAttribute("href", href);
+      if (mode === "recorded") {
+        resultBadge.textContent = "Request Recorded";
+        resultMsg.textContent =
+          "Confirmed for " + email + " (" + company + "). Our team has logged your request for " +
+          currentSlotState.product + " and will respond within 1 business day.";
+        resultMailto.textContent = "Send Urgent PO Email";
+        resultMailto.className = "vd-btn vd-btn--outline";
+        resultCopy.hidden = true;
+      } else {
+        resultBadge.textContent = "Direct Request Ready";
+        resultMsg.textContent =
+          "Your request for " + currentSlotState.product + " (" + email + " · " + company +
+          ") is prepared. Click below to send it directly to billing@vergedocs.com for immediate provisioning.";
+        resultMailto.textContent = "Email billing@vergedocs.com";
+        resultMailto.className = "vd-btn vd-btn--pine";
+        resultCopy.hidden = false;
+      }
+    }
+
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var email = emailInput.value.trim();
+      var company = companyInput.value.trim();
+      errorEl.hidden = true;
+      errorEl.textContent = "";
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        errorEl.textContent = "Please enter a valid work email address.";
+        errorEl.hidden = false;
+        emailInput.focus();
+        return;
+      }
+      if (!company) {
+        errorEl.textContent = "Please enter your company or organization name.";
+        errorEl.hidden = false;
+        companyInput.focus();
+        return;
+      }
+
+      var prevLabel = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Submitting...";
+
+      var payload = {
+        email: email,
+        company: company,
+        slot: currentSlotState.slot,
+        product: currentSlotState.product,
+        price: currentSlotState.price,
+        page: window.location.pathname
+      };
+
+      if (typeof window.fetch !== "function") {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevLabel;
+        showResult("fallback", email, company);
+        return;
+      }
+
+      window.fetch("/api/waitlist", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify(payload)
+      })
+        .then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        })
+        .then(function (data) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = prevLabel;
+          if (data && data.ok) {
+            showResult("recorded", email, company);
+          } else {
+            showResult("fallback", email, company);
+          }
+        })
+        .catch(function () {
+          submitBtn.disabled = false;
+          submitBtn.textContent = prevLabel;
+          showResult("fallback", email, company);
+        });
+    });
 
     wrap.addEventListener("click", function (e) {
       if (e.target === wrap || e.target.hasAttribute("data-modal-close")) {
@@ -308,22 +488,39 @@
       e.preventDefault();
       var product = el.getAttribute("data-product-name") || slot;
       var price = el.getAttribute("data-product-price") || "";
+      var isAirgap = slot.indexOf("airgap") === 0;
+
+      currentSlotState = { slot: slot, product: product, price: price };
       var modal = ensureModal();
+      modal.querySelector("[data-modal-eyebrow]").textContent = isAirgap
+        ? "VergeDocs · Airgap VPC Evaluation"
+        : "VergeDocs · Early Access & Licensing";
       modal.querySelector("#vd-modal-title").textContent = product;
+      modal.querySelector("[data-modal-desc]").textContent = isAirgap
+        ? "Request an offline Ed25519 Airgap evaluation license or direct PO invoice for your private VPC."
+        : "Enter your work email and organization to receive onboarding access or invoice provisioning.";
       modal.querySelector("[data-modal-meta]").textContent =
-        "Checkout Slot: " + slot + (price ? " · " + price : "") + "\nMerchant: Taurus Silver LLC (DBA VergeDocs)";
-      var subject = encodeURIComponent("VergeDocs Order Request: " + product + (price ? " (" + price + ")" : ""));
-      var body = encodeURIComponent(
-        "Hello VergeDocs Billing,\n\nI would like to purchase / request an invoice for:\n- Product: " +
-        product + (price ? "\n- Tier: " + price : "") +
-        "\n- Checkout Slot: " + slot +
-        "\n\nOrganization:\nNumber of seats / cores (if applicable):\n"
-      );
-      modal.querySelector("[data-modal-mailto]").setAttribute(
-        "href",
-        "mailto:billing@vergedocs.com?subject=" + subject + "&body=" + body
-      );
+        "Selected Tier: " + product + (price ? " · " + price : "") + "\nSlot: " + slot;
+
+      var form = modal.querySelector("[data-modal-form]");
+      var resultEl = modal.querySelector("[data-modal-result]");
+      var errorEl = modal.querySelector("[data-modal-error]");
+      var submitBtn = modal.querySelector("[data-modal-submit]");
+      var emailInput = modal.querySelector("#vd-lead-email");
+      var companyInput = modal.querySelector("#vd-lead-company");
+
+      form.hidden = false;
+      resultEl.hidden = true;
+      errorEl.hidden = true;
+      errorEl.textContent = "";
+      submitBtn.disabled = false;
+      submitBtn.textContent = isAirgap ? "Request Airgap Evaluation" : "Request Early Access";
+
+      var href = buildMailtoHref(currentSlotState, emailInput.value.trim(), companyInput.value.trim());
+      modal.querySelector("[data-modal-mailto]").setAttribute("href", href);
+
       modal.classList.add("is-open");
+      emailInput.focus();
     });
   });
 })();
