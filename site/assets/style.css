@@ -1223,3 +1223,250 @@ h1, h2, h3, h4 {
     font-size: 0.84rem;
   }
 }
+
+/* Technical Guide, Format & Comparison Components */
+.vd-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--vd-font-mono);
+  font-size: 0.78rem;
+  color: var(--vd-platinum);
+  margin-bottom: 18px;
+}
+
+.vd-breadcrumb a {
+  color: var(--vd-silver);
+}
+
+.vd-breadcrumb a:hover {
+  color: var(--vd-emerald);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.vd-breadcrumb-sep {
+  opacity: 0.55;
+}
+
+.vd-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  background: rgba(6, 20, 15, 0.72);
+  border: 1px solid rgba(212, 220, 224, 0.18);
+  border-radius: var(--vd-radius-md);
+  padding: 20px;
+}
+
+.vd-spec-item {
+  min-width: 0;
+}
+
+.vd-spec-label {
+  display: block;
+  font-family: var(--vd-font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--vd-platinum);
+  margin-bottom: 4px;
+}
+
+.vd-spec-val {
+  display: block;
+  font-family: var(--vd-font-mono);
+  font-size: 0.82rem;
+  color: var(--vd-mineral);
+  word-break: break-word;
+}
+
+.vd-spec-val--accent {
+  color: var(--vd-emerald);
+}
+
+.vd-pill-ok {
+  display: inline-block;
+  font-family: var(--vd-font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: #E2F5EC;
+  color: #0E5A3C;
+  border: 1px solid #B7E4CE;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.vd-pill-muted {
+  display: inline-block;
+  font-family: var(--vd-font-mono);
+  font-size: 0.74rem;
+  font-weight: 500;
+  background: #EEF2F0;
+  color: var(--vd-ink-muted);
+  border: 1px solid var(--vd-border);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.vd-step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.vd-step-card {
+  background: var(--vd-surface);
+  border: 1px solid var(--vd-border);
+  border-radius: var(--vd-radius-md);
+  padding: 24px 26px;
+  box-shadow: var(--vd-shadow-sm);
+}
+
+.vd-step-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.vd-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--vd-radius-sm);
+  background: var(--vd-pine);
+  color: var(--vd-emerald);
+  font-family: var(--vd-font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.vd-step-card p {
+  margin: 0 0 14px;
+  color: var(--vd-ink-muted);
+  font-size: 0.94rem;
+}
+
+.vd-step-card p:last-child {
+  margin-bottom: 0;
+}
+
+.vd-faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 820px;
+}
+
+.vd-faq-item {
+  background: var(--vd-surface);
+  border: 1px solid var(--vd-border);
+  border-radius: var(--vd-radius-md);
+  padding: 0;
+  overflow: hidden;
+}
+
+.vd-faq-item summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 18px 22px;
+  font-weight: 600;
+  font-size: 0.98rem;
+  color: var(--vd-pine);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.vd-faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.vd-faq-item summary::after {
+  content: "+";
+  font-family: var(--vd-font-mono);
+  font-size: 1.1rem;
+  color: var(--vd-steel);
+  flex-shrink: 0;
+}
+
+.vd-faq-item[open] summary::after {
+  content: "−";
+}
+
+.vd-faq-body {
+  padding: 0 22px 18px;
+  color: var(--vd-ink-muted);
+  font-size: 0.94rem;
+  border-top: 1px solid #EEF2F0;
+  padding-top: 14px;
+}
+
+.vd-faq-body p {
+  margin: 0;
+}
+
+.vd-inline-code {
+  background: #E8F0EC;
+  color: var(--vd-pine);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.vd-hero code,
+.vd-section--dark code,
+.vd-section--cypress code {
+  background: rgba(52, 211, 153, 0.12);
+  color: var(--vd-emerald);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.vd-code-box pre code,
+.vd-preview-code code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  border-radius: 0;
+  font-size: inherit;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.vd-card-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 760px) {
+  .vd-spec-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vd-step-card {
+    padding: 18px;
+  }
+
+  .vd-btn {
+    white-space: normal;
+  }
+}

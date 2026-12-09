@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Parse Outlook (.pst) Mail Archives to eDiscovery JSON &amp; Markdown — VergeDocs</title>
+  <meta name="description" content="Extract folder hierarchies, RFC 5322 headers, multi-turn email threads, and MIME attachment inventories from binary Outlook (.pst) archives offline in Docker.">
+  <link rel="canonical" href="https://vergedocs.com/formats/outlook-pst/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="Parse Outlook (.pst) Mail Archives to eDiscovery JSON &amp; Markdown — VergeDocs">
+  <meta property="og:description" content="Extract folder hierarchies, RFC 5322 headers, multi-turn email threads, and MIME attachment inventories from binary Outlook (.pst) archives offline in Docker.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://vergedocs.com/formats/outlook-pst/">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "VergeDocs Outlook Archive (.pst) Extractor",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Linux, Windows, macOS, Docker",
+  "url": "https://vergedocs.com/formats/outlook-pst/",
+  "description": "Extract folder hierarchies, RFC 5322 headers, multi-turn email threads, and MIME attachment inventories from binary Outlook (.pst) archives offline in Docker.",
+  "publisher": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  },
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD",
+    "description": "MIT Open Core SDK/CLI available free; Commercial Airgap VPC and standalone desktop tools available."
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Does VergeDocs support both older ANSI and modern Unicode .pst files?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. VergeDocs inspects the MS-PST `wVer` header (`0x0E`/`0x0F` ANSI vs `0x17`/`0x24` Unicode) to decode both 32-bit legacy and 64-bit modern Outlook stores."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Are email attachments listed with cryptographic hashes for eDiscovery audits?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Extracted message metadata records attachment filenames, MIME types, byte lengths, and SHA-256 digests so legal teams can verify provenance."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does VergeDocs Airgap log email subjects or filenames to stdout?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. By design, VergeDocs Airgap enforces zero filename logging and zero payload retention — documents are parsed in RAM and discarded immediately after response."
+      }
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://vergedocs.com/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Formats & Guides",
+      "item": "https://vergedocs.com/formats/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Outlook Archive (.pst)",
+      "item": "https://vergedocs.com/formats/outlook-pst/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/playground/">Playground</a></li>
+          <li><a href="/airgap/">Airgap VPC</a></li>
+          <li><a href="/benchmarks/">Benchmarks</a></li>
+          <li><a href="/pricing/">Pricing</a></li>
+          <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+          <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/playground/">Playground</a></li>
+        <li><a href="/airgap/">Airgap VPC</a></li>
+        <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        <li><a href="/formats/">Formats &amp; Guides</a></li>
+      </ul>
+      <div class="vd-btn-row" style="margin-top:0;">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container vd-hero-grid">
+        <div>
+        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/formats/">Formats &amp; Guides</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Outlook Archive (.pst)</span></nav>
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>eDiscovery &amp; Legal Mail &middot; Airgap VPC · Cloud API · Suite</span>
+          <h1 class="vd-h1">Parse Outlook (.pst) archives into clean eDiscovery Markdown and JSON.</h1>
+          <p class="vd-lead">Litigation holds, M&amp;A data rooms, and departing-employee archives routinely arrive as multi-gigabyte binary Outlook <code class="vd-inline-code">.pst</code> stores. VergeDocs walks the MS-PST B-tree node database directly inside zero-egress Airgap Docker — emitting thread-ordered Markdown, sender/recipient headers, and SHA-256 attachment inventories.</p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--primary" href="/airgap/">Deploy Airgap VPC &rarr;</a>
+            <a class="vd-btn vd-btn--outline-light" href="/guides/extract-outlook-pst-ediscovery-markdown/">PST eDiscovery Guide</a>
+          </div>
+        </div>
+
+        <div class="vd-spec-grid" aria-label="Binary and container specification summary">
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Container</span>
+            <span class="vd-spec-val">MS-PST Personal Storage Table (NDB + LTP B-Trees)</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Magic Header</span>
+            <span class="vd-spec-val vd-spec-val--accent">21 42 44 4E (!BDN)</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Versions</span>
+            <span class="vd-spec-val">ANSI 32-bit (0x0E/0x0F) &amp; Unicode 64-bit (0x17/0x24)</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Data Model</span>
+            <span class="vd-spec-val">Node/Block B-Trees (NBT/BBT), MAPI Property Contexts</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Runtime</span>
+            <span class="vd-spec-val">VergeDocs Airgap Docker &amp; Cloud API (0 Outlook COM)</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Outputs</span>
+            <span class="vd-spec-val">Folder Tree, Threaded Markdown, Headers, Attachment Hashes</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Why Standard RAG Parsers Fail</span>
+          <h2 class="vd-h2">What breaks when you feed .pst / .ost into generic loaders.</h2>
+          <p class="vd-lead">
+            PDF-first ingestion stacks assume visual pages or plain XML. Proprietary enterprise formats require structure-aware binary and record-level decoding.
+          </p>
+        </div>
+        <div class="vd-grid-3">
+          <article class="vd-card">
+            <span class="vd-card-tag">Failure Mode 01</span>
+            <h3 class="vd-h3">Proprietary NDB B-Tree &amp; Permutative Encoding</h3>
+            <p>PST files store messages inside internal Node and Block B-trees with optional <code class="vd-inline-code">Permutable</code> byte obfuscation and LZFu RTF compression (<code class="vd-inline-code">PidTagRtfCompressed</code>) that standard MIME parsers cannot open.</p>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Failure Mode 02</span>
+            <h3 class="vd-h3">Strict Privilege &amp; Data-Residency Constraints</h3>
+            <p>Law firms and corporate counsel cannot upload attorney-client privileged <code class="vd-inline-code">.pst</code> files to public SaaS document APIs. Processing must happen locally inside a controlled VPC.</p>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Failure Mode 03</span>
+            <h3 class="vd-h3">Broken Thread Context &amp; Missing Attachments</h3>
+            <p>Dumping raw text without preserving folder paths, <code class="vd-inline-code">Message-ID</code> / <code class="vd-inline-code">In-Reply-To</code> headers, and attachment filenames destroys evidentiary chain-of-custody for legal search.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--dark">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Working CLI, API &amp; Airgap Examples</span>
+          <h2 class="vd-h2">Extract .pst / .ost into deterministic JSON &amp; Markdown.</h2>
+          <p class="vd-lead">Process privileged <code class="vd-inline-code">.pst</code> archives strictly inside your private enclave using <code class="vd-inline-code">vergedocs/airgap</code> with zero outbound egress.</p>
+        </div>
+        <div class="vd-grid-2">
+          <div class="vd-code-box">
+            <div class="vd-code-head">
+              <span>CLI / Docker / HTTP Extraction</span>
+              <button type="button" class="vd-copy-btn" data-copy-target="#fmt-cmd-code">Copy</button>
+            </div>
+            <pre id="fmt-cmd-code"><code># 1. Start zero-egress VergeDocs Airgap container
+docker run -d --name vergedocs-airgap -p 8080:8080 \
+  --read-only -e VERGEDOCS_EVAL_MODE=1 vergedocs/airgap
+
+# 2. Extract folders, messages, and attachment metadata from a .pst archive
+curl -s -X POST http://127.0.0.1:8080/v1/extract \
+  -F &quot;file=@custodian_inbox_2025.pst&quot; \
+  -F &quot;chunk_size=1500&quot;
+
+# 3. CLI wrapper pointing at local Airgap
+pip install vergedocs
+VERGEDOCS_URL=http://127.0.0.1:8080 vergedocs extract custodian_inbox_2025.pst --markdown</code></pre>
+          </div>
+          <div class="vd-code-box">
+            <div class="vd-code-head">
+              <span>Structured JSON Output Example</span>
+              <button type="button" class="vd-copy-btn" data-copy-target="#fmt-json-code">Copy</button>
+            </div>
+            <pre id="fmt-json-code"><code>{
+  &quot;format&quot;: &quot;pst&quot;,
+  &quot;engine&quot;: &quot;vergedocs-airgap&quot;,
+  &quot;metadata&quot;: {
+    &quot;pst_format&quot;: &quot;Unicode 64-bit&quot;,
+    &quot;folders_count&quot;: 14,
+    &quot;messages_count&quot;: 612,
+    &quot;attachments_count&quot;: 94
+  },
+  &quot;tables&quot;: [
+    {
+      &quot;name&quot;: &quot;messages&quot;,
+      &quot;columns&quot;: [&quot;folder&quot;, &quot;date_utc&quot;, &quot;from&quot;, &quot;to&quot;, &quot;subject&quot;, &quot;attachments&quot;],
+      &quot;rows&quot;: [
+        [&quot;/Inbox/Contracts&quot;, &quot;2025-11-04T16:22:10Z&quot;, &quot;counsel@acme.example&quot;, &quot;ops@acme.example&quot;, &quot;RE: Addendum 3 Redlines&quot;, &quot;addendum_3.docx&quot;]
+      ]
+    }
+  ]
+}</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Technical FAQ</span>
+          <h2 class="vd-h2">Frequently asked engineering questions.</h2>
+        </div>
+        <div class="vd-faq-list">
+          <details class="vd-faq-item" open>
+            <summary>Does VergeDocs support both older ANSI and modern Unicode .pst files?</summary>
+            <div class="vd-faq-body"><p>Yes. VergeDocs inspects the MS-PST <code class="vd-inline-code">wVer</code> header (<code class="vd-inline-code">0x0E</code>/<code class="vd-inline-code">0x0F</code> ANSI vs <code class="vd-inline-code">0x17</code>/<code class="vd-inline-code">0x24</code> Unicode) to decode both 32-bit legacy and 64-bit modern Outlook stores.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>Are email attachments listed with cryptographic hashes for eDiscovery audits?</summary>
+            <div class="vd-faq-body"><p>Yes. Extracted message metadata records attachment filenames, MIME types, byte lengths, and SHA-256 digests so legal teams can verify provenance.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>Does VergeDocs Airgap log email subjects or filenames to stdout?</summary>
+            <div class="vd-faq-body"><p>No. By design, VergeDocs Airgap enforces zero filename logging and zero payload retention — documents are parsed in RAM and discarded immediately after response.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Continue Exploring</span>
+          <h2 class="vd-h2">Related formats, comparisons, and rescue guides.</h2>
+        </div>
+        <div class="vd-grid-3">
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">Extract Outlook PST for eDiscovery</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/guides/extract-outlook-pst-ediscovery-markdown/">Read reference &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">Outlook Message (.msg) Format</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/formats/outlook-msg/">Read reference &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">Air-Gapped RAG VPC Guide</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/guides/air-gapped-rag-document-ingestion-vpc/">Read reference &rarr;</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section class="vd-section vd-section--cypress">
+      <div class="vd-container">
+        <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
+          <span class="vd-eyebrow">Honest Deployment Boundaries</span>
+          <h2 class="vd-h2">Run locally in Open Core, ephemerally in Cloud API, or 100% offline in Airgap VPC.</h2>
+          <p class="vd-lead">VergeDocs clearly separates zero-retention cloud requests from zero-egress self-hosted Docker containers verified with offline Ed25519 keys.</p>
+          <div class="vd-btn-row" style="justify-content:center;">
+            <a class="vd-btn vd-btn--primary" href="/airgap/">Deploy Airgap VPC</a>
+            <a class="vd-btn vd-btn--outline-light" href="/guides/extract-outlook-pst-ediscovery-markdown/">PST eDiscovery Guide</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <div class="vd-footer-grid">
+        <div>
+          <a class="vd-brand" href="/">
+            <img src="/assets/vergedocs-mark-dark.svg" alt="" width="24" height="24">
+            <span>VergeDocs</span>
+          </a>
+          <p class="vd-footer-note">
+            Precision document parsing, zero-egress Airgap VPC containers, and local migration tools for legacy enterprise file formats.
+          </p>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Platform</h4>
+          <ul>
+            <li><a href="/playground/">Live Playground</a></li>
+            <li><a href="/formats/">Formats &amp; Guides</a></li>
+            <li><a href="/pricing/#cloud">Cloud API + MCP</a></li>
+            <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/benchmarks/">Benchmarks</a></li>
+            <li><a href="/pricing/#suite">VergeDocs Suite</a></li>
+            <li><a href="/pricing/">All Pricing</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Migration Tools</h4>
+          <ul>
+            <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+            <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+            <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Company &amp; Legal</h4>
+          <ul>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="mailto:support@vergedocs.com">support@vergedocs.com</a></li>
+            <li><a href="mailto:billing@vergedocs.com">billing@vergedocs.com</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="vd-footer-bottom">
+        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>vergedocs.com &middot; api.vergedocs.com</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

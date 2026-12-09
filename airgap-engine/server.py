@@ -14,7 +14,7 @@ Security guarantees:
     - Zero retention (in-memory processing; ephemeral adapter sandboxes wiped)
     - Zero filename / payload logging
 
-Operated by Taurus Silver LLC (DBA VergeDocs) — https://vergedocs.com
+Copyright (c) 2026 VergeDocs — https://vergedocs.com
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ from license_manager import (
 
 PRODUCT_NAME = "VergeDocs Airgap"
 PRODUCT_VERSION = "1.0.0"
-VENDOR_NAME = "Taurus Silver LLC"
+VENDOR_NAME = "VergeDocs"
 SUPPORT_EMAIL = "support@vergedocs.com"
 
 
@@ -241,6 +241,7 @@ class VergeDocsRequestHandler(BaseHTTPRequestHandler):
                 "zero_retention": True,
                 "license": lic_status,
                 "formats_count": len(NATIVE_FORMATS) + len(ADAPTER_FORMATS),
+                "available_formats_count": len(NATIVE_FORMATS) + len(ADAPTER_FORMATS),
                 "native_formats_count": len(NATIVE_FORMATS),
                 "adapter_formats_count": len(ADAPTER_FORMATS),
             }

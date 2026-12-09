@@ -9,7 +9,7 @@ Security & Privacy guarantees:
   cleaned unconditionally in try/finally blocks.
 - Filenames and document payloads are never logged.
 
-Operated by Taurus Silver LLC (DBA VergeDocs) — https://vergedocs.com
+Copyright (c) 2026 VergeDocs — https://vergedocs.com
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import io
 import os
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import time
@@ -32,6 +33,14 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable
+
+from ole2_parser import (
+    OLE2ParseError,
+    extract_ascii_runs,
+    extract_utf16le_runs,
+    is_ole2,
+    parse_ole2,
+)
 
 # ---------------------------------------------------------------------------
 # Exceptions
@@ -1807,7 +1816,709 @@ def extract_xps(data: bytes, **_: Any) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# 8. Pure-Python Legacy Binary Parsers (.mpp, .pub, .wpd, .mdb/.accdb, .pst)
+# ---------------------------------------------------------------------------
+
+_WBS_CODE_RE = re.compile(r"^(?:WBS[-_\s]*)?\d+(?:\.\d+){1,6}\b")
+
+_ACCESS_PAGE_TYPES: dict[int, str] = {
+    0x00: "db_header",
+    0x01: "data",
+    0x02: "tdef",
+    0x03: "index_intermediate",
+    0x04: "index_leaf",
+    0x05: "usage_map",
+}
+
+_ACCESS_VERSIONS: dict[int, tuple[str, int]] = {
+    0x00: ("Jet 3 (Access 97)", 2048),
+    0x01: ("Jet 4 (Access 2000-2003)", 4096),
+    0x02: ("ACE 12 (Access 2007)", 4096),
+    0x03: ("ACE 14 (Access 2010)", 4096),
+    0x04: ("ACE 15 (Access 2013)", 4096),
+    0x05: ("ACE 16 (Access 2016+)", 4096),
+}
+
+_ACCESS_TABLE_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_ ]{1,62}$")
+
+# Standard [MS-PST] compressible substitution cipher decode table (mpbbR)
+_PST_COMPRESSIBLE_DECODE = bytes(
+    [
+        0x47, 0xF1, 0xB4, 0xE6, 0x0B, 0x6A, 0x72, 0x48, 0x85, 0x4E, 0x9E, 0xEB, 0xE2, 0xF8, 0x94, 0x53,
+        0xE0, 0xBB, 0xA0, 0x02, 0xE8, 0x5A, 0x09, 0xAB, 0xDB, 0xE3, 0xBA, 0xC6, 0x7C, 0xC3, 0x10, 0xDD,
+        0x39, 0x05, 0x96, 0x30, 0xF5, 0x37, 0x60, 0x82, 0x8C, 0xC9, 0x13, 0x4A, 0x6B, 0x1D, 0xF3, 0xFB,
+        0x8F, 0x26, 0x97, 0xCA, 0x91, 0x17, 0x01, 0xC4, 0x32, 0x2D, 0x6E, 0x31, 0x95, 0xFF, 0xD9, 0x23,
+        0xD1, 0x00, 0x5E, 0x79, 0xDC, 0x44, 0x3B, 0x1A, 0x28, 0xC5, 0x61, 0x57, 0x20, 0x90, 0x3D, 0x83,
+        0xB9, 0x43, 0xBE, 0x67, 0xD2, 0x46, 0x42, 0x76, 0xC0, 0x6D, 0x5B, 0x7E, 0xB2, 0x0F, 0x16, 0x29,
+        0x3C, 0xA9, 0x03, 0x54, 0x0D, 0xDA, 0x5D, 0xDF, 0xF6, 0xB7, 0xC7, 0x62, 0xCD, 0x8D, 0x06, 0xD3,
+        0x69, 0x5C, 0x86, 0xD6, 0x14, 0xF7, 0xA5, 0x66, 0x75, 0xAC, 0xB1, 0xE9, 0x45, 0x21, 0x70, 0x0C,
+        0x87, 0x9F, 0x74, 0xA4, 0x22, 0x4C, 0x6F, 0xBF, 0x1F, 0x56, 0xAA, 0x2E, 0xB3, 0x78, 0x33, 0x50,
+        0xB0, 0xA3, 0x92, 0xBC, 0xCF, 0x19, 0x1C, 0xA7, 0x63, 0xCB, 0x1E, 0x4D, 0x3E, 0x4B, 0x1B, 0x9B,
+        0x4F, 0xE7, 0xF0, 0xEE, 0xAD, 0x3A, 0xB5, 0x59, 0x04, 0xEA, 0x40, 0x55, 0x25, 0x51, 0xE5, 0x7A,
+        0x89, 0x38, 0x68, 0x52, 0x7B, 0xFC, 0x27, 0xAE, 0xD7, 0xBD, 0xFA, 0x07, 0xF4, 0xCC, 0x8E, 0x5F,
+        0xEF, 0x35, 0x9C, 0x84, 0x2B, 0x15, 0xD5, 0x77, 0x34, 0x49, 0xB6, 0x12, 0x0A, 0x7F, 0x71, 0x88,
+        0xFD, 0x9D, 0x18, 0x41, 0x7D, 0x93, 0xD8, 0x58, 0x2C, 0xCE, 0xFE, 0x24, 0xAF, 0xDE, 0xB8, 0x36,
+        0xC8, 0xA1, 0x80, 0xA6, 0x99, 0x98, 0xA8, 0x2F, 0x0E, 0x81, 0x65, 0x73, 0xE4, 0xC2, 0xA2, 0x8A,
+        0xD4, 0xE1, 0x11, 0xD0, 0x08, 0x8B, 0x2A, 0xF2, 0xED, 0x9A, 0x64, 0x3F, 0xC1, 0x6C, 0xF9, 0xEC,
+    ]
+)
+
+_PST_KNOWN_FOLDERS = (
+    "Top of Personal Folders",
+    "Top of Outlook data file",
+    "Inbox",
+    "Sent Items",
+    "Deleted Items",
+    "Drafts",
+    "Outbox",
+    "Calendar",
+    "Contacts",
+    "Journal",
+    "Notes",
+    "Tasks",
+    "Junk E-mail",
+)
+
+_WP6_TYPO_CHARSET4: dict[int, str] = {
+    0: "•",
+    1: "◦",
+    2: "▪",
+    28: "‘",
+    29: "’",
+    30: "‚",
+    31: "“",
+    32: "”",
+    33: "–",
+    34: "—",
+    36: "™",
+    37: "®",
+    38: "©",
+    41: "…",
+}
+
+
+def extract_mpp_native(data: bytes, **_: Any) -> dict[str, Any]:
+    """Pure-Python OLE2 CFBF extractor for Microsoft Project (.mpp) schedules."""
+    try:
+        ole = parse_ole2(data)
+    except OLE2ParseError as exc:
+        raise ExtractionError("parse_error", f"Invalid Microsoft Project OLE2 container: {exc}") from exc
+
+    stream_paths = list(ole.streams.keys())
+    lower_paths = {p.lower() for p in stream_paths}
+    lower_names = {p.rsplit("/", 1)[-1].lower() for p in stream_paths}
+
+    if any("props14" in n or "14" in n and "props" in n for n in lower_names):
+        project_format = "Microsoft Project 2010-2024 (MPP14)"
+    elif any("props12" in n for n in lower_names):
+        project_format = "Microsoft Project 2007 (MPP12)"
+    elif any("props11" in n for n in lower_names):
+        project_format = "Microsoft Project 2003 (MPP11)"
+    elif any("props9" in n for n in lower_names):
+        project_format = "Microsoft Project 2000 (MPP9)"
+    elif any("props8" in n for n in lower_names):
+        project_format = "Microsoft Project 98 (MPP8)"
+    else:
+        project_format = "Microsoft Project OLE2 Container"
+
+    # Prioritize project task/WBS streams before generic streams
+    def _stream_priority(path: str) -> tuple[int, str]:
+        low = path.lower()
+        if "summaryinformation" in low:
+            return (9, low)
+        if "tbkndtask" in low or "task" in low:
+            return (0, low)
+        if "vardata" in low or "fixeddata" in low:
+            return (1, low)
+        if "props" in low or "project" in low:
+            return (2, low)
+        return (5, low)
+
+    extracted_items: list[list[str]] = []
+    wbs_strings: list[str] = []
+    seen_texts: set[str] = set()
+
+    for spath in sorted(stream_paths, key=_stream_priority):
+        if "summaryinformation" in spath.lower():
+            continue
+        payload = ole.streams[spath]
+        if not payload:
+            continue
+        runs = extract_utf16le_runs(payload, min_chars=3, max_runs=500)
+        if not runs:
+            runs = extract_ascii_runs(payload, min_chars=4, max_runs=500)
+        for text in runs:
+            if text in seen_texts:
+                continue
+            seen_texts.add(text)
+            wbs_match = _WBS_CODE_RE.match(text)
+            wbs_hint = wbs_match.group(0).strip() if wbs_match else ""
+            if wbs_hint:
+                wbs_strings.append(text)
+            extracted_items.append([str(len(extracted_items) + 1), spath, text, wbs_hint])
+
+    stream_rows = [
+        [e.path, e.type_label, str(e.size)]
+        for e in ole.entries
+        if e.obj_type != 0
+    ]
+
+    props = dict(ole.properties)
+    md_parts: list[str] = ["# Microsoft Project Schedule (MPP)"]
+    meta_bullets = [
+        f"- **Project Format:** {project_format}",
+        f"- **OLE2 CFBF Version:** {ole.major_version}.{ole.minor_version} (sector size {ole.sector_size} bytes)",
+        f"- **Streams Discovered:** {len(ole.streams)}",
+    ]
+    for k, v in props.items():
+        meta_bullets.append(f"- **{k.replace('_', ' ').title()}:** {v}")
+    md_parts.append("## Project Properties\n\n" + "\n".join(meta_bullets))
+
+    tables: list[dict[str, Any]] = []
+    if props:
+        prop_rows = [[k, str(v)] for k, v in props.items()]
+        tables.append({"name": "properties", "columns": ["property", "value"], "rows": prop_rows})
+
+    if extracted_items:
+        task_cols = ["index", "stream", "text", "wbs_hint"]
+        tables.append({"name": "tasks", "columns": task_cols, "rows": extracted_items})
+        md_parts.append("## Extracted Tasks & WBS\n\n" + _render_markdown_table(task_cols, extracted_items, max_rows=200))
+
+    stream_cols = ["path", "type", "size_bytes"]
+    tables.append({"name": "streams", "columns": stream_cols, "rows": stream_rows})
+    md_parts.append("## OLE2 Stream Manifest\n\n" + _render_markdown_table(stream_cols, stream_rows, max_rows=100))
+
+    return {
+        "metadata": {
+            "parser_tier": "native-ole2",
+            "ole2_version": f"{ole.major_version}.{ole.minor_version}",
+            "sector_size": ole.sector_size,
+            "project_format": project_format,
+            "properties": props,
+            "stream_count": len(ole.streams),
+            "task_string_count": len(extracted_items),
+            "wbs_string_count": len(wbs_strings),
+            "has_props_stream": any("props" in p for p in lower_paths),
+        },
+        "tables": tables,
+        "markdown": "\n\n".join(md_parts),
+    }
+
+
+def extract_pub_native(data: bytes, **_: Any) -> dict[str, Any]:
+    """Pure-Python OLE2 CFBF extractor for Microsoft Publisher (.pub) Quill/CONTENTS stories."""
+    try:
+        ole = parse_ole2(data)
+    except OLE2ParseError as exc:
+        raise ExtractionError("parse_error", f"Invalid Microsoft Publisher OLE2 container: {exc}") from exc
+
+    stream_paths = list(ole.streams.keys())
+    quill_paths = [
+        p
+        for p in stream_paths
+        if ("quill" in p.lower() or p.rsplit("/", 1)[-1].lower() == "contents")
+        and "summaryinformation" not in p.lower()
+    ]
+    other_paths = [
+        p
+        for p in stream_paths
+        if p not in quill_paths and "summaryinformation" not in p.lower()
+    ]
+
+    story_rows: list[list[str]] = []
+    paragraphs: list[str] = []
+    seen: set[str] = set()
+
+    for spath in quill_paths + other_paths:
+        payload = ole.streams[spath]
+        if not payload:
+            continue
+        runs = extract_utf16le_runs(payload, min_chars=3, max_runs=800)
+        if not runs:
+            runs = extract_ascii_runs(payload, min_chars=5, max_runs=800)
+        for para in runs:
+            if para in seen:
+                continue
+            seen.add(para)
+            paragraphs.append(para)
+            story_rows.append([str(len(story_rows) + 1), spath, para])
+
+    stream_rows = [[e.path, e.type_label, str(e.size)] for e in ole.entries if e.obj_type != 0]
+    props = dict(ole.properties)
+
+    md_parts: list[str] = ["# Microsoft Publisher Document (PUB)"]
+    meta_bullets = [
+        f"- **OLE2 CFBF Version:** {ole.major_version}.{ole.minor_version} (sector size {ole.sector_size} bytes)",
+        f"- **Quill/CONTENTS Streams:** {len(quill_paths)}",
+        f"- **Total Streams:** {len(ole.streams)}",
+    ]
+    for k, v in props.items():
+        meta_bullets.append(f"- **{k.replace('_', ' ').title()}:** {v}")
+    md_parts.append("## Document Metadata\n\n" + "\n".join(meta_bullets))
+
+    if paragraphs:
+        md_parts.append("## Extracted Story Text\n\n" + "\n\n".join(paragraphs))
+
+    tables: list[dict[str, Any]] = []
+    if story_rows:
+        tables.append({"name": "stories", "columns": ["index", "stream", "paragraph"], "rows": story_rows})
+    stream_cols = ["path", "type", "size_bytes"]
+    tables.append({"name": "streams", "columns": stream_cols, "rows": stream_rows})
+    md_parts.append("## OLE2 Stream Manifest\n\n" + _render_markdown_table(stream_cols, stream_rows, max_rows=100))
+
+    return {
+        "metadata": {
+            "parser_tier": "native-ole2",
+            "ole2_version": f"{ole.major_version}.{ole.minor_version}",
+            "sector_size": ole.sector_size,
+            "has_quill_stream": len(quill_paths) > 0,
+            "quill_streams": quill_paths,
+            "properties": props,
+            "stream_count": len(ole.streams),
+            "paragraph_count": len(paragraphs),
+        },
+        "tables": tables,
+        "markdown": "\n\n".join(md_parts),
+    }
+
+
+def extract_wpd_native(data: bytes, **_: Any) -> dict[str, Any]:
+    """Pure-Python WordPerfect (.wpd) binary header + prefix/document area text extractor."""
+    if len(data) < 16 or data[:4] != b"\xffWPC":
+        raise ExtractionError("parse_error", "Input does not start with valid WordPerfect (\\xFFWPC) magic signature.")
+
+    doc_area_ptr = struct.unpack_from("<I", data, 4)[0]
+    product_type = data[8]
+    file_type = data[9]
+    major_version = data[10]
+    minor_version = data[11]
+    encryption_key = struct.unpack_from("<H", data, 12)[0]
+
+    if major_version == 0:
+        wp_version = f"WordPerfect 5.{minor_version}"
+    elif major_version == 2:
+        wp_version = f"WordPerfect 6.x/10+ (2.{minor_version})"
+    else:
+        wp_version = f"WordPerfect {major_version}.{minor_version}"
+
+    if encryption_key != 0:
+        raise ExtractionError(
+            "encrypted_document",
+            "WordPerfect document is password-encrypted (non-zero encryption header key).",
+            status_code=422,
+        )
+
+    # Extract any readable summary strings from the prefix area (between byte 16 and doc_area_ptr)
+    prefix_end = min(len(data), max(16, doc_area_ptr))
+    prefix_bytes = data[16:prefix_end]
+    prefix_strings = extract_utf16le_runs(prefix_bytes, min_chars=4, max_runs=50)
+    if not prefix_strings:
+        prefix_strings = extract_ascii_runs(prefix_bytes, min_chars=5, max_runs=50)
+
+    # Walk the WordPerfect document area starting at doc_area_ptr
+    pos = doc_area_ptr if 16 <= doc_area_ptr < len(data) else 16
+    n = len(data)
+    out_chars: list[str] = []
+
+    while pos < n:
+        b = data[pos]
+        if 0x20 <= b <= 0x7E:
+            out_chars.append(chr(b))
+            pos += 1
+        elif b == 0x09:
+            out_chars.append("\t")
+            pos += 1
+        elif b in (0x0A, 0x0D):
+            out_chars.append("\n")
+            pos += 1
+        elif b == 0x80:
+            # Soft space
+            out_chars.append(" ")
+            pos += 1
+        elif b == 0x81:
+            # Hard space
+            out_chars.append(" ")
+            pos += 1
+        elif b in (0x82, 0x83, 0x84):
+            # Soft/hard hyphen
+            out_chars.append("-")
+            pos += 1
+        elif b in (0x85, 0x86, 0x87, 0xCC, 0xCD):
+            # Soft/hard EOL / return
+            out_chars.append("\n")
+            pos += 1
+        elif b == 0xC0 and pos + 3 < n and data[pos + 3] == 0xC0:
+            # WP 5/6 Extended Character: [0xC0, char_code, charset, 0xC0]
+            char_code = data[pos + 1]
+            charset = data[pos + 2]
+            if charset == 0 and 0x20 <= char_code <= 0x7E:
+                out_chars.append(chr(char_code))
+            elif charset == 1:
+                try:
+                    out_chars.append(bytes([char_code]).decode("cp1252", errors="ignore"))
+                except Exception:
+                    pass
+            elif charset == 4 and char_code in _WP6_TYPO_CHARSET4:
+                out_chars.append(_WP6_TYPO_CHARSET4[char_code])
+            pos += 4
+        elif 0xC1 <= b <= 0xCF:
+            # Fixed-length multi-byte WP6 code [op, ..., op]
+            end_idx = data.find(bytes([b]), pos + 1, min(n, pos + 32))
+            if end_idx != -1:
+                pos = end_idx + 1
+            else:
+                pos += 1
+        elif b >= 0xD0:
+            # Variable-length WP multi-byte function packet: [group, sub, uint16_le_size, ...]
+            if pos + 4 <= n:
+                pkt_size = struct.unpack_from("<H", data, pos + 2)[0]
+                if major_version == 0:
+                    # WP5 variable packets often store payload length excluding the 4-byte header
+                    step = pkt_size + 4 if pos + pkt_size + 4 <= n and data[pos + pkt_size + 3] == b else pkt_size
+                else:
+                    step = pkt_size
+                if step >= 4 and pos + step <= n:
+                    if b == 0xD4:  # WP6 EOL group
+                        out_chars.append("\n")
+                    pos += step
+                    continue
+            pos += 1
+        elif b == 0xA0 and major_version == 0:
+            out_chars.append(" ")
+            pos += 1
+        elif b == 0xA9 and major_version == 0:
+            out_chars.append("-")
+            pos += 1
+        else:
+            pos += 1
+
+    raw_text = "".join(out_chars)
+    paragraphs: list[str] = []
+    for line in re.split(r"\n+", raw_text):
+        cleaned = re.sub(r"[ \t]+", " ", line).strip()
+        if cleaned:
+            paragraphs.append(cleaned)
+
+    info_rows = [
+        ["version", wp_version],
+        ["product_type", str(product_type)],
+        ["file_type", str(file_type)],
+        ["document_area_offset", str(doc_area_ptr)],
+        ["encrypted", "false"],
+        ["paragraph_count", str(len(paragraphs))],
+    ]
+    para_rows = [[str(i + 1), p] for i, p in enumerate(paragraphs)]
+
+    md_parts: list[str] = [
+        "# WordPerfect Document (WPD)",
+        "## Document Header\n\n" + _render_markdown_table(["property", "value"], info_rows),
+    ]
+    if prefix_strings:
+        md_parts.append("## Prefix Metadata\n\n" + "\n".join(f"- {s}" for s in prefix_strings[:20]))
+    if paragraphs:
+        md_parts.append("## Document Text\n\n" + "\n\n".join(paragraphs))
+    else:
+        md_parts.append("## Document Text\n\n_(No printable text extracted from document area.)_")
+
+    tables: list[dict[str, Any]] = [
+        {"name": "document_info", "columns": ["property", "value"], "rows": info_rows},
+    ]
+    if para_rows:
+        tables.append({"name": "paragraphs", "columns": ["index", "text"], "rows": para_rows})
+
+    return {
+        "metadata": {
+            "parser_tier": "native-wpd",
+            "wpd_version": wp_version,
+            "product_type": product_type,
+            "file_type": file_type,
+            "major_version": major_version,
+            "minor_version": minor_version,
+            "document_area_offset": doc_area_ptr,
+            "encrypted": False,
+            "prefix_metadata": prefix_strings[:20],
+            "paragraph_count": len(paragraphs),
+        },
+        "tables": tables,
+        "markdown": "\n\n".join(md_parts),
+    }
+
+
+def extract_access_native(data: bytes, ext: str = "mdb", **_: Any) -> dict[str, Any]:
+    """Pure-Python Microsoft Access Jet 3/4 (.mdb) & ACE (.accdb) binary header & page scanner."""
+    if len(data) < 32:
+        raise ExtractionError("parse_error", f"Truncated Microsoft Access .{ext} binary input.")
+
+    magic = data[4:20]
+    if magic == b"Standard Jet DB\x00":
+        engine_sig = "Standard Jet DB"
+    elif magic == b"Standard ACE DB\x00":
+        engine_sig = "Standard ACE DB"
+    else:
+        raise ExtractionError(
+            "parse_error",
+            "Input does not contain a valid Microsoft Access header ('Standard Jet DB' or 'Standard ACE DB').",
+        )
+
+    ver_byte = data[20]
+    default_psize = 4096 if (engine_sig == "Standard ACE DB" or ver_byte >= 1) else 2048
+    format_version, page_size = _ACCESS_VERSIONS.get(ver_byte, (f"{engine_sig} (rev 0x{ver_byte:02x})", default_psize))
+
+    page_count = max(1, (len(data) + page_size - 1) // page_size)
+    max_pages = min(page_count, 4096)
+
+    page_summary_rows: list[list[str]] = []
+    catalog_tables: list[list[str]] = []
+    seen_tables: set[str] = set()
+    extracted_records: list[list[str]] = []
+    seen_records: set[str] = set()
+
+    tdef_count = 0
+    data_page_count = 0
+
+    for p_idx in range(max_pages):
+        page = data[p_idx * page_size : (p_idx + 1) * page_size]
+        if not page:
+            break
+        ptype_byte = page[0]
+        ptype = _ACCESS_PAGE_TYPES.get(ptype_byte, f"unknown_0x{ptype_byte:02x}")
+        if ptype == "tdef":
+            tdef_count += 1
+        elif ptype == "data":
+            data_page_count += 1
+
+        if p_idx == 0:
+            page_summary_rows.append([str(p_idx), ptype, engine_sig])
+            continue
+
+        # Jet 4 / ACE store object & text strings in UTF-16LE; Jet 3 stores ASCII/CP1252
+        u16_runs = extract_utf16le_runs(page, min_chars=3, max_runs=250)
+        ascii_runs = extract_ascii_runs(page, min_chars=4, max_runs=250)
+        combined_runs: list[str] = []
+        seen_page: set[str] = set()
+        for item in u16_runs + ascii_runs:
+            if item not in seen_page:
+                seen_page.add(item)
+                combined_runs.append(item)
+
+        page_summary_rows.append([str(p_idx), ptype, str(len(combined_runs))])
+
+        for token in combined_runs:
+            # Identify catalog table names from MSysObjects data pages or TDEF pages
+            if token.startswith("MSys") and _ACCESS_TABLE_NAME_RE.match(token):
+                if token not in seen_tables:
+                    seen_tables.add(token)
+                    catalog_tables.append([token, "system", str(p_idx)])
+                continue
+
+            if ptype == "tdef" and _ACCESS_TABLE_NAME_RE.match(token) and " " not in token:
+                if token not in seen_tables:
+                    seen_tables.add(token)
+                    catalog_tables.append([token, "tdef_identifier", str(p_idx)])
+            elif ptype == "data" and _ACCESS_TABLE_NAME_RE.match(token) and token not in seen_tables and len(token) <= 40:
+                # Candidate table/catalog identifier when formatted like PascalCase / snake_case table name
+                if "_" in token or (token[0].isupper() and " " not in token and token.isalnum()):
+                    seen_tables.add(token)
+                    catalog_tables.append([token, "user_candidate", str(p_idx)])
+
+            if token not in seen_records:
+                seen_records.add(token)
+                extracted_records.append([str(p_idx), token])
+
+    table_names = [row[0] for row in catalog_tables]
+    db_meta_rows = [
+        ["engine_signature", engine_sig],
+        ["format_version", format_version],
+        ["page_size_bytes", str(page_size)],
+        ["page_count", str(page_count)],
+        ["tdef_pages", str(tdef_count)],
+        ["data_pages", str(data_page_count)],
+        ["discovered_tables", str(len(table_names))],
+    ]
+
+    md_parts: list[str] = [
+        f"# Microsoft Access Database (.{ext.upper()})",
+        "## Database Header\n\n" + _render_markdown_table(["property", "value"], db_meta_rows),
+    ]
+    if catalog_tables:
+        md_parts.append(
+            "## Discovered Catalog & Tables\n\n"
+            + _render_markdown_table(["name", "category", "page_index"], catalog_tables, max_rows=100)
+        )
+    if extracted_records:
+        md_parts.append(
+            "## Extracted Page Strings & Records\n\n"
+            + _render_markdown_table(["page_index", "value"], extracted_records, max_rows=200)
+        )
+
+    tables: list[dict[str, Any]] = [
+        {"name": "database_info", "columns": ["property", "value"], "rows": db_meta_rows},
+        {"name": "catalog_tables", "columns": ["name", "category", "page_index"], "rows": catalog_tables},
+        {"name": "database_pages", "columns": ["page_index", "page_type", "extracted_items"], "rows": page_summary_rows},
+    ]
+    if extracted_records:
+        tables.append({"name": "extracted_records", "columns": ["page_index", "value"], "rows": extracted_records})
+
+    return {
+        "metadata": {
+            "parser_tier": "native-jet-ace",
+            "engine_signature": engine_sig,
+            "format_version": format_version,
+            "version_byte": ver_byte,
+            "page_size": page_size,
+            "page_count": page_count,
+            "tdef_page_count": tdef_count,
+            "data_page_count": data_page_count,
+            "table_names": table_names,
+            "table_count": len(table_names),
+            "extracted_string_count": len(extracted_records),
+        },
+        "tables": tables,
+        "markdown": "\n\n".join(md_parts),
+    }
+
+
+_PST_RFC822_BLOCK_RE = re.compile(
+    rb"(?:From|Date|Subject|Return-Path|Received|Message-ID):\s+[^\r\n]{2,300}\r?\n"
+    rb"(?:[A-Za-z][A-Za-z0-9-]{1,40}:\s+[^\r\n]{0,500}\r?\n){1,25}"
+    rb"\r?\n"
+    rb"[\x20-\x7e\r\n\t]{4,4000}"
+)
+
+
+def extract_pst_native(data: bytes, **_: Any) -> dict[str, Any]:
+    """Pure-Python Outlook Personal Storage (.pst) !BDN binary header & message block extractor."""
+    if len(data) < 64 or data[:4] != b"!BDN":
+        raise ExtractionError("parse_error", "Input does not start with valid Outlook PST (!BDN) magic signature.")
+
+    crc_partial = struct.unpack_from("<I", data, 4)[0]
+    client_magic = data[8:10].decode("ascii", errors="replace")
+    w_ver, w_ver_client = struct.unpack_from("<HH", data, 10)
+    is_unicode = w_ver >= 23
+    pst_format = "Unicode 64-bit" if is_unicode else "ANSI 32-bit"
+
+    if is_unicode:
+        declared_eof = struct.unpack_from("<Q", data, 184)[0] if len(data) >= 192 else len(data)
+        crypt_byte = data[513] if len(data) >= 514 else 0
+    else:
+        declared_eof = struct.unpack_from("<I", data, 168)[0] if len(data) >= 172 else len(data)
+        crypt_byte = data[461] if len(data) >= 462 else 0
+
+    crypt_map = {0: "none", 1: "compressible_permutable", 2: "cyclic"}
+    encryption_method = crypt_map.get(crypt_byte, f"unknown_0x{crypt_byte:02x}")
+
+    # Scan raw payload (and compressible-decoded buffer if bCryptMethod == 1)
+    scan_buffers: list[bytes] = [data]
+    if crypt_byte == 1 and len(data) > 512:
+        decoded_tail = bytes(_PST_COMPRESSIBLE_DECODE[b] for b in data[512:])
+        scan_buffers.append(decoded_tail)
+
+    messages: list[dict[str, Any]] = []
+    seen_msg_keys: set[tuple[str, str, str]] = set()
+    folder_hints: list[str] = []
+    extra_text_runs: list[str] = []
+    seen_runs: set[str] = set()
+
+    for buf in scan_buffers:
+        # 1. Extract embedded RFC822/MIME message blocks
+        for match in _PST_RFC822_BLOCK_RE.finditer(buf):
+            raw_block = match.group(0)
+            parsed = _parse_single_email(raw_block)
+            h = parsed["headers"]
+            if not (h["subject"] or h["from"] or h["to"]):
+                continue
+            key = (h["from"], h["subject"], h["date"])
+            if key in seen_msg_keys:
+                continue
+            seen_msg_keys.add(key)
+            messages.append(parsed)
+
+        # 2. Extract UTF-16LE & ASCII runs for Outlook folder hints and property strings
+        payload_slice = buf[512:] if len(buf) > 512 else buf[16:]
+        u16_runs = extract_utf16le_runs(payload_slice, min_chars=4, max_runs=400)
+        ascii_runs = extract_ascii_runs(payload_slice, min_chars=5, max_runs=400)
+        for run in u16_runs + ascii_runs:
+            if run in _PST_KNOWN_FOLDERS and run not in folder_hints:
+                folder_hints.append(run)
+            elif run not in seen_runs and not any(
+                run in (m["headers"]["subject"] + " " + m["body"]) for m in messages
+            ):
+                seen_runs.add(run)
+                extra_text_runs.append(run)
+
+    pst_info_rows = [
+        ["signature", "!BDN"],
+        ["client_magic", client_magic],
+        ["pst_format", pst_format],
+        ["format_version", str(w_ver)],
+        ["client_version", str(w_ver_client)],
+        ["encryption_method", encryption_method],
+        ["declared_file_eof", str(declared_eof)],
+        ["actual_size_bytes", str(len(data))],
+        ["messages_extracted", str(len(messages))],
+    ]
+
+    msg_rows: list[list[str]] = []
+    md_parts: list[str] = [
+        "# Microsoft Outlook Personal Storage (PST)",
+        "## Container Metadata\n\n" + _render_markdown_table(["property", "value"], pst_info_rows),
+    ]
+
+    if folder_hints:
+        md_parts.append("## Discovered Folders\n\n" + "\n".join(f"- {f}" for f in folder_hints))
+
+    if messages:
+        for idx, msg in enumerate(messages, start=1):
+            h = msg["headers"]
+            body = msg["body"]
+            preview = body[:160].replace("\n", " ")
+            msg_rows.append([str(idx), h["date"], h["from"], h["to"], h["subject"], preview])
+            md_parts.append(
+                f"## Message {idx}: {h['subject'] or '(No Subject)'}\n\n"
+                f"- **From:** {h['from']}\n"
+                f"- **To:** {h['to']}\n"
+                f"- **Date:** {h['date']}\n"
+                f"{'- **Message-ID:** `' + h['message_id'] + '`\\n' if h['message_id'] else ''}\n"
+                f"{body or '_(Empty body)_'}"
+            )
+
+    if extra_text_runs:
+        md_parts.append("## Additional Extracted Text\n\n" + "\n\n".join(extra_text_runs[:100]))
+
+    tables: list[dict[str, Any]] = [
+        {"name": "pst_info", "columns": ["property", "value"], "rows": pst_info_rows},
+        {
+            "name": "messages",
+            "columns": ["index", "date", "from", "to", "subject", "preview"],
+            "rows": msg_rows,
+        },
+    ]
+
+    return {
+        "metadata": {
+            "parser_tier": "native-pst",
+            "signature": "!BDN",
+            "crc_partial": crc_partial,
+            "client_magic": client_magic,
+            "pst_format": pst_format,
+            "version": w_ver,
+            "client_version": w_ver_client,
+            "encryption_method": encryption_method,
+            "declared_file_eof": declared_eof,
+            "file_size_bytes": len(data),
+            "message_count": len(messages),
+            "folder_hints": folder_hints,
+            "extra_text_count": len(extra_text_runs),
+        },
+        "tables": tables,
+        "markdown": "\n\n".join(md_parts),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Pluggable External CLI Adapter Hooks (.pub, .mpp, .mdb, .accdb, .wpd, .pst)
+# Seamlessly preferred when system CLI binaries are installed; otherwise
+# native pure-Python binary parsers above execute with zero external binaries.
 # ---------------------------------------------------------------------------
 
 
@@ -1820,6 +2531,10 @@ class AdapterSpec:
     binary: str
     install_hint: str
     runner: Callable[[bytes, str, dict[str, Any]], dict[str, Any]]
+    native_engine: str
+    native_extractor: Callable[..., dict[str, Any]]
+    native_capabilities: list[str]
+    adapter_capabilities: list[str]
 
 
 def _run_subprocess_safe(cmd: list[str], cwd: str, timeout: int = 60) -> subprocess.CompletedProcess[bytes]:
@@ -1833,6 +2548,27 @@ def _run_subprocess_safe(cmd: list[str], cwd: str, timeout: int = 60) -> subproc
     )
 
 
+def _find_mpxj_command() -> list[str] | None:
+    binary = shutil.which("mpxj")
+    if binary:
+        return [binary]
+    jar_path = os.environ.get("VERGEDOCS_MPXJ_JAR", "/opt/mpxj/mpxj-cli.jar").strip()
+    java_bin = shutil.which("java")
+    if java_bin and jar_path and Path(jar_path).is_file():
+        return [java_bin, "-jar", jar_path]
+    return None
+
+
+def _is_adapter_available(spec: AdapterSpec) -> bool:
+    if spec.binary == "soffice":
+        return bool(shutil.which("soffice") or shutil.which("libreoffice"))
+    if spec.binary == "mpxj":
+        return _find_mpxj_command() is not None
+    if spec.binary == "mdb-tables":
+        return bool(shutil.which("mdb-tables") and shutil.which("mdb-export"))
+    return bool(shutil.which(spec.binary))
+
+
 def _adapter_libreoffice(data: bytes, ext: str, opts: dict[str, Any]) -> dict[str, Any]:
     binary = shutil.which("soffice") or shutil.which("libreoffice")
     if not binary:
@@ -1840,7 +2576,7 @@ def _adapter_libreoffice(data: bytes, ext: str, opts: dict[str, Any]) -> dict[st
             ext,
             "libreoffice",
             "soffice",
-            "Install libreoffice-writer (or build Docker image with --build-arg WITH_ADAPTERS=1).",
+            "Install libreoffice-writer + libreoffice-draw (or build Docker image with --build-arg WITH_ADAPTERS=1).",
         )
     # Zero-retention ephemeral sandbox cleaned unconditionally in finally
     tmp_dir = tempfile.mkdtemp(prefix="vd_airgap_")
@@ -1863,20 +2599,20 @@ def _adapter_libreoffice(data: bytes, ext: str, opts: dict[str, Any]) -> dict[st
 
 
 def _adapter_mpxj(data: bytes, ext: str, opts: dict[str, Any]) -> dict[str, Any]:
-    binary = shutil.which("mpxj")
-    if not binary:
+    base_cmd = _find_mpxj_command()
+    if not base_cmd:
         raise AdapterUnavailableError(
             ext,
             "mpxj",
             "mpxj",
-            "Install MPXJ CLI bridge (Java + mpxj wrapper) inside the container to convert .mpp to .xer.",
+            "Install MPXJ CLI bridge or mount /opt/mpxj/mpxj-cli.jar with WITH_ADAPTERS=1.",
         )
     tmp_dir = tempfile.mkdtemp(prefix="vd_airgap_")
     try:
         src = Path(tmp_dir) / f"input.{ext}"
         dst = Path(tmp_dir) / "output.xer"
         src.write_bytes(data)
-        proc = _run_subprocess_safe([binary, str(src), str(dst)], cwd=tmp_dir)
+        proc = _run_subprocess_safe([*base_cmd, str(src), str(dst)], cwd=tmp_dir)
         if proc.returncode != 0 or not dst.is_file():
             raise ExtractionError("adapter_failed", f"MPXJ conversion failed for .{ext} (rc={proc.returncode}).")
         result = extract_xer(dst.read_bytes(), **opts)
@@ -2082,8 +2818,12 @@ ADAPTER_FORMATS: dict[str, AdapterSpec] = {
         "application/x-mspublisher",
         "libreoffice",
         "soffice",
-        "Install libreoffice-writer or build with WITH_ADAPTERS=1",
+        "Optional acceleration: install libreoffice-draw + libreoffice-writer or build with WITH_ADAPTERS=1",
         _adapter_libreoffice,
+        "vergedocs-native-ole2-pub",
+        extract_pub_native,
+        ["ole2_cfbf", "quill_story_text", "summary_properties", "stream_manifest", "markdown", "chunks"],
+        ["full_layout_conversion", "headings", "paragraphs", "tables", "markdown", "chunks"],
     ),
     "wpd": AdapterSpec(
         "wpd",
@@ -2091,8 +2831,12 @@ ADAPTER_FORMATS: dict[str, AdapterSpec] = {
         "application/vnd.wordperfect",
         "libreoffice",
         "soffice",
-        "Install libreoffice-writer or build with WITH_ADAPTERS=1",
+        "Optional acceleration: install libreoffice-writer or build with WITH_ADAPTERS=1",
         _adapter_libreoffice,
+        "vergedocs-native-wpd",
+        extract_wpd_native,
+        ["wpc_header", "prefix_metadata", "wp5_wp6_text_runs", "paragraphs", "markdown", "chunks"],
+        ["full_layout_conversion", "headings", "paragraphs", "tables", "markdown", "chunks"],
     ),
     "mpp": AdapterSpec(
         "mpp",
@@ -2100,8 +2844,12 @@ ADAPTER_FORMATS: dict[str, AdapterSpec] = {
         "application/vnd.ms-project",
         "mpxj",
         "mpxj",
-        "Install MPXJ CLI bridge inside the container",
+        "Optional acceleration: install MPXJ CLI or mount /opt/mpxj/mpxj-cli.jar with WITH_ADAPTERS=1",
         _adapter_mpxj,
+        "vergedocs-native-ole2-mpp",
+        extract_mpp_native,
+        ["ole2_cfbf", "summary_properties", "task_and_wbs_strings", "stream_manifest", "markdown", "chunks"],
+        ["full_schedule_conversion", "wbs_hierarchy", "predecessors", "tables", "markdown", "chunks"],
     ),
     "mdb": AdapterSpec(
         "mdb",
@@ -2109,8 +2857,12 @@ ADAPTER_FORMATS: dict[str, AdapterSpec] = {
         "application/x-msaccess",
         "mdbtools",
         "mdb-tables",
-        "Install mdbtools or build with WITH_ADAPTERS=1",
+        "Optional acceleration: install mdbtools or build with WITH_ADAPTERS=1",
         _adapter_mdbtools,
+        "vergedocs-native-jet-mdb",
+        lambda data, **kw: extract_access_native(data, ext="mdb", **kw),
+        ["jet_header", "page_classification", "catalog_table_names", "utf16_ascii_records", "markdown", "chunks"],
+        ["full_table_export", "sql_schema_rows", "tables", "markdown", "chunks"],
     ),
     "accdb": AdapterSpec(
         "accdb",
@@ -2118,8 +2870,12 @@ ADAPTER_FORMATS: dict[str, AdapterSpec] = {
         "application/x-msaccess",
         "mdbtools",
         "mdb-tables",
-        "Install mdbtools or build with WITH_ADAPTERS=1",
+        "Optional acceleration: install mdbtools or build with WITH_ADAPTERS=1",
         _adapter_mdbtools,
+        "vergedocs-native-ace-accdb",
+        lambda data, **kw: extract_access_native(data, ext="accdb", **kw),
+        ["ace_header", "page_classification", "catalog_table_names", "utf16_ascii_records", "markdown", "chunks"],
+        ["full_table_export", "sql_schema_rows", "tables", "markdown", "chunks"],
     ),
     "pst": AdapterSpec(
         "pst",
@@ -2127,8 +2883,12 @@ ADAPTER_FORMATS: dict[str, AdapterSpec] = {
         "application/vnd.ms-outlook",
         "libpst",
         "readpst",
-        "Install pst-utils or build with WITH_ADAPTERS=1",
+        "Optional acceleration: install pst-utils or build with WITH_ADAPTERS=1",
         _adapter_pst,
+        "vergedocs-native-pst",
+        extract_pst_native,
+        ["bdn_header", "ansi_unicode_detection", "rfc822_mime_messages", "folder_hints", "markdown", "chunks"],
+        ["full_mbox_export", "multi_message", "attachment_manifest_sha256", "markdown", "chunks"],
     ),
 }
 
@@ -2139,7 +2899,7 @@ FORMAT_ALIASES: dict[str, str] = {
 
 
 def list_supported_formats() -> list[dict[str, Any]]:
-    """Return catalog of all native and adapter-backed formats with live availability."""
+    """Return honest live catalog of all 19 supported formats with active engine & capabilities."""
     catalog: list[dict[str, Any]] = []
     for ext, spec in sorted(NATIVE_FORMATS.items()):
         catalog.append(
@@ -2151,24 +2911,27 @@ def list_supported_formats() -> list[dict[str, Any]]:
                 "mode": "native",
                 "engine": spec.engine,
                 "available": True,
+                "adapter_available": False,
                 "capabilities": spec.capabilities,
             }
         )
     for ext, spec in sorted(ADAPTER_FORMATS.items()):
-        available = bool(
-            shutil.which(spec.binary)
-            or (spec.binary == "soffice" and shutil.which("libreoffice"))
-        )
+        adapter_ready = _is_adapter_available(spec)
+        active_engine = f"vergedocs-adapter-{spec.adapter_name}" if adapter_ready else spec.native_engine
         catalog.append(
             {
                 "format": ext,
                 "extension": f".{ext}",
                 "name": spec.name,
                 "media_type": spec.media_type,
-                "mode": "adapter",
-                "engine": f"vergedocs-adapter-{spec.adapter_name}",
-                "required_binary": spec.binary,
-                "available": available,
+                "mode": "adapter" if adapter_ready else "native",
+                "engine": active_engine,
+                "native_engine": spec.native_engine,
+                "adapter_engine": f"vergedocs-adapter-{spec.adapter_name}",
+                "adapter_available": adapter_ready,
+                "optional_binary": spec.binary,
+                "available": True,
+                "capabilities": spec.adapter_capabilities if adapter_ready else spec.native_capabilities,
                 "install_hint": spec.install_hint,
             }
         )
@@ -2201,6 +2964,24 @@ def detect_format(data: bytes, filename: str | None = None, format_hint: str | N
         return "xer"
     if head.startswith(b"From "):
         return "mbox"
+    if head.startswith(b"!BDN"):
+        return "pst"
+    if head.startswith(b"\xffWPC"):
+        return "wpd"
+    if len(head) >= 20 and head[4:20] == b"Standard Jet DB\x00":
+        return "mdb"
+    if len(head) >= 20 and head[4:20] == b"Standard ACE DB\x00":
+        return "accdb"
+    if is_ole2(data):
+        try:
+            ole = parse_ole2(data)
+            lower_paths = {p.lower() for p in ole.streams.keys()}
+            if any("quill" in p or p.rsplit("/", 1)[-1] == "contents" for p in lower_paths):
+                return "pub"
+            if any("props" in p or "tbknd" in p or "project" in p for p in lower_paths):
+                return "mpp"
+        except OLE2ParseError:
+            pass
     if head.startswith(b"PK\x03\x04"):
         try:
             with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
@@ -2251,9 +3032,13 @@ def extract_document(
         engine = spec.engine
     elif fmt in ADAPTER_FORMATS:
         aspec = ADAPTER_FORMATS[fmt]
-        raw_res = aspec.runner(data, fmt, opts)
         media_type = aspec.media_type
-        engine = f"vergedocs-adapter-{aspec.adapter_name}"
+        if _is_adapter_available(aspec):
+            raw_res = aspec.runner(data, fmt, opts)
+            engine = f"vergedocs-adapter-{aspec.adapter_name}"
+        else:
+            raw_res = aspec.native_extractor(data, **opts)
+            engine = aspec.native_engine
     else:
         raise UnsupportedFormatError(fmt)
 

@@ -1,7 +1,7 @@
 # VergeDocs Public Parser Accuracy & Latency Benchmark Report
 
 **Published by:** VergeDocs (`vergedocs.com` · `api.vergedocs.com` · `docker run vergedocs/airgap`)  
-**Measured On:** `2026-12-09 00:41:43 UTC` · Python `3.12.6` · `Windows 10 (AMD64)`  
+**Measured On:** `2026-12-09 05:56:58 UTC` · Python `3.12.6` · `Windows 10 (AMD64)`  
 **Methodology:** 5 warmup runs + 50 timed in-memory iterations per fixture on the deterministic synthetic enterprise corpus (`./corpus/`).  
 **Engine Target:** `airgap-engine/extractors.py`
 
@@ -13,8 +13,8 @@
 
 - **Fixtures Verified:** `6 / 6` enterprise formats
 - **Structural Invariants Preserved:** `22 / 22` (`100.0%`)
-- **Median p50 Parse Latency:** `3.790 ms`
-- **Worst-Case p95 Parse Latency:** `7.227 ms`
+- **Median p50 Parse Latency:** `4.718 ms`
+- **Worst-Case p95 Parse Latency:** `11.882 ms`
 - **External Binary / JVM / ODBC Dependencies:** `0`
 
 ---
@@ -23,12 +23,12 @@
 
 | Fixture | Format | Input Size | Engine | p50 (ms) | p95 (ms) | Mean (ms) | Throughput | Completeness | Preserved Structure |
 |---|---|---:|---|---:|---:|---:|---:|:---:|---|
-| `construction_schedule.xer` | Primavera P6 (.xer) | 13,370 B | `airgap-engine/extractors.py` | **2.560** | 2.741 | 2.458 | 5.2 MB/s | **5/5 (100.0%)** | 8 WBS, 60 tasks, 65 predecessors, 10 resources |
-| `network_architecture.vsdx` | Microsoft Visio (.vsdx) | 4,028 B | `airgap-engine/extractors.py` | **1.586** | 1.796 | 1.613 | 2.4 MB/s | **3/3 (100.0%)** | 2 pages, 18 nodes, 20 graph connectors |
-| `financial_ledger.ods` | OpenDocument Calc (.ods) | 3,954 B | `airgap-engine/extractors.py` | **5.021** | 5.434 | 4.785 | 0.8 MB/s | **3/3 (100.0%)** | 3 sheets, 75 rows, 488 typed cells |
-| `legal_brief.rtf` | Rich Text Legal Brief (.rtf) | 5,128 B | `airgap-engine/extractors.py` | **5.937** | 7.227 | 5.615 | 0.9 MB/s | **3/3 (100.0%)** | 6 sections, 6-row exhibit table, CP1252/§ escapes |
-| `irs_fire_1099.txt` | IRS FIRE Pub 1220 (.txt) | 21,808 B | `airgap-engine/extractors.py` | **1.556** | 1.937 | 1.588 | 13.1 MB/s | **5/5 (100.0%)** | 29×750B records, 25 payees, $201,509.00 tie-out |
-| `ediscovery_thread.eml` | RFC 5322 eDiscovery (.eml) | 5,311 B | `airgap-engine/extractors.py` | **5.228** | 6.304 | 5.331 | 0.9 MB/s | **3/3 (100.0%)** | 7 headers, 3 thread turns, 2 MIME attachments |
+| `construction_schedule.xer` | Primavera P6 (.xer) | 13,370 B | `airgap-engine/extractors.py` | **4.327** | 5.230 | 3.951 | 3.2 MB/s | **5/5 (100.0%)** | 8 WBS, 60 tasks, 65 predecessors, 10 resources |
+| `network_architecture.vsdx` | Microsoft Visio (.vsdx) | 4,028 B | `airgap-engine/extractors.py` | **1.639** | 3.688 | 1.913 | 2.0 MB/s | **3/3 (100.0%)** | 2 pages, 18 nodes, 20 graph connectors |
+| `financial_ledger.ods` | OpenDocument Calc (.ods) | 3,954 B | `airgap-engine/extractors.py` | **5.109** | 7.213 | 5.290 | 0.7 MB/s | **3/3 (100.0%)** | 3 sheets, 75 rows, 488 typed cells |
+| `legal_brief.rtf` | Rich Text Legal Brief (.rtf) | 5,128 B | `airgap-engine/extractors.py` | **6.080** | 7.721 | 5.760 | 0.8 MB/s | **3/3 (100.0%)** | 6 sections, 6-row exhibit table, CP1252/§ escapes |
+| `irs_fire_1099.txt` | IRS FIRE Pub 1220 (.txt) | 21,808 B | `airgap-engine/extractors.py` | **2.228** | 3.638 | 2.293 | 9.1 MB/s | **5/5 (100.0%)** | 29×750B records, 25 payees, $201,509.00 tie-out |
+| `ediscovery_thread.eml` | RFC 5322 eDiscovery (.eml) | 5,311 B | `airgap-engine/extractors.py` | **7.830** | 11.882 | 7.987 | 0.6 MB/s | **3/3 (100.0%)** | 7 headers, 3 thread turns, 2 MIME attachments |
 
 ### Structural Audit Breakdown
 

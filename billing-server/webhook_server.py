@@ -1,0 +1,873 @@
+"""VergeDocs Zero-Touch Billing Webhook Server (Stdlib ThreadingHTTPServer).
+
+Exposes:
+  - GET  /health           — Service health, catalog count, public verification key
+  - POST /webhooks/stripe  — RFC-compliant Stripe-Signature HMAC-SHA256 verification
+                             with 5-minute replay-window tolerance, handling
+                             checkout.session.completed and invoice.paid
+  - POST /webhooks/gumroad — Gumroad Ping webhook verification (seller_id &/or
+                             shared webhook secret), form-urlencoded or JSON
+
+Zero external web framework dependencies. Issues offline Ed25519 license keys
+verified identically by every VergeDocs product, persists idempotently in SQLite,
+and emails the buyer automatically.
+
+Copyright (c) 2026 VergeDocs — https://vergedocs.com — billing@vergedocs.com
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import hmac
+import json
+import os
+import signal
+import sys
+import time
+from dataclasses import dataclass
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from catalog import (
+    SKUS,
+    SkuSpec,
+    get_sku,
+    resolve_sku_from_gumroad,
+)
+from license_issuer import (
+    LicenseIssuer,
+    load_private_key_from_env,
+)
+from mailer import LicenseMailer, MailDeliveryError, MailerConfig
+from store import FulfillmentRecord, FulfillmentStore
+
+SERVER_VERSION = "1.0.0"
+DEFAULT_STRIPE_TOLERANCE_SECONDS = 300  # 5 minutes
+MAX_REQUEST_BODY_BYTES = 1 * 1024 * 1024  # 1 MiB
+
+
+class WebhookAuthError(Exception):
+    """Raised when a webhook fails cryptographic or secret authentication."""
+
+    def __init__(self, code: str, message: str, status: int = HTTPStatus.BAD_REQUEST) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status = status
+
+
+# ---------------------------------------------------------------------------
+# Stripe Signature Verification (HMAC-SHA256 + 5-Minute Replay Tolerance)
+# ---------------------------------------------------------------------------
+
+
+def build_stripe_signature_header(
+    payload: bytes,
+    webhook_secret: str,
+    *,
+    timestamp: int | None = None,
+) -> str:
+    """Build a valid Stripe ``Stripe-Signature`` header value (``t=...,v1=...``)."""
+    ts = int(time.time()) if timestamp is None else int(timestamp)
+    signed_payload = f"{ts}.".encode("ascii") + payload
+    sig = hmac.new(
+        webhook_secret.encode("utf-8"), signed_payload, hashlib.sha256
+    ).hexdigest()
+    return f"t={ts},v1={sig}"
+
+
+def verify_stripe_signature(
+    payload: bytes,
+    sig_header: str | None,
+    webhook_secret: str,
+    *,
+    tolerance_seconds: int = DEFAULT_STRIPE_TOLERANCE_SECONDS,
+    now: int | None = None,
+) -> int:
+    """Verify a Stripe ``Stripe-Signature`` header. Returns verified Unix timestamp.
+
+    Raises ``WebhookAuthError`` (HTTP 400) on missing header, malformed format,
+    timestamp outside replay tolerance window, or invalid HMAC-SHA256 signature.
+    """
+    if not webhook_secret:
+        raise WebhookAuthError(
+            "stripe_secret_not_configured",
+            "Stripe webhook signing secret is not configured.",
+            status=HTTPStatus.INTERNAL_SERVER_ERROR,
+        )
+    if not sig_header or not sig_header.strip():
+        raise WebhookAuthError(
+            "stripe_signature_missing",
+            "Missing Stripe-Signature header.",
+            status=HTTPStatus.BAD_REQUEST,
+        )
+
+    timestamp_str: str | None = None
+    v1_signatures: list[str] = []
+    for part in sig_header.split(","):
+        piece = part.strip()
+        if "=" not in piece:
+            continue
+        key, val = piece.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if key == "t":
+            timestamp_str = val
+        elif key == "v1" and val:
+            v1_signatures.append(val)
+
+    if timestamp_str is None or not v1_signatures:
+        raise WebhookAuthError(
+            "stripe_signature_malformed",
+            "Malformed Stripe-Signature header (missing t or v1).",
+            status=HTTPStatus.BAD_REQUEST,
+        )
+
+    try:
+        ts = int(timestamp_str)
+    except ValueError as exc:
+        raise WebhookAuthError(
+            "stripe_signature_malformed",
+            "Invalid timestamp in Stripe-Signature header.",
+            status=HTTPStatus.BAD_REQUEST,
+        ) from exc
+
+    current_ts = int(time.time()) if now is None else int(now)
+    if abs(current_ts - ts) > tolerance_seconds:
+        raise WebhookAuthError(
+            "stripe_timestamp_out_of_tolerance",
+            f"Stripe webhook timestamp outside {tolerance_seconds}s replay tolerance.",
+            status=HTTPStatus.BAD_REQUEST,
+        )
+
+    signed_payload = f"{ts}.".encode("ascii") + payload
+    expected = hmac.new(
+        webhook_secret.encode("utf-8"), signed_payload, hashlib.sha256
+    ).hexdigest()
+
+    if not any(hmac.compare_digest(expected, candidate) for candidate in v1_signatures):
+        raise WebhookAuthError(
+            "stripe_signature_invalid",
+            "Stripe-Signature HMAC-SHA256 verification failed.",
+            status=HTTPStatus.BAD_REQUEST,
+        )
+
+    return ts
+
+
+# ---------------------------------------------------------------------------
+# Billing Application Service (Testable Without Sockets)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class BillingConfig:
+    """Configuration for the VergeDocs billing webhook service."""
+
+    stripe_webhook_secret: str = ""
+    stripe_tolerance_seconds: int = DEFAULT_STRIPE_TOLERANCE_SECONDS
+    gumroad_seller_id: str = ""
+    gumroad_webhook_secret: str = ""
+    include_token_in_response: bool = False
+
+
+class BillingService:
+    """Core fulfillment service orchestrating webhooks, Ed25519 issuance, SQLite, and email."""
+
+    def __init__(
+        self,
+        *,
+        issuer: LicenseIssuer,
+        store: FulfillmentStore,
+        mailer: LicenseMailer,
+        config: BillingConfig,
+    ) -> None:
+        self.issuer = issuer
+        self.store = store
+        self.mailer = mailer
+        self.config = config
+
+    def health(self) -> dict[str, Any]:
+        return {
+            "ok": True,
+            "service": "vergedocs-billing",
+            "version": SERVER_VERSION,
+            "catalog_skus": len(SKUS),
+            "public_key_b64url": self.issuer.public_key_b64url,
+            "mail_provider": self.mailer.provider,
+            "fulfillments_count": self.store.count_fulfillments(),
+        }
+
+    # --- Stripe Event Parsing & Fulfillment ---
+
+    def handle_stripe_webhook(
+        self,
+        raw_body: bytes,
+        sig_header: str | None,
+        *,
+        now: int | None = None,
+    ) -> tuple[int, dict[str, Any]]:
+        """Authenticate and process a Stripe webhook payload."""
+        try:
+            verify_stripe_signature(
+                raw_body,
+                sig_header,
+                self.config.stripe_webhook_secret,
+                tolerance_seconds=self.config.stripe_tolerance_seconds,
+                now=now,
+            )
+        except WebhookAuthError as exc:
+            self.store.log_audit(
+                provider="stripe",
+                event_id="",
+                event_type="auth_failed",
+                status="rejected",
+                detail=exc.code,
+            )
+            return int(exc.status), {"ok": False, "error": exc.code, "message": exc.message}
+
+        try:
+            event = json.loads(raw_body.decode("utf-8"))
+        except Exception:
+            return int(HTTPStatus.BAD_REQUEST), {
+                "ok": False,
+                "error": "invalid_json",
+                "message": "Webhook body must be valid JSON.",
+            }
+
+        if not isinstance(event, dict):
+            return int(HTTPStatus.BAD_REQUEST), {
+                "ok": False,
+                "error": "invalid_payload",
+                "message": "Webhook JSON must be an object.",
+            }
+
+        event_id = str(event.get("id", "")).strip()
+        event_type = str(event.get("type", "")).strip()
+        data_obj = (event.get("data") or {}).get("object")
+        if not event_id or not isinstance(data_obj, dict):
+            return int(HTTPStatus.BAD_REQUEST), {
+                "ok": False,
+                "error": "invalid_event",
+                "message": "Missing Stripe event id or data.object.",
+            }
+
+        if event_type not in ("checkout.session.completed", "invoice.paid"):
+            self.store.log_audit(
+                provider="stripe",
+                event_id=event_id,
+                event_type=event_type,
+                status="ignored",
+                detail="Unhandled Stripe event type.",
+            )
+            return int(HTTPStatus.OK), {
+                "ok": True,
+                "ignored": True,
+                "event_id": event_id,
+                "event_type": event_type,
+            }
+
+        if event_type == "checkout.session.completed":
+            payment_status = str(data_obj.get("payment_status", "paid")).strip().lower()
+            if payment_status not in ("paid", "no_payment_required"):
+                self.store.log_audit(
+                    provider="stripe",
+                    event_id=event_id,
+                    event_type=event_type,
+                    status="ignored",
+                    detail=f"Session payment_status={payment_status}",
+                )
+                return int(HTTPStatus.OK), {
+                    "ok": True,
+                    "ignored": True,
+                    "reason": f"payment_status={payment_status}",
+                    "event_id": event_id,
+                }
+            extracted = self._extract_stripe_checkout_order(data_obj)
+        else:
+            extracted = self._extract_stripe_invoice_order(data_obj)
+
+        if extracted is None:
+            self.store.log_audit(
+                provider="stripe",
+                event_id=event_id,
+                event_type=event_type,
+                status="error",
+                detail="Unable to resolve SKU or buyer email from Stripe object.",
+            )
+            return int(HTTPStatus.UNPROCESSABLE_ENTITY), {
+                "ok": False,
+                "error": "unresolvable_order",
+                "message": "Could not resolve VergeDocs SKU or buyer email from Stripe event.",
+            }
+
+        spec, buyer_email, buyer_org, sale_id, amount_cents, currency = extracted
+        return self._fulfill_order(
+            provider="stripe",
+            event_id=event_id,
+            event_type=event_type,
+            sale_id=sale_id,
+            spec=spec,
+            buyer_email=buyer_email,
+            buyer_org=buyer_org,
+            amount_cents=amount_cents,
+            currency=currency,
+        )
+
+    @staticmethod
+    def _resolve_sku_from_stripe_candidates(candidates: list[str]) -> SkuSpec | None:
+        for raw in candidates:
+            if not raw:
+                continue
+            try:
+                return get_sku(raw)
+            except KeyError:
+                continue
+        return None
+
+    def _extract_stripe_checkout_order(
+        self, obj: dict[str, Any]
+    ) -> tuple[SkuSpec, str, str, str, int, str] | None:
+        meta = obj.get("metadata") if isinstance(obj.get("metadata"), dict) else {}
+        candidates: list[str] = [
+            str(meta.get("sku", "")).strip(),
+            str(meta.get("checkout_slot", "")).strip(),
+            str(obj.get("client_reference_id", "") or "").strip(),
+        ]
+        line_items = obj.get("line_items")
+        if isinstance(line_items, dict) and isinstance(line_items.get("data"), list):
+            for item in line_items["data"]:
+                if not isinstance(item, dict):
+                    continue
+                price = item.get("price") if isinstance(item.get("price"), dict) else {}
+                price_meta = (
+                    price.get("metadata") if isinstance(price.get("metadata"), dict) else {}
+                )
+                candidates.extend(
+                    [
+                        str(price_meta.get("sku", "")).strip(),
+                        str(price.get("lookup_key", "") or "").strip(),
+                    ]
+                )
+                prod = price.get("product")
+                if isinstance(prod, dict) and isinstance(prod.get("metadata"), dict):
+                    candidates.append(str(prod["metadata"].get("sku", "")).strip())
+
+        spec = self._resolve_sku_from_stripe_candidates(candidates)
+        if spec is None:
+            return None
+
+        cust = obj.get("customer_details") if isinstance(obj.get("customer_details"), dict) else {}
+        buyer_email = str(
+            cust.get("email") or obj.get("customer_email") or meta.get("email") or ""
+        ).strip()
+        if not buyer_email:
+            return None
+
+        # Check custom_fields for an Organization / Company field if supplied
+        custom_org = ""
+        if isinstance(obj.get("custom_fields"), list):
+            for cf in obj["custom_fields"]:
+                if isinstance(cf, dict) and cf.get("key") in ("organization", "company", "org"):
+                    text_obj = cf.get("text")
+                    if isinstance(text_obj, dict) and text_obj.get("value"):
+                        custom_org = str(text_obj["value"]).strip()
+                        break
+
+        buyer_org = (
+            custom_org
+            or str(meta.get("org") or meta.get("organization") or "").strip()
+            or str(cust.get("name") or "").strip()
+            or buyer_email
+        )
+        sale_id = str(obj.get("id") or obj.get("payment_intent") or "").strip()
+        amount_cents = int(obj.get("amount_total") or spec.unit_amount_cents)
+        currency = str(obj.get("currency") or "usd").strip().lower()
+        return spec, buyer_email, buyer_org, sale_id, amount_cents, currency
+
+    def _extract_stripe_invoice_order(
+        self, obj: dict[str, Any]
+    ) -> tuple[SkuSpec, str, str, str, int, str] | None:
+        meta = obj.get("metadata") if isinstance(obj.get("metadata"), dict) else {}
+        sub_details = (
+            obj.get("subscription_details")
+            if isinstance(obj.get("subscription_details"), dict)
+            else {}
+        )
+        sub_meta = (
+            sub_details.get("metadata")
+            if isinstance(sub_details.get("metadata"), dict)
+            else {}
+        )
+        candidates: list[str] = [
+            str(meta.get("sku", "")).strip(),
+            str(meta.get("checkout_slot", "")).strip(),
+            str(sub_meta.get("sku", "")).strip(),
+            str(sub_meta.get("checkout_slot", "")).strip(),
+        ]
+        lines = obj.get("lines")
+        if isinstance(lines, dict) and isinstance(lines.get("data"), list):
+            for line in lines["data"]:
+                if not isinstance(line, dict):
+                    continue
+                lmeta = line.get("metadata") if isinstance(line.get("metadata"), dict) else {}
+                price = line.get("price") if isinstance(line.get("price"), dict) else {}
+                pmeta = price.get("metadata") if isinstance(price.get("metadata"), dict) else {}
+                candidates.extend(
+                    [
+                        str(lmeta.get("sku", "")).strip(),
+                        str(pmeta.get("sku", "")).strip(),
+                        str(price.get("lookup_key", "") or "").strip(),
+                    ]
+                )
+
+        spec = self._resolve_sku_from_stripe_candidates(candidates)
+        if spec is None:
+            return None
+
+        buyer_email = str(obj.get("customer_email") or meta.get("email") or "").strip()
+        if not buyer_email:
+            return None
+        buyer_org = (
+            str(meta.get("org") or sub_meta.get("org") or "").strip()
+            or str(obj.get("customer_name") or "").strip()
+            or buyer_email
+        )
+        sale_id = str(obj.get("id") or obj.get("charge") or "").strip()
+        amount_cents = int(obj.get("amount_paid") or obj.get("total") or spec.unit_amount_cents)
+        currency = str(obj.get("currency") or "usd").strip().lower()
+        return spec, buyer_email, buyer_org, sale_id, amount_cents, currency
+
+    # --- Gumroad Ping Verification & Fulfillment ---
+
+    def handle_gumroad_webhook(
+        self,
+        raw_body: bytes,
+        *,
+        content_type: str = "",
+        headers: dict[str, str] | None = None,
+        query_params: dict[str, list[str]] | None = None,
+    ) -> tuple[int, dict[str, Any]]:
+        """Authenticate and process a Gumroad Ping webhook (form-urlencoded or JSON)."""
+        params = self._parse_gumroad_body(raw_body, content_type=content_type)
+        if params is None:
+            return int(HTTPStatus.BAD_REQUEST), {
+                "ok": False,
+                "error": "invalid_payload",
+                "message": "Unable to parse Gumroad webhook payload.",
+            }
+
+        if not self._verify_gumroad_auth(
+            params, headers=headers or {}, query_params=query_params or {}
+        ):
+            self.store.log_audit(
+                provider="gumroad",
+                event_id=str(params.get("sale_id", "")),
+                event_type="gumroad.ping",
+                status="rejected",
+                detail="Invalid Gumroad seller_id or webhook secret.",
+            )
+            return int(HTTPStatus.FORBIDDEN), {
+                "ok": False,
+                "error": "gumroad_auth_failed",
+                "message": "Invalid Gumroad seller_id or webhook secret.",
+            }
+
+        refunded = str(params.get("refunded", "")).strip().lower() in ("true", "1", "yes")
+        disputed = str(params.get("disputed", "")).strip().lower() in ("true", "1", "yes")
+        if refunded or disputed:
+            sale_id = str(params.get("sale_id", "")).strip()
+            self.store.log_audit(
+                provider="gumroad",
+                event_id=sale_id,
+                event_type="gumroad.refund_or_dispute",
+                status="ignored",
+                detail="Refunded or disputed ping ignored.",
+            )
+            return int(HTTPStatus.OK), {"ok": True, "ignored": True, "sale_id": sale_id}
+
+        sale_id = str(params.get("sale_id", "")).strip()
+        buyer_email = str(params.get("email", "")).strip()
+        if not sale_id or not buyer_email:
+            return int(HTTPStatus.BAD_REQUEST), {
+                "ok": False,
+                "error": "missing_fields",
+                "message": "Gumroad payload must include sale_id and email.",
+            }
+
+        try:
+            spec = resolve_sku_from_gumroad(
+                product_permalink=str(params.get("product_permalink", "")),
+                sku=str(params.get("sku", "") or params.get("short_product_id", "")),
+                product_name=str(params.get("product_name", "")),
+            )
+        except KeyError as exc:
+            self.store.log_audit(
+                provider="gumroad",
+                event_id=sale_id,
+                event_type="gumroad.ping",
+                status="error",
+                detail=str(exc),
+            )
+            return int(HTTPStatus.UNPROCESSABLE_ENTITY), {
+                "ok": False,
+                "error": "unknown_product",
+                "message": str(exc),
+            }
+
+        buyer_org = (
+            str(params.get("custom_fields[Organization]", "")).strip()
+            or str(params.get("full_name", "")).strip()
+            or str(params.get("purchaser_name", "")).strip()
+            or buyer_email
+        )
+        price_raw = params.get("price", spec.unit_amount_cents)
+        try:
+            amount_cents = int(price_raw)
+        except (TypeError, ValueError):
+            amount_cents = spec.unit_amount_cents
+        currency = str(params.get("currency", "usd")).strip().lower() or "usd"
+
+        return self._fulfill_order(
+            provider="gumroad",
+            event_id=f"gumroad:{sale_id}",
+            event_type="gumroad.ping",
+            sale_id=sale_id,
+            spec=spec,
+            buyer_email=buyer_email,
+            buyer_org=buyer_org,
+            amount_cents=amount_cents,
+            currency=currency,
+        )
+
+    @staticmethod
+    def _parse_gumroad_body(raw_body: bytes, *, content_type: str) -> dict[str, Any] | None:
+        text = raw_body.decode("utf-8", errors="replace").strip()
+        if not text:
+            return None
+        ct = (content_type or "").lower()
+        if "application/json" in ct or text.startswith("{"):
+            try:
+                parsed = json.loads(text)
+                if isinstance(parsed, dict):
+                    return parsed
+            except Exception:
+                return None
+        try:
+            qs = parse_qs(text, keep_blank_values=True)
+            return {k: v[0] if v else "" for k, v in qs.items()}
+        except Exception:
+            return None
+
+    def _verify_gumroad_auth(
+        self,
+        params: dict[str, Any],
+        *,
+        headers: dict[str, str],
+        query_params: dict[str, list[str]],
+    ) -> bool:
+        expected_seller = self.config.gumroad_seller_id.strip()
+        expected_secret = self.config.gumroad_webhook_secret.strip()
+        # Fail closed if neither credential is configured
+        if not expected_seller and not expected_secret:
+            return False
+
+        if expected_seller:
+            actual_seller = str(params.get("seller_id", "")).strip()
+            if not actual_seller or not hmac.compare_digest(actual_seller, expected_seller):
+                return False
+
+        if expected_secret:
+            norm_headers = {k.lower(): v for k, v in headers.items()}
+            supplied_secret = (
+                norm_headers.get("x-gumroad-secret", "").strip()
+                or (query_params.get("token") or [""])[0].strip()
+                or (query_params.get("secret") or [""])[0].strip()
+                or str(params.get("secret", "")).strip()
+            )
+            if not supplied_secret or not hmac.compare_digest(supplied_secret, expected_secret):
+                return False
+
+        return True
+
+    # --- Shared Idempotent Issuance & Email Delivery ---
+
+    def _fulfill_order(
+        self,
+        *,
+        provider: str,
+        event_id: str,
+        event_type: str,
+        sale_id: str,
+        spec: SkuSpec,
+        buyer_email: str,
+        buyer_org: str,
+        amount_cents: int,
+        currency: str,
+    ) -> tuple[int, dict[str, Any]]:
+        # Fast-path idempotency check before signing a new key
+        existing = self.store.find_existing(provider, event_id, sale_id)
+        if existing is not None:
+            self.store.log_audit(
+                provider=provider,
+                event_id=event_id,
+                event_type=event_type,
+                status="duplicate",
+                detail=f"Returning existing license {existing.license_id}",
+            )
+            return int(HTTPStatus.OK), self._fulfillment_response(
+                existing, already_fulfilled=True
+            )
+
+        issued = self.issuer.issue(
+            spec,
+            org=buyer_org,
+            email=buyer_email,
+            extra_claims={"order_ref": sale_id or event_id, "provider": provider},
+        )
+
+        record, created = self.store.save_or_get_existing(
+            provider=provider,
+            event_id=event_id,
+            sale_id=sale_id,
+            sku=spec.sku,
+            product_line=spec.product_line,
+            tier=spec.tier,
+            buyer_email=buyer_email,
+            buyer_org=buyer_org,
+            amount_cents=amount_cents,
+            currency=currency,
+            license_id=issued.license_id,
+            license_token=issued.token,
+        )
+
+        if not created:
+            self.store.log_audit(
+                provider=provider,
+                event_id=event_id,
+                event_type=event_type,
+                status="duplicate",
+                detail=f"Concurrent duplicate returned existing {record.license_id}",
+            )
+            return int(HTTPStatus.OK), self._fulfillment_response(
+                record, already_fulfilled=True
+            )
+
+        try:
+            delivery = self.mailer.send_license(spec, issued, to_email=buyer_email)
+            if delivery.ok:
+                record = self.store.mark_email_sent(
+                    record.id,
+                    email_provider=delivery.provider,
+                    email_message_id=delivery.message_id,
+                )
+        except MailDeliveryError as exc:
+            self.store.log_audit(
+                provider=provider,
+                event_id=event_id,
+                event_type=event_type,
+                status="email_failed",
+                detail=str(exc),
+            )
+            return int(HTTPStatus.INTERNAL_SERVER_ERROR), {
+                "ok": False,
+                "error": "email_delivery_failed",
+                "license_id": record.license_id,
+                "message": "License issued and persisted, but email dispatch failed.",
+            }
+
+        self.store.log_audit(
+            provider=provider,
+            event_id=event_id,
+            event_type=event_type,
+            status="fulfilled",
+            detail=f"sku={spec.sku} license_id={record.license_id}",
+        )
+        return int(HTTPStatus.OK), self._fulfillment_response(
+            record, already_fulfilled=False
+        )
+
+    def _fulfillment_response(
+        self, record: FulfillmentRecord, *, already_fulfilled: bool
+    ) -> dict[str, Any]:
+        resp: dict[str, Any] = {
+            "ok": True,
+            "already_fulfilled": already_fulfilled,
+            "provider": record.provider,
+            "event_id": record.event_id,
+            "sale_id": record.sale_id,
+            "sku": record.sku,
+            "tier": record.tier,
+            "license_id": record.license_id,
+            "email_sent": record.email_sent,
+        }
+        if self.config.include_token_in_response:
+            resp["license_token"] = record.license_token
+        return resp
+
+
+# ---------------------------------------------------------------------------
+# Stdlib HTTP Server Layer
+# ---------------------------------------------------------------------------
+
+
+class BillingHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer carrying a bound BillingService instance."""
+
+    allow_reuse_address = True
+
+    def __init__(
+        self,
+        server_address: tuple[str, int],
+        service: BillingService,
+    ) -> None:
+        self.service = service
+        super().__init__(server_address, BillingRequestHandler)
+
+
+class BillingRequestHandler(BaseHTTPRequestHandler):
+    """HTTP handler for /health, /webhooks/stripe, and /webhooks/gumroad."""
+
+    server: BillingHTTPServer  # type: ignore[assignment]
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        # Structured minimal stderr log without leaking tokens or buyer PII
+        sys.stderr.write(f"[vergedocs-billing] {self.address_string()} - {format % args}\n")
+
+    def _send_json(self, status: int, body: dict[str, Any]) -> None:
+        encoded = json.dumps(body, separators=(",", ":")).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(encoded)
+
+    def _read_body(self) -> bytes | None:
+        length_raw = self.headers.get("Content-Length", "0").strip()
+        try:
+            length = int(length_raw)
+        except ValueError:
+            self._send_json(
+                int(HTTPStatus.BAD_REQUEST),
+                {"ok": False, "error": "invalid_content_length"},
+            )
+            return None
+        if length < 0 or length > MAX_REQUEST_BODY_BYTES:
+            self._send_json(
+                int(HTTPStatus.REQUEST_ENTITY_TOO_LARGE),
+                {"ok": False, "error": "payload_too_large"},
+            )
+            return None
+        return self.rfile.read(length) if length > 0 else b""
+
+    def do_GET(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        if parsed.path in ("/health", "/healthz"):
+            self._send_json(int(HTTPStatus.OK), self.server.service.health())
+            return
+        self._send_json(
+            int(HTTPStatus.NOT_FOUND),
+            {"ok": False, "error": "not_found", "path": parsed.path},
+        )
+
+    def do_POST(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        body = self._read_body()
+        if body is None:
+            return
+
+        if parsed.path == "/webhooks/stripe":
+            status, resp = self.server.service.handle_stripe_webhook(
+                body,
+                self.headers.get("Stripe-Signature"),
+            )
+            self._send_json(status, resp)
+            return
+
+        if parsed.path == "/webhooks/gumroad":
+            header_map = {k: v for k, v in self.headers.items()}
+            query_map = parse_qs(parsed.query)
+            status, resp = self.server.service.handle_gumroad_webhook(
+                body,
+                content_type=self.headers.get("Content-Type", ""),
+                headers=header_map,
+                query_params=query_map,
+            )
+            self._send_json(status, resp)
+            return
+
+        self._send_json(
+            int(HTTPStatus.NOT_FOUND),
+            {"ok": False, "error": "not_found", "path": parsed.path},
+        )
+
+
+def build_service_from_env() -> BillingService:
+    """Construct a production BillingService from environment variables."""
+    private_key = load_private_key_from_env()
+    issuer = LicenseIssuer(private_key)
+    db_path = os.environ.get("VERGEDOCS_FULFILLMENTS_DB", "fulfillments.db")
+    store = FulfillmentStore(db_path)
+    mailer = LicenseMailer(MailerConfig.from_env())
+    config = BillingConfig(
+        stripe_webhook_secret=os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip(),
+        stripe_tolerance_seconds=int(
+            os.environ.get("STRIPE_TOLERANCE_SECONDS", str(DEFAULT_STRIPE_TOLERANCE_SECONDS))
+        ),
+        gumroad_seller_id=os.environ.get("GUMROAD_SELLER_ID", "").strip(),
+        gumroad_webhook_secret=os.environ.get("GUMROAD_WEBHOOK_SECRET", "").strip(),
+        include_token_in_response=os.environ.get(
+            "VERGEDOCS_DEBUG_RETURN_TOKEN", ""
+        ).strip().lower()
+        in {"1", "true", "yes"},
+    )
+    return BillingService(issuer=issuer, store=store, mailer=mailer, config=config)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="vergedocs-billing-server",
+        description="VergeDocs zero-touch Stripe & Gumroad Ed25519 license fulfillment server.",
+    )
+    parser.add_argument(
+        "--host",
+        default=os.environ.get("VERGEDOCS_BILLING_HOST", "0.0.0.0"),
+        help="Bind host (default: 0.0.0.0).",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=int(os.environ.get("VERGEDOCS_BILLING_PORT", "8088")),
+        help="Bind port (default: 8088).",
+    )
+    args = parser.parse_args(argv)
+
+    service = build_service_from_env()
+    httpd = BillingHTTPServer((args.host, args.port), service)
+
+    def _shutdown(_signum: int, _frame: Any) -> None:
+        httpd.shutdown()
+
+    signal.signal(signal.SIGTERM, _shutdown)
+    signal.signal(signal.SIGINT, _shutdown)
+
+    sys.stderr.write(
+        f"[vergedocs-billing] Listening on http://{args.host}:{args.port} "
+        f"(skus={len(SKUS)}, pubkey={service.issuer.public_key_b64url}, "
+        f"mailer={service.mailer.provider})\n"
+    )
+    try:
+        httpd.serve_forever()
+    finally:
+        httpd.server_close()
+        service.store.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Air-Gapped RAG Document Ingestion Inside a Private VPC (Zero Egress) — VergeDocs</title>
+  <meta name="description" content="Reference architecture for ingesting .mpp, .xer, .vsdx, .pub, .mdb, .pst, and .wpd files into an internal RAG pipeline inside a disconnected VPC with zero internet egress.">
+  <link rel="canonical" href="https://vergedocs.com/guides/air-gapped-rag-document-ingestion-vpc/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="Air-Gapped RAG Document Ingestion Inside a Private VPC (Zero Egress) — VergeDocs">
+  <meta property="og:description" content="Reference architecture for ingesting .mpp, .xer, .vsdx, .pub, .mdb, .pst, and .wpd files into an internal RAG pipeline inside a disconnected VPC with zero internet egress.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://vergedocs.com/guides/air-gapped-rag-document-ingestion-vpc/">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Air-Gapped RAG Document Ingestion Inside a Private VPC (Zero Egress) — VergeDocs",
+  "description": "Reference architecture for ingesting .mpp, .xer, .vsdx, .pub, .mdb, .pst, and .wpd files into an internal RAG pipeline inside a disconnected VPC with zero internet egress.",
+  "datePublished": "2026-12-09",
+  "dateModified": "2026-12-09",
+  "url": "https://vergedocs.com/guides/air-gapped-rag-document-ingestion-vpc/",
+  "author": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Does VergeDocs Airgap require an internet connection for license renewals or telemetry?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. Licenses are offline Ed25519-signed tokens verified against an embedded public key. There is zero telemetry and zero phone-home code in the container."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do disconnected enclaves pull the container image?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Airgap Enterprise Unlimited ($25,000/yr) includes signed OCI tarball exports with SHA-256 verification manifests so security teams can scan and import images into private registries offline."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can our team evaluate VergeDocs Airgap locally before procurement?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Launch `docker run --rm -p 8080:8080 -e VERGEDOCS_EVAL_MODE=1 vergedocs/airgap` or request an offline evaluation key on `/airgap/`."
+      }
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://vergedocs.com/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Formats & Guides",
+      "item": "https://vergedocs.com/formats/#guides"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Air Gapped Rag Document Ingestion Vpc",
+      "item": "https://vergedocs.com/guides/air-gapped-rag-document-ingestion-vpc/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/playground/">Playground</a></li>
+          <li><a href="/airgap/">Airgap VPC</a></li>
+          <li><a href="/benchmarks/">Benchmarks</a></li>
+          <li><a href="/pricing/">Pricing</a></li>
+          <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+          <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/playground/">Playground</a></li>
+        <li><a href="/airgap/">Airgap VPC</a></li>
+        <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        <li><a href="/formats/">Formats &amp; Guides</a></li>
+      </ul>
+      <div class="vd-btn-row" style="margin-top:0;">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/formats/#guides">Formats &amp; Guides</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Air Gapped Rag Document Ingestion Vpc</span></nav>
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Security &amp; Architecture · Zero Egress &middot; 8 min architecture guide</span>
+        <h1 class="vd-h1">Build a zero-egress RAG document ingestion pipeline inside your private VPC.</h1>
+        <p class="vd-lead">Defense contractors, hospitals, law firms, and critical-infrastructure operators cannot route proprietary schedules, network topologies, or mail archives through third-party SaaS document APIs. Here is a hardened, zero-egress container pattern using <code class="vd-inline-code">vergedocs/airgap</code> with offline Ed25519 license verification.</p>
+        <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--primary" href="/airgap/">Explore VergeDocs Airgap &rarr;</a>
+          <a class="vd-btn vd-btn--outline-light" href="/compare/vergedocs-vs-docling/">VergeDocs vs IBM Docling</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-callout" style="margin-bottom:40px;max-width:860px;">
+          <strong>Architectural Honesty:</strong> VergeDocs does not claim third-party SOC 2 or FedRAMP SaaS certifications because VergeDocs Airgap is self-hosted software — your documents never leave your own VPC, Kubernetes cluster, or disconnected enclave.
+        </div>
+
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Step-by-Step Procedure</span>
+          <h2 class="vd-h2">Implementation walkthrough &amp; commands.</h2>
+        </div>
+        <ol class="vd-step-list" style="max-width:860px;">
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">01</span>
+              <h3 class="vd-h3">Isolate the extraction container on an internal-only Docker/K8s network</h3>
+            </div>
+            <p>Deploy <code class="vd-inline-code">vergedocs/airgap</code> with <code class="vd-inline-code">internal: true</code> networking (or a Kubernetes <code class="vd-inline-code">NetworkPolicy</code> denying all egress), a read-only root filesystem, non-root UID <code class="vd-inline-code">10001</code>, and all Linux capabilities dropped.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Step 01 Command / Config</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#guide-step-1">Copy</button>
+              </div>
+              <pre id="guide-step-1"><code># docker-compose.airgap.yml (zero internet egress)
+services:
+  vergedocs-airgap:
+    image: vergedocs/airgap:latest
+    read_only: true
+    user: &quot;10001:10001&quot;
+    cap_drop: [&quot;ALL&quot;]
+    security_opt: [&quot;no-new-privileges:true&quot;]
+    environment:
+      VERGEDOCS_LICENSE_KEY: &quot;${VERGEDOCS_LICENSE_KEY}&quot;
+    networks:
+      - rag-internal
+
+networks:
+  rag-internal:
+    internal: true</code></pre>
+            </div>
+          </li>
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">02</span>
+              <h3 class="vd-h3">Verify offline Ed25519 license status and airgap posture</h3>
+            </div>
+            <p>Query <code class="vd-inline-code">GET /v1/health</code> from an internal RAG worker pod. The container verifies the signed <code class="vd-inline-code">vd_airgap_v1.&lt;payload&gt;.&lt;sig&gt;</code> token purely in memory using an embedded Ed25519 public key — zero outbound license phone-home.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Step 02 Command / Config</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#guide-step-2">Copy</button>
+              </div>
+              <pre id="guide-step-2"><code># From inside your internal VPC network
+curl -s http://vergedocs-airgap:8080/v1/health | jq .
+# Expected fields: status=ok, airgap_mode=true, license_verified=true, formats_count=19</code></pre>
+            </div>
+          </li>
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">03</span>
+              <h3 class="vd-h3">Stream files to POST /v1/extract and index section-aware chunks</h3>
+            </div>
+            <p>Submit <code class="vd-inline-code">.mpp</code>, <code class="vd-inline-code">.xer</code>, <code class="vd-inline-code">.vsdx</code>, <code class="vd-inline-code">.pub</code>, <code class="vd-inline-code">.mdb</code>/<code class="vd-inline-code">.accdb</code>, <code class="vd-inline-code">.pst</code>/<code class="vd-inline-code">.msg</code>, <code class="vd-inline-code">.wpd</code>, <code class="vd-inline-code">.ods</code>, or <code class="vd-inline-code">.xps</code> payloads in memory. VergeDocs returns deterministic <code class="vd-inline-code">markdown</code>, typed <code class="vd-inline-code">tables</code>, <code class="vd-inline-code">metadata</code>, and <code class="vd-inline-code">chunks</code> ready for your internal embedding model and vector store.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Step 03 Command / Config</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#guide-step-3">Copy</button>
+              </div>
+              <pre id="guide-step-3"><code>import requests
+
+with open(&quot;substation_upgrade.mpp&quot;, &quot;rb&quot;) as fh:
+    res = requests.post(
+        &quot;http://vergedocs-airgap:8080/v1/extract&quot;,
+        files={&quot;file&quot;: (&quot;substation_upgrade.mpp&quot;, fh)},
+        data={&quot;chunk_size&quot;: &quot;1500&quot;},
+        timeout=30,
+    )
+res.raise_for_status()
+payload = res.json()
+for chunk in payload[&quot;chunks&quot;]:
+    # Upsert chunk[&quot;text&quot;] + payload[&quot;metadata&quot;] into internal Qdrant / pgvector
+    print(chunk[&quot;index&quot;], chunk[&quot;section&quot;])</code></pre>
+            </div>
+          </li>
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">04</span>
+              <h3 class="vd-h3">Audit zero-retention and zero-egress invariants continuously</h3>
+            </div>
+            <p>Confirm via container logs and VPC Flow Logs that <code class="vd-inline-code">vergedocs/airgap</code> writes zero bytes to persistent volumes, logs zero document filenames or payloads, and initiates zero outbound TCP/UDP connections.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Step 04 Command / Config</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#guide-step-4">Copy</button>
+              </div>
+              <pre id="guide-step-4"><code># Confirm zero outbound sockets / clean read-only container state
+docker inspect vergedocs-airgap --format &#x27;{{.HostConfig.ReadonlyRootfs}}&#x27;
+# Output: true</code></pre>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Production Readiness</span>
+          <h2 class="vd-h2">Verification &amp; troubleshooting checklist.</h2>
+        </div>
+        <div class="vd-card" style="max-width:860px;">
+          <ul class="vd-list" style="margin-top:0;">
+            <li>Container runs with <code class="vd-inline-code">--read-only</code>, <code class="vd-inline-code">cap_drop: [ALL]</code>, non-root user, and <code class="vd-inline-code">internal: true</code> / deny-all egress NetworkPolicy.</li>
+            <li>Offline Ed25519 license key injected via Kubernetes Secret or Vault — never baked into images.</li>
+            <li>Scanned PDFs routed to local Docling/OCR container; legacy enterprise binaries routed to <code class="vd-inline-code">vergedocs/airgap</code>.</li>
+            <li>VPC Flow Logs verified at 0 outbound egress bytes from the extraction subnet.</li>
+            <li>Signed OCI tarball export used for physically air-gapped (SCIF / disconnected) image import.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Technical FAQ</span>
+          <h2 class="vd-h2">Frequently asked engineering questions.</h2>
+        </div>
+        <div class="vd-faq-list">
+          <details class="vd-faq-item" open>
+            <summary>Does VergeDocs Airgap require an internet connection for license renewals or telemetry?</summary>
+            <div class="vd-faq-body"><p>No. Licenses are offline Ed25519-signed tokens verified against an embedded public key. There is zero telemetry and zero phone-home code in the container.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>How do disconnected enclaves pull the container image?</summary>
+            <div class="vd-faq-body"><p>Airgap Enterprise Unlimited ($25,000/yr) includes signed OCI tarball exports with SHA-256 verification manifests so security teams can scan and import images into private registries offline.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>Can our team evaluate VergeDocs Airgap locally before procurement?</summary>
+            <div class="vd-faq-body"><p>Yes. Launch <code class="vd-inline-code">docker run --rm -p 8080:8080 -e VERGEDOCS_EVAL_MODE=1 vergedocs/airgap</code> or request an offline evaluation key on <code class="vd-inline-code">/airgap/</code>.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Continue Exploring</span>
+          <h2 class="vd-h2">Related formats, comparisons, and rescue guides.</h2>
+        </div>
+        <div class="vd-grid-3">
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">VergeDocs Airgap VPC Overview</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/airgap/">Read reference &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">VergeDocs vs LlamaParse</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/compare/vergedocs-vs-llamaparse/">Read reference &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">VergeDocs vs IBM Docling</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/compare/vergedocs-vs-docling/">Read reference &rarr;</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section class="vd-section vd-section--cypress">
+      <div class="vd-container">
+        <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
+          <span class="vd-eyebrow">Ready to Deploy</span>
+          <h2 class="vd-h2">Run cleanly on your own hardware or private VPC.</h2>
+          <p class="vd-lead">Need purchase-order invoicing, offline Ed25519 Airgap keys, or volume desktop licenses? Reach billing@vergedocs.com directly.</p>
+          <div class="vd-btn-row" style="justify-content:center;">
+            <a class="vd-btn vd-btn--primary" href="/airgap/">Explore VergeDocs Airgap</a>
+            <a class="vd-btn vd-btn--outline-light" href="/compare/vergedocs-vs-docling/">VergeDocs vs IBM Docling</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <div class="vd-footer-grid">
+        <div>
+          <a class="vd-brand" href="/">
+            <img src="/assets/vergedocs-mark-dark.svg" alt="" width="24" height="24">
+            <span>VergeDocs</span>
+          </a>
+          <p class="vd-footer-note">
+            Precision document parsing, zero-egress Airgap VPC containers, and local migration tools for legacy enterprise file formats.
+          </p>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Platform</h4>
+          <ul>
+            <li><a href="/playground/">Live Playground</a></li>
+            <li><a href="/formats/">Formats &amp; Guides</a></li>
+            <li><a href="/pricing/#cloud">Cloud API + MCP</a></li>
+            <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/benchmarks/">Benchmarks</a></li>
+            <li><a href="/pricing/#suite">VergeDocs Suite</a></li>
+            <li><a href="/pricing/">All Pricing</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Migration Tools</h4>
+          <ul>
+            <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+            <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+            <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Company &amp; Legal</h4>
+          <ul>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="mailto:support@vergedocs.com">support@vergedocs.com</a></li>
+            <li><a href="mailto:billing@vergedocs.com">billing@vergedocs.com</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="vd-footer-bottom">
+        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>vergedocs.com &middot; api.vergedocs.com</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 # Network `airgap_net` sets `internal: true`, blocking all outbound internet
 # routing at the Docker network layer so sensitive documents can never egress.
 #
-# Operated by Taurus Silver LLC (DBA VergeDocs) — https://vergedocs.com
+# Copyright (c) 2026 VergeDocs — https://vergedocs.com
 
 services:
   vergedocs-airgap:

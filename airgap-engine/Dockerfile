@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # VergeDocs Airgap — Self-Hosted Zero-Egress VPC Extraction Engine
-# Operated by Taurus Silver LLC (DBA VergeDocs) — https://vergedocs.com
+# Copyright (c) 2026 VergeDocs — https://vergedocs.com
 
 # ---------------------------------------------------------------------------
 # Stage 1: Dependency Builder
@@ -21,6 +21,11 @@ RUN pip install --upgrade pip && pip install --no-cache-dir -r requirements.txt
 
 # ---------------------------------------------------------------------------
 # Stage 2: Hardened Non-Root Airgap Runtime
+#   WITH_ADAPTERS=0 : Fast smoke/minimal runtime (all 19 formats via native
+#                     pure-Python parsers, zero system binary bloat)
+#   WITH_ADAPTERS=1 : Full enterprise stage with LibreOffice Writer/Draw,
+#                     mdbtools, pst-utils, default-jre-headless, and /opt/mpxj
+#                     optional MPXJ CLI jar hook
 # ---------------------------------------------------------------------------
 FROM python:3.12-slim AS runtime
 
@@ -28,7 +33,7 @@ ARG WITH_ADAPTERS=0
 
 LABEL org.opencontainers.image.title="VergeDocs Airgap" \
       org.opencontainers.image.description="Self-hosted zero-egress deterministic document extraction engine for legacy enterprise formats." \
-      org.opencontainers.image.vendor="Taurus Silver LLC" \
+      org.opencontainers.image.vendor="VergeDocs" \
       org.opencontainers.image.url="https://vergedocs.com" \
       org.opencontainers.image.version="1.0.0"
 
@@ -38,18 +43,22 @@ ENV PATH="/opt/venv/bin:$PATH" \
     VERGEDOCS_HOST="0.0.0.0" \
     VERGEDOCS_PORT="8080" \
     VERGEDOCS_TELEMETRY="0" \
+    VERGEDOCS_MPXJ_JAR="/opt/mpxj/mpxj-cli.jar" \
     DO_NOT_TRACK="1" \
     HOME="/tmp"
 
-# Optional external CLI adapters (.pub, .wpd, .mdb, .accdb, .pst)
+# Optional external CLI adapters (.pub, .wpd, .mdb, .accdb, .pst, .mpp Java/MPXJ hook)
 RUN if [ "$WITH_ADAPTERS" = "1" ]; then \
         apt-get update && \
         apt-get install -y --no-install-recommends \
             libreoffice-writer \
+            libreoffice-draw \
             mdbtools \
-            pst-utils && \
+            pst-utils \
+            default-jre-headless && \
         apt-get clean && \
-        rm -rf /var/lib/apt/lists/*; \
+        rm -rf /var/lib/apt/lists/* && \
+        mkdir -p /opt/mpxj; \
     fi
 
 # Create unprivileged service account (UID 10001)
@@ -59,9 +68,10 @@ RUN groupadd --gid 10001 vergedocs && \
 WORKDIR /app
 
 COPY --from=builder /opt/venv /opt/venv
-COPY license_manager.py keygen_cli.py extractors.py server.py /app/
+COPY ole2_parser.py license_manager.py keygen_cli.py extractors.py server.py /app/
 
-RUN chown -R vergedocs:vergedocs /app
+RUN chown -R vergedocs:vergedocs /app && \
+    if [ -d /opt/mpxj ]; then chown -R vergedocs:vergedocs /opt/mpxj; fi
 
 USER 10001:10001
 

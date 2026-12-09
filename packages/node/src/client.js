@@ -26,7 +26,7 @@ import {
 
 const execFileAsync = promisify(execFile);
 
-export const PACKAGE_VERSION = "0.1.0";
+export const PACKAGE_VERSION = "0.1.1";
 export const DEFAULT_CLOUD_URL = "https://api.vergedocs.com";
 
 function normalizeBaseUrl(rawUrl) {

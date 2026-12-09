@@ -1,0 +1,4 @@
+# VergeDocs Billing & Ed25519 License Fulfillment Server
+# Minimal runtime dependency set (stdlib HTTP, SQLite, SMTP/HTTPS + cryptography for Ed25519)
+cryptography>=42.0.0
+pytest>=8.0.0

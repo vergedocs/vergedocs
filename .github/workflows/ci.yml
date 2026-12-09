@@ -37,6 +37,14 @@ jobs:
         working-directory: airgap-engine
         run: python -m pytest -v tests
 
+      - name: Run billing-server test suite
+        working-directory: billing-server
+        run: python -m pytest -v tests
+
+      - name: Run AI framework integrations test suite
+        working-directory: integrations
+        run: python -m pytest -v tests
+
       - name: Run Python SDK / CLI / MCP test suite
         working-directory: packages/python
         run: python -m pytest -v tests
@@ -87,6 +95,10 @@ jobs:
       - name: Run Node.js test suite
         working-directory: packages/node
         run: node --test test/*.test.js
+
+      - name: Run Vercel AI SDK integration test suite
+        working-directory: integrations
+        run: node --test tests/test_vercel_ai.mjs
 
       - name: Verify npm package contents
         working-directory: packages/node

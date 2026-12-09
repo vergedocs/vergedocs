@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Parse OpenDocument Spreadsheet (.ods) Files in Python &amp; Docker — VergeDocs</title>
+  <meta name="description" content="Zero-dependency native parser for ISO/IEC 26300 OpenDocument (.ods) spreadsheets. Handles repeated empty cells and typed values in 5.02 ms median p50.">
+  <link rel="canonical" href="https://vergedocs.com/formats/opendocument-ods/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="Parse OpenDocument Spreadsheet (.ods) Files in Python &amp; Docker — VergeDocs">
+  <meta property="og:description" content="Zero-dependency native parser for ISO/IEC 26300 OpenDocument (.ods) spreadsheets. Handles repeated empty cells and typed values in 5.02 ms median p50.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://vergedocs.com/formats/opendocument-ods/">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "VergeDocs OpenDocument Calc (.ods) Extractor",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Linux, Windows, macOS, Docker",
+  "url": "https://vergedocs.com/formats/opendocument-ods/",
+  "description": "Zero-dependency native parser for ISO/IEC 26300 OpenDocument (.ods) spreadsheets. Handles repeated empty cells and typed values in 5.02 ms median p50.",
+  "publisher": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  },
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD",
+    "description": "MIT Open Core SDK/CLI available free; Commercial Airgap VPC and standalone desktop tools available."
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Does VergeDocs require LibreOffice or Java to parse .ods files?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. VergeDocs parses OpenDocument ZIP/XML packages natively using Python's standard library in ~5 ms median latency with zero external binaries."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How does VergeDocs handle table:number-columns-repeated safely?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Interior repeated cells are expanded to preserve exact column alignment, while unbounded trailing empty cell runs are cleanly trimmed to prevent memory blowups."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Are .odt (Writer) and .odp (Impress) also supported?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. All three core OpenDocument formats (`.ods`, `.odt`, `.odp`) are built natively into VergeDocs Open Core and Airgap."
+      }
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://vergedocs.com/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Formats & Guides",
+      "item": "https://vergedocs.com/formats/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "OpenDocument Calc (.ods)",
+      "item": "https://vergedocs.com/formats/opendocument-ods/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/playground/">Playground</a></li>
+          <li><a href="/airgap/">Airgap VPC</a></li>
+          <li><a href="/benchmarks/">Benchmarks</a></li>
+          <li><a href="/pricing/">Pricing</a></li>
+          <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+          <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/playground/">Playground</a></li>
+        <li><a href="/airgap/">Airgap VPC</a></li>
+        <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        <li><a href="/formats/">Formats &amp; Guides</a></li>
+      </ul>
+      <div class="vd-btn-row" style="margin-top:0;">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container vd-hero-grid">
+        <div>
+        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/formats/">Formats &amp; Guides</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">OpenDocument Calc (.ods)</span></nav>
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>OpenDocument Spreadsheets &middot; Open Core (MIT) · Airgap · Cloud API</span>
+          <h1 class="vd-h1">Parse OpenDocument (.ods) spreadsheets deterministically with zero LibreOffice.</h1>
+          <p class="vd-lead">European public-sector agencies, universities, and open-source finance teams exchange multi-sheet ledgers in ISO/IEC 26300 <code class="vd-inline-code">.ods</code> format. VergeDocs parses <code class="vd-inline-code">content.xml</code> natively in 5.02 ms median p50 — accurately expanding <code class="vd-inline-code">table:number-columns-repeated</code> runs and typed numeric values without spawning LibreOffice.</p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--primary" href="/benchmarks/">Explore Benchmarks &rarr;</a>
+            <a class="vd-btn vd-btn--outline-light" href="/airgap/">Deploy Airgap VPC</a>
+          </div>
+        </div>
+
+        <div class="vd-spec-grid" aria-label="Binary and container specification summary">
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Container</span>
+            <span class="vd-spec-val">ISO/IEC 26300 OpenDocument ZIP Package</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Magic Header</span>
+            <span class="vd-spec-val vd-spec-val--accent">50 4B 03 04 (PK ZIP) · uncompressed mimetype entry</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">MIME Type</span>
+            <span class="vd-spec-val">application/vnd.oasis.opendocument.spreadsheet</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Measured Benchmark</span>
+            <span class="vd-spec-val vd-spec-val--accent">5.02 ms p50 · 5.43 ms p95 · 3/3 invariants preserved</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Runtime</span>
+            <span class="vd-spec-val">Open Core Python (MIT) · Airgap Docker · Cloud API</span>
+          </div>
+          <div class="vd-spec-item">
+            <span class="vd-spec-label">Outputs</span>
+            <span class="vd-spec-val">Multi-Sheet Typed Tables, Markdown Grids, Chunks</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Why Standard RAG Parsers Fail</span>
+          <h2 class="vd-h2">What breaks when you feed .ods / .odt / .odp into generic loaders.</h2>
+          <p class="vd-lead">
+            PDF-first ingestion stacks assume visual pages or plain XML. Proprietary enterprise formats require structure-aware binary and record-level decoding.
+          </p>
+        </div>
+        <div class="vd-grid-3">
+          <article class="vd-card">
+            <span class="vd-card-tag">Failure Mode 01</span>
+            <h3 class="vd-h3">Run-Length Column Repetition Traps</h3>
+            <p>OpenDocument compresses sparse rows via <code class="vd-inline-code">table:number-columns-repeated=&quot;1024&quot;</code>. Naive XML parsers either shift every subsequent column left (corrupting financial alignment) or allocate gigabytes expanding trailing empty cells.</p>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Failure Mode 02</span>
+            <h3 class="vd-h3">Heavy LibreOffice Subprocess Overhead</h3>
+            <p>Many ingestion pipelines shell out to <code class="vd-inline-code">soffice --headless --convert-to xlsx</code> just to read an <code class="vd-inline-code">.ods</code> ledger, adding 1+ GB of container dependencies and single-threaded lock contention.</p>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Failure Mode 03</span>
+            <h3 class="vd-h3">Typed Value vs Display String Drift</h3>
+            <p>ODS separates <code class="vd-inline-code">office:value</code> / <code class="vd-inline-code">office:currency</code> attributes from <code class="vd-inline-code">&lt;text:p&gt;</code> display labels; preserving both avoids truncating high-precision decimals or currency codes.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--dark">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Working CLI, API &amp; Airgap Examples</span>
+          <h2 class="vd-h2">Extract .ods / .odt / .odp into deterministic JSON &amp; Markdown.</h2>
+          <p class="vd-lead">OpenDocument <code class="vd-inline-code">.ods</code> (plus <code class="vd-inline-code">.odt</code> and <code class="vd-inline-code">.odp</code>) is parsed natively with zero dependencies in MIT-licensed <code class="vd-inline-code">vergedocs</code>.</p>
+        </div>
+        <div class="vd-grid-2">
+          <div class="vd-code-box">
+            <div class="vd-code-head">
+              <span>CLI / Docker / HTTP Extraction</span>
+              <button type="button" class="vd-copy-btn" data-copy-target="#fmt-cmd-code">Copy</button>
+            </div>
+            <pre id="fmt-cmd-code"><code># 1. Native zero-dependency Python CLI (100% offline, MIT open core)
+pip install vergedocs
+vergedocs extract financial_ledger.ods --markdown
+vergedocs extract financial_ledger.ods --json --out ledger.json
+
+# 2. Or via self-hosted VergeDocs Airgap HTTP API
+docker run --rm -p 8080:8080 -e VERGEDOCS_EVAL_MODE=1 vergedocs/airgap
+curl -s -X POST http://127.0.0.1:8080/v1/extract \
+  -F &quot;file=@financial_ledger.ods&quot; </code></pre>
+          </div>
+          <div class="vd-code-box">
+            <div class="vd-code-head">
+              <span>Structured JSON Output Example</span>
+              <button type="button" class="vd-copy-btn" data-copy-target="#fmt-json-code">Copy</button>
+            </div>
+            <pre id="fmt-json-code"><code>{
+  &quot;format&quot;: &quot;ods&quot;,
+  &quot;elapsed_ms&quot;: 5.02,
+  &quot;metadata&quot;: {
+    &quot;sheet_count&quot;: 3,
+    &quot;total_rows&quot;: 75,
+    &quot;typed_cells&quot;: 488
+  },
+  &quot;tables&quot;: [
+    {
+      &quot;name&quot;: &quot;Q4_Operating_Ledger&quot;,
+      &quot;columns&quot;: [&quot;Account&quot;, &quot;Department&quot;, &quot;Budget_USD&quot;, &quot;Actual_USD&quot;, &quot;Variance&quot;],
+      &quot;rows&quot;: [
+        [&quot;5100&quot;, &quot;Infrastructure&quot;, 145000.0, 141250.0, -3750.0],
+        [&quot;5210&quot;, &quot;Security Audit&quot;, 62000.0, 62000.0, 0.0]
+      ]
+    }
+  ]
+}</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Technical FAQ</span>
+          <h2 class="vd-h2">Frequently asked engineering questions.</h2>
+        </div>
+        <div class="vd-faq-list">
+          <details class="vd-faq-item" open>
+            <summary>Does VergeDocs require LibreOffice or Java to parse .ods files?</summary>
+            <div class="vd-faq-body"><p>No. VergeDocs parses OpenDocument ZIP/XML packages natively using Python&#x27;s standard library in ~5 ms median latency with zero external binaries.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>How does VergeDocs handle table:number-columns-repeated safely?</summary>
+            <div class="vd-faq-body"><p>Interior repeated cells are expanded to preserve exact column alignment, while unbounded trailing empty cell runs are cleanly trimmed to prevent memory blowups.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>Are .odt (Writer) and .odp (Impress) also supported?</summary>
+            <div class="vd-faq-body"><p>Yes. All three core OpenDocument formats (<code class="vd-inline-code">.ods</code>, <code class="vd-inline-code">.odt</code>, <code class="vd-inline-code">.odp</code>) are built natively into VergeDocs Open Core and Airgap.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Continue Exploring</span>
+          <h2 class="vd-h2">Related formats, comparisons, and rescue guides.</h2>
+        </div>
+        <div class="vd-grid-3">
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">VergeDocs vs LibreOffice Headless</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/compare/vergedocs-vs-libreoffice-headless/">Read reference &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">VergeDocs vs Unstructured</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/compare/vergedocs-vs-unstructured/">Read reference &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">XPS / OXPS Print Archives</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/formats/xps-oxps/">Read reference &rarr;</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section class="vd-section vd-section--cypress">
+      <div class="vd-container">
+        <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
+          <span class="vd-eyebrow">Honest Deployment Boundaries</span>
+          <h2 class="vd-h2">Run locally in Open Core, ephemerally in Cloud API, or 100% offline in Airgap VPC.</h2>
+          <p class="vd-lead">VergeDocs clearly separates zero-retention cloud requests from zero-egress self-hosted Docker containers verified with offline Ed25519 keys.</p>
+          <div class="vd-btn-row" style="justify-content:center;">
+            <a class="vd-btn vd-btn--primary" href="/benchmarks/">Explore Benchmarks</a>
+            <a class="vd-btn vd-btn--outline-light" href="/airgap/">Deploy Airgap VPC</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <div class="vd-footer-grid">
+        <div>
+          <a class="vd-brand" href="/">
+            <img src="/assets/vergedocs-mark-dark.svg" alt="" width="24" height="24">
+            <span>VergeDocs</span>
+          </a>
+          <p class="vd-footer-note">
+            Precision document parsing, zero-egress Airgap VPC containers, and local migration tools for legacy enterprise file formats.
+          </p>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Platform</h4>
+          <ul>
+            <li><a href="/playground/">Live Playground</a></li>
+            <li><a href="/formats/">Formats &amp; Guides</a></li>
+            <li><a href="/pricing/#cloud">Cloud API + MCP</a></li>
+            <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/benchmarks/">Benchmarks</a></li>
+            <li><a href="/pricing/#suite">VergeDocs Suite</a></li>
+            <li><a href="/pricing/">All Pricing</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Migration Tools</h4>
+          <ul>
+            <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+            <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+            <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Company &amp; Legal</h4>
+          <ul>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="mailto:support@vergedocs.com">support@vergedocs.com</a></li>
+            <li><a href="mailto:billing@vergedocs.com">billing@vergedocs.com</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="vd-footer-bottom">
+        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>vergedocs.com &middot; api.vergedocs.com</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

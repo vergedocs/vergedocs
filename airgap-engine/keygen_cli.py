@@ -7,7 +7,7 @@ Usage:
     python keygen_cli.py verify --public-key ./keys/public.pem --token <token-or-file>
     python keygen_cli.py inspect --token <token-or-file>
 
-100% offline. Operated by Taurus Silver LLC (DBA VergeDocs).
+100% offline. Copyright (c) 2026 VergeDocs — https://vergedocs.com.
 """
 
 from __future__ import annotations

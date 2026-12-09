@@ -6,7 +6,7 @@ VergeDocs Airgap runs 100% inside your private VPC or air-gapped enclave with ze
 
 - **Website:** https://vergedocs.com
 - **Docker Image:** `vergedocs/airgap`
-- **Operated by:** Taurus Silver LLC (DBA VergeDocs)
+- **Copyright:** © 2026 VergeDocs
 - **Enterprise Support & Licensing:** support@vergedocs.com
 
 ---
@@ -162,11 +162,14 @@ curl -s -X POST http://127.0.0.1:8080/v1/extract \
 - **Email `.eml`, `.mbox`** — Headers, text/HTML body extraction, and SHA-256 attachment manifests
 - **Office `.docx`, `.xlsx`, `.csv`, `.xps`** — Pure-ZIP XML and delimited parsers
 
-### Optional External CLI Adapters (`WITH_ADAPTERS=1`)
+### Legacy Binary Formats — Pure-Python Native + Optional CLI Adapters (`WITH_ADAPTERS=1`)
 
-- **`.pub`, `.wpd`** — LibreOffice headless bridge (`soffice`)
-- **`.mpp`** — MPXJ CLI bridge (`mpxj`)
-- **`.mdb`, `.accdb`** — `mdbtools` (`mdb-tables` / `mdb-export`)
-- **`.pst`** — `libpst` (`readpst`)
+All 6 legacy binary formats work out-of-the-box via VergeDocs pure-Python binary parsers (`vergedocs-native-*`) and automatically upgrade to full system CLI engines (`vergedocs-adapter-*`) when installed:
 
-When an optional adapter binary is not installed in the container, `GET /v1/formats` reports `"available": false` and `POST /v1/extract` returns an explicit HTTP `501` with remediation details.
+- **`.mpp` (Microsoft Project)** — Pure-Python OLE2 CFBF parser (properties, task/WBS strings, stream manifest) + optional MPXJ CLI / `/opt/mpxj/mpxj-cli.jar` bridge (`default-jre-headless`)
+- **`.pub` (Microsoft Publisher)** — Pure-Python OLE2 CFBF parser (`Quill`/`CONTENTS` story text, SummaryInformation, stream manifest) + optional LibreOffice Draw/Writer (`soffice`)
+- **`.wpd` (WordPerfect)** — Pure-Python `\xFFWPC` WP 5.x/6.x/10+ binary header + prefix/document area text parser + optional LibreOffice Writer (`soffice`)
+- **`.mdb`, `.accdb` (Microsoft Access)** — Pure-Python Jet 3/4 & ACE page header, catalog table & UTF-16LE/ASCII record scanner + optional `mdbtools` (`mdb-tables` / `mdb-export`)
+- **`.pst` (Outlook Personal Storage)** — Pure-Python `!BDN` ANSI/Unicode header + RFC822/MIME message & folder extractor + optional `libpst` (`readpst`)
+
+`GET /v1/formats` reports `"available": true` for all 19 formats, transparently distinguishing the active `vergedocs-native-*` engine vs `vergedocs-adapter-*` engine and live capabilities.

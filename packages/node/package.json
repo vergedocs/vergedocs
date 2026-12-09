@@ -1,7 +1,7 @@
 {
   "name": "vergedocs",
   "mcpName": "io.github.vergedocs/vergedocs",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Zero-dependency CLI, JavaScript SDK, and stdio MCP server for VergeDocs — deterministic document extraction for legacy enterprise formats.",
   "type": "module",
   "main": "./src/index.js",

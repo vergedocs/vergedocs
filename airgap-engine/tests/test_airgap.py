@@ -20,6 +20,8 @@ import http.client
 import io
 import json
 import os
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -38,6 +40,7 @@ if str(ENGINE_DIR) not in sys.path:
 import extractors  # noqa: E402
 import keygen_cli  # noqa: E402
 import license_manager  # noqa: E402
+import ole2_parser  # noqa: E402
 import server  # noqa: E402
 
 
@@ -426,6 +429,345 @@ def build_sample_xps() -> bytes:
     return buf.getvalue()
 
 
+def _build_ole2_summary_info(props: dict[int, str]) -> bytes:
+    """Build a valid [MS-OLEPS] SummaryInformation property set stream."""
+    # CodePage PID 1 (1252) + string PIDs (VT_LPSTR = 30)
+    entries: list[tuple[int, bytes]] = [(1, struct.pack("<IH", 2, 1252) + b"\x00\x00")]
+    for pid, val in props.items():
+        encoded = val.encode("cp1252") + b"\x00"
+        pad = (4 - (len(encoded) % 4)) % 4
+        entries.append((pid, struct.pack("<II", 30, len(encoded)) + encoded + (b"\x00" * pad)))
+
+    header_size = 8 + len(entries) * 8
+    prop_table = bytearray()
+    prop_values = bytearray()
+    cur_offset = header_size
+    for pid, val_bytes in entries:
+        prop_table.extend(struct.pack("<II", pid, cur_offset))
+        prop_values.extend(val_bytes)
+        cur_offset += len(val_bytes)
+
+    section_size = header_size + len(prop_values)
+    section = struct.pack("<II", section_size, len(entries)) + bytes(prop_table) + bytes(prop_values)
+
+    # FMTID_SummaryInformation = F29F85E0-4FF9-1068-AB91-08002B27B3D9
+    fmtid = bytes.fromhex("e0859ff2f94f6810ab9108002b27b3d9")
+    pset_header = (
+        struct.pack("<HHI", 0xFFFE, 0, 0x00020006)  # byte order, format, OS ver
+        + b"\x00" * 16  # CLSID
+        + struct.pack("<I", 1)  # 1 section
+        + fmtid
+        + struct.pack("<I", 48)  # section offset
+    )
+    return pset_header + section
+
+
+def build_ole2_compound_file(
+    streams: dict[str, bytes],
+    *,
+    use_minifat: bool = False,
+) -> bytes:
+    """Construct a spec-compliant OLE2 CFBF v3 (512-byte sector) binary container."""
+    sector_size = 512
+    mini_sector_size = 64
+    mini_cutoff = 4096 if use_minifat else 0
+
+    # Build hierarchical node tree: each node is {name, obj_type, data, children}
+    root: dict = {"name": "Root Entry", "obj_type": 5, "data": b"", "children": {}}
+    for path, payload in streams.items():
+        parts = [p for p in path.split("/") if p]
+        cur = root
+        for part in parts[:-1]:
+            cur = cur["children"].setdefault(part, {"name": part, "obj_type": 1, "data": b"", "children": {}})
+        leaf_name = parts[-1]
+        cur["children"][leaf_name] = {"name": leaf_name, "obj_type": 2, "data": payload, "children": {}}
+
+    # Flatten nodes in deterministic order & assign SIDs
+    nodes: list[dict] = []
+
+    def _assign_sids(node: dict) -> int:
+        sid = len(nodes)
+        node["sid"] = sid
+        node["left_sid"] = ole2_parser.NOSTREAM
+        node["right_sid"] = ole2_parser.NOSTREAM
+        node["child_sid"] = ole2_parser.NOSTREAM
+        nodes.append(node)
+        child_sids: list[int] = []
+        for child_name in sorted(node["children"].keys()):
+            child_sids.append(_assign_sids(node["children"][child_name]))
+        if child_sids:
+            node["child_sid"] = child_sids[0]
+            for i in range(len(child_sids) - 1):
+                nodes[child_sids[i]]["right_sid"] = child_sids[i + 1]
+        return sid
+
+    _assign_sids(root)
+
+    # Sector allocator
+    sectors: list[bytes] = []
+    fat: list[int] = []
+
+    def _alloc_chain(raw_bytes: bytes) -> tuple[int, int]:
+        if not raw_bytes:
+            return ole2_parser.ENDOFCHAIN, 0
+        start_sid = len(sectors)
+        num_secs = (len(raw_bytes) + sector_size - 1) // sector_size
+        for i in range(num_secs):
+            chunk = raw_bytes[i * sector_size : (i + 1) * sector_size]
+            if len(chunk) < sector_size:
+                chunk += b"\x00" * (sector_size - len(chunk))
+            sectors.append(chunk)
+            fat.append(start_sid + i + 1 if i + 1 < num_secs else ole2_parser.ENDOFCHAIN)
+        return start_sid, len(raw_bytes)
+
+    # Optional MiniStream + MiniFAT for small streams
+    mini_stream_chunks: list[bytes] = []
+    mini_fat: list[int] = []
+
+    for node in nodes:
+        if node["obj_type"] != 2:
+            node["start_sector"] = ole2_parser.ENDOFCHAIN
+            node["size"] = 0
+            continue
+        payload = node["data"]
+        if use_minifat and 0 < len(payload) < mini_cutoff:
+            start_msid = len(mini_stream_chunks)
+            num_msecs = (len(payload) + mini_sector_size - 1) // mini_sector_size
+            for i in range(num_msecs):
+                mchunk = payload[i * mini_sector_size : (i + 1) * mini_sector_size]
+                if len(mchunk) < mini_sector_size:
+                    mchunk += b"\x00" * (mini_sector_size - len(mchunk))
+                mini_stream_chunks.append(mchunk)
+                mini_fat.append(start_msid + i + 1 if i + 1 < num_msecs else ole2_parser.ENDOFCHAIN)
+            node["start_sector"] = start_msid
+            node["size"] = len(payload)
+        else:
+            start_sid, size = _alloc_chain(payload)
+            node["start_sector"] = start_sid
+            node["size"] = size
+
+    first_minifat_sector = ole2_parser.ENDOFCHAIN
+    num_minifat_sectors = 0
+    if mini_stream_chunks:
+        ms_bytes = b"".join(mini_stream_chunks)
+        root_start, root_size = _alloc_chain(ms_bytes)
+        root["start_sector"] = root_start
+        root["size"] = root_size
+        # Pad mini_fat to full sector(s)
+        entries_per_sec = sector_size // 4
+        while len(mini_fat) % entries_per_sec != 0:
+            mini_fat.append(ole2_parser.FREESECT)
+        mf_bytes = struct.pack(f"<{len(mini_fat)}I", *mini_fat)
+        first_minifat_sector, _ = _alloc_chain(mf_bytes)
+        num_minifat_sectors = len(mf_bytes) // sector_size
+
+    # Serialize Directory Entries (4 per 512-byte sector)
+    dir_buf = bytearray()
+    for node in nodes:
+        name_utf16 = (node["name"] + "\x00").encode("utf-16-le")[:64]
+        name_field = name_utf16 + b"\x00" * (64 - len(name_utf16))
+        entry = bytearray(128)
+        entry[0:64] = name_field
+        struct.pack_into("<H", entry, 64, len(name_utf16))
+        entry[66] = node["obj_type"]
+        entry[67] = 1  # black RB color
+        struct.pack_into("<III", entry, 68, node["left_sid"], node["right_sid"], node["child_sid"])
+        struct.pack_into("<I", entry, 116, node["start_sector"])
+        struct.pack_into("<I", entry, 120, node["size"])
+        dir_buf.extend(entry)
+    while len(dir_buf) % sector_size != 0:
+        dir_buf.extend(b"\x00" * 128)
+    first_dir_sector, _ = _alloc_chain(bytes(dir_buf))
+
+    # Allocate FAT sector(s)
+    entries_per_sec = sector_size // 4
+    fat_sector_ids: list[int] = []
+    # Reserve space for FAT sectors iteratively until stable
+    num_fat_secs = max(1, (len(fat) + 1 + entries_per_sec - 1) // entries_per_sec)
+    while (len(fat) + num_fat_secs) > num_fat_secs * entries_per_sec:
+        num_fat_secs += 1
+    for _ in range(num_fat_secs):
+        fat_sid = len(sectors)
+        fat_sector_ids.append(fat_sid)
+        fat.append(ole2_parser.FATSECT)
+        sectors.append(b"")  # placeholder
+    while len(fat) < num_fat_secs * entries_per_sec:
+        fat.append(ole2_parser.FREESECT)
+    for idx, fat_sid in enumerate(fat_sector_ids):
+        chunk_entries = fat[idx * entries_per_sec : (idx + 1) * entries_per_sec]
+        sectors[fat_sid] = struct.pack(f"<{entries_per_sec}I", *chunk_entries)
+
+    # Build 512-byte CFBF Header
+    header = bytearray(512)
+    header[0:8] = ole2_parser.OLE2_MAGIC
+    struct.pack_into("<HHHHH", header, 24, 0x003E, 0x0003, 0xFFFE, 9, 6)
+    struct.pack_into(
+        "<IIIIIIIII",
+        header,
+        40,
+        0,  # num_dir_sectors (0 for v3)
+        num_fat_secs,
+        first_dir_sector,
+        0,  # transaction signature
+        mini_cutoff,
+        first_minifat_sector,
+        num_minifat_sectors,
+        ole2_parser.ENDOFCHAIN,
+        0,
+    )
+    difat_slots = fat_sector_ids + [ole2_parser.FREESECT] * (109 - len(fat_sector_ids))
+    struct.pack_into("<109I", header, 76, *difat_slots[:109])
+
+    return bytes(header) + b"".join(sectors)
+
+
+def build_sample_mpp() -> bytes:
+    """Build a valid OLE2 CFBF Microsoft Project (.mpp) binary fixture."""
+    summary = _build_ole2_summary_info(
+        {
+            2: "Grid Substation Modernization",
+            3: "Capital Schedule FY2026",
+            4: "Project Controls",
+            18: "Microsoft Project",
+        }
+    )
+    task_blob = (
+        b"\x00\x00\x01\x00"
+        + "1.1 Site Preparation and Grading".encode("utf-16-le")
+        + b"\x00\x00\xff\xfe"
+        + "1.2 High-Voltage Switchgear Procurement".encode("utf-16-le")
+        + b"\x00\x00\x04\x00"
+        + "1.3 Relay Protection Commissioning".encode("utf-16-le")
+        + b"\x00\x00"
+    )
+    props14 = b"\x01\x00\x00\x00" + "Substation Baseline Rev 4".encode("utf-16-le") + b"\x00\x00"
+    return build_ole2_compound_file(
+        {
+            "\x05SummaryInformation": summary,
+            "Props14": props14,
+            "TBkndTask/VarData": task_blob,
+        },
+        use_minifat=True,
+    )
+
+
+def build_sample_pub() -> bytes:
+    """Build a valid OLE2 CFBF Microsoft Publisher (.pub) binary fixture."""
+    summary = _build_ole2_summary_info(
+        {
+            2: "Q4 Infrastructure Brief",
+            4: "Editorial Operations",
+            18: "Microsoft Publisher",
+        }
+    )
+    quill_text = (
+        "Quarterly Substation Reliability Bulletin\r"
+        "All regional substations achieved 99.98% uptime across winter load testing.\r"
+        "Next scheduled maintenance window begins January 14."
+    )
+    contents_stream = b"\x00\x00\x10\x00" + quill_text.encode("utf-16-le") + b"\x00\x00"
+    return build_ole2_compound_file(
+        {
+            "\x05SummaryInformation": summary,
+            "Quill/QuillSub/CONTENTS": contents_stream,
+            "Escher/Envelope": b"\x0f\x00\x00\x00" + b"PublisherLayoutFrame",
+        }
+    )
+
+
+def build_sample_access(ace: bool = False) -> bytes:
+    """Build a valid multi-page Microsoft Access Jet 4 (.mdb) or ACE 12 (.accdb) binary fixture."""
+    page_size = 4096
+    # Page 0: Database Definition Page
+    p0 = bytearray(page_size)
+    p0[0:4] = b"\x00\x01\x00\x00"
+    p0[4:20] = b"Standard ACE DB\x00" if ace else b"Standard Jet DB\x00"
+    p0[20] = 0x02 if ace else 0x01  # ACE 12 vs Jet 4
+
+    # Page 1: Data Page (0x01) with catalog + record strings in UTF-16LE
+    p1 = bytearray(page_size)
+    p1[0:4] = b"\x01\x01\x00\x00"
+    offset = 64
+    for s in ("MSysObjects", "AssetInventory", "ComplianceAudits", "Turbine-North-04", "Inspection Passed 2026"):
+        enc = s.encode("utf-16-le") + b"\x00\x00"
+        p1[offset : offset + len(enc)] = enc
+        offset += len(enc) + 8
+
+    # Page 2: Table Definition Page (TDEF = 0x02)
+    p2 = bytearray(page_size)
+    p2[0:4] = b"\x02\x01\x00\x00"
+    offset = 64
+    for col in ("AssetInventory", "SerialNumber", "FacilityZone"):
+        enc = col.encode("utf-16-le") + b"\x00\x00"
+        p2[offset : offset + len(enc)] = enc
+        offset += len(enc) + 6
+
+    return bytes(p0) + bytes(p1) + bytes(p2)
+
+
+def build_sample_wpd() -> bytes:
+    """Build a valid WordPerfect 6.x (\\xFFWPC) binary document fixture."""
+    doc_area_ptr = 64
+    header = bytearray(doc_area_ptr)
+    header[0:4] = b"\xffWPC"
+    struct.pack_into("<I", header, 4, doc_area_ptr)
+    header[8] = 1  # product_type = WordPerfect
+    header[9] = 10  # file_type = WP Document
+    header[10] = 2  # major_version = WP 6.x/10+
+    header[11] = 1  # minor_version
+    struct.pack_into("<H", header, 12, 0)  # unencrypted
+    prefix_note = b"Brief Summary Document"
+    header[20 : 20 + len(prefix_note)] = prefix_note
+
+    # Document area: WP6 variable-length format packet (8 bytes) + text + soft space + em-dash + hard returns
+    wp6_fmt_packet = struct.pack("<BBH", 0xD0, 0x01, 8) + b"\x00\x00\x00\x00"
+    doc_body = (
+        wp6_fmt_packet
+        + b"Legal Filing Memorandum"
+        + bytes([0xCC])
+        + b"Plaintiff"
+        + bytes([0x80])
+        + b"exhibits"
+        + bytes([0x80, 0xC0, 34, 4, 0xC0, 0x80])  # WP6 charset 4 em-dash
+        + b"verified offline in enclave."
+        + bytes([0xCC])
+    )
+    return bytes(header) + doc_body
+
+
+def build_sample_pst() -> bytes:
+    """Build a valid Unicode 64-bit Outlook Personal Storage (.pst / !BDN) binary fixture."""
+    header = bytearray(564)
+    header[0:4] = b"!BDN"
+    struct.pack_into("<I", header, 4, 0x12345678)
+    header[8:10] = b"SM"
+    struct.pack_into("<HH", header, 10, 23, 19)  # Unicode 64-bit PST
+    header[513] = 0  # bCryptMethod = none
+
+    folders = b"\x00\x00" + "Inbox".encode("utf-16-le") + b"\x00\x00" + "Sent Items".encode("utf-16-le") + b"\x00\x00"
+    msg1 = (
+        b"From: audit@acme.example\r\n"
+        b"To: security@acme.example\r\n"
+        b"Date: Tue, 08 Dec 2026 18:15:00 +0000\r\n"
+        b"Subject: Board Audit Packet\r\n"
+        b"Message-ID: <pst-msg-1@acme.example>\r\n"
+        b"\r\n"
+        b"All air-gapped extraction controls verified with zero egress.\r\n"
+    )
+    msg2 = (
+        b"From: legal@acme.example\r\n"
+        b"To: ops@acme.example\r\n"
+        b"Date: Tue, 08 Dec 2026 19:00:00 +0000\r\n"
+        b"Subject: Litigation Hold Notice\r\n"
+        b"\r\n"
+        b"Preserve legacy Outlook archives inside local VPC enclave.\r\n"
+    )
+    body = folders + b"\x00" * 16 + msg1 + b"\x00" * 16 + msg2 + b"\x00" * 16
+    full_len = len(header) + len(body)
+    struct.pack_into("<Q", header, 184, full_len)
+    return bytes(header) + body
+
+
 def build_multipart_body(
     field_name: str,
     filename: str,
@@ -726,19 +1068,163 @@ class TestExtractors(unittest.TestCase):
         self.assertIn("XPS Compliance Certificate", res_xps["markdown"])
         self.assertIn("Verified offline inside enclave.", res_xps["markdown"])
 
-    def test_adapter_missing_binary_reports_honestly(self) -> None:
-        with mock.patch("extractors.shutil.which", return_value=None):
-            for ext in ("pub", "mpp", "mdb", "wpd", "pst"):
-                with self.assertRaises(extractors.AdapterUnavailableError) as ctx:
-                    extractors.extract_document(b"dummy binary content", filename=f"legacy.{ext}")
-                self.assertEqual(ctx.exception.status_code, 501)
-                self.assertEqual(ctx.exception.code, "adapter_unavailable")
+    def test_ole2_parser_fat_and_minifat_and_properties(self) -> None:
+        mpp_bytes = build_sample_mpp()
+        ole = ole2_parser.parse_ole2(mpp_bytes)
+        self.assertEqual(ole.major_version, 3)
+        self.assertEqual(ole.sector_size, 512)
+        self.assertEqual(ole.properties.get("title"), "Grid Substation Modernization")
+        self.assertEqual(ole.properties.get("application"), "Microsoft Project")
+        self.assertIn("Props14", ole.streams)
+        self.assertIn("TBkndTask/VarData", ole.streams)
 
-            catalog = extractors.list_supported_formats()
-            adapter_entries = {c["format"]: c for c in catalog if c["mode"] == "adapter"}
+        pub_bytes = build_sample_pub()
+        ole_pub = ole2_parser.parse_ole2(pub_bytes)
+        self.assertEqual(ole_pub.properties.get("title"), "Q4 Infrastructure Brief")
+        self.assertIn("Quill/QuillSub/CONTENTS", ole_pub.streams)
+
+    def test_extract_mpp_native_ole2(self) -> None:
+        raw_mpp = build_sample_mpp()
+        with mock.patch("extractors.shutil.which", return_value=None):
+            res = extractors.extract_document(raw_mpp, filename="substation.mpp")
+            self._assert_common_schema(res, "mpp")
+            self.assertEqual(res["engine"], "vergedocs-native-ole2-mpp")
+            self.assertEqual(res["metadata"]["parser_tier"], "native-ole2")
+            self.assertIn("MPP14", res["metadata"]["project_format"])
+            self.assertEqual(res["metadata"]["properties"]["title"], "Grid Substation Modernization")
+            self.assertGreaterEqual(res["metadata"]["task_string_count"], 3)
+            self.assertGreaterEqual(res["metadata"]["wbs_string_count"], 3)
+            self.assertIn("1.1 Site Preparation and Grading", res["markdown"])
+            self.assertIn("1.2 High-Voltage Switchgear Procurement", res["markdown"])
+            self.assertIn("1.3 Relay Protection Commissioning", res["markdown"])
+
+            # Magic-byte sniffing without filename
+            sniffed = extractors.detect_format(raw_mpp)
+            self.assertEqual(sniffed, "mpp")
+
+    def test_extract_pub_native_ole2(self) -> None:
+        raw_pub = build_sample_pub()
+        with mock.patch("extractors.shutil.which", return_value=None):
+            res = extractors.extract_document(raw_pub, filename="bulletin.pub")
+            self._assert_common_schema(res, "pub")
+            self.assertEqual(res["engine"], "vergedocs-native-ole2-pub")
+            self.assertTrue(res["metadata"]["has_quill_stream"])
+            self.assertEqual(res["metadata"]["properties"]["title"], "Q4 Infrastructure Brief")
+            self.assertGreaterEqual(res["metadata"]["paragraph_count"], 3)
+            self.assertIn("Quarterly Substation Reliability Bulletin", res["markdown"])
+            self.assertIn("99.98% uptime", res["markdown"])
+            self.assertEqual(extractors.detect_format(raw_pub), "pub")
+
+    def test_extract_mdb_and_accdb_native(self) -> None:
+        raw_mdb = build_sample_access(ace=False)
+        raw_accdb = build_sample_access(ace=True)
+        with mock.patch("extractors.shutil.which", return_value=None):
+            res_mdb = extractors.extract_document(raw_mdb, filename="assets.mdb")
+            self._assert_common_schema(res_mdb, "mdb")
+            self.assertEqual(res_mdb["engine"], "vergedocs-native-jet-mdb")
+            self.assertEqual(res_mdb["metadata"]["engine_signature"], "Standard Jet DB")
+            self.assertEqual(res_mdb["metadata"]["page_size"], 4096)
+            self.assertEqual(res_mdb["metadata"]["page_count"], 3)
+            self.assertEqual(res_mdb["metadata"]["tdef_page_count"], 1)
+            self.assertIn("MSysObjects", res_mdb["metadata"]["table_names"])
+            self.assertIn("AssetInventory", res_mdb["metadata"]["table_names"])
+            self.assertIn("Turbine-North-04", res_mdb["markdown"])
+            self.assertEqual(extractors.detect_format(raw_mdb), "mdb")
+
+            res_accdb = extractors.extract_document(raw_accdb, filename="assets.accdb")
+            self._assert_common_schema(res_accdb, "accdb")
+            self.assertEqual(res_accdb["engine"], "vergedocs-native-ace-accdb")
+            self.assertEqual(res_accdb["metadata"]["engine_signature"], "Standard ACE DB")
+            self.assertIn("ACE 12", res_accdb["metadata"]["format_version"])
+            self.assertIn("ComplianceAudits", res_accdb["markdown"])
+            self.assertEqual(extractors.detect_format(raw_accdb), "accdb")
+
+    def test_extract_wpd_native(self) -> None:
+        raw_wpd = build_sample_wpd()
+        with mock.patch("extractors.shutil.which", return_value=None):
+            res = extractors.extract_document(raw_wpd, filename="filing.wpd")
+            self._assert_common_schema(res, "wpd")
+            self.assertEqual(res["engine"], "vergedocs-native-wpd")
+            self.assertIn("WordPerfect 6.x", res["metadata"]["wpd_version"])
+            self.assertEqual(res["metadata"]["document_area_offset"], 64)
+            self.assertIn("Legal Filing Memorandum", res["markdown"])
+            self.assertIn("Plaintiff exhibits — verified offline in enclave.", res["markdown"])
+            self.assertIn("Brief Summary Document", res["markdown"])
+            self.assertEqual(extractors.detect_format(raw_wpd), "wpd")
+
+    def test_extract_pst_native(self) -> None:
+        raw_pst = build_sample_pst()
+        with mock.patch("extractors.shutil.which", return_value=None):
+            res = extractors.extract_document(raw_pst, filename="archive.pst")
+            self._assert_common_schema(res, "pst")
+            self.assertEqual(res["engine"], "vergedocs-native-pst")
+            self.assertEqual(res["metadata"]["pst_format"], "Unicode 64-bit")
+            self.assertEqual(res["metadata"]["version"], 23)
+            self.assertEqual(res["metadata"]["message_count"], 2)
+            self.assertIn("Inbox", res["metadata"]["folder_hints"])
+            self.assertIn("Board Audit Packet", res["markdown"])
+            self.assertIn("Litigation Hold Notice", res["markdown"])
+            self.assertEqual(extractors.detect_format(raw_pst), "pst")
+
+    def test_formats_catalog_reports_all_19_available_and_distinguishes_native_vs_adapter(self) -> None:
+        # 1. With NO external CLI binaries: all 19 report available=True with vergedocs-native-* engines
+        with mock.patch("extractors.shutil.which", return_value=None):
+            catalog_native = extractors.list_supported_formats()
+            self.assertEqual(len(catalog_native), 19)
+            by_fmt = {c["format"]: c for c in catalog_native}
             for ext in ("pub", "mpp", "mdb", "accdb", "wpd", "pst"):
-                self.assertIn(ext, adapter_entries)
-                self.assertFalse(adapter_entries[ext]["available"])
+                self.assertIn(ext, by_fmt)
+                self.assertTrue(by_fmt[ext]["available"])
+                self.assertEqual(by_fmt[ext]["mode"], "native")
+                self.assertTrue(by_fmt[ext]["engine"].startswith("vergedocs-native-"))
+                self.assertFalse(by_fmt[ext]["adapter_available"])
+
+            # Invalid/corrupt binary bytes still fail honestly with ExtractionError (422)
+            for ext in ("pub", "mpp", "mdb", "accdb", "wpd", "pst"):
+                with self.assertRaises(extractors.ExtractionError) as ctx:
+                    extractors.extract_document(b"not a valid binary container", filename=f"corrupt.{ext}")
+                self.assertEqual(ctx.exception.status_code, 422)
+
+        # 2. With external CLI binaries present: legacy formats report mode=adapter and vergedocs-adapter-* engines
+        with mock.patch("extractors.shutil.which", side_effect=lambda b: f"/usr/bin/{b}"):
+            catalog_full = extractors.list_supported_formats()
+            self.assertEqual(len(catalog_full), 19)
+            by_fmt_full = {c["format"]: c for c in catalog_full}
+            for ext in ("pub", "mpp", "mdb", "accdb", "wpd", "pst"):
+                self.assertTrue(by_fmt_full[ext]["available"])
+                self.assertEqual(by_fmt_full[ext]["mode"], "adapter")
+                self.assertTrue(by_fmt_full[ext]["engine"].startswith("vergedocs-adapter-"))
+                self.assertTrue(by_fmt_full[ext]["adapter_available"])
+
+    def test_external_adapter_preferred_when_cli_binary_available(self) -> None:
+        # Verify mpxj adapter is preferred when mpxj binary is on PATH
+        sample_xer = build_sample_xer()
+
+        def _fake_mpxj(cmd: list[str], cwd: str, timeout: int = 60) -> subprocess.CompletedProcess[bytes]:
+            Path(cmd[-1]).write_bytes(sample_xer)
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=b"", stderr=b"")
+
+        with (
+            mock.patch("extractors.shutil.which", side_effect=lambda b: "/usr/local/bin/mpxj" if b == "mpxj" else None),
+            mock.patch("extractors._run_subprocess_safe", side_effect=_fake_mpxj),
+        ):
+            res = extractors.extract_document(build_sample_mpp(), filename="schedule.mpp")
+            self.assertEqual(res["engine"], "vergedocs-adapter-mpxj")
+            self.assertEqual(res["metadata"]["adapter"], "mpxj")
+            self.assertIn("Install 230kV Transformer", res["markdown"])
+
+        # Also verify VERGEDOCS_MPXJ_JAR + java optional hook works
+        with tempfile.TemporaryDirectory() as tmp:
+            jar_file = Path(tmp) / "mpxj-cli.jar"
+            jar_file.write_bytes(b"PK\x03\x04fakejar")
+            with (
+                mock.patch.dict(os.environ, {"VERGEDOCS_MPXJ_JAR": str(jar_file)}),
+                mock.patch("extractors.shutil.which", side_effect=lambda b: "/usr/bin/java" if b == "java" else None),
+                mock.patch("extractors._run_subprocess_safe", side_effect=_fake_mpxj),
+            ):
+                res_jar = extractors.extract_document(build_sample_mpp(), filename="schedule.mpp")
+                self.assertEqual(res_jar["engine"], "vergedocs-adapter-mpxj")
+                self.assertEqual(res_jar["metadata"]["adapter"], "mpxj")
 
 
 # ---------------------------------------------------------------------------
@@ -795,19 +1281,26 @@ class TestHttpServerAndZeroRetention(unittest.TestCase):
             self.assertEqual(headers.get("x-vergedocs-airgap"), "true")
             self.assertEqual(data["status"], "ok")
             self.assertEqual(data["product"], "VergeDocs Airgap")
-            self.assertEqual(data["vendor"], "Taurus Silver LLC")
+            self.assertEqual(data["vendor"], "VergeDocs")
             self.assertTrue(data["airgap"])
             self.assertEqual(data["outbound_egress"], "disabled")
             self.assertTrue(data["license"]["valid"])
             self.assertEqual(data["license"]["org"], "Sovereign Energy LLC")
-            self.assertGreaterEqual(data["formats_count"], 19)
+            self.assertEqual(data["formats_count"], 19)
+            self.assertEqual(data["available_formats_count"], 19)
 
             # GET /v1/formats
             status, _, fmt_data = self._request(port, "GET", "/v1/formats")
             self.assertEqual(status, 200)
+            self.assertEqual(fmt_data["formats_count"], 19)
             fmt_ids = {f["format"] for f in fmt_data["formats"]}
-            for required in ("xer", "vsdx", "ods", "odt", "odp", "rtf", "fire", "eml", "mbox", "docx", "xlsx", "csv", "xps"):
+            for required in (
+                "xer", "vsdx", "ods", "odt", "odp", "rtf", "fire", "eml", "mbox",
+                "docx", "xlsx", "csv", "xps", "mpp", "pub", "mdb", "accdb", "wpd", "pst",
+            ):
                 self.assertIn(required, fmt_ids)
+            for f in fmt_data["formats"]:
+                self.assertTrue(f["available"], f"Expected format {f['format']} to report available=True")
 
             # POST /v1/extract via multipart/form-data (binary VSDX)
             ctype, mp_body = build_multipart_body("file", "network.vsdx", build_sample_vsdx())
@@ -937,6 +1430,125 @@ class TestHttpServerAndZeroRetention(unittest.TestCase):
 
         after = {p.name for p in tmp_root.glob("vd_airgap_*")}
         self.assertEqual(after - before, set(), f"Leftover temp entries detected: {after - before}")
+
+    def test_all_19_formats_http_extract_zero_egress_and_zero_temp(self) -> None:
+        """Verify all 19 formats via live POST /v1/extract with zero egress and zero leftover temp files."""
+        priv_pem, pub_pem = license_manager.generate_keypair()
+        token = license_manager.issue_license(priv_pem, org="Sovereign Enclave", tier="sovereign", max_cores=16)
+        lm = license_manager.LicenseManager(license_token=token, public_key=pub_pem, eval_mode=False)
+
+        eml_bytes, _ = build_sample_eml()
+        fixtures: list[tuple[str, str, bytes, str]] = [
+            ("xer", "schedule.xer", build_sample_xer(), "Install 230kV Transformer"),
+            ("vsdx", "topology.vsdx", build_sample_vsdx(), "VergeDocs Airgap Node"),
+            ("ods", "budget.ods", build_sample_ods(), "QuarterlyBudget"),
+            ("odt", "policy.odt", build_sample_odt(), "Airgap Compliance Policy"),
+            ("odp", "deck.odp", build_sample_odp(), "Architecture Overview"),
+            ("rtf", "memo.rtf", build_sample_rtf(), "Executive Summary"),
+            ("fire", "filing.fire", build_sample_irs_fire(), "JANE DOE CONSULTING"),
+            ("eml", "approval.eml", eml_bytes, "Airgap Security Review Sign-Off"),
+            ("mbox", "archive.mbox", build_sample_mbox(), "Deployment Complete"),
+            ("docx", "msa.docx", build_sample_docx(), "Master Services Agreement"),
+            ("xlsx", "inventory.xlsx", build_sample_xlsx(), "airgap-node-01"),
+            ("csv", "metrics.csv", b"id,status,score\n1,pass,99.5\n", "99.5"),
+            ("xps", "cert.xps", build_sample_xps(), "XPS Compliance Certificate"),
+            ("mpp", "substation.mpp", build_sample_mpp(), "1.1 Site Preparation and Grading"),
+            ("pub", "bulletin.pub", build_sample_pub(), "Quarterly Substation Reliability Bulletin"),
+            ("mdb", "assets.mdb", build_sample_access(ace=False), "AssetInventory"),
+            ("accdb", "assets.accdb", build_sample_access(ace=True), "ComplianceAudits"),
+            ("wpd", "filing.wpd", build_sample_wpd(), "Legal Filing Memorandum"),
+            ("pst", "archive.pst", build_sample_pst(), "Board Audit Packet"),
+        ]
+        self.assertEqual(len(fixtures), 19)
+
+        tmp_root = Path(tempfile.gettempdir())
+        before_tmp = {p.name for p in tmp_root.glob("vd_airgap_*")}
+
+        # Guard outbound egress: block any non-loopback TCP connection attempt
+        real_create_conn = socket.create_connection
+
+        def _loopback_only_conn(address: tuple[str, int], *args: object, **kwargs: object) -> socket.socket:
+            host = address[0]
+            if host not in ("127.0.0.1", "localhost", "::1"):
+                raise AssertionError(f"Outbound egress blocked in airgap test: {address!r}")
+            return real_create_conn(address, *args, **kwargs)  # type: ignore[arg-type]
+
+        srv, thread, port = self._start_server(lm)
+        try:
+            with (
+                mock.patch("extractors.shutil.which", return_value=None),
+                mock.patch("socket.create_connection", side_effect=_loopback_only_conn),
+            ):
+                for expected_fmt, fname, payload, expected_text in fixtures:
+                    status, headers, body = self._request(
+                        port,
+                        "POST",
+                        "/v1/extract",
+                        body=payload,
+                        headers={
+                            "Content-Type": "application/octet-stream",
+                            "X-Filename": fname,
+                            "Content-Length": str(len(payload)),
+                        },
+                    )
+                    self.assertEqual(status, 200, f"HTTP {status} for {fname}: {body}")
+                    self.assertEqual(headers.get("x-vergedocs-airgap"), "true")
+                    self.assertEqual(body["status"], "ok")
+                    self.assertEqual(body["format"], expected_fmt)
+                    self.assertTrue(body["engine"].startswith("vergedocs-native-"))
+                    self.assertIn(expected_text, body["markdown"])
+                    self.assertIsInstance(body["metadata"], dict)
+                    self.assertIsInstance(body["tables"], list)
+                    self.assertGreaterEqual(len(body["chunks"]), 1)
+
+                    # Determinism check: second extraction produces identical markdown & chunk IDs
+                    status2, _, body2 = self._request(
+                        port,
+                        "POST",
+                        "/v1/extract",
+                        body=payload,
+                        headers={
+                            "Content-Type": "application/octet-stream",
+                            "X-Filename": fname,
+                            "Content-Length": str(len(payload)),
+                        },
+                    )
+                    self.assertEqual(status2, 200)
+                    self.assertEqual(body["markdown"], body2["markdown"])
+                    self.assertEqual(body["chunks"], body2["chunks"])
+        finally:
+            self._stop_server(srv, thread)
+
+        after_tmp = {p.name for p in tmp_root.glob("vd_airgap_*")}
+        self.assertEqual(after_tmp - before_tmp, set(), f"Leftover temp entries: {after_tmp - before_tmp}")
+
+    def test_zero_opsec_leaks_across_airgap_engine(self) -> None:
+        forbidden = [
+            base64.b64decode(tok).decode("utf-8")
+            for tok in (
+                "dGF1cnVzIHNpbHZlcg==",
+                "dGF1cnVzc2lsdmVy",
+                "dHlsZXI=",
+                "ZXZlcmZvcm1hdA==",
+                "bGVkdWM=",
+            )
+        ]
+        scan_files = [
+            ENGINE_DIR / "ole2_parser.py",
+            ENGINE_DIR / "extractors.py",
+            ENGINE_DIR / "server.py",
+            ENGINE_DIR / "license_manager.py",
+            ENGINE_DIR / "keygen_cli.py",
+            ENGINE_DIR / "Dockerfile",
+            ENGINE_DIR / "docker-compose.airgap.yml",
+            ENGINE_DIR / "README.md",
+            ENGINE_DIR / "requirements.txt",
+            Path(__file__).resolve(),
+        ]
+        for fpath in scan_files:
+            content = fpath.read_text(encoding="utf-8").lower()
+            for word in forbidden:
+                self.assertNotIn(word, content, f"OpSec leak detected in {fpath.name}")
 
 
 if __name__ == "__main__":

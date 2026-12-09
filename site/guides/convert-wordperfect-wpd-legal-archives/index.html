@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Convert Corel WordPerfect (.wpd) Legal Archives to UTF-8 Markdown &amp; JSON — VergeDocs</title>
+  <meta name="description" content="How law firms, courts, and government records teams extract clean UTF-8 text, statutory §/¶ symbols, and tables from legacy Corel WordPerfect (.wpd) 5.x–X9 archives offline.">
+  <link rel="canonical" href="https://vergedocs.com/guides/convert-wordperfect-wpd-legal-archives/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="Convert Corel WordPerfect (.wpd) Legal Archives to UTF-8 Markdown &amp; JSON — VergeDocs">
+  <meta property="og:description" content="How law firms, courts, and government records teams extract clean UTF-8 text, statutory §/¶ symbols, and tables from legacy Corel WordPerfect (.wpd) 5.x–X9 archives offline.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://vergedocs.com/guides/convert-wordperfect-wpd-legal-archives/">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Convert Corel WordPerfect (.wpd) Legal Archives to UTF-8 Markdown & JSON — VergeDocs",
+  "description": "How law firms, courts, and government records teams extract clean UTF-8 text, statutory §/¶ symbols, and tables from legacy Corel WordPerfect (.wpd) 5.x–X9 archives offline.",
+  "datePublished": "2026-12-09",
+  "dateModified": "2026-12-09",
+  "url": "https://vergedocs.com/guides/convert-wordperfect-wpd-legal-archives/",
+  "author": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Does VergeDocs also parse legacy legal .rtf briefs?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Native `.rtf` parsing (preserving CP1252 escapes like `§`, sections, and exhibit tables at `5.94 ms` median p50) is included directly in MIT Open Core (`pip install vergedocs`)."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Why not use headless LibreOffice for 50,000 .wpd files?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Headless `soffice` requires managing profile locks, produces visual PDFs/DOCX that still need a second RAG parser, and ships a 1.5 GB GUI footprint. VergeDocs Airgap handles concurrent HTTP requests directly in RAM and emits RAG-ready Markdown and chunks in one step."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Are password-protected WordPerfect documents cracked by VergeDocs?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. VergeDocs flags encrypted `.wpd` files cleanly in error metadata without attempting password breaking."
+      }
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://vergedocs.com/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Formats & Guides",
+      "item": "https://vergedocs.com/formats/#guides"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Convert Wordperfect Wpd Legal Archives",
+      "item": "https://vergedocs.com/guides/convert-wordperfect-wpd-legal-archives/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/playground/">Playground</a></li>
+          <li><a href="/airgap/">Airgap VPC</a></li>
+          <li><a href="/benchmarks/">Benchmarks</a></li>
+          <li><a href="/pricing/">Pricing</a></li>
+          <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+          <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/playground/">Playground</a></li>
+        <li><a href="/airgap/">Airgap VPC</a></li>
+        <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        <li><a href="/formats/">Formats &amp; Guides</a></li>
+      </ul>
+      <div class="vd-btn-row" style="margin-top:0;">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/formats/#guides">Formats &amp; Guides</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Convert Wordperfect Wpd Legal Archives</span></nav>
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Legal &amp; Government · Legacy Archives &middot; 6 min migration guide</span>
+        <h1 class="vd-h1">Convert WordPerfect (<code>.wpd</code>) legal archives without losing citations.</h1>
+        <p class="vd-lead">Legal precedent libraries, real-estate deeds, and municipal records often span 30 years of Corel WordPerfect <code class="vd-inline-code">.wpd</code> files. Here is how to inventory, decode <code class="vd-inline-code">\xFFWPC</code> binaries cleanly on Linux, preserve <code class="vd-inline-code">§</code> and <code class="vd-inline-code">¶</code> symbols, and feed decades of legal work product into internal search.</p>
+        <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--primary" href="/airgap/">Deploy Airgap VPC &rarr;</a>
+          <a class="vd-btn vd-btn--outline-light" href="/formats/wordperfect-wpd/">WordPerfect (.wpd) Format Spec</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-callout" style="margin-bottom:40px;max-width:860px;">
+          <strong>Citation Preservation Matters:</strong> WordPerfect encodes statutory symbols (§, ¶) and typographic quotes using custom multi-byte character-set planes rather than ASCII. Proper decoding prevents broken legal citations in downstream RAG search.
+        </div>
+
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Step-by-Step Procedure</span>
+          <h2 class="vd-h2">Implementation walkthrough &amp; commands.</h2>
+        </div>
+        <ol class="vd-step-list" style="max-width:860px;">
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">01</span>
+              <h3 class="vd-h3">Verify valid \xFFWPC magic headers across legacy archive folders</h3>
+            </div>
+            <p>Historical legal shares frequently mix <code class="vd-inline-code">.wpd</code>, <code class="vd-inline-code">.wp</code>, <code class="vd-inline-code">.doc</code>, and <code class="vd-inline-code">.rtf</code> files — sometimes with missing extensions. Inspect the first 4 bytes (<code class="vd-inline-code">FF 57 50 43</code>) to identify genuine WordPerfect binaries reliably.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Step 01 Command / Config</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#guide-step-1">Copy</button>
+              </div>
+              <pre id="guide-step-1"><code># Identify all WordPerfect binaries by magic header (0xFF &#x27;W&#x27; &#x27;P&#x27; &#x27;C&#x27;)
+python -c &#x27;
+from pathlib import Path
+hits = []
+for p in Path(&quot;legal_archive&quot;).rglob(&quot;*&quot;):
+    if p.is_file() and p.read_bytes()[:4] == b&quot;\xffWPC&quot;:
+        hits.append(str(p))
+print(f&quot;Verified WordPerfect binaries: {len(hits)}&quot;)
+&#x27;</code></pre>
+            </div>
+          </li>
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">02</span>
+              <h3 class="vd-h3">Start zero-egress VergeDocs Airgap to decode .wpd archives locally</h3>
+            </div>
+            <p>Run <code class="vd-inline-code">vergedocs/airgap</code> on your internal server or VPC — zero Corel desktop seats, zero Windows print drivers, and zero outbound document uploads.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Step 02 Command / Config</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#guide-step-2">Copy</button>
+              </div>
+              <pre id="guide-step-2"><code>docker run -d --name vergedocs-airgap -p 8080:8080 \
+  --read-only -e VERGEDOCS_EVAL_MODE=1 vergedocs/airgap</code></pre>
+            </div>
+          </li>
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">03</span>
+              <h3 class="vd-h3">Batch-extract UTF-8 Markdown, tables, and section chunks</h3>
+            </div>
+            <p>Iterate over verified <code class="vd-inline-code">.wpd</code> files and write clean UTF-8 Markdown and structured JSON sidecars ready for DMS migration or private legal AI indexing.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Step 03 Command / Config</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#guide-step-3">Copy</button>
+              </div>
+              <pre id="guide-step-3"><code>import json, pathlib, requests
+
+for wpd in pathlib.Path(&quot;legal_archive&quot;).rglob(&quot;*.wpd&quot;):
+    with wpd.open(&quot;rb&quot;) as fh:
+        r = requests.post(
+            &quot;http://127.0.0.1:8080/v1/extract&quot;,
+            files={&quot;file&quot;: (wpd.name, fh)},
+            data={&quot;chunk_size&quot;: &quot;1500&quot;},
+            timeout=30,
+        )
+    r.raise_for_status()
+    data = r.json()
+    wpd.with_suffix(&quot;.md&quot;).write_text(data[&quot;markdown&quot;], encoding=&quot;utf-8&quot;)</code></pre>
+            </div>
+          </li>
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">04</span>
+              <h3 class="vd-h3">Spot-check statutory symbols (§ / ¶), footnotes, and exhibit tables</h3>
+            </div>
+            <p>Validate a sample of WP 5.1 (DOS-era) and WP 6+/X9 briefs to confirm clean UTF-8 rendering of <code class="vd-inline-code">§</code>, <code class="vd-inline-code">¶</code>, em-dashes, and caption tables before ingesting into your vector store.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Step 04 Command / Config</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#guide-step-4">Copy</button>
+              </div>
+              <pre id="guide-step-4"><code># Verify UTF-8 statutory section symbols survived extraction cleanly
+grep -rn &quot;§&quot; legal_archive/*.md | head -n 5</code></pre>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Production Readiness</span>
+          <h2 class="vd-h2">Verification &amp; troubleshooting checklist.</h2>
+        </div>
+        <div class="vd-card" style="max-width:860px;">
+          <ul class="vd-list" style="margin-top:0;">
+            <li>Files verified by <code class="vd-inline-code">FF 57 50 43</code> (<code class="vd-inline-code">\xFFWPC</code>) magic bytes, catching extensionless legacy <code class="vd-inline-code">.wp</code> files.</li>
+            <li>Both WP 5.x and WP 6.x–X9 archives tested in your sample batch.</li>
+            <li>Statutory symbols (<code class="vd-inline-code">§</code>, <code class="vd-inline-code">¶</code>), footnotes, and exhibit tables preserved in clean UTF-8 Markdown.</li>
+            <li>Confidential client pleadings processed strictly offline via <code class="vd-inline-code">vergedocs/airgap</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Technical FAQ</span>
+          <h2 class="vd-h2">Frequently asked engineering questions.</h2>
+        </div>
+        <div class="vd-faq-list">
+          <details class="vd-faq-item" open>
+            <summary>Does VergeDocs also parse legacy legal .rtf briefs?</summary>
+            <div class="vd-faq-body"><p>Yes. Native <code class="vd-inline-code">.rtf</code> parsing (preserving CP1252 escapes like <code class="vd-inline-code">§</code>, sections, and exhibit tables at <code class="vd-inline-code">5.94 ms</code> median p50) is included directly in MIT Open Core (<code class="vd-inline-code">pip install vergedocs</code>).</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>Why not use headless LibreOffice for 50,000 .wpd files?</summary>
+            <div class="vd-faq-body"><p>Headless <code class="vd-inline-code">soffice</code> requires managing profile locks, produces visual PDFs/DOCX that still need a second RAG parser, and ships a 1.5 GB GUI footprint. VergeDocs Airgap handles concurrent HTTP requests directly in RAM and emits RAG-ready Markdown and chunks in one step.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>Are password-protected WordPerfect documents cracked by VergeDocs?</summary>
+            <div class="vd-faq-body"><p>No. VergeDocs flags encrypted <code class="vd-inline-code">.wpd</code> files cleanly in error metadata without attempting password breaking.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Continue Exploring</span>
+          <h2 class="vd-h2">Related formats, comparisons, and rescue guides.</h2>
+        </div>
+        <div class="vd-grid-3">
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">WordPerfect (.wpd) Format Spec</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/formats/wordperfect-wpd/">Read reference &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">VergeDocs vs LibreOffice Headless</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/compare/vergedocs-vs-libreoffice-headless/">Read reference &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">Extract Outlook PST for eDiscovery</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/guides/extract-outlook-pst-ediscovery-markdown/">Read reference &rarr;</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section class="vd-section vd-section--cypress">
+      <div class="vd-container">
+        <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
+          <span class="vd-eyebrow">Ready to Deploy</span>
+          <h2 class="vd-h2">Run cleanly on your own hardware or private VPC.</h2>
+          <p class="vd-lead">Need purchase-order invoicing, offline Ed25519 Airgap keys, or volume desktop licenses? Reach billing@vergedocs.com directly.</p>
+          <div class="vd-btn-row" style="justify-content:center;">
+            <a class="vd-btn vd-btn--primary" href="/airgap/">Deploy Airgap VPC</a>
+            <a class="vd-btn vd-btn--outline-light" href="/formats/wordperfect-wpd/">WordPerfect (.wpd) Format Spec</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <div class="vd-footer-grid">
+        <div>
+          <a class="vd-brand" href="/">
+            <img src="/assets/vergedocs-mark-dark.svg" alt="" width="24" height="24">
+            <span>VergeDocs</span>
+          </a>
+          <p class="vd-footer-note">
+            Precision document parsing, zero-egress Airgap VPC containers, and local migration tools for legacy enterprise file formats.
+          </p>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Platform</h4>
+          <ul>
+            <li><a href="/playground/">Live Playground</a></li>
+            <li><a href="/formats/">Formats &amp; Guides</a></li>
+            <li><a href="/pricing/#cloud">Cloud API + MCP</a></li>
+            <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/benchmarks/">Benchmarks</a></li>
+            <li><a href="/pricing/#suite">VergeDocs Suite</a></li>
+            <li><a href="/pricing/">All Pricing</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Migration Tools</h4>
+          <ul>
+            <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+            <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+            <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Company &amp; Legal</h4>
+          <ul>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="mailto:support@vergedocs.com">support@vergedocs.com</a></li>
+            <li><a href="mailto:billing@vergedocs.com">billing@vergedocs.com</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="vd-footer-bottom">
+        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>vergedocs.com &middot; api.vergedocs.com</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

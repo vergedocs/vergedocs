@@ -32,7 +32,8 @@ from typing import Any
 KIT_DIR = Path(__file__).resolve().parent
 
 EXPECTED_SERVER_NAME = "io.github.vergedocs/vergedocs"
-EXPECTED_VERSION = "0.1.0"
+EXPECTED_VERSION = "0.1.1"
+EXPECTED_PACKAGE_VERSIONS = {"npm": "0.1.1", "pypi": "0.1.0"}
 EXPECTED_SITE = "https://vergedocs.com"
 EXPECTED_REPO = "https://github.com/vergedocs/vergedocs"
 EXPECTED_TOOLS = {"extract_document", "list_formats"}
@@ -151,8 +152,9 @@ def validate_server_json(errors: list[str], notes: list[str]) -> None:
                 continue
             if pkg.get("identifier") != "vergedocs":
                 errors.append(f"server.json {reg_type} identifier must be 'vergedocs'")
-            if pkg.get("version") != EXPECTED_VERSION:
-                errors.append(f"server.json {reg_type} version must be '{EXPECTED_VERSION}'")
+            expected_pkg_ver = EXPECTED_PACKAGE_VERSIONS[reg_type]
+            if pkg.get("version") != expected_pkg_ver:
+                errors.append(f"server.json {reg_type} version must be '{expected_pkg_ver}'")
             if pkg.get("transport", {}).get("type") != "stdio":
                 errors.append(f"server.json {reg_type} transport.type must be 'stdio'")
             pkg_args = pkg.get("packageArguments", [])

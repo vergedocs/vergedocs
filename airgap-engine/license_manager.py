@@ -14,7 +14,7 @@ Payload schema:
         "airgap_only": true
     }
 
-Operated by Taurus Silver LLC (DBA VergeDocs) — https://vergedocs.com
+Copyright (c) 2026 VergeDocs — https://vergedocs.com
 """
 
 from __future__ import annotations
