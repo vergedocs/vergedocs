@@ -20,10 +20,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 22
+      - name: Set up Node.js 24 (npm OIDC Trusted Publishing)
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
       - name: Run Node.js test suite
@@ -34,8 +34,6 @@ jobs:
         working-directory: packages/node
         run: npm pack --dry-run
 
-      - name: Publish package to npm with OIDC provenance
+      - name: Publish package to npm via OIDC Trusted Publishing
         working-directory: packages/node
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish --access public --provenance
