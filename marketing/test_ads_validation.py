@@ -42,3 +42,48 @@ def test_marketing_opsec_sweep_clean():
     checked, errors = validate_ads.sweep_marketing_opsec()
     assert checked >= 11
     assert errors == []
+
+
+def test_youtube_scripts_gumroad_permalinks_match_catalog():
+    import re
+
+    billing_dir = MARKETING_DIR.parent / "billing-server"
+    if str(billing_dir) not in sys.path:
+        sys.path.insert(0, str(billing_dir))
+    from catalog import SKUS  # noqa: E402
+
+    valid_permalinks = {s.gumroad_permalink for s in SKUS if s.gumroad_permalink}
+    doc = (MARKETING_DIR / "b2b-deadlines" / "YOUTUBE-60SEC-SCRIPTS-AND-GUMROAD-GROWTH.md").read_text(
+        encoding="utf-8"
+    )
+    found = re.findall(r"https://vergedocs\.gumroad\.com/l/([A-Za-z0-9_-]+)", doc)
+    assert len(found) == 3
+    for slug in found:
+        assert slug in valid_permalinks, f"Stale Gumroad permalink {slug!r} not in catalog.py"
+    assert set(found) == {
+        "vergedocs-scan-relay-single",
+        "vergedocs-1099-standard",
+        "vergedocs-pub-rescue-solo",
+    }
+
+
+def test_youtube_scripts_use_live_tool_slugs_and_no_idml_promise():
+    doc = (MARKETING_DIR / "b2b-deadlines" / "YOUTUBE-60SEC-SCRIPTS-AND-GUMROAD-GROWTH.md").read_text(
+        encoding="utf-8"
+    )
+    for live_slug in (
+        "vergedocs.com/tools/scan-relay/",
+        "vergedocs.com/tools/1099-converter/",
+        "vergedocs.com/tools/publisher-rescue/",
+    ):
+        assert live_slug in doc, f"Missing live tool URL {live_slug!r}"
+
+    for stale_slug in (
+        "scan-to-email-microsoft-365",
+        "fire-to-iris-1099-converter",
+        "bulk-publisher-converter",
+    ):
+        assert stale_slug not in doc, f"Stale tool URL {stale_slug!r} still present"
+
+    assert ".idml" not in doc.lower()
+    assert "idml" not in doc.lower()

@@ -334,11 +334,11 @@ def test_div_and_misc_pub1220_amount_code_mappings():
     assert "Box 2f" in div["J"][0] and "897" in div["J"][0]
 
     misc = FORM_BOX_DEFINITIONS["1099-MISC"]
-    assert "B" not in misc
-    assert "Box 9" in misc["9"][0] and "Crop" in misc["9"][0]
-    assert "Box 10" in misc["A"][0] and "Attorney" in misc["A"][0]
-    assert "409A" in misc["C"][0]
-    assert "409A" in misc["D"][0] or "Parachute" in misc["D"][0]
+    assert "9" not in misc
+    assert "Box 9" in misc["A"][0] and "Crop" in misc["A"][0]
+    assert "Golden Parachute" in misc["B"][0]
+    assert "Box 10" in misc["C"][0] and "Attorney" in misc["C"][0]
+    assert "Box 12" in misc["D"][0] and "409A" in misc["D"][0]
     assert "Fish" in misc["E"][0]
 
     # Word-boundary CSV box mapping: Box 10 must NEVER overwrite Box 1!
@@ -347,8 +347,8 @@ def test_div_and_misc_pub1220_amount_code_mappings():
         ["Box 1 Rents", "Box 10 Gross Proceeds Paid to an Attorney", "Box 10 Custom Label"],
     )
     assert mapped["Box 1 Rents"] == "1"
-    assert mapped["Box 10 Gross Proceeds Paid to an Attorney"] == "A"
-    assert mapped["Box 10 Custom Label"] == "A"
+    assert mapped["Box 10 Gross Proceeds Paid to an Attorney"] == "C"
+    assert mapped["Box 10 Custom Label"] == "C"
 
 
 def test_1099_r_indicators_extracted_and_not_mapped_to_direct_sales_or_fatca():
@@ -469,7 +469,7 @@ def test_pub5717_iris_csv_names_blank_boxes_corrected_yn_and_strict_batching():
     assert rows[0]["Payer Business or Entity Name Line 2"] == "SUITE 200"
     assert rows[0]["Recipient TIN Type"] == "SSN"
     assert rows[0]["Recipient Business or Entity Name Line 1"] == ""
-    assert rows[0]["Recipient Business or Entity Name Line 2"] == "DBA JANE STUDIO"
+    assert rows[0]["Recipient Business or Entity Name Line 2"] == ""
     assert rows[0]["Recipient First Name"] == "JANE"
     assert rows[0]["Recipient Middle Name"] == "M"
     assert rows[0]["Recipient Last Name"] == "DOE"
@@ -576,11 +576,12 @@ def test_zero_raw_8_or_9_digit_or_hyphenated_tin_leakage_everywhere(tmp_path: Pa
     try:
         base = f"http://{host}:{port}"
         gui_payloads = []
+        csrf_hdr = {"Content-Type": "application/json", "X-VergeDocs-CSRF": server.csrf_token}
         for ep in ("/api/convert", "/api/preflight", "/api/iris-batches"):
             req = urllib.request.Request(
                 f"{base}{ep}",
                 data=json.dumps({"filename": "leak_check.txt", "content": fire_text}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+                headers=csrf_hdr,
                 method="POST",
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
@@ -716,7 +717,11 @@ def test_cli_zero_args_and_file_arg_and_gui_main_auto_launch(tmp_path: Path, mon
     assert cli.main([str(sample_fire)]) == 0
     assert calls[-1] == {"port": 0, "open_browser": True, "initial_file": sample_fire}
 
+    monkeypatch.delenv("VERGEDOCS_NO_TK", raising=False)
     assert gui_main.main([str(sample_fire), "--no-browser"]) == 0
+    assert calls[-1] == {"port": 0, "open_browser": False, "use_tk": True, "initial_file": sample_fire}
+
+    assert gui_main.main([str(sample_fire), "--no-browser", "--no-tk"]) == 0
     assert calls[-1] == {"port": 0, "open_browser": False, "use_tk": False, "initial_file": sample_fire}
 
 
@@ -790,10 +795,15 @@ def test_gui_host_origin_dns_rebinding_dynamic_columns_single_batch_and_persiste
         assert exc_origin.value.code == 403
 
         # 3. Verify license persists to lic_path and /api/bootstrap reloads it + preloaded .1099 file
+        csrf_hdr = {
+            "Content-Type": "application/json",
+            "Origin": base,
+            "X-VergeDocs-CSRF": server.csrf_token,
+        }
         req_ver = urllib.request.Request(
             f"{base}/api/license/verify",
             data=json.dumps({"license_key": std_key}).encode("utf-8"),
-            headers={"Content-Type": "application/json", "Origin": base},
+            headers=csrf_hdr,
             method="POST",
         )
         with urllib.request.urlopen(req_ver, timeout=5) as resp:
@@ -803,7 +813,12 @@ def test_gui_host_origin_dns_rebinding_dynamic_columns_single_batch_and_persiste
         assert lic_path.is_file()
         assert lic_path.read_text(encoding="utf-8").strip() == std_key
 
-        with urllib.request.urlopen(f"{base}/api/bootstrap", timeout=5) as resp:
+        req_boot = urllib.request.Request(
+            f"{base}/api/bootstrap",
+            headers={"X-VergeDocs-CSRF": server.csrf_token},
+            method="GET",
+        )
+        with urllib.request.urlopen(req_boot, timeout=5) as resp:
             boot = json.loads(resp.read().decode("utf-8"))
             assert boot["license"]["licensed"] is True
             assert boot["license"]["org"] == "Persisted CPA"
@@ -813,7 +828,7 @@ def test_gui_host_origin_dns_rebinding_dynamic_columns_single_batch_and_persiste
         req_conv = urllib.request.Request(
             f"{base}/api/convert",
             data=json.dumps({"filename": "brokerage.1099", "content": fire_1099b}).encode("utf-8"),
-            headers={"Content-Type": "application/json", "Origin": base},
+            headers=csrf_hdr,
             method="POST",
         )
         with urllib.request.urlopen(req_conv, timeout=5) as resp:
@@ -832,7 +847,7 @@ def test_gui_host_origin_dns_rebinding_dynamic_columns_single_batch_and_persiste
             req_b = urllib.request.Request(
                 f"{base}/api/iris-batches",
                 data=json.dumps({"filename": "brokerage.1099", "content": fire_1099b}).encode("utf-8"),
-                headers={"Content-Type": "application/json", "Origin": base},
+                headers=csrf_hdr,
                 method="POST",
             )
             with urllib.request.urlopen(req_b, timeout=5) as resp:
@@ -867,7 +882,12 @@ def test_msix_store_auto_unlock_and_policy_10_8_compliance(monkeypatch: pytest.M
             html = resp.read().decode("utf-8")
             assert "$49" not in html
             assert "$149" not in html
-        with urllib.request.urlopen(f"{base}/api/bootstrap", timeout=5) as resp:
+        req_boot = urllib.request.Request(
+            f"{base}/api/bootstrap",
+            headers={"X-VergeDocs-CSRF": server.csrf_token},
+            method="GET",
+        )
+        with urllib.request.urlopen(req_boot, timeout=5) as resp:
             boot = json.loads(resp.read().decode("utf-8"))
             assert boot["msix_store"] is True
             assert boot["license"]["licensed"] is True

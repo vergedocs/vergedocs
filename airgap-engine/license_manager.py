@@ -33,6 +33,9 @@ from pathlib import Path
 from typing import Any
 
 TOKEN_PREFIX = "vd_airgap_v1"
+# Embedded VergeDocs Airgap production Ed25519 public key (raw 32 bytes, base64url).
+# Overridable via VERGEDOCS_PUBLIC_KEY or VERGEDOCS_PUBLIC_KEY_FILE.
+PRODUCTION_PUBLIC_KEY_B64URL = "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM"
 CLOCK_SKEW_TOLERANCE_SECONDS = 300
 DEFAULT_EVAL_RATE_LIMIT_RPM = 20
 DEFAULT_EVAL_MAX_BYTES = 10 * 1024 * 1024  # 10 MiB
@@ -442,7 +445,7 @@ class LicenseManager:
             path = Path(pk_file)
             if path.is_file():
                 return path.read_bytes()
-        return None
+        return PRODUCTION_PUBLIC_KEY_B64URL
 
     def get_claims(self, *, now: datetime | None = None) -> LicenseClaims:
         """Return active validated claims or raise LicenseError."""

@@ -25,10 +25,12 @@ Copyright (c) 2026 VergeDocs — https://vergedocs.com — support@vergedocs.com
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import mimetypes
 import os
 import re
+import secrets
 import signal
 import sys
 import threading
@@ -67,6 +69,7 @@ from extractors import (  # noqa: E402
     ADAPTER_FORMATS,
     NATIVE_FORMATS,
     ExtractionError,
+    detect_format,
     extract_document,
     list_supported_formats,
 )
@@ -192,7 +195,7 @@ TOP8_FORMAT_GROUPS: list[dict[str, Any]] = [
         "id": "pst-msg",
         "label": ".pst / .msg",
         "name": "Outlook & Email",
-        "extensions": [".pst", ".eml", ".mbox"],
+        "extensions": [".pst", ".msg", ".eml", ".mbox"],
         "engine_keys": ["eml", "mbox", "pst"],
         "summary": "Email headers, thread bodies, and SHA-256 attachment manifests.",
         "sample_id": "ediscovery-thread",
@@ -399,11 +402,49 @@ def build_top8_formats(*, msix_packaged: bool | None = None) -> list[dict[str, A
     return groups
 
 
-def resolve_sample(sample_ref: str, corpus_dir: Path) -> tuple[dict[str, str], bytes]:
+STORE_EXCLUDED_FORMATS: frozenset[str] = frozenset({"pub", "fire"})
+
+
+def _detect_store_excluded_format(
+    file_bytes: bytes,
+    *,
+    filename: str | None = None,
+    format_hint: str | None = None,
+) -> str | None:
+    """Return excluded format key ('pub' or 'fire') when payload targets a Store-excluded format."""
+    hint = (format_hint or "").strip().lower().lstrip(".")
+    if hint in STORE_EXCLUDED_FORMATS:
+        return hint
+    if hint == "1099":
+        return "fire"
+
+    if filename:
+        ext = Path(filename).suffix.lower().lstrip(".")
+        if ext in STORE_EXCLUDED_FORMATS:
+            return ext
+        if ext == "1099":
+            return "fire"
+
+    try:
+        detected = detect_format(file_bytes, filename=filename, format_hint=format_hint)
+    except ExtractionError:
+        return None
+    if detected in STORE_EXCLUDED_FORMATS:
+        return detected
+    return None
+
+
+def resolve_sample(
+    sample_ref: str,
+    corpus_dir: Path,
+    *,
+    msix_packaged: bool | None = None,
+) -> tuple[dict[str, str], bytes]:
     """Load an allowlisted synthetic enterprise sample strictly into memory."""
+    is_store = is_msix_packaged() if msix_packaged is None else bool(msix_packaged)
     key = sample_ref.strip()
     spec = SAMPLE_BY_ID.get(key) or SAMPLE_BY_FILENAME.get(key)
-    if spec is None:
+    if spec is None or (is_store and spec["format"] in STORE_EXCLUDED_FORMATS):
         raise ExtractionError(
             "sample_not_found",
             f"Unknown enterprise sample '{key}'. Call GET /api/samples for available samples.",
@@ -418,6 +459,84 @@ def resolve_sample(sample_ref: str, corpus_dir: Path) -> tuple[dict[str, str], b
             status_code=404,
         )
     return spec, sample_path.read_bytes()
+
+
+def render_workbench_html(raw_html: str, *, csrf_token: str, msix: bool) -> str:
+    """Inject per-session CSRF token and server-side Store-mode markup (zero FOUC)."""
+    meta_tag = f'<meta name="vergedocs-csrf" content="{csrf_token}" />'
+    if "<!-- __VERGEDOCS_CSRF_META__ -->" in raw_html:
+        html_out = raw_html.replace("<!-- __VERGEDOCS_CSRF_META__ -->", meta_tag, 1)
+    else:
+        html_out = raw_html.replace("</head>", f"  {meta_tag}\n</head>", 1)
+
+    if not msix:
+        return html_out.replace('<html lang="en">', '<html lang="en" data-store-mode="0">', 1)
+
+    # Server-side Policy 10.1.1 & 10.8 rendering (zero FOUC of pricing, .pub, Airgap, or IRS 1099)
+    html_out = html_out.replace(
+        '<html lang="en">',
+        '<html lang="en" class="vd-store-mode" data-store-mode="1">',
+        1,
+    )
+    html_out = re.sub(
+        r"<title>.*?</title>",
+        "<title>VergeDocs Studio — Offline Multi-Format Document Workbench</title>",
+        html_out,
+        count=1,
+        flags=re.DOTALL,
+    )
+    html_out = html_out.replace(
+        '<span class="vd-brand-accent" id="brand-accent">Suite</span>',
+        '<span class="vd-brand-accent" id="brand-accent">Studio</span>',
+        1,
+    )
+    html_out = re.sub(
+        r'<span class="vd-plan-pill" id="plan-pill"[^>]*>.*?</span>',
+        '<span class="vd-plan-pill" id="plan-pill" hidden></span>',
+        html_out,
+        count=1,
+        flags=re.DOTALL,
+    )
+    html_out = html_out.replace(
+        '<span class="vd-rail-label" id="rail-label">All Formats</span>',
+        '<span class="vd-rail-label" id="rail-label">7 Formats</span>',
+        1,
+    )
+    html_out = re.sub(
+        r'\s*<button[^>]*data-format-id="pub"[^>]*>.*?</button>',
+        "",
+        html_out,
+        count=1,
+        flags=re.DOTALL,
+    )
+    html_out = re.sub(
+        r'<p class="vd-drop-subtitle" id="drop-subtitle">.*?</p>',
+        (
+            '<p class="vd-drop-subtitle" id="drop-subtitle">'
+            "Deterministic in-memory extraction for <strong>.xer</strong>, <strong>.vsdx</strong>, "
+            "<strong>.ods</strong>, <strong>.odt</strong>, <strong>.odp</strong>, <strong>.rtf</strong>, "
+            "<strong>.eml</strong>, <strong>.msg</strong>, <strong>.xps</strong>, <strong>.mpp</strong>, "
+            "<strong>.mdb</strong>, and <strong>.wpd</strong> — zero cloud upload, zero retention."
+            "</p>"
+        ),
+        html_out,
+        count=1,
+        flags=re.DOTALL,
+    )
+    html_out = re.sub(
+        r'accept="[^"]*"',
+        'accept=".xer,.vsdx,.ods,.odt,.odp,.rtf,.eml,.msg,.mbox,.xps,.oxps,.docx,.xlsx,.csv,.tsv,.mpp,.mdb,.accdb,.pst,.wpd"',
+        html_out,
+        count=1,
+    )
+    html_out = re.sub(
+        r'<div class="vd-upgrade-cta" id="upgrade-cta">.*?</div>',
+        '<div class="vd-upgrade-cta" id="upgrade-cta" hidden></div>',
+        html_out,
+        count=1,
+        flags=re.DOTALL,
+    )
+    return html_out
 
 
 # ---------------------------------------------------------------------------
@@ -453,12 +572,30 @@ class VergeDocsSuiteServer(ThreadingHTTPServer):
         )
         self.quiet_logs = quiet_logs
         self.autoload_file = Path(autoload_file).resolve() if autoload_file is not None else None
+        self.csrf_token = secrets.token_urlsafe(32)
         self.license_gate = SuiteLicenseGate(
             public_key=public_key,
             store_path=store_path,
             use_stored_license=use_stored_license,
         )
         super().__init__(server_address, VergeDocsSuiteHandler)
+
+    def allowed_hosts(self) -> set[str]:
+        bind_host, bound_port = self.server_address[0], int(self.server_address[1])
+        hosts = {
+            f"127.0.0.1:{bound_port}",
+            f"localhost:{bound_port}",
+            f"[::1]:{bound_port}",
+        }
+        if bound_port == 80:
+            hosts.update({"127.0.0.1", "localhost", "[::1]"})
+        bh = str(bind_host or "").strip().lower()
+        if bh and bh not in {"0.0.0.0", "::", "127.0.0.1", "localhost", "::1"}:
+            hosts.add(f"{bh}:{bound_port}")
+        return hosts
+
+    def allowed_origins(self) -> set[str]:
+        return {f"http://{h}" for h in self.allowed_hosts()}
 
 
 class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
@@ -492,11 +629,40 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache_control)
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+            "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+        )
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-VergeDocs-Zero-Retention", "true")
         self.end_headers()
         self.wfile.write(body)
+
+    def _validate_host_and_origin(self) -> bool:
+        raw_host = (self.headers.get("Host") or "").strip().lower()
+        if not raw_host or raw_host not in self.server.allowed_hosts():
+            self._send_error_json(HTTPStatus.FORBIDDEN, "forbidden_host", "Forbidden Host header.")
+            return False
+        raw_origin = self.headers.get("Origin")
+        if raw_origin is not None:
+            norm_origin = raw_origin.strip().lower()
+            if norm_origin == "null" or norm_origin not in self.server.allowed_origins():
+                self._send_error_json(HTTPStatus.FORBIDDEN, "forbidden_origin", "Forbidden Origin header.")
+                return False
+        return True
+
+    def _validate_csrf(self) -> bool:
+        supplied = (self.headers.get("X-VergeDocs-CSRF") or "").strip()
+        if not supplied or not hmac.compare_digest(supplied, self.server.csrf_token):
+            self._send_error_json(
+                HTTPStatus.FORBIDDEN,
+                "invalid_csrf_token",
+                "Missing or invalid X-VergeDocs-CSRF header.",
+            )
+            return False
+        return True
 
     def _send_json(self, status: int, payload: dict[str, Any]) -> None:
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -543,6 +709,39 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
         unmask_tin: bool = False,
         sample_meta: dict[str, str] | None = None,
     ) -> dict[str, Any]:
+        msix = is_msix_packaged()
+        product_name = "VergeDocs Studio" if msix else PRODUCT_NAME
+
+        if msix:
+            excluded_fmt = _detect_store_excluded_format(
+                file_bytes,
+                filename=filename,
+                format_hint=format_hint,
+            )
+            if excluded_fmt is not None:
+                if excluded_fmt == "pub":
+                    dedicated_app = "VergeDocs Publisher Rescue"
+                    msg = (
+                        "Microsoft Publisher (.pub) files are not processed in VergeDocs Studio (Microsoft Store Edition). "
+                        "Use the dedicated VergeDocs Publisher Rescue app on Microsoft Store."
+                    )
+                else:
+                    dedicated_app = "VergeDocs 1099 IRIS Converter"
+                    msg = (
+                        "IRS Pub. 1220 FIRE 1099 files (.fire, .1099, or FIRE-formatted .txt) are not processed in "
+                        "VergeDocs Studio (Microsoft Store Edition). Use the dedicated VergeDocs 1099 IRIS Converter app on Microsoft Store."
+                    )
+                raise ExtractionError(
+                    "format_excluded_in_store_edition",
+                    msg,
+                    status_code=400,
+                    details={
+                        "format": excluded_fmt,
+                        "dedicated_app": dedicated_app,
+                        "product": product_name,
+                    },
+                )
+
         result = extract_document(
             file_bytes,
             filename=filename,
@@ -554,7 +753,7 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
         display_name = _sanitize_display_name(filename or (sample_meta["filename"] if sample_meta else None))
         payload: dict[str, Any] = {
             "status": "ok",
-            "product": PRODUCT_NAME,
+            "product": product_name,
             "zero_retention": True,
             "filename": display_name,
             "byte_size": len(file_bytes),
@@ -571,11 +770,24 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         t0 = time.perf_counter()
+        if not self._validate_host_and_origin():
+            return
         parsed = urlparse(self.path)
         clean_path = parsed.path.rstrip("/") or "/"
 
         if clean_path == "/":
-            self._serve_static_file("index.html", clean_path, t0)
+            target = (self.server.static_dir / "index.html").resolve()
+            if self.server.static_dir not in target.parents or not target.is_file():
+                self._send_error_json(HTTPStatus.NOT_FOUND, "not_found", "Workbench UI not found.")
+                return
+            msix = is_msix_packaged()
+            rendered = render_workbench_html(
+                target.read_text(encoding="utf-8"),
+                csrf_token=self.server.csrf_token,
+                msix=msix,
+            )
+            self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", rendered.encode("utf-8"), cache_control="no-store")
+            self._audit_log("GET", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
             return
 
         if clean_path in {"/favicon.ico", "/favicon.svg"}:
@@ -594,7 +806,10 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
         if clean_path == "/api/health":
             msix = is_msix_packaged()
             samples = build_samples_catalog(self.server.corpus_dir, msix_packaged=msix)
-            payload = {
+            excluded = STORE_EXCLUDED_FORMATS if msix else frozenset()
+            native_count = sum(1 for k in NATIVE_FORMATS if k not in excluded)
+            adapter_count = sum(1 for k in ADAPTER_FORMATS if k not in excluded)
+            payload: dict[str, Any] = {
                 "status": "ok",
                 "product": "VergeDocs Studio" if msix else PRODUCT_NAME,
                 "version": PRODUCT_VERSION,
@@ -603,16 +818,20 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
                 "zero_retention": True,
                 "msix_packaged": msix,
                 "autoload_available": bool(self.server.autoload_file and self.server.autoload_file.is_file()),
-                "plans": {"solo": "$29 one-time", "team_5_seat": "$79 one-time"},
-                "formats_count": len(NATIVE_FORMATS) + len(ADAPTER_FORMATS),
-                "native_formats_count": len(NATIVE_FORMATS),
+                "formats_count": native_count + adapter_count,
+                "native_formats_count": native_count,
                 "samples_count": sum(1 for s in samples if s["available"]),
             }
+            if not msix:
+                payload["plans"] = {"solo": "$29 one-time", "team_5_seat": "$79 one-time"}
             self._send_json(HTTPStatus.OK, payload)
             self._audit_log("GET", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
             return
 
         if clean_path == "/api/autoload":
+            if not self._validate_csrf():
+                self._audit_log("GET", clean_path, HTTPStatus.FORBIDDEN, (time.perf_counter() - t0) * 1000.0)
+                return
             target_file = self.server.autoload_file
             if target_file is None or not target_file.is_file():
                 self._send_error_json(HTTPStatus.NOT_FOUND, "no_autoload_file", "No file queued for autoload.")
@@ -643,22 +862,30 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
 
         if clean_path == "/api/formats":
             msix = is_msix_packaged()
+            product_name = "VergeDocs Studio" if msix else PRODUCT_NAME
+            excluded = STORE_EXCLUDED_FORMATS if msix else None
+            engine_fmts = [
+                e for e in list_supported_formats() if not (msix and str(e.get("format", "")).lower() in STORE_EXCLUDED_FORMATS)
+            ]
             payload = {
                 "status": "ok",
-                "product": "VergeDocs Studio" if msix else PRODUCT_NAME,
+                "product": product_name,
                 "msix_packaged": msix,
                 "top8_formats": build_top8_formats(msix_packaged=msix),
-                "engine_formats": list_supported_formats(),
-                "registry_summary": get_19_format_registry_summary(),
+                "engine_formats": engine_fmts,
+                "registry_summary": get_19_format_registry_summary(exclude_formats=excluded, product=product_name),
             }
             self._send_json(HTTPStatus.OK, payload)
             self._audit_log("GET", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
             return
 
         if clean_path == "/api/registry":
+            msix = is_msix_packaged()
+            product_name = "VergeDocs Studio" if msix else PRODUCT_NAME
+            excluded = STORE_EXCLUDED_FORMATS if msix else None
             payload = {
                 "status": "ok",
-                **get_19_format_registry_summary(),
+                **get_19_format_registry_summary(exclude_formats=excluded, product=product_name),
             }
             self._send_json(HTTPStatus.OK, payload)
             self._audit_log("GET", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
@@ -690,6 +917,7 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
             return
 
         if clean_path.startswith("/api/samples/"):
+            msix = is_msix_packaged()
             sample_id = unquote(clean_path[len("/api/samples/") :]).strip()
             query = parse_qs(parsed.query, keep_blank_values=False)
             unmask_tin = _parse_bool(query.get("unmask_tin", [None])[0], False)
@@ -698,7 +926,7 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
                 chunk_size = 1500
                 if chunk_size_str:
                     chunk_size = max(200, min(32000, int(chunk_size_str)))
-                spec, data = resolve_sample(sample_id, self.server.corpus_dir)
+                spec, data = resolve_sample(sample_id, self.server.corpus_dir, msix_packaged=msix)
                 payload = self._run_preview(
                     data,
                     filename=spec["filename"],
@@ -731,6 +959,10 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         t0 = time.perf_counter()
+        if not self._validate_host_and_origin():
+            return
+        if not self._validate_csrf():
+            return
         parsed = urlparse(self.path)
         clean_path = parsed.path.rstrip("/") or "/"
 
@@ -829,7 +1061,11 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
                         "JSON preview requests must specify a 'sample' identifier.",
                         status_code=400,
                     )
-                sample_meta, file_bytes = resolve_sample(str(req_json["sample"]), self.server.corpus_dir)
+                sample_meta, file_bytes = resolve_sample(
+                    str(req_json["sample"]),
+                    self.server.corpus_dir,
+                    msix_packaged=is_msix_packaged(),
+                )
                 filename = sample_meta["filename"]
                 format_hint = sample_meta["format"]
                 if "unmask_tin" in req_json:

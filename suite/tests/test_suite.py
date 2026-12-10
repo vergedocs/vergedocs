@@ -41,23 +41,29 @@ def suite_server(tmp_path_factory: pytest.TempPathFactory):
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    yield ("127.0.0.1", port)
+    yield ("127.0.0.1", port, server.csrf_token)
     server.shutdown()
     server.server_close()
     thread.join(timeout=3)
 
 
 def _request(
-    host_port: tuple[str, int],
+    host_port: tuple[str, int] | tuple[str, int, str],
     method: str,
     path: str,
     *,
     body: bytes | None = None,
     headers: dict[str, str] | None = None,
+    send_csrf: bool = True,
 ) -> tuple[int, dict[str, str], bytes]:
-    conn = http.client.HTTPConnection(host_port[0], host_port[1], timeout=10)
+    host, port = host_port[0], host_port[1]
+    csrf_token = host_port[2] if len(host_port) >= 3 else None
+    conn = http.client.HTTPConnection(host, port, timeout=10)
     try:
         req_headers = dict(headers or {})
+        if send_csrf and csrf_token and "X-VergeDocs-CSRF" not in req_headers:
+            if method.upper() == "POST" or path.split("?", 1)[0] == "/api/autoload":
+                req_headers["X-VergeDocs-CSRF"] = csrf_token
         if body is not None and "Content-Length" not in req_headers:
             req_headers["Content-Length"] = str(len(body))
         conn.request(method, path, body=body, headers=req_headers)
@@ -289,7 +295,7 @@ def test_payload_size_limit_enforcement() -> None:
     t.start()
     try:
         st, _, raw = _request(
-            ("127.0.0.1", port),
+            ("127.0.0.1", port, tiny_server.csrf_token),
             "POST",
             "/api/preview",
             body=b"A" * 256,
@@ -454,7 +460,7 @@ def test_suite_offline_ed25519_license_activation_and_api(tmp_path: Path) -> Non
         assert json.loads(raw0)["license"]["mode"] == "trial"
 
         st1, _, raw1 = _request(
-            ("127.0.0.1", port),
+            ("127.0.0.1", port, srv.csrf_token),
             "POST",
             "/api/license",
             body=json.dumps({"license_key": team_tok, "persist": True}).encode("utf-8"),
@@ -548,7 +554,7 @@ def test_suite_unified_key_msix_store_mode_and_autoload(
         assert hdata["plans"]["solo"] == "$29 one-time"
         assert hdata["plans"]["team_5_seat"] == "$79 one-time"
 
-        st_a, _, raw_a = _request(("127.0.0.1", port), "GET", "/api/autoload")
+        st_a, _, raw_a = _request(("127.0.0.1", port, srv.csrf_token), "GET", "/api/autoload")
         assert st_a == 200
         adata = json.loads(raw_a)
         assert adata["status"] == "ok"
@@ -559,6 +565,21 @@ def test_suite_unified_key_msix_store_mode_and_autoload(
         monkeypatch.setenv("VERGEDOCS_MSIX_STORE", "1")
         assert is_msix_packaged() is True
 
+        # Server-rendered index.html in Store mode has ZERO FOUC of pricing, .pub, Airgap, Top-8, or IRS 1099
+        st_root, _, raw_root = _request(("127.0.0.1", port), "GET", "/")
+        assert st_root == 200
+        store_html = raw_root.decode("utf-8")
+        assert 'data-store-mode="1"' in store_html
+        assert "7 Formats" in store_html
+        assert "VergeDocs Studio" in store_html
+        assert ".msg" in store_html
+        assert "$29 Solo" not in store_html
+        assert "$79 5-Seat Team" not in store_html
+        assert "VergeDocs Airgap" not in store_html
+        assert 'data-format-id="pub"' not in store_html
+        assert "IRS <strong>1099</strong>" not in store_html
+        assert "Top-8" not in store_html
+
         st_lic, _, raw_lic = _request(("127.0.0.1", port), "GET", "/api/license")
         assert st_lic == 200
         lic_data = json.loads(raw_lic)
@@ -566,12 +587,34 @@ def test_suite_unified_key_msix_store_mode_and_autoload(
         assert lic_data["license"]["msix_store"] is True
 
         st_fmt, _, raw_fmt = _request(("127.0.0.1", port), "GET", "/api/formats")
-        fmt_ids = {g["id"] for g in json.loads(raw_fmt)["top8_formats"]}
+        fmt_payload = json.loads(raw_fmt)
+        fmt_ids = {g["id"] for g in fmt_payload["top8_formats"]}
         assert "pub" not in fmt_ids
+        engine_ids = {e["format"] for e in fmt_payload["engine_formats"]}
+        assert "pub" not in engine_ids and "fire" not in engine_ids
+        reg_ids = {r["format"] for r in fmt_payload["registry_summary"]["formats"]}
+        assert "pub" not in reg_ids and "fire" not in reg_ids
+
+        st_reg, _, raw_reg = _request(("127.0.0.1", port), "GET", "/api/registry")
+        assert st_reg == 200
+        reg_only_ids = {r["format"] for r in json.loads(raw_reg)["formats"]}
+        assert "pub" not in reg_only_ids and "fire" not in reg_only_ids
 
         st_smp, _, raw_smp = _request(("127.0.0.1", port), "GET", "/api/samples")
         smp_ids = {s["id"] for s in json.loads(raw_smp)["samples"]}
         assert "irs-fire-1099" not in smp_ids
+
+        # Backend Policy 10.1.1 guard: /api/samples/irs-fire-1099 returns 404 in Store mode
+        st_fire, _, _ = _request(("127.0.0.1", port), "GET", "/api/samples/irs-fire-1099")
+        assert st_fire == 404
+        st_fire_post, _, _ = _request(
+            ("127.0.0.1", port, srv.csrf_token),
+            "POST",
+            "/api/preview",
+            body=json.dumps({"sample": "irs-fire-1099"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        assert st_fire_post == 404
     finally:
         srv.shutdown()
         srv.server_close()
@@ -582,3 +625,222 @@ def test_suite_unified_key_msix_store_mode_and_autoload(
     monkeypatch.setenv("VERGEDOCS_AUTO_EXIT_MS", "150")
     assert suite_server_mod.main([]) == 0
     assert suite_server_mod.main([str(sample_xer)]) == 0
+
+
+def test_suite_csrf_host_origin_csp_and_msg_extension(suite_server: tuple[str, int, str]) -> None:
+    """C5 & M1 regression: Host/Origin/CSRF enforcement, CSP/X-Frame-Options, All Formats & .msg."""
+    host, port, csrf = suite_server
+
+    def _raw_req(method: str, path: str, headers: dict[str, str], body: bytes = b"") -> tuple[int, dict[str, str], bytes]:
+        conn = http.client.HTTPConnection(host, port, timeout=5)
+        try:
+            conn.putrequest(method, path, skip_host=True)
+            for k, v in headers.items():
+                conn.putheader(k, v)
+            if body:
+                conn.putheader("Content-Length", str(len(body)))
+            conn.endheaders(body)
+            resp = conn.getresponse()
+            return resp.status, {k.lower(): v for k, v in resp.getheaders()}, resp.read()
+        finally:
+            conn.close()
+
+    # Security headers + desktop rail label + .msg support
+    st, hdrs, raw_html = _raw_req("GET", "/", {"Host": f"127.0.0.1:{port}"})
+    assert st == 200
+    assert hdrs["x-frame-options"] == "DENY"
+    assert hdrs["x-content-type-options"] == "nosniff"
+    assert "frame-ancestors 'none'" in hdrs["content-security-policy"]
+    assert "script-src 'self'" in hdrs["content-security-policy"]
+    html = raw_html.decode("utf-8")
+    assert csrf in html
+    assert "All Formats" in html
+    assert "Top-8" not in html
+    assert ".msg" in html
+
+    # pst-msg format group includes .msg
+    st_f, _, raw_f = _request(suite_server, "GET", "/api/formats")
+    assert st_f == 200
+    pst_grp = next(g for g in json.loads(raw_f)["top8_formats"] if g["id"] == "pst-msg")
+    assert ".msg" in pst_grp["extensions"]
+
+    # Bad / missing Host rejected with 403
+    assert _raw_req("GET", "/api/health", {"Host": f"rebind.attacker:{port}"})[0] == 403
+    assert _raw_req("GET", "/api/health", {})[0] == 403
+
+    # Cross-origin and Origin: null rejected with 403
+    assert _raw_req(
+        "POST",
+        "/api/preview",
+        {
+            "Host": f"127.0.0.1:{port}",
+            "Origin": "https://evil.example",
+            "X-VergeDocs-CSRF": csrf,
+            "Content-Type": "application/json",
+        },
+        b'{"sample":"construction-schedule"}',
+    )[0] == 403
+    assert _raw_req(
+        "POST",
+        "/api/preview",
+        {
+            "Host": f"127.0.0.1:{port}",
+            "Origin": "null",
+            "X-VergeDocs-CSRF": csrf,
+            "Content-Type": "application/json",
+        },
+        b'{"sample":"construction-schedule"}',
+    )[0] == 403
+
+    # Missing CSRF rejected with 403 on POST /api/preview, POST /api/license, and GET /api/autoload
+    assert _request(suite_server, "POST", "/api/preview", body=b"{}", headers={"Content-Type": "application/json"}, send_csrf=False)[0] == 403
+    assert _request(suite_server, "POST", "/api/license", body=b"{}", headers={"Content-Type": "application/json"}, send_csrf=False)[0] == 403
+    assert _request(suite_server, "GET", "/api/autoload", send_csrf=False)[0] == 403
+
+
+def test_suite_license_tiers_and_seats_validation() -> None:
+    """M6 regression: remove orphan 'enterprise' tier and reject bool/negative/non-int seats."""
+    import base64
+    from cryptography.hazmat.primitives import serialization
+    from license_gate import TOKEN_PREFIX, VALID_TIERS
+
+    assert VALID_TIERS == frozenset({"solo", "team"})
+    priv_pem, pub_pem = generate_keypair()
+
+    with pytest.raises(SuiteLicenseError) as exc_ent:
+        issue_license(priv_pem, holder="BigCo", tier="enterprise")
+    assert exc_ent.value.code == "license_invalid_tier"
+
+    for bad_seats in (True, False, 0, -3, "5"):
+        with pytest.raises(SuiteLicenseError) as exc_s:
+            issue_license(priv_pem, holder="Org", tier="solo", seats=bad_seats)  # type: ignore[arg-type]
+        assert exc_s.value.code == "license_malformed"
+
+    # Manually sign a payload containing boolean or negative seats -> verify_license must reject cleanly
+    priv = serialization.load_pem_private_key(priv_pem, password=None)
+    for bad_val in (True, -1, 0, "five"):
+        payload = {
+            "product": "suite",
+            "license_id": "VD-BAD-SEATS",
+            "holder": "Bad Seats Org",
+            "email": "",
+            "tier": "solo",
+            "seats": bad_val,
+            "issued_at": "2026-12-01T00:00:00Z",
+            "expires_at": None,
+        }
+        p_b64 = base64.urlsafe_b64encode(
+            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).rstrip(b"=").decode("ascii")
+        sig = priv.sign(f"{TOKEN_PREFIX}.{p_b64}".encode("ascii"))  # type: ignore[union-attr]
+        sig_b64 = base64.urlsafe_b64encode(sig).rstrip(b"=").decode("ascii")
+        with pytest.raises(SuiteLicenseError) as exc_v:
+            verify_license(f"{TOKEN_PREFIX}.{p_b64}.{sig_b64}", public_key=pub_pem)
+        assert exc_v.value.code == "license_malformed"
+
+
+def test_store_mode_rejects_pub_and_fire_in_preview_and_autoload_and_brands_studio(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pass 3B H1 regression: Store mode must reject .pub/.fire/.1099/FIRE-.txt in /api/preview & /api/autoload and brand API payloads as VergeDocs Studio."""
+    monkeypatch.setenv("VERGEDOCS_MSIX_STORE", "1")
+
+    fire_bytes = (CORPUS_DIR / "irs_fire_1099.txt").read_bytes()
+    xer_bytes = (CORPUS_DIR / "construction_schedule.xer").read_bytes()
+    pub_bytes = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 512
+
+    # 1. Server with allowed .xer autoload file -> 200 with product == "VergeDocs Studio"
+    srv = create_server(
+        host="127.0.0.1",
+        port=0,
+        quiet_logs=True,
+        autoload_file=CORPUS_DIR / "construction_schedule.xer",
+        store_path=tmp_path / "studio.lic",
+    )
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        hp = ("127.0.0.1", port, srv.csrf_token)
+
+        # Allowed endpoints all report "VergeDocs Studio"
+        st_auto, _, raw_auto = _request(hp, "GET", "/api/autoload")
+        assert st_auto == 200
+        assert json.loads(raw_auto)["product"] == "VergeDocs Studio"
+
+        st_smp, _, raw_smp = _request(hp, "GET", "/api/samples/construction-schedule")
+        assert st_smp == 200
+        assert json.loads(raw_smp)["product"] == "VergeDocs Studio"
+
+        st_reg, _, raw_reg = _request(hp, "GET", "/api/registry")
+        assert st_reg == 200
+        assert json.loads(raw_reg)["product"] == "VergeDocs Studio"
+
+        st_fmt, _, raw_fmt = _request(hp, "GET", "/api/formats")
+        assert st_fmt == 200
+        fmt_data = json.loads(raw_fmt)
+        assert fmt_data["product"] == "VergeDocs Studio"
+        assert fmt_data["registry_summary"]["product"] == "VergeDocs Studio"
+
+        # Allowed upload via POST /api/preview reports "VergeDocs Studio"
+        ctype_xer, body_xer = _build_multipart("schedule.xer", xer_bytes)
+        st_ok, _, raw_ok = _request(hp, "POST", "/api/preview", body=body_xer, headers={"Content-Type": ctype_xer})
+        assert st_ok == 200
+        assert json.loads(raw_ok)["product"] == "VergeDocs Studio"
+
+        # Excluded payloads rejected with HTTP 400 + format_excluded_in_store_edition
+        excluded_cases = [
+            ("brochure.pub", pub_bytes, "VergeDocs Publisher Rescue", "pub"),
+            ("filing.fire", fire_bytes, "VergeDocs 1099 IRIS Converter", "fire"),
+            ("filing.1099", fire_bytes, "VergeDocs 1099 IRIS Converter", "fire"),
+            ("irs_fire_1099.txt", fire_bytes, "VergeDocs 1099 IRIS Converter", "fire"),
+        ]
+        for fname, payload_bytes, expected_app, expected_fmt in excluded_cases:
+            ctype, body = _build_multipart(fname, payload_bytes)
+            st, _, raw = _request(hp, "POST", "/api/preview", body=body, headers={"Content-Type": ctype})
+            assert st == 400, f"Expected 400 for {fname} in Store mode, got {st}: {raw!r}"
+            err_body = json.loads(raw)
+            assert err_body["status"] == "error"
+            assert err_body["error"]["code"] == "format_excluded_in_store_edition"
+            assert expected_app in err_body["error"]["message"]
+            assert err_body["error"]["details"]["format"] == expected_fmt
+            assert err_body["error"]["details"]["dedicated_app"] == expected_app
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join(timeout=3)
+
+    # 2. GET /api/autoload must ALSO reject .pub and FIRE-shaped .txt in Store mode
+    pub_file = tmp_path / "legacy_flyer.pub"
+    pub_file.write_bytes(pub_bytes)
+    fire_txt = tmp_path / "tax_2026.txt"
+    fire_txt.write_bytes(fire_bytes)
+
+    for excluded_path, expected_app in [
+        (pub_file, "VergeDocs Publisher Rescue"),
+        (fire_txt, "VergeDocs 1099 IRIS Converter"),
+    ]:
+        srv_ex = create_server(
+            host="127.0.0.1",
+            port=0,
+            quiet_logs=True,
+            autoload_file=excluded_path,
+            store_path=tmp_path / "studio2.lic",
+        )
+        t_ex = threading.Thread(target=srv_ex.serve_forever, daemon=True)
+        t_ex.start()
+        try:
+            st_ex, _, raw_ex = _request(
+                ("127.0.0.1", srv_ex.server_address[1], srv_ex.csrf_token),
+                "GET",
+                "/api/autoload",
+            )
+            assert st_ex == 400
+            err = json.loads(raw_ex)
+            assert err["error"]["code"] == "format_excluded_in_store_edition"
+            assert expected_app in err["error"]["message"]
+        finally:
+            srv_ex.shutdown()
+            srv_ex.server_close()
+            t_ex.join(timeout=3)

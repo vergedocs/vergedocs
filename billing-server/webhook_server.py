@@ -27,6 +27,7 @@ import signal
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -54,6 +55,8 @@ from store import FulfillmentRecord, FulfillmentStore
 SERVER_VERSION = "1.0.0"
 DEFAULT_STRIPE_TOLERANCE_SECONDS = 300  # 5 minutes
 MAX_REQUEST_BODY_BYTES = 1 * 1024 * 1024  # 1 MiB
+MAX_CHUNKED_TRAILER_LINES = 64
+MAX_SALE_LOCKS = 1024
 _QUERY_SCRUB_RE = re.compile(r"(/[^\s?\"']*)\?[^\s\"']*")
 _SECRET_PARAM_SCRUB_RE = re.compile(r"((?:token|secret|key)=)[^\s&\"']+", re.IGNORECASE)
 
@@ -269,6 +272,7 @@ class BillingConfig:
     gumroad_webhook_secret: str = ""
     admin_token: str = ""
     include_token_in_response: bool = False
+    allow_gumroad_test_fulfillment: bool = False
     legal_entity: str = BRAND_NAME
 
 
@@ -287,6 +291,55 @@ class BillingService:
         self.store = store
         self.mailer = mailer
         self.config = config
+        self._sale_locks_guard = threading.Lock()
+        self._sale_locks: dict[str, threading.Lock] = {}
+        self._sale_lock_refs: dict[str, int] = {}
+
+    def _prune_idle_sale_locks_locked(self, *, keep_key: str | None = None) -> None:
+        """Evict idle unlocked entries from _sale_locks when above MAX_SALE_LOCKS (caller holds guard)."""
+        if len(self._sale_locks) < MAX_SALE_LOCKS:
+            return
+        idle_keys = [
+            k
+            for k, lk in self._sale_locks.items()
+            if k != keep_key and self._sale_lock_refs.get(k, 0) <= 0 and not lk.locked()
+        ]
+        for k in idle_keys:
+            self._sale_locks.pop(k, None)
+            self._sale_lock_refs.pop(k, None)
+
+    def _get_sale_lock(self, provider: str, sale_id: str, event_id: str) -> threading.Lock:
+        lock_key = f"{provider}:{sale_id or event_id}"
+        with self._sale_locks_guard:
+            self._prune_idle_sale_locks_locked(keep_key=lock_key)
+            lock = self._sale_locks.get(lock_key)
+            if lock is None:
+                lock = threading.Lock()
+                self._sale_locks[lock_key] = lock
+            return lock
+
+    @contextmanager
+    def _acquire_sale_lock(self, provider: str, sale_id: str, event_id: str):
+        lock_key = f"{provider}:{sale_id or event_id}"
+        with self._sale_locks_guard:
+            self._prune_idle_sale_locks_locked(keep_key=lock_key)
+            lock = self._sale_locks.get(lock_key)
+            if lock is None:
+                lock = threading.Lock()
+                self._sale_locks[lock_key] = lock
+            self._sale_lock_refs[lock_key] = self._sale_lock_refs.get(lock_key, 0) + 1
+        try:
+            with lock:
+                yield lock
+        finally:
+            with self._sale_locks_guard:
+                remaining = self._sale_lock_refs.get(lock_key, 1) - 1
+                if remaining <= 0:
+                    self._sale_lock_refs.pop(lock_key, None)
+                    if len(self._sale_locks) > MAX_SALE_LOCKS and not lock.locked():
+                        self._sale_locks.pop(lock_key, None)
+                else:
+                    self._sale_lock_refs[lock_key] = remaining
 
     def health(self, *, authenticated: bool = False) -> dict[str, Any]:
         if not authenticated:
@@ -374,25 +427,28 @@ class BillingService:
             }
 
         if event_type == "checkout.session.completed":
-            payment_status = str(data_obj.get("payment_status", "paid")).strip().lower()
+            # Fail closed on missing or unpaid payment_status
+            payment_status = str(data_obj.get("payment_status") or "").strip().lower()
             if payment_status not in ("paid", "no_payment_required"):
                 self.store.log_audit(
                     provider="stripe",
                     event_id=event_id,
                     event_type=event_type,
                     status="ignored",
-                    detail=f"Session payment_status={payment_status}",
+                    detail=f"Session payment_status={payment_status or 'missing'}",
                 )
                 return int(HTTPStatus.OK), {
                     "ok": True,
                     "ignored": True,
-                    "reason": f"payment_status={payment_status}",
+                    "reason": f"payment_status={payment_status or 'missing'}",
                     "event_id": event_id,
                 }
             extracted = self._extract_stripe_checkout_order(data_obj)
         else:
             billing_reason = str(data_obj.get("billing_reason") or "").strip().lower()
-            if billing_reason in ("manual", "subscription_create"):
+            # Only ignore subscription_create (duplicates checkout.session.completed).
+            # DO fulfill manual invoices (Stripe PO / ACH / Wire for Airgap VPC) & renewals!
+            if billing_reason == "subscription_create":
                 self.store.log_audit(
                     provider="stripe",
                     event_id=event_id,
@@ -555,7 +611,12 @@ class BillingService:
             or str(obj.get("customer_name") or "").strip()
             or buyer_email
         )
-        sale_id = str(obj.get("payment_intent") or obj.get("id") or obj.get("charge") or "").strip()
+        billing_reason = str(obj.get("billing_reason") or "").strip().lower()
+        if billing_reason == "manual":
+            # Use Stripe invoice_id as idempotent sale_id for manual PO/ACH/Wire invoices
+            sale_id = str(obj.get("id") or obj.get("payment_intent") or obj.get("charge") or "").strip()
+        else:
+            sale_id = str(obj.get("payment_intent") or obj.get("id") or obj.get("charge") or "").strip()
         raw_amount = obj.get("amount_paid")
         if raw_amount is None:
             raw_amount = obj.get("total")
@@ -615,6 +676,18 @@ class BillingService:
                 detail="Refunded or disputed ping ignored.",
             )
             return int(HTTPStatus.OK), {"ok": True, "ignored": True, "sale_id": sale_id}
+
+        is_test_ping = str(params.get("test", "")).strip().lower() in ("true", "1", "yes")
+        if is_test_ping and not self.config.allow_gumroad_test_fulfillment:
+            sale_id = str(params.get("sale_id", "")).strip()
+            self.store.log_audit(
+                provider="gumroad",
+                event_id=sale_id,
+                event_type="gumroad.test_ping",
+                status="ignored",
+                detail="Gumroad test=true ping isolated from production fulfillments ledger.",
+            )
+            return int(HTTPStatus.OK), {"ok": True, "test": True, "ignored": True, "sale_id": sale_id}
 
         sale_id = str(params.get("sale_id", "")).strip()
         buyer_email = str(params.get("email", "")).strip()
@@ -778,12 +851,6 @@ class BillingService:
         stored_issued = self._issued_from_record(spec, record)
         try:
             delivery = self.mailer.send_license(spec, stored_issued, to_email=record.buyer_email)
-            if delivery.ok:
-                record = self.store.mark_email_sent(
-                    record.id,
-                    email_provider=delivery.provider,
-                    email_message_id=delivery.message_id,
-                )
         except MailDeliveryError as exc:
             self.store.log_audit(
                 provider=provider,
@@ -799,6 +866,26 @@ class BillingService:
                 "message": "Existing license found, but email retry failed.",
             }
 
+        if not delivery.ok:
+            self.store.log_audit(
+                provider=provider,
+                event_id=event_id,
+                event_type=event_type,
+                status="email_retry_failed",
+                detail=delivery.detail or f"{delivery.provider} returned ok=False",
+            )
+            return int(HTTPStatus.INTERNAL_SERVER_ERROR), {
+                "ok": False,
+                "error": "email_delivery_failed",
+                "license_id": record.license_id,
+                "message": "Existing license found, but email retry returned ok=False.",
+            }
+
+        record = self.store.mark_email_sent(
+            record.id,
+            email_provider=delivery.provider,
+            email_message_id=delivery.message_id,
+        )
         self.store.log_audit(
             provider=provider,
             event_id=event_id,
@@ -823,103 +910,118 @@ class BillingService:
         amount_cents: int,
         currency: str,
     ) -> tuple[int, dict[str, Any]]:
-        # Fast-path idempotency check before signing a new key
-        existing = self.store.find_existing(provider, event_id, sale_id)
-        if existing is not None:
-            if not existing.email_sent:
-                return self._retry_unsent_email(
+        with self._acquire_sale_lock(provider, sale_id, event_id):
+            # Fast-path idempotency check before signing a new key
+            existing = self.store.find_existing(provider, event_id, sale_id)
+            if existing is not None:
+                if not existing.email_sent:
+                    return self._retry_unsent_email(
+                        provider=provider,
+                        event_id=event_id,
+                        event_type=event_type,
+                        spec=spec,
+                        record=existing,
+                    )
+                self.store.log_audit(
                     provider=provider,
                     event_id=event_id,
                     event_type=event_type,
-                    spec=spec,
-                    record=existing,
+                    status="duplicate",
+                    detail=f"Returning existing license {existing.license_id}",
                 )
-            self.store.log_audit(
+                return int(HTTPStatus.OK), self._fulfillment_response(
+                    existing, already_fulfilled=True
+                )
+
+            issued = self.issuer.issue(
+                spec,
+                org=buyer_org,
+                email=buyer_email,
+                extra_claims={"order_ref": sale_id or event_id, "provider": provider},
+            )
+
+            record, created = self.store.save_or_get_existing(
                 provider=provider,
                 event_id=event_id,
-                event_type=event_type,
-                status="duplicate",
-                detail=f"Returning existing license {existing.license_id}",
+                sale_id=sale_id,
+                sku=spec.sku,
+                product_line=spec.product_line,
+                tier=spec.tier,
+                buyer_email=buyer_email,
+                buyer_org=buyer_org,
+                amount_cents=amount_cents,
+                currency=currency,
+                license_id=issued.license_id,
+                license_token=issued.token,
             )
-            return int(HTTPStatus.OK), self._fulfillment_response(
-                existing, already_fulfilled=True
-            )
 
-        issued = self.issuer.issue(
-            spec,
-            org=buyer_org,
-            email=buyer_email,
-            extra_claims={"order_ref": sale_id or event_id, "provider": provider},
-        )
-
-        record, created = self.store.save_or_get_existing(
-            provider=provider,
-            event_id=event_id,
-            sale_id=sale_id,
-            sku=spec.sku,
-            product_line=spec.product_line,
-            tier=spec.tier,
-            buyer_email=buyer_email,
-            buyer_org=buyer_org,
-            amount_cents=amount_cents,
-            currency=currency,
-            license_id=issued.license_id,
-            license_token=issued.token,
-        )
-
-        if not created:
-            if not record.email_sent:
-                return self._retry_unsent_email(
+            if not created:
+                if not record.email_sent:
+                    return self._retry_unsent_email(
+                        provider=provider,
+                        event_id=event_id,
+                        event_type=event_type,
+                        spec=spec,
+                        record=record,
+                    )
+                self.store.log_audit(
                     provider=provider,
                     event_id=event_id,
                     event_type=event_type,
-                    spec=spec,
-                    record=record,
+                    status="duplicate",
+                    detail=f"Concurrent duplicate returned existing {record.license_id}",
                 )
+                return int(HTTPStatus.OK), self._fulfillment_response(
+                    record, already_fulfilled=True
+                )
+
+            try:
+                delivery = self.mailer.send_license(spec, issued, to_email=buyer_email)
+            except MailDeliveryError as exc:
+                self.store.log_audit(
+                    provider=provider,
+                    event_id=event_id,
+                    event_type=event_type,
+                    status="email_failed",
+                    detail=str(exc),
+                )
+                return int(HTTPStatus.INTERNAL_SERVER_ERROR), {
+                    "ok": False,
+                    "error": "email_delivery_failed",
+                    "license_id": record.license_id,
+                    "message": "License issued and persisted, but email dispatch failed.",
+                }
+
+            if not delivery.ok:
+                self.store.log_audit(
+                    provider=provider,
+                    event_id=event_id,
+                    event_type=event_type,
+                    status="email_failed",
+                    detail=delivery.detail or f"{delivery.provider} returned ok=False",
+                )
+                return int(HTTPStatus.INTERNAL_SERVER_ERROR), {
+                    "ok": False,
+                    "error": "email_delivery_failed",
+                    "license_id": record.license_id,
+                    "message": "License issued and persisted, but email dispatch returned ok=False.",
+                }
+
+            record = self.store.mark_email_sent(
+                record.id,
+                email_provider=delivery.provider,
+                email_message_id=delivery.message_id,
+            )
             self.store.log_audit(
                 provider=provider,
                 event_id=event_id,
                 event_type=event_type,
-                status="duplicate",
-                detail=f"Concurrent duplicate returned existing {record.license_id}",
+                status="fulfilled",
+                detail=f"sku={spec.sku} license_id={record.license_id}",
             )
             return int(HTTPStatus.OK), self._fulfillment_response(
-                record, already_fulfilled=True
+                record, already_fulfilled=False
             )
-
-        try:
-            delivery = self.mailer.send_license(spec, issued, to_email=buyer_email)
-            if delivery.ok:
-                record = self.store.mark_email_sent(
-                    record.id,
-                    email_provider=delivery.provider,
-                    email_message_id=delivery.message_id,
-                )
-        except MailDeliveryError as exc:
-            self.store.log_audit(
-                provider=provider,
-                event_id=event_id,
-                event_type=event_type,
-                status="email_failed",
-                detail=str(exc),
-            )
-            return int(HTTPStatus.INTERNAL_SERVER_ERROR), {
-                "ok": False,
-                "error": "email_delivery_failed",
-                "license_id": record.license_id,
-                "message": "License issued and persisted, but email dispatch failed.",
-            }
-
-        self.store.log_audit(
-            provider=provider,
-            event_id=event_id,
-            event_type=event_type,
-            status="fulfilled",
-            detail=f"sku={spec.sku} license_id={record.license_id}",
-        )
-        return int(HTTPStatus.OK), self._fulfillment_response(
-            record, already_fulfilled=False
-        )
 
     def _fulfillment_response(
         self, record: FulfillmentRecord, *, already_fulfilled: bool
@@ -990,7 +1092,76 @@ class BillingRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(encoded)
 
+    def _read_chunked_body(self) -> bytes | None:
+        """Read an HTTP/1.1 Transfer-Encoding: chunked request body up to MAX_REQUEST_BODY_BYTES."""
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            size_line = self.rfile.readline(1024)
+            if not size_line:
+                self._send_json(
+                    int(HTTPStatus.BAD_REQUEST),
+                    {"ok": False, "error": "invalid_chunked_encoding"},
+                )
+                return None
+            size_token = size_line.split(b";", 1)[0].strip()
+            try:
+                chunk_size = int(size_token, 16)
+            except ValueError:
+                self._send_json(
+                    int(HTTPStatus.BAD_REQUEST),
+                    {"ok": False, "error": "invalid_chunked_encoding"},
+                )
+                return None
+            if chunk_size < 0:
+                self._send_json(
+                    int(HTTPStatus.BAD_REQUEST),
+                    {"ok": False, "error": "invalid_chunked_encoding"},
+                )
+                return None
+            if chunk_size == 0:
+                # Drain optional trailer headers until terminating CRLF, bounded to prevent slow-loris / DoS
+                trailer_lines = 0
+                while True:
+                    trailer = self.rfile.readline(1024)
+                    if not trailer or trailer in (b"\r\n", b"\n"):
+                        break
+                    trailer_lines += 1
+                    if trailer_lines > MAX_CHUNKED_TRAILER_LINES:
+                        self._send_json(
+                            int(HTTPStatus.BAD_REQUEST),
+                            {"ok": False, "error": "too_many_chunked_trailers"},
+                        )
+                        return None
+                return b"".join(chunks)
+            if total + chunk_size > MAX_REQUEST_BODY_BYTES:
+                self._send_json(
+                    int(HTTPStatus.REQUEST_ENTITY_TOO_LARGE),
+                    {"ok": False, "error": "payload_too_large"},
+                )
+                return None
+            data = self.rfile.read(chunk_size)
+            if len(data) != chunk_size:
+                self._send_json(
+                    int(HTTPStatus.BAD_REQUEST),
+                    {"ok": False, "error": "truncated_chunked_body"},
+                )
+                return None
+            crlf = self.rfile.readline(4)
+            if crlf not in (b"\r\n", b"\n"):
+                self._send_json(
+                    int(HTTPStatus.BAD_REQUEST),
+                    {"ok": False, "error": "invalid_chunked_encoding"},
+                )
+                return None
+            chunks.append(data)
+            total += chunk_size
+
     def _read_body(self) -> bytes | None:
+        te_header = (self.headers.get("Transfer-Encoding") or "").strip().lower()
+        if "chunked" in te_header:
+            return self._read_chunked_body()
+
         length_raw = self.headers.get("Content-Length", "0").strip()
         try:
             length = int(length_raw)
@@ -1023,6 +1194,13 @@ class BillingRequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
+        if parsed.path not in ("/webhooks/stripe", "/webhooks/gumroad"):
+            self._send_json(
+                int(HTTPStatus.NOT_FOUND),
+                {"ok": False, "error": "not_found", "path": parsed.path},
+            )
+            return
+
         body = self._read_body()
         if body is None:
             return
@@ -1035,22 +1213,15 @@ class BillingRequestHandler(BaseHTTPRequestHandler):
             self._send_json(status, resp)
             return
 
-        if parsed.path == "/webhooks/gumroad":
-            header_map = {k: v for k, v in self.headers.items()}
-            query_map = parse_qs(parsed.query)
-            status, resp = self.server.service.handle_gumroad_webhook(
-                body,
-                content_type=self.headers.get("Content-Type", ""),
-                headers=header_map,
-                query_params=query_map,
-            )
-            self._send_json(status, resp)
-            return
-
-        self._send_json(
-            int(HTTPStatus.NOT_FOUND),
-            {"ok": False, "error": "not_found", "path": parsed.path},
+        header_map = {k: v for k, v in self.headers.items()}
+        query_map = parse_qs(parsed.query)
+        status, resp = self.server.service.handle_gumroad_webhook(
+            body,
+            content_type=self.headers.get("Content-Type", ""),
+            headers=header_map,
+            query_params=query_map,
         )
+        self._send_json(status, resp)
 
 
 def build_service_from_env() -> BillingService:
@@ -1070,6 +1241,10 @@ def build_service_from_env() -> BillingService:
         admin_token=os.environ.get("VERGEDOCS_ADMIN_TOKEN", "").strip(),
         include_token_in_response=os.environ.get(
             "VERGEDOCS_DEBUG_RETURN_TOKEN", ""
+        ).strip().lower()
+        in {"1", "true", "yes"},
+        allow_gumroad_test_fulfillment=os.environ.get(
+            "VERGEDOCS_ALLOW_GUMROAD_TEST", ""
         ).strip().lower()
         in {"1", "true", "yes"},
         legal_entity=get_legal_entity(),

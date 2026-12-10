@@ -52,6 +52,7 @@ ENV PATH="/opt/venv/bin:$PATH" \
     VERGEDOCS_HOST="0.0.0.0" \
     VERGEDOCS_PORT="8080" \
     VERGEDOCS_TELEMETRY="0" \
+    VERGEDOCS_PUBLIC_KEY="J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM" \
     VERGEDOCS_MPXJ_JAR="/opt/mpxj/mpxj-cli.jar" \
     DO_NOT_TRACK="1" \
     HOME="/tmp"

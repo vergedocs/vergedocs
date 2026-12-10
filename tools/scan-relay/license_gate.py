@@ -351,6 +351,16 @@ def verify_license_key(
             reason="License payload must be a JSON object.",
         )
 
+    product_raw = payload.get("product")
+    product_str = product_raw.strip().lower() if isinstance(product_raw, str) else ""
+    if product_str != "scan-relay":
+        return LicenseInfo(
+            valid=False,
+            mode="trial",
+            tier=TIERS["trial"],
+            reason=f"License product must be 'scan-relay' (got {product_raw!r}).",
+        )
+
     tier_code = str(payload.get("tier", "")).strip().lower()
     if tier_code not in PAID_TIERS:
         return LicenseInfo(
@@ -360,12 +370,93 @@ def verify_license_key(
             reason=f"Unsupported license tier '{tier_code}'.",
         )
 
+    ref_date = today or _dt.date.today()
+    issued_at_raw = payload.get("issued_at")
+    issued_at_str = issued_at_raw.strip() if isinstance(issued_at_raw, str) else ""
+    if not issued_at_str:
+        return LicenseInfo(
+            valid=False,
+            mode="trial",
+            tier=TIERS["trial"],
+            reason="Missing required issued_at timestamp in license payload.",
+        )
+    try:
+        if "T" in issued_at_str or " " in issued_at_str:
+            iso_val = issued_at_str[:-1] + "+00:00" if issued_at_str.endswith("Z") else issued_at_str
+            issued_dt = _dt.datetime.fromisoformat(iso_val)
+            if issued_dt.tzinfo is None:
+                issued_dt = issued_dt.replace(tzinfo=_dt.timezone.utc)
+            else:
+                issued_dt = issued_dt.astimezone(_dt.timezone.utc)
+            ref_dt = (
+                _dt.datetime.combine(today, _dt.time(23, 59, 59), tzinfo=_dt.timezone.utc)
+                if today is not None
+                else _dt.datetime.now(_dt.timezone.utc)
+            )
+            if issued_dt > ref_dt + _dt.timedelta(hours=24):
+                return LicenseInfo(
+                    valid=False,
+                    mode="trial",
+                    tier=TIERS["trial"],
+                    reason=f"License issued_at ({issued_at_str}) is too far in the future.",
+                )
+        else:
+            issued_date = _dt.date.fromisoformat(issued_at_str)
+            if issued_date > ref_date + _dt.timedelta(days=1):
+                return LicenseInfo(
+                    valid=False,
+                    mode="trial",
+                    tier=TIERS["trial"],
+                    reason=f"License issued_at ({issued_at_str}) is too far in the future.",
+                )
+    except ValueError:
+        return LicenseInfo(
+            valid=False,
+            mode="trial",
+            tier=TIERS["trial"],
+            reason="Invalid issued_at date in license payload.",
+        )
+
     expires_at_raw = payload.get("expires_at")
     expires_at_str: Optional[str] = None
     if expires_at_raw is not None and str(expires_at_raw).strip() != "":
-        expires_at_str = str(expires_at_raw).strip()
+        if not isinstance(expires_at_raw, str):
+            return LicenseInfo(
+                valid=False,
+                mode="trial",
+                tier=TIERS["trial"],
+                reason="Invalid expires_at date in license payload.",
+            )
+        expires_at_str = expires_at_raw.strip()
         try:
-            exp_date = _dt.date.fromisoformat(expires_at_str)
+            if "T" in expires_at_str or " " in expires_at_str:
+                iso_exp = expires_at_str[:-1] + "+00:00" if expires_at_str.endswith("Z") else expires_at_str
+                exp_dt = _dt.datetime.fromisoformat(iso_exp)
+                if exp_dt.tzinfo is None:
+                    exp_dt = exp_dt.replace(tzinfo=_dt.timezone.utc)
+                else:
+                    exp_dt = exp_dt.astimezone(_dt.timezone.utc)
+                ref_dt_exp = (
+                    _dt.datetime.combine(today, _dt.time(0, 0, 0), tzinfo=_dt.timezone.utc)
+                    if today is not None
+                    else _dt.datetime.now(_dt.timezone.utc)
+                )
+                if ref_dt_exp > exp_dt:
+                    return LicenseInfo(
+                        valid=False,
+                        mode="trial",
+                        tier=TIERS["trial"],
+                        reason=f"License expired on {expires_at_str}.",
+                    )
+            else:
+                exp_date = _dt.date.fromisoformat(expires_at_str)
+                if ref_date > exp_date:
+                    return LicenseInfo(
+                        valid=False,
+                        mode="trial",
+                        tier=TIERS["trial"],
+                        reason=f"License expired on {expires_at_str}.",
+                    )
         except ValueError:
             return LicenseInfo(
                 valid=False,
@@ -373,19 +464,18 @@ def verify_license_key(
                 tier=TIERS["trial"],
                 reason="Invalid expires_at date in license payload.",
             )
-        ref_date = today or _dt.date.today()
-        if ref_date > exp_date:
-            return LicenseInfo(
-                valid=False,
-                mode="trial",
-                tier=TIERS["trial"],
-                reason=f"License expired on {expires_at_str}.",
-            )
 
     base_spec = TIERS[tier_code]
     max_copiers_override = payload.get("max_copiers")
     effective_max_copiers = base_spec.max_copiers
-    if isinstance(max_copiers_override, int) and max_copiers_override > 0:
+    if max_copiers_override is not None:
+        if isinstance(max_copiers_override, bool) or not isinstance(max_copiers_override, int) or max_copiers_override <= 0:
+            return LicenseInfo(
+                valid=False,
+                mode="trial",
+                tier=TIERS["trial"],
+                reason="Invalid max_copiers override in license payload.",
+            )
         if base_spec.max_copiers is None:
             effective_max_copiers = None
         else:
@@ -405,7 +495,7 @@ def verify_license_key(
         tier=effective_spec,
         license_id=str(payload.get("license_id", "")).strip(),
         customer=str(payload.get("customer", "")).strip(),
-        issued_at=str(payload.get("issued_at", "")).strip(),
+        issued_at=issued_at_str,
         expires_at=expires_at_str,
         reason="Offline Ed25519 license verified.",
     )
@@ -419,7 +509,12 @@ def sign_license_payload(
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     priv = Ed25519PrivateKey.from_private_bytes(private_key_bytes)
-    canonical = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    normalized_payload = dict(payload)
+    if "product" not in normalized_payload:
+        normalized_payload["product"] = "scan-relay"
+    if "issued_at" not in normalized_payload:
+        normalized_payload["issued_at"] = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    canonical = json.dumps(normalized_payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     payload_b64 = _b64url_encode(canonical)
     signing_input = f"{TOKEN_PREFIX}.{payload_b64}".encode("ascii")
     sig = priv.sign(signing_input)
@@ -470,8 +565,18 @@ class LicenseGate:
             self._info = info
         return info
 
-    def check_and_record_scan(self, copier_ip: str) -> LicenseCheckResult:
-        """Authorize a scan from `copier_ip` and record copier/trial usage."""
+    def check_and_record_scan(
+        self,
+        copier_ip: str,
+        *,
+        is_test_scan: bool = False,
+    ) -> LicenseCheckResult:
+        """Authorize a scan from `copier_ip` and record copier/trial usage.
+
+        When `is_test_scan=True` (Admin UI self-test from 127.0.0.1), trial scan
+        count and license validity are still enforced, but `copier_ip` is never
+        added to `self._seen_copiers` so self-tests never consume a copier slot.
+        """
         norm_ip = (copier_ip or "unknown").strip()
         with self._lock:
             info = self._info
@@ -479,6 +584,25 @@ class LicenseGate:
 
             if info.mode == "trial":
                 limit = tier.max_scans_per_session or TRIAL_MAX_SCANS_PER_SESSION
+                max_trial_copiers = tier.max_copiers if tier.max_copiers is not None else TRIAL_MAX_COPIERS
+                if (
+                    not is_test_scan
+                    and norm_ip not in self._seen_copiers
+                    and len(self._seen_copiers) >= max_trial_copiers
+                ):
+                    return LicenseCheckResult(
+                        allowed=False,
+                        reason=(
+                            f"Free Trial copier limit reached ({len(self._seen_copiers)}/{max_trial_copiers} copier active). "
+                            f"Upgrade to a VergeDocs Scan Relay license at {PURCHASE_URL}"
+                        ),
+                        mode="trial",
+                        tier_code=tier.code,
+                        trial_scans_used=self._trial_scans_used,
+                        trial_scans_remaining=max(0, limit - self._trial_scans_used),
+                        active_copiers=len(self._seen_copiers),
+                        max_copiers=max_trial_copiers,
+                    )
                 if self._trial_scans_used >= limit:
                     return LicenseCheckResult(
                         allowed=False,
@@ -494,7 +618,8 @@ class LicenseGate:
                         max_copiers=tier.max_copiers,
                     )
                 self._trial_scans_used += 1
-                self._seen_copiers.add(norm_ip)
+                if not is_test_scan:
+                    self._seen_copiers.add(norm_ip)
                 remaining = max(0, limit - self._trial_scans_used)
                 return LicenseCheckResult(
                     allowed=True,
@@ -507,10 +632,11 @@ class LicenseGate:
                     max_copiers=tier.max_copiers,
                 )
 
-            # Licensed mode: enforce max_copiers unless unlimited (MSP)
+            # Licensed mode: enforce max_copiers unless unlimited (MSP) or Admin UI self-test
             max_copiers = tier.max_copiers
             if (
-                max_copiers is not None
+                not is_test_scan
+                and max_copiers is not None
                 and norm_ip not in self._seen_copiers
                 and len(self._seen_copiers) >= max_copiers
             ):
@@ -529,7 +655,8 @@ class LicenseGate:
                     max_copiers=max_copiers,
                 )
 
-            self._seen_copiers.add(norm_ip)
+            if not is_test_scan:
+                self._seen_copiers.add(norm_ip)
             return LicenseCheckResult(
                 allowed=True,
                 reason=f"{tier.label} license active.",

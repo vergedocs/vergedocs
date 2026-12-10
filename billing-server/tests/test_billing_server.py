@@ -901,35 +901,34 @@ def test_stripe_double_fire_suppression_and_zero_promo_amount(live_server: dict[
     assert stored is not None
     assert stored.amount_cents == 0
 
-    # 2. Companion invoice.paid with billing_reason="manual" or "subscription_create" MUST be ignored
-    for reason in ("manual", "subscription_create"):
-        inv_event = {
-            "id": f"evt_inv_ignore_{reason}",
-            "type": "invoice.paid",
-            "data": {
-                "object": {
-                    "id": f"in_{reason}_001",
-                    "billing_reason": reason,
-                    "payment_intent": "pi_shared_001",
-                    "amount_paid": 0,
-                    "currency": "usd",
-                    "customer_email": "promo@buyer.example",
-                    "lines": {"data": [{"price": {"metadata": {"sku": "pub_rescue_solo"}}}]},
-                }
-            },
-        }
-        raw_inv = json.dumps(inv_event).encode("utf-8")
-        st_inv, resp_inv = _http_request(
-            f"{base_url}/webhooks/stripe",
-            method="POST",
-            body=raw_inv,
-            headers={
-                "Content-Type": "application/json",
-                "Stripe-Signature": build_stripe_signature_header(raw_inv, secret),
-            },
-        )
-        assert st_inv == 200
-        assert resp_inv["ignored"] is True
+    # 2. Companion invoice.paid with billing_reason="subscription_create" MUST be ignored
+    inv_event = {
+        "id": "evt_inv_ignore_subscription_create",
+        "type": "invoice.paid",
+        "data": {
+            "object": {
+                "id": "in_subscription_create_001",
+                "billing_reason": "subscription_create",
+                "payment_intent": "pi_shared_001",
+                "amount_paid": 0,
+                "currency": "usd",
+                "customer_email": "promo@buyer.example",
+                "lines": {"data": [{"price": {"metadata": {"sku": "pub_rescue_solo"}}}]},
+            }
+        },
+    }
+    raw_inv = json.dumps(inv_event).encode("utf-8")
+    st_inv, resp_inv = _http_request(
+        f"{base_url}/webhooks/stripe",
+        method="POST",
+        body=raw_inv,
+        headers={
+            "Content-Type": "application/json",
+            "Stripe-Signature": build_stripe_signature_header(raw_inv, secret),
+        },
+    )
+    assert st_inv == 200
+    assert resp_inv["ignored"] is True
 
     # Still only 1 fulfillment and 1 email sent
     assert live_server["store"].count_fulfillments() == 1

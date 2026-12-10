@@ -260,6 +260,7 @@ def _cmd_convert(
             license_token=args.license_token,
             public_key=pk_inline,
             public_key_file=pk_file,
+            use_stored_license=True,
         )
         claims = gate.get_claims()
     except LicenseError as exc:
@@ -366,6 +367,7 @@ def _cmd_inspect_license(
             license_token=args.license_token,
             public_key=pk_inline,
             public_key_file=pk_file,
+            use_stored_license=True,
         )
         claims = gate.get_claims()
     except LicenseError as exc:

@@ -253,10 +253,24 @@ class LicenseMailer:
         config: MailerConfig | None = None,
         *,
         transport: Callable[[EmailPayload], DeliveryResult] | None = None,
+        capture_sent: bool | None = None,
     ) -> None:
         self._config = config or MailerConfig()
         self._transport = transport
+        if capture_sent is not None:
+            self._capture_sent = bool(capture_sent)
+        else:
+            # Capture sent messages in memory ONLY for dry_run/mock/memory or custom test transports;
+            # never retain plaintext license keys in unbounded RAM for production SMTP/Resend/Postmark!
+            self._capture_sent = (
+                self._transport is not None
+                or self._config.provider.lower() in ("dry_run", "mock", "memory")
+            )
         self.sent_messages: list[EmailPayload] = []
+
+    def _record_sent(self, payload: EmailPayload) -> None:
+        if self._capture_sent:
+            self.sent_messages.append(payload)
 
     @property
     def provider(self) -> str:
@@ -283,12 +297,12 @@ class LicenseMailer:
     def send_payload(self, payload: EmailPayload) -> DeliveryResult:
         if self._transport is not None:
             result = self._transport(payload)
-            self.sent_messages.append(payload)
+            self._record_sent(payload)
             return result
 
         provider = self._config.provider.lower()
         if provider in ("dry_run", "mock", "memory"):
-            self.sent_messages.append(payload)
+            self._record_sent(payload)
             return DeliveryResult(
                 ok=True,
                 provider="dry_run",
@@ -340,7 +354,7 @@ class LicenseMailer:
         except Exception as exc:
             raise MailDeliveryError(f"SMTP delivery failed: {exc}") from exc
 
-        self.sent_messages.append(payload)
+        self._record_sent(payload)
         return DeliveryResult(
             ok=True,
             provider="smtp",
@@ -376,7 +390,7 @@ class LicenseMailer:
             },
         )
         data = self._perform_json_request(req, provider="resend")
-        self.sent_messages.append(payload)
+        self._record_sent(payload)
         return DeliveryResult(
             ok=True,
             provider="resend",
@@ -414,7 +428,7 @@ class LicenseMailer:
             },
         )
         data = self._perform_json_request(req, provider="postmark")
-        self.sent_messages.append(payload)
+        self._record_sent(payload)
         return DeliveryResult(
             ok=True,
             provider="postmark",

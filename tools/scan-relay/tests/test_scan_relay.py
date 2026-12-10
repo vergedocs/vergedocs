@@ -727,10 +727,11 @@ def test_admin_ui_dashboard_and_api_endpoints():
         assert status["license"]["mode"] == "trial"
 
         # 3. POST /api/test-scan sends in-memory PDF and logs ZERO PII
+        csrf_hdr = {"Content-Type": "application/json", "X-VergeDocs-CSRF": admin.csrf_token}
         req = urllib.request.Request(
             f"{base}/api/test-scan",
             data=json.dumps({"recipient": "confidential.person@contoso.com"}).encode(),
-            headers={"Content-Type": "application/json"},
+            headers=csrf_hdr,
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=5) as resp:
@@ -749,7 +750,7 @@ def test_admin_ui_dashboard_and_api_endpoints():
         req_lic = urllib.request.Request(
             f"{base}/api/license",
             data=json.dumps({"license_key": office_key}).encode(),
-            headers={"Content-Type": "application/json"},
+            headers=csrf_hdr,
             method="POST",
         )
         with urllib.request.urlopen(req_lic, timeout=5) as resp:
@@ -762,7 +763,7 @@ def test_admin_ui_dashboard_and_api_endpoints():
         req_allow = urllib.request.Request(
             f"{base}/api/config/allowlist",
             data=json.dumps({"allowed_ips": ["127.0.0.1", "192.168.50.0/24"]}).encode(),
-            headers={"Content-Type": "application/json"},
+            headers=csrf_hdr,
             method="POST",
         )
         with urllib.request.urlopen(req_allow, timeout=5) as resp:
@@ -922,10 +923,11 @@ def test_persistent_dlq_enqueue_reload_zero_pii_and_retry(tmp_path: Path):
         entry_id = dlq_data["entries"][0]["id"]
 
         # Retry while Graph is still down -> increments attempts (2), returns 502
+        csrf_hdr = {"Content-Type": "application/json", "X-VergeDocs-CSRF": admin.csrf_token}
         req_fail = urllib.request.Request(
             f"{base}/api/dlq/retry",
             data=json.dumps({"id": entry_id}).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers=csrf_hdr,
             method="POST",
         )
         with pytest.raises(urllib.error.HTTPError) as http_err:
@@ -937,7 +939,7 @@ def test_persistent_dlq_enqueue_reload_zero_pii_and_retry(tmp_path: Path):
         req_ok = urllib.request.Request(
             f"{base}/api/dlq/retry",
             data=json.dumps({"id": entry_id}).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers=csrf_hdr,
             method="POST",
         )
         with urllib.request.urlopen(req_ok, timeout=5) as resp:
@@ -947,12 +949,26 @@ def test_persistent_dlq_enqueue_reload_zero_pii_and_retry(tmp_path: Path):
         assert retry_res["entry"]["attempts"] == 3
         assert relay2.stats.total_delivered == 1
 
-        # Pending queue is now empty
+        # Pending queue is now empty, delivered item still present until purged
         with urllib.request.urlopen(f"{base}/api/dlq", timeout=5) as resp:
             after = json.loads(resp.read().decode("utf-8"))
         assert after["summary"]["pending_count"] == 0
         assert after["summary"]["delivered_count"] == 1
         assert after["entries"] == []
+
+        # POST /api/dlq/purge removes delivered DLQ items immediately
+        req_purge = urllib.request.Request(
+            f"{base}/api/dlq/purge",
+            data=json.dumps({}).encode("utf-8"),
+            headers=csrf_hdr,
+            method="POST",
+        )
+        with urllib.request.urlopen(req_purge, timeout=5) as resp:
+            purge_res = json.loads(resp.read().decode("utf-8"))
+        assert purge_res["ok"] is True
+        assert purge_res["purged"] == 1
+        assert purge_res["summary"]["delivered_count"] == 0
+        assert purge_res["summary"]["total_count"] == 0
     finally:
         admin.stop()
 
@@ -1021,3 +1037,387 @@ def test_copier_configuration_templates_all_7_brands_and_api(capsys: pytest.Capt
     cli_tpl = json.loads(capsys.readouterr().out)
     assert cli_tpl["vendor"] == "brother"
     assert cli_tpl["relay_host"] == "192.168.10.2"
+
+
+# ---------------------------------------------------------------------------
+# 9. Pass 2B Regression Tests (C5/H5 Security, H3/M3 License, CLI Placeholders, M4 Graph)
+# ---------------------------------------------------------------------------
+
+
+def test_admin_ui_csrf_host_origin_csp_and_xss_hardening():
+    import http.client
+
+    transport, _, _ = _make_mock_graph_transport()
+    graph_sender = GraphMailSender(
+        GraphConfig(tenant_id="t", client_id="c", client_secret="s", default_sender="scans@contoso.com"),
+        transport=transport,
+    )
+    relay = SmtpRelayServer(
+        SmtpConfig(host="127.0.0.1", port=2525, allowed_ips=["127.0.0.1"]),
+        lambda m, _ip: graph_sender.send_mail(m),
+    )
+    admin = AdminServer(relay, graph_sender, host="127.0.0.1", port=0)
+    admin.start()
+    try:
+        port = admin.bound_port
+
+        def _raw_req(method: str, path: str, headers: dict[str, str], body: bytes = b"") -> tuple[int, dict[str, str], bytes]:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            try:
+                conn.putrequest(method, path, skip_host=True)
+                for k, v in headers.items():
+                    conn.putheader(k, v)
+                if body:
+                    conn.putheader("Content-Length", str(len(body)))
+                conn.endheaders(body)
+                resp = conn.getresponse()
+                return resp.status, {k.lower(): v for k, v in resp.getheaders()}, resp.read()
+            finally:
+                conn.close()
+
+        # 1. Security headers + CSRF token injection + XSS escaping on GET /
+        st, hdrs, raw_html = _raw_req("GET", "/", {"Host": f"127.0.0.1:{port}"})
+        assert st == 200
+        assert hdrs["x-frame-options"] == "DENY"
+        assert hdrs["x-content-type-options"] == "nosniff"
+        assert "frame-ancestors 'none'" in hdrs["content-security-policy"]
+        assert "script-src 'nonce-" in hdrs["content-security-policy"]
+        html = raw_html.decode("utf-8")
+        assert admin.csrf_token in html
+        assert "function esc(" in html
+        assert 'onclick="' not in html
+        assert "data-dlq-id" in html
+        assert "btn-purge-dlq" in html
+
+        # 2. DNS rebinding Host rejected with 403
+        st_host, _, _ = _raw_req("GET", "/api/status", {"Host": f"evil.example:{port}"})
+        assert st_host == 403
+
+        # 3. Missing Host rejected with 403
+        st_no_host, _, _ = _raw_req("GET", "/api/status", {})
+        assert st_no_host == 403
+
+        # 4. Cross-origin and Origin: null rejected with 403
+        st_evil_org, _, _ = _raw_req(
+            "POST",
+            "/api/test-token",
+            {
+                "Host": f"127.0.0.1:{port}",
+                "Origin": "https://evil.example",
+                "X-VergeDocs-CSRF": admin.csrf_token,
+                "Content-Type": "application/json",
+            },
+            b"{}",
+        )
+        assert st_evil_org == 403
+
+        st_null_org, _, _ = _raw_req(
+            "POST",
+            "/api/test-token",
+            {
+                "Host": f"127.0.0.1:{port}",
+                "Origin": "null",
+                "X-VergeDocs-CSRF": admin.csrf_token,
+                "Content-Type": "application/json",
+            },
+            b"{}",
+        )
+        assert st_null_org == 403
+
+        # 5. Missing or wrong X-VergeDocs-CSRF rejected with 403 on POST
+        st_no_csrf, _, _ = _raw_req(
+            "POST",
+            "/api/config/allowlist",
+            {"Host": f"127.0.0.1:{port}", "Content-Type": "application/json"},
+            b'{"allowed_ips":["127.0.0.1"]}',
+        )
+        assert st_no_csrf == 403
+
+        st_bad_csrf, _, _ = _raw_req(
+            "POST",
+            "/api/config/allowlist",
+            {
+                "Host": f"127.0.0.1:{port}",
+                "Content-Type": "application/json",
+                "X-VergeDocs-CSRF": "wrong-token",
+            },
+            b'{"allowed_ips":["127.0.0.1"]}',
+        )
+        assert st_bad_csrf == 403
+    finally:
+        admin.stop()
+
+
+def test_license_gate_trial_copier_cap_product_future_date_and_bool_guard():
+    priv_bytes, pub_bytes = _generate_ed25519_keypair()
+
+    # H3: Free Trial enforces TRIAL_MAX_COPIERS = 1
+    gate_trial = LicenseGate("", public_key=pub_bytes)
+    assert gate_trial.check_and_record_scan("192.168.1.10").allowed is True
+    assert gate_trial.check_and_record_scan("192.168.1.10").allowed is True
+    second_copier = gate_trial.check_and_record_scan("192.168.1.11")
+    assert second_copier.allowed is False
+    assert "1/1" in second_copier.reason
+    assert "vergedocs.com/tools/scan-relay" in second_copier.reason
+
+    # M3: Wrong product rejected
+    wrong_prod = sign_license_payload({"product": "publisher-rescue", "tier": "office"}, priv_bytes)
+    info_wp = verify_license_key(wrong_prod, public_key=pub_bytes)
+    assert info_wp.valid is False
+    assert "scan-relay" in info_wp.reason
+
+    # M3: Future issued_at (>24h) rejected
+    future_tok = sign_license_payload(
+        {"tier": "office", "issued_at": "2030-01-01"},
+        priv_bytes,
+    )
+    info_fut = verify_license_key(future_tok, public_key=pub_bytes, today=_dt.date(2026, 12, 10))
+    assert info_fut.valid is False
+    assert "future" in info_fut.reason.lower()
+
+    # M3: Boolean max_copiers override rejected
+    bool_tok = sign_license_payload({"tier": "office", "max_copiers": True}, priv_bytes)
+    info_bool = verify_license_key(bool_tok, public_key=pub_bytes)
+    assert info_bool.valid is False
+    assert "max_copiers" in info_bool.reason
+
+
+def test_cli_placeholder_strings_yield_to_env_vars(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    cfg_file = tmp_path / "relay.json"
+    cfg_file.write_text(
+        json.dumps(
+            {
+                "graph": {
+                    "tenant_id": "<YOUR-ENTRA-TENANT-ID>",
+                    "client_id": "<YOUR-APP-CLIENT-ID>",
+                    "client_secret": "<SET-VIA-VERGEDOCS_CLIENT_SECRET-ENV-VAR>",
+                    "default_sender": "<SCANS-MAILBOX>",
+                },
+                "license_key": "<OPTIONAL-LICENSE-KEY>",
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("VERGEDOCS_TENANT_ID", "real-tenant-uuid")
+    monkeypatch.setenv("VERGEDOCS_CLIENT_ID", "real-client-uuid")
+    monkeypatch.setenv("VERGEDOCS_CLIENT_SECRET", "real-secret-xyz")
+    monkeypatch.setenv("VERGEDOCS_DEFAULT_SENDER", "scans@realorg.com")
+    monkeypatch.setenv("VERGEDOCS_LICENSE_KEY", "vd_relay_v1.env.sig")
+
+    loaded = cli.load_config(cfg_file)
+    assert loaded.graph.tenant_id == "real-tenant-uuid"
+    assert loaded.graph.client_id == "real-client-uuid"
+    assert loaded.graph.client_secret == "real-secret-xyz"
+    assert loaded.graph.default_sender == "scans@realorg.com"
+    assert loaded.license_key == "vd_relay_v1.env.sig"
+
+
+def test_graph_upload_session_handles_zero_byte_attachment_cleanly():
+    transport, calls, _ = _make_mock_graph_transport()
+    sender = GraphMailSender(
+        GraphConfig(
+            tenant_id="t",
+            client_id="c",
+            client_secret="s",
+            default_sender="scans@contoso.com",
+            inline_attachment_limit_bytes=1024,
+            upload_chunk_bytes=320 * 1024,
+        ),
+        transport=transport,
+        sleep=lambda _: None,
+    )
+    msg = RelayMessage(
+        mail_from="scans@contoso.com",
+        rcpt_to=["legal@contoso.com"],
+        subject="Large Scan + Empty Marker",
+        attachments=[
+            ScanAttachment("empty-marker.txt", "text/plain", b""),
+            ScanAttachment("big.pdf", "application/pdf", b"%PDF-1.4\n" + (b"B" * 4096)),
+        ],
+    )
+    res = sender.send_mail(msg)
+    assert res.ok is True
+    assert res.upload_mode == "upload_session"
+    assert res.attachment_count == 2
+    # createUploadSession called ONLY once (for big.pdf, never for 0-byte empty-marker.txt)
+    sess_calls = [c for c in calls if c["url"].endswith("/attachments/createUploadSession")]
+    assert len(sess_calls) == 1
+    assert json.loads(sess_calls[0]["body"].decode("utf-8"))["AttachmentItem"]["name"] == "big.pdf"
+    # Zero-byte attachment was included inline in the draft /messages creation payload
+    draft_calls = [c for c in calls if c["url"].endswith("/messages") and c["method"] == "POST"]
+    assert len(draft_calls) == 1
+    draft_payload = json.loads(draft_calls[0]["body"].decode("utf-8"))
+    assert len(draft_payload["attachments"]) == 1
+    assert draft_payload["attachments"][0]["name"] == "empty-marker.txt"
+    assert draft_payload["attachments"][0]["contentBytes"] == ""
+
+
+# ---------------------------------------------------------------------------
+# 10. Pass 3B Regression Tests (H4 Test-Scan Slot, M3 Mandatory Claims/ISO8601, L1 DLQ Idempotency)
+# ---------------------------------------------------------------------------
+
+
+def test_test_scan_never_burns_trial_or_paid_copier_slots():
+    """Pass 3B H4 regression: POST /api/test-scan must not consume a copier slot in trial or licensed modes."""
+    priv_bytes, pub_bytes = _generate_ed25519_keypair()
+    transport, _calls, _ = _make_mock_graph_transport()
+    graph_sender = GraphMailSender(
+        GraphConfig(
+            tenant_id="t",
+            client_id="c",
+            client_secret="s",
+            default_sender="scans@contoso.com",
+            force_default_sender=True,
+        ),
+        transport=transport,
+    )
+
+    # 1. Free Trial: test scan via Admin UI uses 1 trial scan but 0 copier slots,
+    #    so the user's real copier (192.168.1.50) is still allowed!
+    trial_gate = LicenseGate("", public_key=pub_bytes)
+    relay = SmtpRelayServer(
+        SmtpConfig(host="127.0.0.1", port=2525, allowed_ips=["127.0.0.1", "192.168.1.0/24"]),
+        lambda m, _ip: graph_sender.send_mail(m),
+        license_gate=trial_gate,
+    )
+    admin = AdminServer(relay, graph_sender, host="127.0.0.1", port=0)
+    admin.start()
+    try:
+        base = f"http://127.0.0.1:{admin.bound_port}"
+        csrf_hdr = {"Content-Type": "application/json", "X-VergeDocs-CSRF": admin.csrf_token}
+        req = urllib.request.Request(
+            f"{base}/api/test-scan",
+            data=json.dumps({"recipient": "ops@contoso.com"}).encode(),
+            headers=csrf_hdr,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            assert json.loads(resp.read().decode("utf-8"))["ok"] is True
+
+        status = trial_gate.status_dict()
+        assert status["trial_scans_used"] == 1
+        assert status["active_copiers"] == 0
+
+        # Real office copier still gets the sole Free Trial slot
+        real_scan = trial_gate.check_and_record_scan("192.168.1.50")
+        assert real_scan.allowed is True
+        assert real_scan.active_copiers == 1
+        assert real_scan.trial_scans_used == 2
+
+        # Second distinct real copier is still blocked at 1/1
+        second_copier = trial_gate.check_and_record_scan("192.168.1.51")
+        assert second_copier.allowed is False
+        assert "1/1" in second_copier.reason
+
+        # Trial scan limit (10/10) still blocks test scans once exhausted
+        for _ in range(8):
+            assert trial_gate.check_and_record_scan("127.0.0.1", is_test_scan=True).allowed is True
+        exhausted = trial_gate.check_and_record_scan("127.0.0.1", is_test_scan=True)
+        assert exhausted.allowed is False
+        assert exhausted.trial_scans_remaining == 0
+    finally:
+        admin.stop()
+
+    # 2. Paid Single-Site (3 copiers): test scan does not burn any of the 3 copier slots
+    single_key = sign_license_payload({"tier": "single", "license_id": "VD-SINGLE-3"}, priv_bytes)
+    paid_gate = LicenseGate(single_key, public_key=pub_bytes)
+    assert paid_gate.check_and_record_scan("127.0.0.1", is_test_scan=True).allowed is True
+    assert paid_gate.status_dict()["active_copiers"] == 0
+    for ip in ("10.0.0.1", "10.0.0.2", "10.0.0.3"):
+        assert paid_gate.check_and_record_scan(ip).allowed is True
+    assert paid_gate.check_and_record_scan("10.0.0.4").allowed is False
+    # Test scan still works even when all 3 copier slots are full
+    assert paid_gate.check_and_record_scan("127.0.0.1", is_test_scan=True).allowed is True
+
+
+def test_license_gate_mandatory_product_issued_at_and_iso8601_expires_at():
+    """Pass 3B M3 regression: require product=='scan-relay' & issued_at; accept ISO-8601 expires_at."""
+    priv_bytes, pub_bytes = _generate_ed25519_keypair()
+    priv = Ed25519PrivateKey.from_private_bytes(priv_bytes)
+
+    def _raw_sign(payload: dict[str, Any]) -> str:
+        raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        p_b64 = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+        sig = priv.sign(f"vd_relay_v1.{p_b64}".encode("ascii"))
+        s_b64 = base64.urlsafe_b64encode(sig).rstrip(b"=").decode("ascii")
+        return f"vd_relay_v1.{p_b64}.{s_b64}"
+
+    # Missing product -> rejected
+    tok_no_prod = _raw_sign({"tier": "office", "issued_at": "2026-12-01T00:00:00Z"})
+    res_no_prod = verify_license_key(tok_no_prod, public_key=pub_bytes, today=_dt.date(2026, 12, 10))
+    assert res_no_prod.valid is False
+    assert "scan-relay" in res_no_prod.reason
+
+    # Empty product -> rejected
+    tok_empty_prod = _raw_sign({"product": "", "tier": "office", "issued_at": "2026-12-01T00:00:00Z"})
+    assert verify_license_key(tok_empty_prod, public_key=pub_bytes, today=_dt.date(2026, 12, 10)).valid is False
+
+    # Missing issued_at -> rejected
+    tok_no_issued = _raw_sign({"product": "scan-relay", "tier": "office"})
+    res_no_issued = verify_license_key(tok_no_issued, public_key=pub_bytes, today=_dt.date(2026, 12, 10))
+    assert res_no_issued.valid is False
+    assert "issued_at" in res_no_issued.reason
+
+    # Full ISO-8601 expires_at in future -> accepted
+    tok_iso_valid = _raw_sign(
+        {
+            "product": "scan-relay",
+            "tier": "office",
+            "issued_at": "2026-12-01T00:00:00Z",
+            "expires_at": "2027-12-31T00:00:00Z",
+        }
+    )
+    res_iso_ok = verify_license_key(tok_iso_valid, public_key=pub_bytes, today=_dt.date(2026, 12, 10))
+    assert res_iso_ok.valid is True
+    assert res_iso_ok.expires_at == "2027-12-31T00:00:00Z"
+
+    # Full ISO-8601 expires_at in past -> rejected as expired
+    tok_iso_exp = _raw_sign(
+        {
+            "product": "scan-relay",
+            "tier": "office",
+            "issued_at": "2025-01-01T00:00:00Z",
+            "expires_at": "2026-06-01T12:00:00Z",
+        }
+    )
+    res_iso_exp = verify_license_key(tok_iso_exp, public_key=pub_bytes, today=_dt.date(2026, 12, 10))
+    assert res_iso_exp.valid is False
+    assert "expired" in res_iso_exp.reason.lower()
+
+
+def test_dlq_retry_entry_refuses_already_delivered_without_second_send(tmp_path: Path):
+    """Pass 3B L1 regression: retry_entry() must refuse already-delivered entries with zero duplicate sends."""
+    from graph_sender import GraphSendResult
+
+    dlq = DeadLetterQueue(tmp_path / "dlq_idem.json")
+    msg = RelayMessage(
+        mail_from="scans@contoso.com",
+        rcpt_to=["ap@contoso.com"],
+        subject="Invoice #99",
+        attachments=[ScanAttachment("inv.pdf", "application/pdf", b"%PDF-1.4\n%%EOF\n")],
+    )
+    entry = dlq.enqueue(msg, "192.168.1.25", "Transient 503")
+
+    send_count = [0]
+
+    def _sender(_m: RelayMessage) -> GraphSendResult:
+        send_count[0] += 1
+        return GraphSendResult(
+            ok=True,
+            status_code=202,
+            sender="scans@contoso.com",
+            recipient_count=1,
+            attachment_count=1,
+            upload_mode="inline",
+        )
+
+    first = dlq.retry_entry(entry.id, _sender)
+    assert first["ok"] is True
+    assert first["entry"]["status"] == "delivered"
+    assert send_count[0] == 1
+
+    # Second retry of the delivered entry must return early with already_delivered and NOT call sender again
+    second = dlq.retry_entry(entry.id, _sender)
+    assert second["ok"] is False
+    assert second["already_delivered"] is True
+    assert send_count[0] == 1

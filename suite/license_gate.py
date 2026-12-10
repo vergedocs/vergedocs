@@ -9,7 +9,6 @@ Supported tiers:
     - trial      : Free Evaluation (workbench preview + up to 5 batch files)
     - solo       : Solo ($29 one-time, 1 seat, unlimited batch directory export)
     - team       : 5-Seat Team ($79 one-time, 5 seats, unlimited batch directory export)
-    - enterprise : Enterprise (unlimited seats across organization)
     - store      : Microsoft Store MSIX (automatic full unlock, zero external paywall)
 
 Copyright (c) 2026 VergeDocs — https://vergedocs.com — support@vergedocs.com
@@ -59,13 +58,6 @@ TIER_CATALOG: dict[str, dict[str, Any]] = {
         "billing": "one-time",
         "default_seats": 5,
         "description": "Up to 5 workstations, shared commercial workbench & batch export.",
-    },
-    "enterprise": {
-        "label": "Enterprise",
-        "price_usd": 249,
-        "billing": "one-time",
-        "default_seats": 0,
-        "description": "Organization-wide seats, offline batch export & compliance reports.",
     },
 }
 
@@ -290,7 +282,12 @@ def issue_license(
 
     issued_dt = (issued_at or datetime.now(timezone.utc)).astimezone(timezone.utc)
     default_seats = int(TIER_CATALOG[norm_tier]["default_seats"])
-    resolved_seats = default_seats if seats is None else int(seats)
+    if seats is None:
+        resolved_seats = default_seats
+    else:
+        if isinstance(seats, bool) or not isinstance(seats, int) or seats < 1:
+            raise SuiteLicenseError("license_malformed", "License 'seats' must be a positive integer.")
+        resolved_seats = seats
 
     payload: dict[str, Any] = {
         "product": PRODUCT_ID,
@@ -377,7 +374,10 @@ def verify_license(
         if current - timedelta(seconds=CLOCK_SKEW_TOLERANCE_SECONDS) > expires_dt:
             raise SuiteLicenseError("license_expired", f"License expired on {expires_str}.")
 
-    seats = int(payload.get("seats", TIER_CATALOG[tier]["default_seats"]))
+    raw_seats = payload.get("seats", TIER_CATALOG[tier]["default_seats"])
+    if isinstance(raw_seats, bool) or not isinstance(raw_seats, int) or raw_seats < 1:
+        raise SuiteLicenseError("license_malformed", "License payload 'seats' must be a positive integer.")
+    seats = raw_seats
     return SuiteLicenseClaims(
         mode="licensed",
         tier=tier,

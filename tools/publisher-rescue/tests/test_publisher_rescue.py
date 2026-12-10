@@ -824,3 +824,421 @@ def test_msix_store_unlock_and_zero_arg_plus_file_arg_cli_launch(
     assert cli.main([]) == cli.EXIT_OK
     assert cli.main([str(sample_pub)]) == cli.EXIT_OK
     assert calls == [None, sample_pub]
+
+
+# ---------------------------------------------------------------------------
+# 9. Pass 2B Regression Tests (C4 Closure, H4 Stored CLI License, H1 OOXML/OLE2)
+# ---------------------------------------------------------------------------
+
+
+def test_gui_worker_error_closure_fires_without_nameerror(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """C4 regression: deferred root.after(0, ...) callbacks must bind exc message eagerly."""
+    import converter as conv_mod
+
+    src = tmp_path / "src"
+    dst = tmp_path / "dst"
+    _write_valid_pub(src / "sample.pub")
+
+    scheduled_callbacks: list[object] = []
+    handled_errors: list[str] = []
+
+    class _FakeVar:
+        def __init__(self, val: object) -> None:
+            self._val = val
+
+        def get(self) -> object:
+            return self._val
+
+        def set(self, val: object) -> None:
+            self._val = val
+
+    class _FakeWidget:
+        def configure(self, **_kwargs: object) -> None:
+            return None
+
+    class _FakeRoot:
+        def after(self, _delay: int, fn: object) -> None:
+            scheduled_callbacks.append(fn)
+
+    app = object.__new__(app_gui.PublisherRescueApp)
+    app.root = _FakeRoot()
+    app.gate = LicenseGate()
+    app.engine = MockConversionEngine()
+    app._cancel_event = threading.Event()
+    app._worker_thread = None
+    app._last_output_dir = None
+    app.input_var = _FakeVar(str(src))
+    app.output_var = _FakeVar(str(dst))
+    app.format_var = _FakeVar("docx")  # Trial mode -> raises LicenseError
+    app.dry_run_var = _FakeVar(False)
+    app.status_var = _FakeVar("")
+    app.convert_btn = _FakeWidget()
+    app.cancel_btn = _FakeWidget()
+    app.open_output_btn = _FakeWidget()
+    app.progress = _FakeWidget()
+    app._append_log = lambda _line: None  # type: ignore[method-assign]
+    app._handle_worker_error = lambda msg: handled_errors.append(msg)  # type: ignore[method-assign]
+
+    # Case 1: LicenseError in worker thread (runs after except block exits)
+    app._start_conversion()
+    assert app._worker_thread is not None
+    app._worker_thread.join(timeout=5)
+    assert scheduled_callbacks, "Expected root.after callback for LicenseError"
+    for cb in list(scheduled_callbacks):
+        cb()  # Must not raise NameError: free variable 'exc' referenced before assignment
+    assert len(handled_errors) == 1
+    assert handled_errors[0].startswith("License required:")
+
+    # Case 2: Generic Exception in worker thread
+    scheduled_callbacks.clear()
+    handled_errors.clear()
+    app.format_var = _FakeVar("pdf")
+
+    def _boom(*_args: object, **_kwargs: object) -> object:
+        raise RuntimeError("simulated disk full")
+
+    monkeypatch.setattr(app_gui, "convert_folder", _boom)
+    app._start_conversion()
+    assert app._worker_thread is not None
+    app._worker_thread.join(timeout=5)
+    assert scheduled_callbacks, "Expected root.after callback for RuntimeError"
+    for cb in list(scheduled_callbacks):
+        cb()
+    assert handled_errors == ["Conversion error: simulated disk full"]
+
+    # Truthful PDF output label check
+    gui_src = Path(app_gui.__file__).read_text(encoding="utf-8")
+    assert "PDF (Offline Extract — uses LibreOffice if installed)" in gui_src
+    assert "PDF (Archival Layout)" not in gui_src
+    _ = conv_mod
+
+
+def test_cli_honors_stored_license_from_gui_activation(
+    tmp_path: Path,
+    ed25519_keypair: tuple[bytes, bytes],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """H4 regression: CLI convert & inspect-license must auto-load stored GUI license."""
+    priv_pem, pub_pem = ed25519_keypair
+    fake_appdata = tmp_path / "localappdata"
+    monkeypatch.setenv("LOCALAPPDATA", str(fake_appdata))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(fake_appdata))
+    monkeypatch.delenv("VERGEDOCS_MSIX_STORE", raising=False)
+    monkeypatch.delenv("VERGEDOCS_PUB_LICENSE", raising=False)
+
+    token = issue_license(priv_pem, holder="Stored GUI Buyer", tier="team")
+    gui_gate = LicenseGate(public_key=pub_pem, use_stored_license=True)
+    gui_gate.activate_token(token, persist=True)
+
+    # inspect-license without --license picks up stored key
+    rc_inspect = cli.main(["inspect-license", "--json"], public_key=pub_pem)
+    assert rc_inspect == cli.EXIT_OK
+    inspect_out = json.loads(capsys.readouterr().out)
+    assert inspect_out["valid"] is True
+    assert inspect_out["is_licensed"] is True
+    assert inspect_out["tier"] == "team"
+    assert inspect_out["holder"] == "Stored GUI Buyer"
+
+    # convert --batch --format docx without --license unlocks via stored key
+    src = tmp_path / "src_stored"
+    dst = tmp_path / "dst_stored"
+    for idx in range(4):
+        _write_valid_pub(src / f"file_{idx}.pub")
+    rc_conv = cli.main(
+        ["convert", str(src), str(dst), "--format", "docx", "--batch", "--json"],
+        engine=MockConversionEngine(),
+        public_key=pub_pem,
+    )
+    assert rc_conv == cli.EXIT_OK
+    conv_out = json.loads(capsys.readouterr().out)
+    assert conv_out["license_mode"] == "licensed"
+    assert conv_out["converted"] == 4
+
+
+def _build_synthetic_ole2_nested(streams_spec: list[tuple[str, bytes]]) -> bytes:
+    """Build a valid minimal OLE2 CFBF container with nested storages and same-named leaf streams."""
+    import struct
+
+    sector_size = 512
+    nostream = 0xFFFFFFFF
+    endofchain = 0xFFFFFFFE
+    freesect = 0xFFFFFFFF
+    fatsect = 0xFFFFFFFD
+
+    # Allocate data sectors starting at sector 2 (sector 0 = FAT, sector 1 = Directory)
+    sectors: list[bytes] = []
+    # Placeholder for sector 0 (FAT) and sector 1 (Directory)
+    fat: list[int] = [fatsect, endofchain]
+    next_sec = 2
+
+    def _alloc_stream_data(payload: bytes) -> int:
+        nonlocal next_sec
+        if not payload:
+            return endofchain
+        start = next_sec
+        num_s = (len(payload) + sector_size - 1) // sector_size
+        padded = payload.ljust(num_s * sector_size, b"\x00")
+        for i in range(num_s):
+            sectors.append(padded[i * sector_size : (i + 1) * sector_size])
+            cur_id = next_sec
+            next_sec += 1
+            fat.append(cur_id + 1 if i + 1 < num_s else endofchain)
+        return start
+
+    # Build directory tree nodes:
+    # 0: Root Entry (child -> 1)
+    # 1: Quill (storage, child -> 2, right -> 4)
+    # 2: QuillSub (storage, child -> 3)
+    # 3: CONTENTS (stream under Quill/QuillSub)
+    # 4: AltStorage (storage, child -> 5)
+    # 5: CONTENTS (stream under AltStorage)
+    s1_bytes = streams_spec[0][1]
+    s2_bytes = streams_spec[1][1]
+    s1_start = _alloc_stream_data(s1_bytes)
+    s2_start = _alloc_stream_data(s2_bytes)
+
+    def _dir_entry(
+        name: str,
+        obj_type: int,
+        left: int = nostream,
+        right: int = nostream,
+        child: int = nostream,
+        start_sec: int = 0,
+        size: int = 0,
+    ) -> bytes:
+        raw_name = (name + "\x00").encode("utf-16-le")
+        name_field = raw_name.ljust(64, b"\x00")
+        buf = bytearray(128)
+        buf[0:64] = name_field
+        struct.pack_into("<H", buf, 64, len(raw_name))
+        buf[66] = obj_type
+        buf[67] = 1  # black
+        struct.pack_into("<III", buf, 68, left, right, child)
+        struct.pack_into("<I", buf, 116, start_sec)
+        struct.pack_into("<Q", buf, 120, size)
+        return bytes(buf)
+
+    dir_entries = [
+        _dir_entry("Root Entry", 5, child=1, start_sec=endofchain, size=0),
+        _dir_entry("Quill", 1, right=4, child=2),
+        _dir_entry("QuillSub", 1, child=3),
+        _dir_entry("CONTENTS", 2, start_sec=s1_start, size=len(s1_bytes)),
+        _dir_entry("AltStorage", 1, child=5),
+        _dir_entry("CONTENTS", 2, start_sec=s2_start, size=len(s2_bytes)),
+    ]
+    dir_raw = b"".join(dir_entries)
+    dir_num_sec = (len(dir_raw) + sector_size - 1) // sector_size
+    dir_padded = dir_raw.ljust(dir_num_sec * sector_size, b"\x00")
+
+    # Directory occupies sector 1 (plus extra sector if > 4 entries -> chain sector 1 -> next_sec)
+    dir_sector_list = [dir_padded[0:sector_size]]
+    if dir_num_sec > 1:
+        extra_dir_sec = next_sec
+        fat[1] = extra_dir_sec
+        for i in range(1, dir_num_sec):
+            sectors.append(dir_padded[i * sector_size : (i + 1) * sector_size])
+            cur_id = next_sec
+            next_sec += 1
+            fat.append(cur_id + 1 if i + 1 < dir_num_sec else endofchain)
+
+    fat_padded = fat + [freesect] * ((sector_size // 4) - len(fat))
+    fat_sector = struct.pack(f"<{sector_size // 4}I", *fat_padded[: sector_size // 4])
+
+    header = bytearray(sector_size)
+    header[0:8] = OLE2_MAGIC
+    struct.pack_into("<HH", header, 24, 0x003E, 0x0003)  # minor, major v3
+    struct.pack_into("<HHH", header, 28, 0xFFFE, 9, 6)  # byte order, 512B sector, 64B mini
+    struct.pack_into("<I", header, 44, 1)  # num FAT sectors
+    struct.pack_into("<I", header, 48, 1)  # first dir sector = 1
+    struct.pack_into("<I", header, 56, 4096)  # mini cutoff (we use regular streams >= 4096 or no mini stream)
+    struct.pack_into("<I", header, 60, endofchain)  # first mini FAT
+    struct.pack_into("<I", header, 68, endofchain)  # first DIFAT
+    struct.pack_into("<I", header, 72, 0)
+    difat_arr = [0] + [freesect] * 108
+    struct.pack_into("<109I", header, 76, *difat_arr)
+
+    return bytes(header) + fat_sector + dir_sector_list[0] + b"".join(sectors)
+
+
+def test_pure_python_pptx_ecma376_xml_sanitization_and_ole2_full_paths(tmp_path: Path) -> None:
+    """H1 regression: ECMA-376 PPTX parts, XML control-char stripping, full OLE2 paths, BMP Unicode, clean PDF."""
+    import xml.etree.ElementTree as ET
+    import zipfile
+    from converter import (
+        PurePythonPubEngine,
+        _parse_ole2_cfbf_streams,
+        extract_pub_document,
+    )
+
+    story_1 = (
+        "Annual Café Review — “Smart Quotes” & Bob’s Update • Item 1\r\n"
+        "Control\x00\x07\x0b\x0c\x1b\x1fPayload Preserved Safely\r\n"
+        "Calibri\r\nWINSPOOL\r\nEscherDelayStm\r\nNe00:\r\n"
+    ).encode("utf-16-le").ljust(4096, b"\x00")
+    story_2 = (
+        "Secondary Storage Narrative From Nested AltStorage Stream\r\n"
+        + "\r\n".join(f"Paragraph Line Number {i:04d} For Long Archive" for i in range(1, 310))
+    ).encode("utf-16-le")
+    if len(story_2) < 4096:
+        story_2 = story_2.ljust(4096, b"\x00")
+
+    ole2_bytes = _build_synthetic_ole2_nested([("s1", story_1), ("s2", story_2)])
+    streams = _parse_ole2_cfbf_streams(ole2_bytes)
+    assert "Quill/QuillSub/CONTENTS" in streams
+    assert "AltStorage/CONTENTS" in streams
+    assert streams["Quill/QuillSub/CONTENTS"] != streams["AltStorage/CONTENTS"]
+
+    pub_file = tmp_path / "nested_unicode.pub"
+    pub_file.write_bytes(ole2_bytes)
+
+    doc = extract_pub_document(pub_file)
+    joined = "\n".join(doc.paragraphs)
+    assert "Annual Café Review — “Smart Quotes” & Bob’s Update • Item 1" in joined
+    assert "Secondary Storage Narrative From Nested AltStorage Stream" in joined
+    assert "Paragraph Line Number 0305 For Long Archive" in joined  # > 250 lines preserved
+    # Common Publisher noise stripped
+    assert all(p.lower() not in {"calibri", "winspool", "escherdelaystm", "ne00:"} for p in doc.paragraphs)
+
+    engine = PurePythonPubEngine()
+    pdf_out = tmp_path / "out.pdf"
+    docx_out = tmp_path / "out.docx"
+    pptx_out = tmp_path / "out.pptx"
+    assert engine.convert(pub_file, pdf_out, "pdf").success is True
+    assert engine.convert(pub_file, docx_out, "docx").success is True
+    assert engine.convert(pub_file, pptx_out, "pptx").success is True
+
+    # PDF must NOT contain internal "OLE2 streams:" debug line and must normalize smart punctuation cleanly
+    pdf_bytes = pdf_out.read_bytes()
+    assert b"OLE2 streams:" not in pdf_bytes
+    assert b'Annual Caf\xe9 Review -- "Smart Quotes" & Bob\'s Update * Item 1' in pdf_bytes
+
+    # Every XML and RELS file inside DOCX must parse cleanly with ElementTree (no illegal control chars)
+    with zipfile.ZipFile(docx_out, "r") as zf:
+        for member in zf.namelist():
+            if member.endswith((".xml", ".rels")):
+                ET.fromstring(zf.read(member))
+
+    # Every XML and RELS file inside PPTX must parse cleanly AND include full ECMA-376 master/layout/theme parts
+    with zipfile.ZipFile(pptx_out, "r") as zf:
+        names = set(zf.namelist())
+        required_ecma376 = {
+            "[Content_Types].xml",
+            "_rels/.rels",
+            "ppt/presentation.xml",
+            "ppt/_rels/presentation.xml.rels",
+            "ppt/slideMasters/slideMaster1.xml",
+            "ppt/slideMasters/_rels/slideMaster1.xml.rels",
+            "ppt/slideLayouts/slideLayout1.xml",
+            "ppt/slideLayouts/_rels/slideLayout1.xml.rels",
+            "ppt/theme/theme1.xml",
+            "ppt/slides/slide1.xml",
+            "ppt/slides/_rels/slide1.xml.rels",
+        }
+        assert required_ecma376 <= names
+
+        for member in names:
+            if member.endswith((".xml", ".rels")):
+                ET.fromstring(zf.read(member))
+
+        ct_xml = zf.read("[Content_Types].xml").decode("utf-8")
+        assert "/ppt/slideMasters/slideMaster1.xml" in ct_xml
+        assert "/ppt/slideLayouts/slideLayout1.xml" in ct_xml
+        assert "/ppt/theme/theme1.xml" in ct_xml
+
+        pres_xml = zf.read("ppt/presentation.xml").decode("utf-8")
+        assert "sldMasterIdLst" in pres_xml
+
+        slide1_xml = zf.read("ppt/slides/slide1.xml").decode("utf-8")
+        assert 'prstGeom prst="rect"' in slide1_xml
+
+        slide1_rels = zf.read("ppt/slides/_rels/slide1.xml.rels").decode("utf-8")
+        assert "../slideLayouts/slideLayout1.xml" in slide1_rels
+
+
+def test_gui_generate_eol_audit_report_button_and_method(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pass 3B H3 regression: GUI wires 'Generate EOL Audit Report (.html)' and writes the HTML audit."""
+    src = tmp_path / "pub_gui_audit_src"
+    dst = tmp_path / "pub_gui_audit_out"
+    png_stub = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRfakeIEND\xaeB`\x82"
+    _write_valid_pub(
+        src / "Q4" / "newsletter.pub",
+        body=b"PAGES=3 FRAMES=6 Quill CONTENTS Calibri " + png_stub,
+    )
+
+    class _FakeVar:
+        def __init__(self, val: object) -> None:
+            self._val = val
+
+        def get(self) -> object:
+            return self._val
+
+        def set(self, val: object) -> None:
+            self._val = val
+
+    class _FakeWidget:
+        def __init__(self) -> None:
+            self.configs: list[dict[str, object]] = []
+
+        def configure(self, **kwargs: object) -> None:
+            self.configs.append(kwargs)
+
+    class _FakeMessageBox:
+        def __init__(self) -> None:
+            self.warnings: list[tuple[str, str]] = []
+            self.errors: list[tuple[str, str]] = []
+
+        def showwarning(self, title: str, msg: str) -> None:
+            self.warnings.append((title, msg))
+
+        def showerror(self, title: str, msg: str) -> None:
+            self.errors.append((title, msg))
+
+    opened_uris: list[str] = []
+    monkeypatch.setattr(app_gui.webbrowser, "open", lambda uri: opened_uris.append(uri) or True)
+
+    logs: list[str] = []
+    mbox = _FakeMessageBox()
+    app = object.__new__(app_gui.PublisherRescueApp)
+    app._messagebox = mbox
+    app._last_batch_result = None
+    app._last_output_dir = None
+    app._last_audit_path = None
+    app.input_var = _FakeVar(str(src))
+    app.output_var = _FakeVar(str(dst))
+    app.status_var = _FakeVar("")
+    app.open_output_btn = _FakeWidget()
+    app._append_log = lambda line: logs.append(line)  # type: ignore[method-assign]
+
+    report_path = app._generate_audit_report(open_in_browser=True)
+    assert report_path is not None
+    assert report_path == dst / "migration-audit-report.html"
+    assert report_path.is_file()
+    assert app._last_audit_path == report_path
+    assert app._last_output_dir == dst
+    assert mbox.warnings == []
+    assert mbox.errors == []
+    assert len(opened_uris) == 1
+    assert opened_uris[0].startswith("file:///")
+    assert any("EOL Audit Report saved" in line for line in logs)
+
+    html_out = report_path.read_text(encoding="utf-8")
+    assert "Microsoft Publisher Oct 2026 EOL Migration Audit Report" in html_out
+    assert "Q4/newsletter.pub" in html_out
+    assert "Calibri" in html_out
+    assert "Carlito" in html_out
+
+    # Empty source path warns cleanly without writing
+    app.input_var = _FakeVar("")
+    assert app._generate_audit_report(open_in_browser=False) is None
+    assert len(mbox.warnings) == 1
+
+    # Verify button label exists in GUI source
+    gui_src = Path(app_gui.__file__).read_text(encoding="utf-8")
+    assert "Generate EOL Audit Report (.html)" in gui_src

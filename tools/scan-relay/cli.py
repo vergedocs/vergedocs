@@ -29,6 +29,14 @@ from license_gate import LicenseGate, verify_license_key
 from smtp_relay import RelayStats, SmtpConfig, SmtpRelayServer
 
 
+def _clean_config_value(raw: Any) -> str:
+    """Treat empty strings and `<PLACEHOLDER>` template markers as unset so env vars win."""
+    val = str(raw or "").strip()
+    if len(val) >= 2 and val.startswith("<") and val.endswith(">"):
+        return ""
+    return val
+
+
 @dataclass
 class RelayAppConfig:
     smtp: SmtpConfig = field(default_factory=SmtpConfig)
@@ -93,10 +101,12 @@ class RelayAppConfig:
         )
 
         graph_cfg = GraphConfig(
-            tenant_id=str(graph_d.get("tenant_id", "") or os.environ.get("VERGEDOCS_TENANT_ID", "")),
-            client_id=str(graph_d.get("client_id", "") or os.environ.get("VERGEDOCS_CLIENT_ID", "")),
-            client_secret=str(graph_d.get("client_secret", "") or os.environ.get("VERGEDOCS_CLIENT_SECRET", "")),
-            default_sender=str(graph_d.get("default_sender", "") or os.environ.get("VERGEDOCS_DEFAULT_SENDER", "")),
+            tenant_id=_clean_config_value(graph_d.get("tenant_id")) or os.environ.get("VERGEDOCS_TENANT_ID", "").strip(),
+            client_id=_clean_config_value(graph_d.get("client_id")) or os.environ.get("VERGEDOCS_CLIENT_ID", "").strip(),
+            client_secret=_clean_config_value(graph_d.get("client_secret"))
+            or os.environ.get("VERGEDOCS_CLIENT_SECRET", "").strip(),
+            default_sender=_clean_config_value(graph_d.get("default_sender"))
+            or os.environ.get("VERGEDOCS_DEFAULT_SENDER", "").strip(),
             force_default_sender=bool(graph_d.get("force_default_sender", False)),
             save_to_sent_items=bool(graph_d.get("save_to_sent_items", False)),
             timeout_seconds=float(graph_d.get("timeout_seconds", 30.0)),
@@ -107,9 +117,10 @@ class RelayAppConfig:
             ),
         )
 
-        license_key = str(
-            data.get("license_key", "") or os.environ.get("VERGEDOCS_LICENSE_KEY", "")
-        ).strip()
+        license_key = (
+            _clean_config_value(data.get("license_key"))
+            or os.environ.get("VERGEDOCS_LICENSE_KEY", "").strip()
+        )
 
         return cls(
             smtp=smtp_cfg,
@@ -118,7 +129,10 @@ class RelayAppConfig:
             admin_port=int(admin_d.get("port", 8090)),
             admin_enabled=bool(admin_d.get("enabled", True)),
             license_key=license_key,
-            dlq_path=str(data.get("dlq_path", "") or os.environ.get("VERGEDOCS_DLQ_PATH", "")).strip(),
+            dlq_path=(
+                _clean_config_value(data.get("dlq_path"))
+                or os.environ.get("VERGEDOCS_DLQ_PATH", "").strip()
+            ),
         )
 
 
@@ -298,6 +312,8 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         cfg.admin_port = int(args.admin_port)
     if args.no_admin:
         cfg.admin_enabled = False
+    if getattr(args, "dlq_path", None):
+        cfg.dlq_path = str(args.dlq_path).strip()
     try:
         return asyncio.run(_run_serve(cfg, cfg_path))
     except KeyboardInterrupt:
@@ -319,6 +335,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--admin-host", default=None, help="Override Admin UI host (default 127.0.0.1).")
     p_serve.add_argument("--admin-port", type=int, default=None, help="Override Admin UI port (default 8090).")
     p_serve.add_argument("--no-admin", action="store_true", help="Disable the local HTTP Admin UI.")
+    p_serve.add_argument("--dlq-path", default=None, help="Optional local JSON file path to persist failed scans (DLQ).")
     p_serve.set_defaults(func=_cmd_serve)
 
     p_init = sub.add_parser("init-config", help="Generate a starter relay.json configuration file.")

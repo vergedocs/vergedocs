@@ -42,9 +42,14 @@ SUPPORTED_EXPORT_FORMATS: tuple[str, ...] = ("md", "csv", "json", "html")
 DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024
 
 
-def get_19_format_registry_summary() -> dict[str, Any]:
-    """Return a structured summary of all 19 VergeDocs extraction formats."""
-    supported = list_supported_formats()
+def get_19_format_registry_summary(
+    *,
+    exclude_formats: Iterable[str] | None = None,
+    product: str = "VergeDocs Suite",
+) -> dict[str, Any]:
+    """Return a structured summary of VergeDocs extraction formats (optionally excluding formats)."""
+    excluded = {str(f).strip().lower() for f in (exclude_formats or ())}
+    supported = [f for f in list_supported_formats() if str(f["format"]).lower() not in excluded]
     native_list = [f for f in supported if f["format"] in NATIVE_FORMATS]
     adapter_list = [f for f in supported if f["format"] in ADAPTER_FORMATS]
 
@@ -72,7 +77,7 @@ def get_19_format_registry_summary() -> dict[str, Any]:
         )
 
     return {
-        "product": "VergeDocs Suite",
+        "product": product,
         "total_formats": len(enriched),
         "native_count": len(native_list),
         "adapter_count": len(adapter_list),

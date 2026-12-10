@@ -35,8 +35,10 @@ from fire_parser import (
     B_AMOUNT_CODES,
     C_CONTROL_CODES,
     FORM_BOX_DEFINITIONS,
+    FORM_FATCA_POSITION,
     FORM_TO_RETURN_TYPE,
     IRIS_CSV_BASE_HEADERS,
+    IRIS_CSV_EXTRA_HEADERS_1099K,
     IRIS_CSV_EXTRA_HEADERS_1099R,
     IRIS_CSV_EXTRA_HEADERS_DEFAULT,
     RECORD_WIDTH,
@@ -52,6 +54,8 @@ from fire_parser import (
     infer_payer_tin_type,
     mask_tin,
     parse_fire_text,
+    redact_tins_in_text,
+    select_iris_extra_headers,
     validate_tin,
 )
 
@@ -69,12 +73,16 @@ _TIN_LABEL_TO_CODE: dict[str, str] = {
 
 
 class IrisExchangeError(ValueError):
-    """Raised when an IRIS CSV or XML payload cannot be converted to valid IRS FIRE."""
+    """Raised when an IRIS CSV or XML payload cannot be converted to valid IRS FIRE.
+
+    Automatically redacts any raw SSN/EIN/TIN values from diagnostic error messages.
+    """
 
     def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
+        safe_message = redact_tins_in_text(message)
+        super().__init__(safe_message)
         self.code = code
-        self.message = message
+        self.message = safe_message
 
 
 _UNICODE_ASCII_MAP = str.maketrans(
@@ -106,11 +114,21 @@ def normalize_fire_ascii(text: str) -> str:
     return decomposed.encode("ascii", "ignore").decode("ascii")
 
 
-def _format_fire_amount(val: int, width: int) -> str:
-    """Format an integer cent amount for fixed-width Pub. 1220 slots (leftmost '-' if negative)."""
+def _format_fire_amount(val: int, width: int, *, field_label: str = "amount") -> str:
+    """Format an integer cent amount for fixed-width Pub. 1220 slots (leftmost '-' if negative).
+
+    Raises IrisExchangeError on overflow instead of silently right-truncating digits.
+    """
     if val < 0:
-        return "-" + str(abs(val)).rjust(width - 1, "0")
-    return str(val).rjust(width, "0")
+        formatted = "-" + str(abs(val)).rjust(width - 1, "0")
+    else:
+        formatted = str(val).rjust(width, "0")
+    if len(formatted) > width:
+        raise IrisExchangeError(
+            "amount_overflow",
+            f"{field_label} cent amount ({val}) exceeds Pub. 1220 {width}-byte fixed-width capacity.",
+        )
+    return formatted
 
 
 def _dollars_to_cents(raw: str, *, field_label: str = "amount", allow_negative: bool = False) -> int:
@@ -136,9 +154,10 @@ def _normalize_tin_digits(raw: str, *, field_label: str) -> str:
         )
     digits = cleaned.replace("-", "").replace(" ", "")
     if not digits or len(digits) != 9 or not digits.isdigit():
+        shown = mask_tin(cleaned) if cleaned else "<blank>"
         raise IrisExchangeError(
             "invalid_tin",
-            f"{field_label} must be 9 numeric digits (got {cleaned!r}).",
+            f"{field_label} must be 9 numeric digits (got {shown!r}, length {len(digits)}).",
         )
     return digits
 
@@ -163,10 +182,12 @@ def _xml_attr(val: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# FIRE -> IRS Pub. 5718 IRIS XML Renderer
+# FIRE -> VergeDocs IRIS Exchange XML Renderer (Pub. 5718-aligned structure)
+# Note: Structured local exchange XML — NOT an IRS A2A XSD-validated envelope.
 # ---------------------------------------------------------------------------
 
 IRS_IR_NAMESPACE = "urn:us:gov:treasury:irs:ir"
+VERGEDOCS_XML_SCHEMA_PROFILE = "vergedocs-iris-exchange-v1"
 
 
 def render_iris_xml(
@@ -175,8 +196,16 @@ def render_iris_xml(
     max_payees: int | None = None,
     mask_tins: bool = False,
 ) -> tuple[str, int]:
-    """Render parsed IRS Pub. 1220 FIRE records into IRS Pub. 5718 IRIS XML."""
-    lines: list[str] = ['<?xml version="1.0" encoding="UTF-8"?>']
+    """Render parsed IRS Pub. 1220 FIRE records into structured VergeDocs IRIS Exchange XML.
+
+    Uses Pub. 5718-aligned element naming for local interchange and round-trip FIRE
+    reconstruction; explicitly marks `schemaProfile="vergedocs-iris-exchange-v1"` and
+    `a2aXsdValidated="false"` rather than claiming official IRS A2A XSD validation.
+    """
+    lines: list[str] = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        "<!-- VergeDocs IRIS Exchange XML (Pub. 5718-aligned exchange structure; not IRS A2A XSD-validated) -->",
+    ]
     tx = result.transmitter
     tax_year = tx.payment_year if tx else (result.payer_groups[0].payer.payment_year if result.payer_groups else "2026")
     t_tin = (
@@ -188,7 +217,8 @@ def render_iris_xml(
 
     lines.append(
         f"<IRTransmission xmlns={_xml_quoteattr(IRS_IR_NAMESPACE)} "
-        f'schemaVersion="1.0" taxYear={_xml_attr(tax_year)} testFile={_xml_attr(t_test)}>'
+        f'schemaVersion="1.0" schemaProfile={_xml_attr(VERGEDOCS_XML_SCHEMA_PROFILE)} '
+        f'a2aXsdValidated="false" taxYear={_xml_attr(tax_year)} testFile={_xml_attr(t_test)}>'
     )
     lines.append("  <IRTransmissionManifest>")
     lines.append(f"    <TaxYr>{_xml_escape(tax_year)}</TaxYr>")
@@ -226,12 +256,16 @@ def render_iris_xml(
         lines.append(f"      <NameControl>{_xml_escape(payer.payer_name_control)}</NameControl>")
         if payer_fields["business_name_1"]:
             lines.append(f"      <BusinessNameLine1Txt>{_xml_escape(payer_fields['business_name_1'])}</BusinessNameLine1Txt>")
+        if payer_fields["business_name_2"]:
+            lines.append(f"      <BusinessNameLine2Txt>{_xml_escape(payer_fields['business_name_2'])}</BusinessNameLine2Txt>")
         if payer_fields["first_name"]:
             lines.append(f"      <PersonFirstNm>{_xml_escape(payer_fields['first_name'])}</PersonFirstNm>")
+        if payer_fields["middle_name"]:
+            lines.append(f"      <PersonMiddleNm>{_xml_escape(payer_fields['middle_name'])}</PersonMiddleNm>")
         if payer_fields["last_name"]:
             lines.append(f"      <PersonLastNm>{_xml_escape(payer_fields['last_name'])}</PersonLastNm>")
-        if payer.payer_name_2:
-            lines.append(f"      <BusinessNameLine2Txt>{_xml_escape(payer.payer_name_2)}</BusinessNameLine2Txt>")
+        if payer_fields["suffix"]:
+            lines.append(f"      <SuffixNm>{_xml_escape(payer_fields['suffix'])}</SuffixNm>")
         lines.append(f"      <Address>{_xml_escape(payer.payer_address)}</Address>")
         lines.append(f"      <City>{_xml_escape(payer.payer_city)}</City>")
         lines.append(f"      <State>{_xml_escape(payer.payer_state)}</State>")
@@ -255,6 +289,10 @@ def render_iris_xml(
                 lines.append(
                     f"          <BusinessNameLine1Txt>{_xml_escape(rec_fields['business_name_1'])}</BusinessNameLine1Txt>"
                 )
+            if rec_fields["business_name_2"]:
+                lines.append(
+                    f"          <BusinessNameLine2Txt>{_xml_escape(rec_fields['business_name_2'])}</BusinessNameLine2Txt>"
+                )
             if rec_fields["first_name"]:
                 lines.append(f"          <PersonFirstNm>{_xml_escape(rec_fields['first_name'])}</PersonFirstNm>")
             if rec_fields["middle_name"]:
@@ -263,10 +301,6 @@ def render_iris_xml(
                 lines.append(f"          <PersonLastNm>{_xml_escape(rec_fields['last_name'])}</PersonLastNm>")
             if rec_fields["suffix"]:
                 lines.append(f"          <SuffixNm>{_xml_escape(rec_fields['suffix'])}</SuffixNm>")
-            if payee.payee_name_2:
-                lines.append(
-                    f"          <BusinessNameLine2Txt>{_xml_escape(payee.payee_name_2)}</BusinessNameLine2Txt>"
-                )
             if payee.foreign_country_indicator:
                 lines.append(
                     f"          <ForeignCountryInd>{_xml_escape(payee.foreign_country_indicator)}</ForeignCountryInd>"
@@ -311,7 +345,20 @@ def render_iris_xml(
                         f"          <TotalDistributionInd>{_xml_escape(payee.total_distribution_indicator)}</TotalDistributionInd>"
                     )
                 lines.append("        </Form1099RDetail>")
-            elif payee.direct_sales_indicator or payee.second_tin_notice or payee.fatca_indicator:
+            if payer.form_type == "1099-K" and (
+                payee.filer_type_indicator or payee.payment_type_indicator
+            ):
+                lines.append("        <Form1099KDetail>")
+                if payee.filer_type_indicator:
+                    lines.append(
+                        f"          <FilerTypeInd>{_xml_escape(payee.filer_type_indicator)}</FilerTypeInd>"
+                    )
+                if payee.payment_type_indicator:
+                    lines.append(
+                        f"          <PaymentTypeInd>{_xml_escape(payee.payment_type_indicator)}</PaymentTypeInd>"
+                    )
+                lines.append("        </Form1099KDetail>")
+            if payee.direct_sales_indicator or payee.second_tin_notice or payee.fatca_indicator:
                 lines.append("        <Indicators>")
                 if payee.direct_sales_indicator:
                     lines.append(
@@ -465,7 +512,12 @@ def _build_fire_records_from_groups(
                 c_totals[code] += val
                 if val != 0 or code in used_codes_ordered:
                     start = 55 + idx * 12
-                    _put(b_buf, start, start + 11, _format_fire_amount(val, 12))
+                    _put(
+                        b_buf,
+                        start,
+                        start + 11,
+                        _format_fire_amount(val, 12, field_label=f"B-record Payment Amount {code}"),
+                    )
             if p.get("foreign_country_indicator"):
                 _put(b_buf, 287, 287, p["foreign_country_indicator"])
             _put(b_buf, 288, 327, p["payee_name"].upper())
@@ -486,15 +538,31 @@ def _build_fire_records_from_groups(
                     _put(b_buf, 548, 548, p["ira_sep_simple_indicator"])
                 if p.get("total_distribution_indicator"):
                     _put(b_buf, 549, 549, p["total_distribution_indicator"])
+            elif form_type == "1099-K":
+                if p.get("filer_type_indicator"):
+                    _put(b_buf, 547, 547, p["filer_type_indicator"])
+                if p.get("payment_type_indicator"):
+                    _put(b_buf, 548, 548, p["payment_type_indicator"])
             else:
-                if p.get("direct_sales"):
+                if form_type in {"1099-NEC", "1099-MISC"} and p.get("direct_sales"):
                     _put(b_buf, 547, 547, p["direct_sales"])
-                if p.get("fatca"):
-                    _put(b_buf, 548, 548, p["fatca"])
+                fatca_pos = FORM_FATCA_POSITION.get(form_type)
+                if fatca_pos is not None and p.get("fatca"):
+                    _put(b_buf, fatca_pos, fatca_pos, p["fatca"])
             if p.get("state_tax_cents"):
-                _put(b_buf, 723, 734, str(p["state_tax_cents"]), right=True, fill="0")
+                _put(
+                    b_buf,
+                    723,
+                    734,
+                    _format_fire_amount(p["state_tax_cents"], 12, field_label="B-record State Tax Withheld"),
+                )
             if p.get("local_tax_cents"):
-                _put(b_buf, 735, 746, str(p["local_tax_cents"]), right=True, fill="0")
+                _put(
+                    b_buf,
+                    735,
+                    746,
+                    _format_fire_amount(p["local_tax_cents"], 12, field_label="B-record Local Tax Withheld"),
+                )
             if p.get("combined_fed_state_code"):
                 _put(b_buf, 747, 748, p["combined_fed_state_code"])
                 cfs_buckets.setdefault(p["combined_fed_state_code"], []).append(p)
@@ -509,7 +577,12 @@ def _build_fire_records_from_groups(
             tot = c_totals.get(code, 0)
             if tot != 0 or code in used_codes_ordered:
                 start = 16 + idx * 18
-                _put(c_buf, start, start + 17, _format_fire_amount(tot, 18))
+                _put(
+                    c_buf,
+                    start,
+                    start + 17,
+                    _format_fire_amount(tot, 18, field_label=f"C-record Control Total {code}"),
+                )
         _put(c_buf, 500, 507, str(seq), right=True, fill="0")
         records.append("".join(c_buf))
         seq += 1
@@ -524,14 +597,29 @@ def _build_fire_records_from_groups(
                 k_tot = sum(sp["amounts_cents"].get(code, 0) for sp in st_payees)
                 if k_tot != 0 or code in used_codes_ordered:
                     start = 16 + idx * 18
-                    _put(k_buf, start, start + 17, _format_fire_amount(k_tot, 18))
+                    _put(
+                        k_buf,
+                        start,
+                        start + 17,
+                        _format_fire_amount(k_tot, 18, field_label=f"K-record Control Total {code}"),
+                    )
             _put(k_buf, 500, 507, str(seq), right=True, fill="0")
             st_tax = sum(sp.get("state_tax_cents", 0) for sp in st_payees)
             loc_tax = sum(sp.get("local_tax_cents", 0) for sp in st_payees)
             if st_tax:
-                _put(k_buf, 707, 724, str(st_tax), right=True, fill="0")
+                _put(
+                    k_buf,
+                    707,
+                    724,
+                    _format_fire_amount(st_tax, 18, field_label="K-record State Tax Withheld"),
+                )
             if loc_tax:
-                _put(k_buf, 725, 742, str(loc_tax), right=True, fill="0")
+                _put(
+                    k_buf,
+                    725,
+                    742,
+                    _format_fire_amount(loc_tax, 18, field_label="K-record Local Tax Withheld"),
+                )
             _put(k_buf, 747, 748, cfs_code)
             records.append("".join(k_buf))
             seq += 1
@@ -579,11 +667,15 @@ def _extract_csv_payer_name(row: dict[str, Any]) -> tuple[str, str]:
     biz2 = (row.get("Payer Business or Entity Name Line 2") or row.get("Payer Name Line 2") or "").strip()
     if biz1:
         return biz1, biz2
-    first = (row.get("Payer First Name") or "").strip()
-    last = (row.get("Payer Last Name") or "").strip()
-    person = " ".join(p for p in (first, last) if p).strip()
+    parts = [
+        (row.get("Payer First Name") or "").strip(),
+        (row.get("Payer Middle Name") or "").strip(),
+        (row.get("Payer Last Name") or "").strip(),
+        (row.get("Payer Suffix") or "").strip(),
+    ]
+    person = " ".join(p for p in parts if p).strip()
     if person:
-        return person, biz2
+        return person, ""
     return (row.get("Payer Name") or "").strip(), biz2
 
 
@@ -600,7 +692,7 @@ def _extract_csv_recipient_name(row: dict[str, Any]) -> tuple[str, str]:
     ]
     person = " ".join(p for p in parts if p).strip()
     if person:
-        return person, biz2
+        return person, ""
     return (row.get("Recipient Name") or "").strip(), biz2
 
 
@@ -676,15 +768,16 @@ def iris_csv_to_fire(
             box_map_cache[form_type] = _resolve_csv_box_mapping(form_type, headers)
         box_map = box_map_cache[form_type]
 
-        allow_neg = form_type == "1099-B"
         amounts_cents: dict[str, int] = {}
         for col_name, amt_code in box_map.items():
             raw_val = row.get(col_name, "")
             if raw_val and raw_val.strip():
+                # 1099-B permits negative losses on non-withholding slots only (NEVER Code '4').
+                allow_neg_slot = form_type == "1099-B" and amt_code != "4"
                 amounts_cents[amt_code] = _dollars_to_cents(
                     raw_val,
                     field_label=f"Row {idx} {col_name}",
-                    allow_negative=allow_neg,
+                    allow_negative=allow_neg_slot,
                 )
 
         gkey = (tax_year, form_type, payer_tin)
@@ -705,6 +798,8 @@ def iris_csv_to_fire(
 
         corr_raw = (row.get("Corrected") or row.get("Corrected Return Indicator") or "").strip().upper()
         corr_char = "G" if corr_raw in {"Y", "YES", "G", "C", "1", "X", "TRUE"} else " "
+        foreign_raw = (row.get("Foreign Country Indicator") or "").strip().upper()
+        foreign_ind = "1" if foreign_raw in {"1", "Y", "YES", "TRUE", "X"} else ""
         grouped[gkey]["payees"].append(
             {
                 "tax_year": tax_year,
@@ -713,6 +808,7 @@ def iris_csv_to_fire(
                 "tin_type": tin_type_code,
                 "payee_tin": payee_tin,
                 "account_number": (row.get("Account Number") or "").strip(),
+                "foreign_country_indicator": foreign_ind,
                 "payee_name": payee_name,
                 "payee_name_2": payee_name_2,
                 "payee_address": (row.get("Recipient Address") or "").strip(),
@@ -727,6 +823,8 @@ def iris_csv_to_fire(
                 "taxable_amount_not_determined": "1" if (row.get("Box 2b Taxable Amount Not Determined") or "").strip().upper() in {"Y", "YES", "1", "X", "TRUE"} else "",
                 "ira_sep_simple_indicator": "1" if (row.get("Box 7 IRA/SEP/SIMPLE") or "").strip().upper() in {"Y", "YES", "1", "X", "TRUE"} else "",
                 "total_distribution_indicator": "1" if (row.get("Box 2b Total Distribution") or "").strip().upper() in {"Y", "YES", "1", "X", "TRUE"} else "",
+                "filer_type_indicator": (row.get("Filer Type Indicator") or row.get("Type of Filer Indicator") or "").strip(),
+                "payment_type_indicator": (row.get("Payment Type Indicator") or row.get("Type of Payment Indicator") or "").strip(),
                 "state_tax_cents": _dollars_to_cents(row.get("State Income Tax Withheld", ""), field_label=f"Row {idx} State Tax"),
                 "local_tax_cents": _dollars_to_cents(row.get("Local Income Tax Withheld", ""), field_label=f"Row {idx} Local Tax"),
                 "combined_fed_state_code": (row.get("Combined Fed State Code") or "").strip(),
@@ -888,7 +986,6 @@ def iris_xml_to_fire(
         if returns_el is None:
             raise IrisExchangeError("missing_returns", "IRSubmission missing <Returns> element.")
 
-        allow_neg = form_type == "1099-B"
         payees: list[dict[str, Any]] = []
         for ret_el in returns_el:
             rec_el = _xml_first_elem(ret_el, "RecipientDetail", "Recipient")
@@ -910,13 +1007,16 @@ def iris_xml_to_fire(
                 for amt_el in amts_el:
                     code = (amt_el.attrib.get("code") or "").strip().upper()
                     if code in B_AMOUNT_CODES and (amt_el.text or "").strip():
+                        # 1099-B permits negative losses on non-withholding slots only (NEVER Code '4').
+                        allow_neg_slot = form_type == "1099-B" and code != "4"
                         amounts_cents[code] = _dollars_to_cents(
                             amt_el.text or "",
                             field_label=f"Amount code {code}",
-                            allow_negative=allow_neg,
+                            allow_negative=allow_neg_slot,
                         )
 
             r_el = _xml_child_elem(ret_el, "Form1099RDetail")
+            k_el = _xml_child_elem(ret_el, "Form1099KDetail")
             ind_el = _xml_child_elem(ret_el, "Indicators")
             st_el = _xml_child_elem(ret_el, "StateLocal")
             cfs_code = _xml_child_text(st_el, "CombinedFedStateCode") if st_el is not None else ""
@@ -944,6 +1044,8 @@ def iris_xml_to_fire(
                     "taxable_amount_not_determined": _xml_child_text(r_el, "TaxableAmountNotDetermined") if r_el is not None else "",
                     "ira_sep_simple_indicator": _xml_child_text(r_el, "IRASEPSIMPLEInd") if r_el is not None else "",
                     "total_distribution_indicator": _xml_child_text(r_el, "TotalDistributionInd") if r_el is not None else "",
+                    "filer_type_indicator": _xml_child_text(k_el, "FilerTypeInd") if k_el is not None else "",
+                    "payment_type_indicator": _xml_child_text(k_el, "PaymentTypeInd") if k_el is not None else "",
                     "direct_sales": _xml_child_text(ind_el, "DirectSalesInd") if ind_el is not None else "",
                     "second_tin_notice": _xml_child_text(ind_el, "SecondTINNotice") if ind_el is not None else "",
                     "fatca": _xml_child_text(ind_el, "FATCAInd") if ind_el is not None else "",
@@ -1039,8 +1141,7 @@ def _render_single_form_batch_csv(
     else:
         box_columns = [("1", "Payment Amount Code 1"), ("4", "Payment Amount Code 4")]
 
-    is_1099r = form_type == "1099-R"
-    extra_headers = IRIS_CSV_EXTRA_HEADERS_1099R if is_1099r else IRIS_CSV_EXTRA_HEADERS_DEFAULT
+    extra_headers = select_iris_extra_headers({form_type})
     headers = list(IRIS_CSV_BASE_HEADERS) + [hdr for _code, hdr in box_columns] + list(extra_headers)
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
@@ -1054,7 +1155,7 @@ def _render_single_form_batch_csv(
             box_columns,
             mask_tins=mask_tins,
             default_tax_year=default_tax_year,
-            include_1099r_cols=is_1099r,
+            extra_headers=extra_headers,
         )
         batch_box_cents += row_cents
         writer.writerow(row)

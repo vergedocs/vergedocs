@@ -14,7 +14,9 @@ Copyright (c) 2026 VergeDocs. All rights reserved.
 
 from __future__ import annotations
 
+import hmac
 import json
+import secrets
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -60,6 +62,7 @@ DASHBOARD_HTML = f"""<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="vergedocs-csrf" content="__VERGEDOCS_CSRF_TOKEN__" />
 <title>VergeDocs Scan Relay — Local Admin</title>
 <style>
   :root {{
@@ -418,16 +421,16 @@ DASHBOARD_HTML = f"""<!doctype html>
 <main class="container">
   <div class="banner" id="license-banner">
     <div class="banner-text" id="license-banner-text">Loading license status...</div>
-    <button class="btn btn-emerald" type="button" onclick="selectTab('license')">Manage License</button>
+    <button class="btn btn-emerald" id="btn-manage-license" type="button">Manage License</button>
   </div>
 
   <nav class="tabs" role="tablist">
-    <button class="tab-btn active" data-tab="overview" onclick="selectTab('overview')">Overview</button>
-    <button class="tab-btn" data-tab="copiers" onclick="selectTab('copiers')">Copier Allowlist</button>
-    <button class="tab-btn" data-tab="templates" onclick="selectTab('templates')">Copier Templates</button>
-    <button class="tab-btn" data-tab="dlq" onclick="selectTab('dlq')">Dead-Letter Queue</button>
-    <button class="tab-btn" data-tab="entra" onclick="selectTab('entra')">Microsoft 365 Entra</button>
-    <button class="tab-btn" data-tab="license" onclick="selectTab('license')">Offline License</button>
+    <button class="tab-btn active" data-tab="overview" type="button">Overview</button>
+    <button class="tab-btn" data-tab="copiers" type="button">Copier Allowlist</button>
+    <button class="tab-btn" data-tab="templates" type="button">Copier Templates</button>
+    <button class="tab-btn" data-tab="dlq" type="button">Dead-Letter Queue</button>
+    <button class="tab-btn" data-tab="entra" type="button">Microsoft 365 Entra</button>
+    <button class="tab-btn" data-tab="license" type="button">Offline License</button>
   </nav>
 
   <section id="panel-overview" class="panel active">
@@ -450,7 +453,7 @@ DASHBOARD_HTML = f"""<!doctype html>
       <div class="card">
         <div class="kpi-label">Relay Uptime</div>
         <div class="kpi-value" id="kpi-uptime">0s</div>
-        <div class="kpi-meta">Zero disk retention &bull; Zero PII</div>
+        <div class="kpi-meta">Memory-only default &bull; Zero PII</div>
       </div>
     </div>
 
@@ -464,8 +467,8 @@ DASHBOARD_HTML = f"""<!doctype html>
         </div>
       </div>
       <div class="actions">
-        <button class="btn btn-primary" type="button" onclick="sendTestScan()">Send Test Scan</button>
-        <button class="btn btn-secondary" type="button" onclick="testGraphToken('test-scan-msg')">Verify OAuth Token</button>
+        <button class="btn btn-primary" id="btn-send-test-scan" type="button">Send Test Scan</button>
+        <button class="btn btn-secondary" id="btn-verify-oauth-overview" type="button">Verify OAuth Token</button>
       </div>
       <div id="test-scan-msg" class="status-msg"></div>
     </div>
@@ -510,7 +513,7 @@ DASHBOARD_HTML = f"""<!doctype html>
         </div>
       </div>
       <div class="actions">
-        <button class="btn btn-primary" type="button" onclick="saveAllowlist()">Save Copier Settings</button>
+        <button class="btn btn-primary" id="btn-save-allowlist" type="button">Save Copier Settings</button>
       </div>
       <div id="allowlist-msg" class="status-msg"></div>
     </div>
@@ -523,7 +526,7 @@ DASHBOARD_HTML = f"""<!doctype html>
       <div class="row">
         <div>
           <label for="tpl-vendor">Copier / MFP Brand</label>
-          <select id="tpl-vendor" onchange="loadCopierTemplate()" style="width:100%;padding:9px 12px;border:1px solid var(--silver);border-radius:7px;background:var(--mineral);font-size:13.5px;">
+          <select id="tpl-vendor" style="width:100%;padding:9px 12px;border:1px solid var(--silver);border-radius:7px;background:var(--mineral);font-size:13.5px;">
             <option value="ricoh">Ricoh (Web Image Monitor)</option>
             <option value="canon">Canon (imageRUNNER Remote UI)</option>
             <option value="brother">Brother (Web Based Management)</option>
@@ -539,7 +542,7 @@ DASHBOARD_HTML = f"""<!doctype html>
         </div>
       </div>
       <div class="actions">
-        <button class="btn btn-primary" type="button" onclick="loadCopierTemplate()">Generate Template</button>
+        <button class="btn btn-primary" id="btn-load-template" type="button">Generate Template</button>
       </div>
       <pre id="tpl-output" style="margin-top:14px;background:var(--pine);color:var(--mineral);padding:14px;border-radius:8px;font-size:12px;overflow-x:auto;white-space:pre-wrap;">Select a copier brand and click Generate Template.</pre>
     </div>
@@ -550,8 +553,9 @@ DASHBOARD_HTML = f"""<!doctype html>
       <h2>Persistent Dead-Letter Queue (DLQ)</h2>
       <p class="desc">Failed Microsoft Graph deliveries queued for manual or API retry. Zero-PII inspection: only copier IP, timestamps, counts, and error codes are displayed.</p>
       <div class="actions" style="margin-bottom:14px;">
-        <button class="btn btn-primary" type="button" onclick="retryAllDlq()">Retry All Pending</button>
-        <button class="btn btn-secondary" type="button" onclick="refreshDlq()">Refresh Queue</button>
+        <button class="btn btn-primary" id="btn-retry-all-dlq" type="button">Retry All Pending</button>
+        <button class="btn btn-secondary" id="btn-refresh-dlq" type="button">Refresh Queue</button>
+        <button class="btn btn-secondary" id="btn-purge-dlq" type="button">Purge Delivered</button>
       </div>
       <div id="dlq-msg" class="status-msg"></div>
       <table>
@@ -604,8 +608,8 @@ DASHBOARD_HTML = f"""<!doctype html>
         Save relayed scans in the mailbox's Sent Items folder
       </label>
       <div class="actions">
-        <button class="btn btn-primary" type="button" onclick="saveGraphConfig()">Save Entra Settings</button>
-        <button class="btn btn-secondary" type="button" onclick="testGraphToken('entra-msg')">Test Graph Token</button>
+        <button class="btn btn-primary" id="btn-save-graph" type="button">Save Entra Settings</button>
+        <button class="btn btn-secondary" id="btn-test-graph-entra" type="button">Test Graph Token</button>
       </div>
       <div id="entra-msg" class="status-msg"></div>
     </div>
@@ -631,7 +635,7 @@ DASHBOARD_HTML = f"""<!doctype html>
         <textarea id="license-key-input" placeholder="vd_relay_v1...."></textarea>
       </div>
       <div class="actions">
-        <button class="btn btn-primary" type="button" onclick="activateLicense()">Activate Offline License</button>
+        <button class="btn btn-primary" id="btn-activate-license" type="button">Activate Offline License</button>
         <a class="btn btn-secondary" href="{PURCHASE_URL}" target="_blank" rel="noopener">Get License Key</a>
       </div>
       <div id="license-msg" class="status-msg"></div>
@@ -644,8 +648,18 @@ DASHBOARD_HTML = f"""<!doctype html>
   <span><a href="{PURCHASE_URL}" target="_blank" rel="noopener">{PURCHASE_URL}</a> &bull; <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a></span>
 </footer>
 
-<script>
+<script nonce="__VERGEDOCS_CSP_NONCE__">
 let initialLoaded = false;
+const CSRF_TOKEN = (document.querySelector('meta[name="vergedocs-csrf"]') || {{}}).content || '';
+
+function esc(val) {{
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}}
 
 function selectTab(name) {{
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
@@ -667,8 +681,9 @@ function formatUptime(sec) {{
 }}
 
 function badgeClass(status) {{
-  if (status === 'delivered') return 'badge badge-ok';
-  if (status.startsWith('rejected')) return 'badge badge-warn';
+  const s = String(status || '');
+  if (s === 'delivered') return 'badge badge-ok';
+  if (s.startsWith('rejected')) return 'badge badge-warn';
   return 'badge badge-err';
 }}
 
@@ -683,7 +698,8 @@ async function refreshStatus() {{
 
     document.getElementById('pill-smtp').textContent = 'SMTP ' + smtp.host + ':' + smtp.port;
     document.getElementById('pill-tier').textContent = lic.tier_label;
-    document.getElementById('license-banner-text').innerHTML = '<strong>' + lic.tier_label + ':</strong> ' + lic.banner;
+    document.getElementById('license-banner-text').innerHTML =
+      '<strong>' + esc(lic.tier_label) + ':</strong> ' + esc(lic.banner);
 
     document.getElementById('kpi-delivered').textContent = s.total_delivered;
     document.getElementById('kpi-attachments').textContent = s.total_attachments + ' attachments (' + Math.round(s.total_bytes_relayed / 1024) + ' KB)';
@@ -702,12 +718,12 @@ async function refreshStatus() {{
     }} else {{
       tbody.innerHTML = s.recent_events.map(ev =>
         '<tr>' +
-        '<td>' + ev.timestamp_utc + '</td>' +
-        '<td><code>' + ev.copier_ip + '</code></td>' +
-        '<td>' + ev.attachment_count + '</td>' +
-        '<td>' + ev.payload_kb + '</td>' +
-        '<td><span class="' + badgeClass(ev.status) + '">' + ev.status + '</span></td>' +
-        '<td>' + ev.detail + '</td>' +
+        '<td>' + esc(ev.timestamp_utc) + '</td>' +
+        '<td><code>' + esc(ev.copier_ip) + '</code></td>' +
+        '<td>' + esc(ev.attachment_count) + '</td>' +
+        '<td>' + esc(ev.payload_kb) + '</td>' +
+        '<td><span class="' + badgeClass(ev.status) + '">' + esc(ev.status) + '</span></td>' +
+        '<td>' + esc(ev.detail) + '</td>' +
         '</tr>'
       ).join('');
     }}
@@ -736,7 +752,10 @@ async function refreshStatus() {{
 async function postJson(url, payload) {{
   const res = await fetch(url, {{
     method: 'POST',
-    headers: {{ 'Content-Type': 'application/json' }},
+    headers: {{
+      'Content-Type': 'application/json',
+      'X-VergeDocs-CSRF': CSRF_TOKEN
+    }},
     body: JSON.stringify(payload)
   }});
   const data = await res.json();
@@ -809,13 +828,13 @@ async function refreshDlq() {{
   }}
   tbody.innerHTML = data.entries.map(item =>
     '<tr>' +
-    '<td><code>' + item.id + '</code></td>' +
-    '<td><code>' + item.copier_ip + '</code></td>' +
-    '<td>' + item.attempts + '</td>' +
-    '<td>' + item.payload_kb + '</td>' +
-    '<td><span class="badge badge-warn">' + item.status + '</span></td>' +
-    '<td>' + item.error + '</td>' +
-    '<td><button class="btn btn-secondary" type="button" onclick="retryDlqId(\\'' + item.id + '\\')">Retry</button></td>' +
+    '<td><code>' + esc(item.id) + '</code></td>' +
+    '<td><code>' + esc(item.copier_ip) + '</code></td>' +
+    '<td>' + esc(item.attempts) + '</td>' +
+    '<td>' + esc(item.payload_kb) + '</td>' +
+    '<td><span class="badge badge-warn">' + esc(item.status) + '</span></td>' +
+    '<td>' + esc(item.error) + '</td>' +
+    '<td><button class="btn btn-secondary dlq-retry-btn" type="button" data-dlq-id="' + esc(item.id) + '">Retry</button></td>' +
     '</tr>'
   ).join('');
 }}
@@ -833,6 +852,34 @@ async function retryAllDlq() {{
   refreshDlq();
   refreshStatus();
 }}
+
+async function purgeDlq() {{
+  const r = await postJson('/api/dlq/purge', {{}});
+  showMsg('dlq-msg', !!r.data.ok, r.data.message || r.data.error || 'Purged delivered DLQ items.');
+  refreshDlq();
+  refreshStatus();
+}}
+
+document.getElementById('btn-manage-license').addEventListener('click', () => selectTab('license'));
+document.querySelectorAll('.tab-btn').forEach(btn => {{
+  btn.addEventListener('click', () => selectTab(btn.dataset.tab));
+}});
+document.getElementById('btn-send-test-scan').addEventListener('click', sendTestScan);
+document.getElementById('btn-verify-oauth-overview').addEventListener('click', () => testGraphToken('test-scan-msg'));
+document.getElementById('btn-save-allowlist').addEventListener('click', saveAllowlist);
+document.getElementById('tpl-vendor').addEventListener('change', loadCopierTemplate);
+document.getElementById('btn-load-template').addEventListener('click', loadCopierTemplate);
+document.getElementById('btn-retry-all-dlq').addEventListener('click', retryAllDlq);
+document.getElementById('btn-refresh-dlq').addEventListener('click', refreshDlq);
+document.getElementById('btn-purge-dlq').addEventListener('click', purgeDlq);
+document.getElementById('btn-save-graph').addEventListener('click', saveGraphConfig);
+document.getElementById('btn-test-graph-entra').addEventListener('click', () => testGraphToken('entra-msg'));
+document.getElementById('btn-activate-license').addEventListener('click', activateLicense);
+document.getElementById('dlq-tbody').addEventListener('click', (evt) => {{
+  const btn = evt.target.closest('.dlq-retry-btn');
+  if (!btn || !btn.dataset.dlqId) return;
+  retryDlqId(btn.dataset.dlqId);
+}});
 
 refreshStatus();
 refreshDlq();
@@ -866,6 +913,7 @@ class AdminServer:
             relay_server.dlq = self.dlq
         self._on_config_saved = on_config_saved
         self._on_license_updated = on_license_updated
+        self._csrf_token = secrets.token_urlsafe(32)
         self._httpd: Optional[ThreadingHTTPServer] = None
         self._thread: Optional[threading.Thread] = None
         self._bound_port = port
@@ -873,6 +921,27 @@ class AdminServer:
     @property
     def bound_port(self) -> int:
         return self._bound_port
+
+    @property
+    def csrf_token(self) -> str:
+        return self._csrf_token
+
+    def allowed_hosts(self) -> set[str]:
+        p = self._bound_port
+        hosts = {
+            f"127.0.0.1:{p}",
+            f"localhost:{p}",
+            f"[::1]:{p}",
+        }
+        if p == 80:
+            hosts.update({"127.0.0.1", "localhost", "[::1]"})
+        bind_h = (self.host or "").strip().lower()
+        if bind_h and bind_h not in {"0.0.0.0", "::", "127.0.0.1", "localhost", "::1"}:
+            hosts.add(f"{bind_h}:{p}")
+        return hosts
+
+    def allowed_origins(self) -> set[str]:
+        return {f"http://{h}" for h in self.allowed_hosts()}
 
     def build_status_payload(self) -> dict[str, Any]:
         smtp_cfg = self.relay_server.config
@@ -920,14 +989,53 @@ class AdminServer:
                 # Silence default stderr access logs to avoid leaking local URLs/metadata.
                 return
 
+            def _send_security_headers(self, *, csp_nonce: Optional[str] = None) -> None:
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                if csp_nonce:
+                    csp = (
+                        f"default-src 'self'; script-src 'nonce-{csp_nonce}'; "
+                        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+                        "form-action 'self'; object-src 'none'"
+                    )
+                else:
+                    csp = "default-src 'none'; frame-ancestors 'none'"
+                self.send_header("Content-Security-Policy", csp)
+
             def _send_json(self, status: int, payload: dict[str, Any]) -> None:
                 body = json.dumps(payload).encode("utf-8")
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
+                self._send_security_headers()
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+
+            def _validate_host_and_origin(self) -> bool:
+                raw_host = (self.headers.get("Host") or "").strip().lower()
+                if not raw_host or raw_host not in admin.allowed_hosts():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "Forbidden Host header."})
+                    return False
+                raw_origin = self.headers.get("Origin")
+                if raw_origin is not None:
+                    norm_origin = raw_origin.strip().lower()
+                    if norm_origin == "null" or norm_origin not in admin.allowed_origins():
+                        self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "Forbidden Origin header."})
+                        return False
+                return True
+
+            def _validate_csrf(self) -> bool:
+                supplied = (self.headers.get("X-VergeDocs-CSRF") or "").strip()
+                if not supplied or not hmac.compare_digest(supplied, admin.csrf_token):
+                    self._send_json(
+                        HTTPStatus.FORBIDDEN,
+                        {"ok": False, "error": "Missing or invalid X-VergeDocs-CSRF token."},
+                    )
+                    return False
+                return True
 
             def _read_json_body(self) -> Optional[dict[str, Any]]:
                 try:
@@ -950,14 +1058,23 @@ class AdminServer:
                 return parsed
 
             def do_GET(self) -> None:  # noqa: N802
+                if not self._validate_host_and_origin():
+                    return
                 parsed = urlparse(self.path)
                 path = parsed.path
                 query = parse_qs(parsed.query, keep_blank_values=False)
                 if path in ("/", "/index.html"):
-                    body = DASHBOARD_HTML.encode("utf-8")
+                    csp_nonce = secrets.token_urlsafe(16)
+                    rendered = (
+                        DASHBOARD_HTML
+                        .replace("__VERGEDOCS_CSRF_TOKEN__", admin.csrf_token)
+                        .replace("__VERGEDOCS_CSP_NONCE__", csp_nonce)
+                    )
+                    body = rendered.encode("utf-8")
                     self.send_response(HTTPStatus.OK)
                     self.send_header("Content-Type", "text/html; charset=utf-8")
                     self.send_header("Cache-Control", "no-store")
+                    self._send_security_headers(csp_nonce=csp_nonce)
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
                     self.wfile.write(body)
@@ -1018,6 +1135,10 @@ class AdminServer:
                 self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})
 
             def do_POST(self) -> None:  # noqa: N802
+                if not self._validate_host_and_origin():
+                    return
+                if not self._validate_csrf():
+                    return
                 path = self.path.split("?", 1)[0]
                 data = self._read_json_body()
                 if data is None:
@@ -1121,7 +1242,7 @@ class AdminServer:
                         )
                         return
 
-                    check = admin.relay_server.license_gate.check_and_record_scan("127.0.0.1")
+                    check = admin.relay_server.license_gate.check_and_record_scan("127.0.0.1", is_test_scan=True)
                     if not check.allowed:
                         admin.relay_server.stats.record_rejected_license("127.0.0.1", check.reason)
                         self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": check.reason})
@@ -1184,6 +1305,9 @@ class AdminServer:
                         if not res.get("found", True):
                             self._send_json(HTTPStatus.NOT_FOUND, res)
                             return
+                        if res.get("already_delivered"):
+                            self._send_json(HTTPStatus.CONFLICT, res)
+                            return
                         status_code = HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_GATEWAY
                         self._send_json(status_code, res)
                         return
@@ -1193,6 +1317,30 @@ class AdminServer:
                         stats=admin.relay_server.stats,
                     )
                     self._send_json(HTTPStatus.OK, res_all)
+                    return
+
+                if path == "/api/dlq/purge":
+                    include_all = bool(data.get("all", False))
+                    raw_hours = data.get("older_than_hours")
+                    older_than_hours: Optional[float] = None
+                    if raw_hours is not None:
+                        if isinstance(raw_hours, bool) or not isinstance(raw_hours, (int, float)) or raw_hours < 0:
+                            self._send_json(
+                                HTTPStatus.BAD_REQUEST,
+                                {"ok": False, "error": "older_than_hours must be a non-negative number."},
+                            )
+                            return
+                        older_than_hours = float(raw_hours)
+                    removed = admin.dlq.purge(include_all=include_all, older_than_hours=older_than_hours)
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "purged": removed,
+                            "summary": admin.dlq.summary(),
+                            "message": f"Purged {removed} DLQ item(s).",
+                        },
+                    )
                     return
 
                 self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})

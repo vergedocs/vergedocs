@@ -59,6 +59,14 @@ FORM_PRIMARY_WITHHOLDING_CODES: dict[str, tuple[str, str]] = {
     "1099-B": ("2", "4"),
 }
 
+# Exact IRS Pub. 1220 B-record 1-based FATCA Filing Requirement Indicator byte position per form
+FORM_FATCA_POSITION: dict[str, int] = {
+    "1099-MISC": 548,
+    "1099-DIV": 587,
+    "1099-INT": 600,
+    "1099-B": 619,
+}
+
 # IRS Pub. 1220 A-Record Type of Return codes (pos 26-27, stripped uppercase)
 RETURN_TYPE_MAP: dict[str, str] = {
     "NE": "1099-NEC",
@@ -106,11 +114,11 @@ FORM_BOX_DEFINITIONS: dict[str, dict[str, tuple[str, str]]] = {
         "5": ("Box 5 Fishing Boat Proceeds", "Box 5 (Fishing Boat Proceeds)"),
         "6": ("Box 6 Medical and Health Care Payments", "Box 6 (Medical/Health Payments)"),
         "8": ("Box 8 Substitute Payments in Lieu of Dividends or Interest", "Box 8 (Substitute Payments)"),
-        "9": ("Box 9 Crop Insurance Proceeds", "Box 9 (Crop Insurance)"),
-        "A": ("Box 10 Gross Proceeds Paid to an Attorney", "Box 10 (Attorney Proceeds)"),
+        "A": ("Box 9 Crop Insurance Proceeds", "Box 9 (Crop Insurance)"),
+        "B": ("Excess Golden Parachute Payments", "Excess Golden Parachute Payments"),
+        "C": ("Box 10 Gross Proceeds Paid to an Attorney", "Box 10 (Attorney Proceeds)"),
+        "D": ("Box 12 Section 409A Deferrals", "Box 12 (Section 409A Deferrals)"),
         "E": ("Box 11 Fish Purchased for Resale", "Box 11 (Fish Purchased for Resale)"),
-        "C": ("Box 12 Section 409A Deferrals", "Box 12 (Section 409A Deferrals)"),
-        "D": ("Box 14 Section 409A Income / Excess Golden Parachute", "Box 14 (Sec 409A Income / Golden Parachute)"),
         "G": ("Box 15 Nonqualified Deferred Compensation", "Box 15 (Nonqualified Deferred Comp)"),
     },
     "1099-INT": {
@@ -154,8 +162,9 @@ FORM_BOX_DEFINITIONS: dict[str, dict[str, tuple[str, str]]] = {
         "5": ("Box 5 Employee Contributions", "Box 5 (Employee Contributions)"),
         "6": ("Box 6 Net Unrealized Appreciation", "Box 6 (Net Unrealized Appreciation)"),
         "8": ("Box 8 Other", "Box 8 (Other)"),
-        "9": ("Box 9a Total Employee Contributions", "Box 9a (Total Employee Contributions)"),
-        "A": ("Box 10 Amount Allocable to IRR Within 5 Years", "Box 10 (Amount Allocable to IRR)"),
+        "9": ("Box 9b Total Employee Contributions", "Box 9b (Total Employee Contributions)"),
+        "A": ("Traditional IRA/SEP/SIMPLE or Roth Conversion", "Traditional IRA/SEP/SIMPLE or Roth Conversion"),
+        "B": ("Box 10 Amount Allocable to IRR Within 5 Years", "Box 10 (Amount Allocable to IRR)"),
     },
     "1099-K": {
         "1": ("Box 1a Gross Amount of Payment Card/Third Party Network Transactions", "Box 1a (Gross Payment Transactions)"),
@@ -179,11 +188,11 @@ FORM_BOX_DEFINITIONS: dict[str, dict[str, tuple[str, str]]] = {
         "3": ("Box 1e Cost or Other Basis", "Box 1e (Cost or Other Basis)"),
         "4": ("Box 4 Federal Income Tax Withheld", "Box 4 (Federal Tax Withheld)"),
         "5": ("Box 1g Wash Sale Loss Disallowed", "Box 1g (Wash Sale Loss Disallowed)"),
-        "7": ("Box 8 Profit or Loss Realized on Closed Contracts", "Box 8 (Closed Contracts Profit/Loss)"),
-        "8": ("Box 9 Unrealized Profit or Loss Prior Year", "Box 9 (Unrealized Prior Year)"),
-        "9": ("Box 10 Unrealized Profit or Loss Current Year", "Box 10 (Unrealized Current Year)"),
-        "A": ("Box 11 Aggregate Profit or Loss on Contracts", "Box 11 (Aggregate Profit/Loss)"),
-        "B": ("Box 13 Bartering", "Box 13 (Bartering)"),
+        "7": ("Box 13 Bartering", "Box 13 (Bartering)"),
+        "9": ("Box 8 Realized Profit/Loss on Closed Contracts", "Box 8 (Closed Contracts Profit/Loss)"),
+        "A": ("Box 9 Unrealized Profit/Loss Prior Year", "Box 9 (Unrealized Prior Year)"),
+        "B": ("Box 10 Unrealized Profit/Loss Current Year", "Box 10 (Unrealized Current Year)"),
+        "C": ("Box 11 Aggregate Profit/Loss on Contracts", "Box 11 (Aggregate Profit/Loss)"),
         "D": ("Box 1f Accrued Market Discount", "Box 1f (Accrued Market Discount)"),
     },
 }
@@ -216,12 +225,14 @@ def format_currency(cents: int) -> str:
 
 
 def mask_tin(tin: str, tin_type: str = "") -> str:
-    """Mask a TIN so only the last 4 digits remain visible."""
+    """Mask a TIN so only the last 4 digits remain visible (<=4-digit malformed TINs are masked completely)."""
     cleaned = tin.strip()
     if not cleaned:
         return ""
     digits_only = re.sub(r"\D", "", cleaned)
-    last4 = digits_only[-4:] if len(digits_only) >= 4 else cleaned[-4:]
+    if len(digits_only) <= 4:
+        return "***-**-****"
+    last4 = digits_only[-4:]
     if tin_type == "1":
         return f"**-***{last4}"
     if tin_type == "2":
@@ -232,35 +243,58 @@ def mask_tin(tin: str, tin_type: str = "") -> str:
 _RE_HYPHEN_SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-(\d{4})(?!\d)")
 _RE_HYPHEN_EIN = re.compile(r"(?<!\d)\d{2}-\d{3}(\d{4})(?!\d)")
 _RE_RAW_TIN_8_9 = re.compile(r"(?<!\d)(\d{4,5})(\d{4})(?!\d)")
+_RE_TIN_CONTEXT = re.compile(r"\b(?:tin|ssn|ein|itin)\b", re.IGNORECASE)
+_RE_NON_TIN_NUM_PREFIX = re.compile(r"(?:zip(?:\s+code)?|seq(?:uence)?(?:\s+number)?|phone|account(?:\s+number)?)\s*[:=#]?\s*['\"]?$", re.IGNORECASE)
 
 
 def redact_tins_in_text(
     text: str,
     known_tins: Iterable[tuple[str, str]] = (),
 ) -> str:
-    """Redact all raw 8/9-digit and hyphenated SSN/EIN/TIN values from diagnostic text."""
+    """Redact raw TIN/SSN/EIN values from diagnostic text without corrupting ZIP+4 or sequence numbers."""
     if not text:
         return text
     redacted = text
+    has_tin_context = bool(_RE_TIN_CONTEXT.search(redacted))
+
     # 1. Replace every known TIN from the parsed records first (exact, hyphenated, and stripped forms).
     for raw_tin, tin_type in known_tins:
         cleaned = (raw_tin or "").strip()
-        if len(cleaned) < 5:
+        if not cleaned:
             continue
-        masked = mask_tin(cleaned, tin_type)
-        redacted = redacted.replace(cleaned, masked)
         digits = re.sub(r"\D", "", cleaned)
+        masked = mask_tin(cleaned, tin_type)
+        if len(digits) <= 4:
+            # Redact short malformed TINs only inside TIN-related diagnostic messages in delimited tokens
+            # so we never corrupt line numbers or Pub. 1220 byte offsets like 'pos 12-20'.
+            if has_tin_context:
+                for delim_l, delim_r in (("'", "'"), ('"', '"'), ("(", ")")):
+                    redacted = redacted.replace(f"{delim_l}{cleaned}{delim_r}", f"{delim_l}{masked}{delim_r}")
+            continue
+
+        if has_tin_context:
+            redacted = redacted.replace(cleaned, masked)
         if len(digits) == 9:
-            redacted = redacted.replace(digits, masked)
             redacted = redacted.replace(f"{digits[:3]}-{digits[3:5]}-{digits[5:]}", mask_tin(digits, "2"))
             redacted = redacted.replace(f"{digits[:2]}-{digits[2:]}", mask_tin(digits, "1"))
-        elif len(digits) == 8:
+            if has_tin_context:
+                redacted = redacted.replace(digits, masked)
+        elif len(digits) == 8 and has_tin_context:
             redacted = redacted.replace(digits, masked)
 
-    # 2. Catch-all regexes for any remaining hyphenated or bare 8/9-digit TINs inside messages.
+    # 2. Catch-all regexes for hyphenated SSNs/EINs (always unambiguous).
     redacted = _RE_HYPHEN_SSN.sub(r"***-**-\1", redacted)
     redacted = _RE_HYPHEN_EIN.sub(r"**-***\1", redacted)
-    redacted = _RE_RAW_TIN_8_9.sub(lambda m: ("*" * len(m.group(1))) + m.group(2), redacted)
+
+    # 3. Bare 8/9-digit catch-all ONLY in TIN-related diagnostic messages, skipping ZIP+4 / sequence numbers.
+    if has_tin_context:
+        def _replace_raw_if_not_zip_or_seq(m: re.Match[str]) -> str:
+            prefix_window = redacted[max(0, m.start() - 28) : m.start()]
+            if _RE_NON_TIN_NUM_PREFIX.search(prefix_window):
+                return m.group(0)
+            return ("*" * len(m.group(1))) + m.group(2)
+
+        redacted = _RE_RAW_TIN_8_9.sub(_replace_raw_if_not_zip_or_seq, redacted)
     return redacted
 
 
@@ -329,15 +363,15 @@ def format_payer_iris_fields(payer: PayerRecord, *, mask_tins: bool = False) -> 
     tin_out = mask_tin(payer.payer_tin, tin_code) if mask_tins else payer.payer_tin
     if tin_type == "SSN":
         first, middle, last, suffix = split_person_name(payer.payer_name_1)
-        last_full = f"{last} {suffix}".strip() if suffix else last
-        first_full = f"{first} {middle}".strip() if middle else first
         return {
             "tin_type": "SSN",
             "tin": tin_out,
             "business_name_1": "",
-            "business_name_2": payer.payer_name_2,
-            "first_name": first_full,
-            "last_name": last_full,
+            "business_name_2": "",
+            "first_name": first,
+            "middle_name": middle,
+            "last_name": last,
+            "suffix": suffix,
         }
     return {
         "tin_type": "EIN",
@@ -345,7 +379,9 @@ def format_payer_iris_fields(payer: PayerRecord, *, mask_tins: bool = False) -> 
         "business_name_1": payer.payer_name_1,
         "business_name_2": payer.payer_name_2,
         "first_name": "",
+        "middle_name": "",
         "last_name": "",
+        "suffix": "",
     }
 
 
@@ -360,7 +396,7 @@ def format_recipient_iris_fields(payee: PayeeRecord, *, mask_tins: bool = False)
             "tin_type": tin_label,
             "tin": tin_out,
             "business_name_1": "",
-            "business_name_2": payee.payee_name_2,
+            "business_name_2": "",
             "first_name": first,
             "middle_name": middle,
             "last_name": last,
@@ -625,6 +661,8 @@ class PayeeRecord:
     taxable_amount_not_determined: str = ""
     ira_sep_simple_indicator: str = ""
     total_distribution_indicator: str = ""
+    filer_type_indicator: str = ""
+    payment_type_indicator: str = ""
 
 
 @dataclass
@@ -707,6 +745,7 @@ class FireParseResult:
     payer_tie_outs: list[dict[str, Any]]
     transmission_checks: dict[str, Any]
     tie_out_passed: bool
+    all_transmitter_tins: list[str] = field(default_factory=list)
 
     @property
     def all_payees(self) -> list[tuple[PayerRecord, PayeeRecord]]:
@@ -721,17 +760,27 @@ class FireParseResult:
         return sum(len(g.payees) for g in self.payer_groups)
 
     def collect_known_tins(self) -> list[tuple[str, str]]:
-        """Collect all (raw_tin, tin_type) pairs across T, A, and B records for redaction."""
+        """Collect all (raw_tin, tin_type) pairs across ALL T (including duplicates), A, and B records."""
         tins: list[tuple[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+
+        def _add(raw_tin: str, tin_type: str) -> None:
+            cleaned = (raw_tin or "").strip()
+            if cleaned and (cleaned, tin_type) not in seen:
+                seen.add((cleaned, tin_type))
+                tins.append((cleaned, tin_type))
+
+        for t_tin in self.all_transmitter_tins:
+            _add(t_tin, "1")
         if self.transmitter and self.transmitter.transmitter_tin.strip():
-            tins.append((self.transmitter.transmitter_tin.strip(), "1"))
+            _add(self.transmitter.transmitter_tin, "1")
         for grp in self.payer_groups:
             if grp.payer.payer_tin.strip():
                 p_type = "2" if infer_payer_tin_type(grp.payer) == "SSN" else "1"
-                tins.append((grp.payer.payer_tin.strip(), p_type))
+                _add(grp.payer.payer_tin, p_type)
             for payee in grp.payees:
                 if payee.payee_tin.strip():
-                    tins.append((payee.payee_tin.strip(), payee.tin_type))
+                    _add(payee.payee_tin, payee.tin_type)
         return tins
 
     def to_reconciliation_dict(
@@ -865,6 +914,7 @@ def parse_fire_text(
         )
 
     transmitter: TransmitterRecord | None = None
+    all_transmitter_tins: list[str] = []
     payer_groups: list[PayerGroup] = []
     current_group: PayerGroup | None = None
     end_record: EndRecord | None = None
@@ -926,6 +976,7 @@ def parse_fire_text(
             t_test_ind = _slice1(line, 28, 28).strip()
             t_tin = _slice1(line, 7, 15).strip()
             if t_tin:
+                all_transmitter_tins.append(t_tin)
                 enforce_strict_t = strict_tin if strict_tin is not None else (t_test_ind != "T")
                 t_ok, t_code, t_msg = validate_tin(t_tin, "1", strict=enforce_strict_t)
                 if not t_ok:
@@ -1085,20 +1136,22 @@ def parse_fire_text(
                     )
                 )
 
-            allow_neg_amounts = current_group.payer.form_type == "1099-B"
             amounts_cents: dict[str, int] = {}
             for idx, code in enumerate(B_AMOUNT_CODES):
                 start_pos = 55 + idx * 12
                 end_pos = start_pos + 11
                 raw_amt = _slice1(line, start_pos, end_pos)
                 if raw_amt.strip():
+                    # IRS Pub. 1220: signed negative losses are permitted on 1099-B non-withholding slots,
+                    # NEVER on Code '4' (Federal Income Tax Withheld).
+                    allow_neg_slot = current_group.payer.form_type == "1099-B" and code != "4"
                     amounts_cents[code] = _parse_int_field(
                         raw_amt,
                         line_number=line_no,
                         record_type="B",
                         field_name=f"Payment Amount {code}",
                         errors=errors,
-                        allow_negative=allow_neg_amounts,
+                        allow_negative=allow_neg_slot,
                         byte_start=start_pos,
                         byte_end=end_pos,
                     )
@@ -1147,20 +1200,31 @@ def parse_fire_text(
                     )
                 )
 
-            if current_group.payer.form_type == "1099-R":
-                direct_sales_ind = ""
-                fatca_ind = ""
+            ft = current_group.payer.form_type
+            direct_sales_ind = ""
+            fatca_ind = ""
+            dist_code = ""
+            taxable_not_det = ""
+            ira_sep_simple = ""
+            total_dist = ""
+            filer_type_ind = ""
+            payment_type_ind = ""
+
+            if ft == "1099-R":
                 dist_code = _slice1(line, 545, 546).strip()
                 taxable_not_det = _slice1(line, 547, 547).strip()
                 ira_sep_simple = _slice1(line, 548, 548).strip()
                 total_dist = _slice1(line, 549, 549).strip()
+            elif ft == "1099-K":
+                # IRS Pub. 1220 1099-K: pos 547 = Type of Filer Indicator, pos 548 = Type of Payment Indicator
+                filer_type_ind = _slice1(line, 547, 547).strip()
+                payment_type_ind = _slice1(line, 548, 548).strip()
             else:
-                direct_sales_ind = _slice1(line, 547, 547).strip()
-                fatca_ind = _slice1(line, 548, 548).strip()
-                dist_code = ""
-                taxable_not_det = ""
-                ira_sep_simple = ""
-                total_dist = ""
+                if ft in {"1099-NEC", "1099-MISC"}:
+                    direct_sales_ind = _slice1(line, 547, 547).strip()
+                fatca_pos = FORM_FATCA_POSITION.get(ft)
+                if fatca_pos is not None:
+                    fatca_ind = _slice1(line, fatca_pos, fatca_pos).strip()
 
             payee = PayeeRecord(
                 line_number=line_no,
@@ -1192,6 +1256,8 @@ def parse_fire_text(
                 taxable_amount_not_determined=taxable_not_det,
                 ira_sep_simple_indicator=ira_sep_simple,
                 total_distribution_indicator=total_dist,
+                filer_type_indicator=filer_type_ind,
+                payment_type_indicator=payment_type_ind,
             )
             current_group.payees.append(payee)
 
@@ -1226,13 +1292,13 @@ def parse_fire_text(
                 byte_start=2,
                 byte_end=9,
             )
-            allow_neg_c = current_group.payer.form_type == "1099-B"
             c_totals: dict[str, int] = {}
             for idx, code in enumerate(C_CONTROL_CODES):
                 start_pos = 16 + idx * 18
                 end_pos = start_pos + 17
                 raw_tot = _slice1(line, start_pos, end_pos)
                 if raw_tot.strip():
+                    allow_neg_c = current_group.payer.form_type == "1099-B" and code != "4"
                     c_totals[code] = _parse_int_field(
                         raw_tot,
                         line_number=line_no,
@@ -1274,13 +1340,13 @@ def parse_fire_text(
                 byte_start=2,
                 byte_end=9,
             )
-            allow_neg_k = current_group.payer.form_type == "1099-B"
             k_totals: dict[str, int] = {}
             for idx, code in enumerate(C_CONTROL_CODES):
                 start_pos = 16 + idx * 18
                 end_pos = start_pos + 17
                 raw_tot = _slice1(line, start_pos, end_pos)
                 if raw_tot.strip():
+                    allow_neg_k = current_group.payer.form_type == "1099-B" and code != "4"
                     k_totals[code] = _parse_int_field(
                         raw_tot,
                         line_number=line_no,
@@ -1675,6 +1741,7 @@ def parse_fire_text(
         payer_tie_outs=payer_tie_outs,
         transmission_checks=transmission_checks,
         tie_out_passed=tie_out_passed,
+        all_transmitter_tins=all_transmitter_tins,
     )
 
 
@@ -1720,7 +1787,9 @@ IRIS_CSV_BASE_HEADERS: tuple[str, ...] = (
     "Payer Business or Entity Name Line 1",
     "Payer Business or Entity Name Line 2",
     "Payer First Name",
+    "Payer Middle Name",
     "Payer Last Name",
+    "Payer Suffix",
     "Payer Address",
     "Payer City",
     "Payer State",
@@ -1735,6 +1804,7 @@ IRIS_CSV_BASE_HEADERS: tuple[str, ...] = (
     "Recipient Middle Name",
     "Recipient Last Name",
     "Recipient Suffix",
+    "Foreign Country Indicator",
     "Recipient Address",
     "Recipient City",
     "Recipient State",
@@ -1762,6 +1832,62 @@ IRIS_CSV_EXTRA_HEADERS_1099R: tuple[str, ...] = (
     "Combined Fed State Code",
 )
 
+IRIS_CSV_EXTRA_HEADERS_1099K: tuple[str, ...] = (
+    "Filer Type Indicator",
+    "Payment Type Indicator",
+    "Second TIN Notice",
+    "State Income Tax Withheld",
+    "Local Income Tax Withheld",
+    "Combined Fed State Code",
+)
+
+IRIS_CSV_EXTRA_HEADERS_MIXED_1099R: tuple[str, ...] = (
+    "Direct Sales Indicator",
+    "FATCA Filing Requirement",
+    "Box 7 Distribution Code",
+    "Box 2b Taxable Amount Not Determined",
+    "Box 7 IRA/SEP/SIMPLE",
+    "Box 2b Total Distribution",
+    "Second TIN Notice",
+    "State Income Tax Withheld",
+    "Local Income Tax Withheld",
+    "Combined Fed State Code",
+)
+
+
+def select_iris_extra_headers(form_types: Iterable[str]) -> tuple[str, ...]:
+    """Select exact Pub. 5717 IRIS CSV trailing indicator headers for single- or multi-form sets."""
+    ft_set = {ft for ft in form_types if ft}
+    if ft_set == {"1099-R"}:
+        return IRIS_CSV_EXTRA_HEADERS_1099R
+    if ft_set == {"1099-K"}:
+        return IRIS_CSV_EXTRA_HEADERS_1099K
+    has_r = "1099-R" in ft_set
+    has_k = "1099-K" in ft_set
+    if not has_r and not has_k:
+        return IRIS_CSV_EXTRA_HEADERS_DEFAULT
+    cols: list[str] = ["Direct Sales Indicator", "FATCA Filing Requirement"]
+    if has_r:
+        cols.extend(
+            [
+                "Box 7 Distribution Code",
+                "Box 2b Taxable Amount Not Determined",
+                "Box 7 IRA/SEP/SIMPLE",
+                "Box 2b Total Distribution",
+            ]
+        )
+    if has_k:
+        cols.extend(["Filer Type Indicator", "Payment Type Indicator"])
+    cols.extend(
+        [
+            "Second TIN Notice",
+            "State Income Tax Withheld",
+            "Local Income Tax Withheld",
+            "Combined Fed State Code",
+        ]
+    )
+    return tuple(cols)
+
 
 def build_iris_csv_row(
     payer: PayerRecord,
@@ -1771,6 +1897,9 @@ def build_iris_csv_row(
     mask_tins: bool = False,
     default_tax_year: str = "2026",
     include_1099r_cols: bool = False,
+    include_1099k_cols: bool = False,
+    include_mixed_1099r_cols: bool = False,
+    extra_headers: Iterable[str] | None = None,
 ) -> tuple[list[str], int]:
     """Build one official IRS Pub. 5717 IRIS CSV row and return (row_values, row_box_sum_cents)."""
     payer_fields = format_payer_iris_fields(payer, mask_tins=mask_tins)
@@ -1786,7 +1915,9 @@ def build_iris_csv_row(
         payer_fields["business_name_1"],
         payer_fields["business_name_2"],
         payer_fields["first_name"],
+        payer_fields["middle_name"],
         payer_fields["last_name"],
+        payer_fields["suffix"],
         payer.payer_address,
         payer.payer_city,
         payer.payer_state,
@@ -1801,6 +1932,7 @@ def build_iris_csv_row(
         rec_fields["middle_name"],
         rec_fields["last_name"],
         rec_fields["suffix"],
+        payee.foreign_country_indicator,
         payee.payee_address,
         payee.payee_city,
         payee.payee_state,
@@ -1818,30 +1950,35 @@ def build_iris_csv_row(
             # Pub. 5717: emit blank "" for unused/zero-dollar optional boxes instead of "0.00"
             row.append("")
 
-    if include_1099r_cols:
-        row.extend(
-            [
-                payee.distribution_code,
-                "Y" if payee.taxable_amount_not_determined == "1" else "",
-                "Y" if payee.ira_sep_simple_indicator == "1" else "",
-                "Y" if payee.total_distribution_indicator == "1" else "",
-                "X" if payee.second_tin_notice == "2" else "",
-                format_cents(payee.state_tax_withheld_cents) if payee.state_tax_withheld_cents else "",
-                format_cents(payee.local_tax_withheld_cents) if payee.local_tax_withheld_cents else "",
-                payee.combined_fed_state_code,
-            ]
-        )
+    is_1099r_row = payer.form_type == "1099-R"
+    is_1099k_row = payer.form_type == "1099-K"
+
+    if extra_headers is not None:
+        resolved_extra = tuple(extra_headers)
+    elif include_mixed_1099r_cols:
+        resolved_extra = IRIS_CSV_EXTRA_HEADERS_MIXED_1099R
+    elif include_1099r_cols:
+        resolved_extra = IRIS_CSV_EXTRA_HEADERS_1099R
+    elif include_1099k_cols:
+        resolved_extra = IRIS_CSV_EXTRA_HEADERS_1099K
     else:
-        row.extend(
-            [
-                "X" if payee.direct_sales_indicator == "1" else "",
-                "X" if payee.second_tin_notice == "2" else "",
-                "X" if payee.fatca_indicator == "1" else "",
-                format_cents(payee.state_tax_withheld_cents) if payee.state_tax_withheld_cents else "",
-                format_cents(payee.local_tax_withheld_cents) if payee.local_tax_withheld_cents else "",
-                payee.combined_fed_state_code,
-            ]
-        )
+        resolved_extra = IRIS_CSV_EXTRA_HEADERS_DEFAULT
+
+    extra_values: dict[str, str] = {
+        "Direct Sales Indicator": "X" if (not is_1099r_row and not is_1099k_row and payee.direct_sales_indicator == "1") else "",
+        "FATCA Filing Requirement": "X" if (not is_1099r_row and not is_1099k_row and payee.fatca_indicator == "1") else "",
+        "Box 7 Distribution Code": payee.distribution_code if is_1099r_row else "",
+        "Box 2b Taxable Amount Not Determined": "Y" if (is_1099r_row and payee.taxable_amount_not_determined == "1") else "",
+        "Box 7 IRA/SEP/SIMPLE": "Y" if (is_1099r_row and payee.ira_sep_simple_indicator == "1") else "",
+        "Box 2b Total Distribution": "Y" if (is_1099r_row and payee.total_distribution_indicator == "1") else "",
+        "Filer Type Indicator": payee.filer_type_indicator if is_1099k_row else "",
+        "Payment Type Indicator": payee.payment_type_indicator if is_1099k_row else "",
+        "Second TIN Notice": "X" if payee.second_tin_notice == "2" else "",
+        "State Income Tax Withheld": format_cents(payee.state_tax_withheld_cents) if payee.state_tax_withheld_cents else "",
+        "Local Income Tax Withheld": format_cents(payee.local_tax_withheld_cents) if payee.local_tax_withheld_cents else "",
+        "Combined Fed State Code": payee.combined_fed_state_code,
+    }
+    row.extend(extra_values.get(col, "") for col in resolved_extra)
     return row, row_box_cents
 
 
@@ -1858,8 +1995,7 @@ def render_iris_csv(
     """
     box_columns = _select_box_columns(result.payer_groups)
     form_types = {g.payer.form_type for g in result.payer_groups}
-    is_only_1099r = form_types == {"1099-R"}
-    extra_headers = IRIS_CSV_EXTRA_HEADERS_1099R if is_only_1099r else IRIS_CSV_EXTRA_HEADERS_DEFAULT
+    extra_headers = select_iris_extra_headers(form_types)
     headers = list(IRIS_CSV_BASE_HEADERS) + [hdr for _code, hdr in box_columns] + list(extra_headers)
 
     buf = io.StringIO()
@@ -1875,7 +2011,7 @@ def render_iris_csv(
             payee,
             box_columns,
             mask_tins=mask_tins,
-            include_1099r_cols=is_only_1099r,
+            extra_headers=extra_headers,
         )
         writer.writerow(row)
         exported += 1

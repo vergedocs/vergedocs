@@ -524,7 +524,6 @@ def _validate_payee(
     # 4. Amounts check: negative/malformed cents and zero-dollar blank returns
     payee_box_sum = 0
     has_non_zero_amount = False
-    allow_negative_losses = payer.form_type == "1099-B"
     for code_key in B_AMOUNT_CODES:
         raw_val = payee.amounts_cents.get(code_key, 0)
         if not isinstance(raw_val, int) or isinstance(raw_val, bool):
@@ -541,7 +540,9 @@ def _validate_payee(
             )
             continue
         if raw_val < 0:
-            if allow_negative_losses:
+            # IRS Pub. 1220: signed negative losses are permitted on 1099-B non-withholding slots,
+            # NEVER on Code '4' (Federal Income Tax Withheld).
+            if payer.form_type == "1099-B" and code_key != "4":
                 has_non_zero_amount = True
                 payee_box_sum += raw_val
                 continue

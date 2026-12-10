@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VergeDocs Suite — Top-8 Commercial File Viewer</title>
+  <!-- __VERGEDOCS_CSRF_META__ -->
+  <title>VergeDocs Suite — Commercial File Viewer Workbench</title>
   <meta name="description" content="Zero-retention local workbench for inspecting legacy commercial document formats." />
   <link rel="icon" type="image/svg+xml" href="/static/vergedocs-mark.svg" />
   <link rel="stylesheet" href="/static/suite.css" />
@@ -48,10 +49,10 @@
       </div>
     </header>
 
-    <!-- Top-8 Commercial Formats Rail -->
-    <nav class="vd-format-rail" aria-label="Top-8 Commercial Formats">
+    <!-- Commercial Formats Rail -->
+    <nav class="vd-format-rail" aria-label="Commercial Formats">
       <div class="vd-format-rail-inner">
-        <span class="vd-rail-label">Top-8</span>
+        <span class="vd-rail-label" id="rail-label">All Formats</span>
         <div class="vd-format-pills" id="format-pills" role="tablist" aria-label="Commercial format switcher">
           <button type="button" class="vd-pill" data-format-id="mpp" role="tab" aria-selected="false">.mpp</button>
           <button type="button" class="vd-pill" data-format-id="pub" role="tab" aria-selected="false">.pub</button>
@@ -87,7 +88,7 @@
           type="file"
           id="file-input"
           class="sr-only"
-          accept=".xer,.vsdx,.ods,.odt,.odp,.rtf,.txt,.eml,.mbox,.xps,.oxps,.docx,.xlsx,.csv,.tsv,.mpp,.pub,.mdb,.accdb,.pst,.wpd"
+          accept=".xer,.vsdx,.ods,.odt,.odp,.rtf,.txt,.eml,.msg,.mbox,.xps,.oxps,.docx,.xlsx,.csv,.tsv,.mpp,.pub,.mdb,.accdb,.pst,.wpd"
         />
 
         <!-- Empty / Dropzone + Enterprise Samples View -->

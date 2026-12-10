@@ -20,11 +20,14 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hmac
 import json
+import secrets
 import sys
 import threading
 import urllib.parse
 import webbrowser
+import xml.etree.ElementTree as ET
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -41,8 +44,11 @@ from fire_parser import (
 )
 from iris_exchange import (
     IRIS_PORTAL_DEFAULT_MAX_PER_FILE,
+    VERGEDOCS_XML_SCHEMA_PROFILE,
+    _build_fire_records_from_groups,
     package_iris_batches_zip,
     render_iris_portal_batches,
+    render_iris_xml,
 )
 from license_gate import (
     LicenseError,
@@ -64,21 +70,29 @@ MAX_REQUEST_BYTES = 50 * 1024 * 1024  # 50 MiB local safety cap
 PRODUCT_NAME = "VergeDocs 1099 Converter"
 PRODUCT_VERSION = "1.0.0"
 
-CSP_HEADER = (
-    "default-src 'none'; "
-    "style-src 'unsafe-inline'; "
-    "script-src 'unsafe-inline'; "
-    "img-src 'self' data:; "
-    "connect-src 'self'; "
-    "base-uri 'none'; "
-    "form-action 'self'"
-)
+def _build_csp_header(script_nonce: str | None = None) -> str:
+    """Build strict Content-Security-Policy with per-request script nonce and frame-ancestors 'none'."""
+    script_src = f"'nonce-{script_nonce}'" if script_nonce else "'none'"
+    return (
+        "default-src 'none'; "
+        "style-src 'unsafe-inline'; "
+        f"script-src {script_src}; "
+        "img-src 'self' data:; "
+        "connect-src 'self'; "
+        "base-uri 'none'; "
+        "form-action 'self'; "
+        "frame-ancestors 'none'"
+    )
+
+
+CSP_HEADER = _build_csp_header(None)
 
 UI_HTML = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="vergedocs-csrf" content="__CSRF_TOKEN__">
   <title>VergeDocs 1099 Converter — Local IRS FIRE to IRIS</title>
   <style>
     :root {
@@ -416,29 +430,23 @@ UI_HTML = r"""<!DOCTYPE html>
     </div>
     <div class="status-row">
       <span class="pill"><span class="pill-dot"></span>100% Localhost (127.0.0.1) &middot; 0 SSNs Uploaded</span>
-      <span id="msixStorePill" class="pill hidden"><span class="pill-dot"></span>Microsoft Store Edition &middot; Unlimited</span>
-      <button type="button" id="licenseToggleBtn" class="pill pill-btn">License: Free Preview (3 Payees)</button>
+      __MSIX_STORE_PILL_HTML__
+      __LICENSE_TOGGLE_BTN_HTML__
     </div>
   </header>
 
   <main class="wrap">
-    <section id="licenseDrawer" class="license-drawer" aria-label="Offline License Key">
-      <h3>Offline Ed25519 License Activation</h3>
-      <p>Paste your <code>vd_1099_v1.&lt;payload&gt;.&lt;sig&gt;</code> key to unlock unlimited payees and unmasked 9-digit TINs. Verified 100% locally — zero network calls.</p>
-      <div class="license-input-row">
-        <input id="licenseInput" class="license-input" type="text" placeholder="vd_1099_v1.eyJ..." autocomplete="off" spellcheck="false">
-        <button type="button" id="verifyLicenseBtn" class="btn btn-emerald">Verify Offline Key</button>
-        <button type="button" id="clearLicenseBtn" class="btn btn-outline">Use Free Preview</button>
-      </div>
-      <div id="licenseMessage" class="license-msg"></div>
-    </section>
+    __LICENSE_DRAWER_HTML__
 
     <section class="card">
       <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Select 750-byte IRS FIRE file">
         <h2>Select a 750-Byte IRS FIRE File</h2>
-        <p>Drop a Publication 1220 <code>.txt</code>, <code>.fire</code>, <code>.1099</code>, or <code>.dat</code> file here or choose from your workstation. Supports 1099-NEC, 1099-MISC, 1099-INT, 1099-DIV, 1099-R, 1099-K, and 1099-B with Tax Year 2026 IRIS pre-flight &amp; 100-row portal batching.</p>
+        <p>Drop a Publication 1220 <code>.txt</code>, <code>.fire</code>, <code>.1099</code>, or <code>.dat</code> file here or choose from your workstation. Supports 1099-NEC, 1099-MISC, 1099-INT, 1099-DIV, 1099-R, 1099-K, and 1099-B with Tax Year 2026 IRIS pre-flight, IRIS Exchange XML, &amp; 100-row portal batching.</p>
         <input id="fileInput" type="file" accept=".txt,.fire,.1099,.dat,text/plain" class="hidden">
-        <button type="button" id="browseBtn" class="btn btn-primary">Choose FIRE File</button>
+        <div class="btn-group" style="justify-content:center;">
+          <button type="button" id="browseBtn" class="btn btn-primary">Choose FIRE File</button>
+          <button type="button" id="loadSampleBtn" class="btn btn-outline">Load Built-In Sample FIRE File</button>
+        </div>
       </div>
     </section>
 
@@ -457,11 +465,16 @@ UI_HTML = r"""<!DOCTYPE html>
           <div class="btn-group">
             <button type="button" id="downloadCsvBtn" class="btn btn-primary">Download IRIS CSV</button>
             <button type="button" id="exportBatchesBtn" class="btn btn-emerald">Export 100-Row IRIS Portal Batches</button>
+            <button type="button" id="exportXmlBtn" class="btn btn-outline">Export IRIS XML</button>
             <button type="button" id="runPreflightBtn" class="btn btn-outline">Run IRS Pre-Flight Check</button>
           </div>
         </div>
 
         <div id="batchBanner" class="banner banner-preview hidden"></div>
+        <div id="xmlPanel" class="hidden" style="margin-bottom:20px;padding:14px 16px;border:1px solid var(--silver);border-radius:10px;background:var(--mineral);">
+          <div style="font-size:13.5px;margin-bottom:8px;" id="xmlSummary"></div>
+          <pre id="xmlPreview" style="margin:0;max-height:220px;overflow:auto;padding:12px;border-radius:8px;background:var(--pine);color:var(--silver);font-family:var(--font-mono);font-size:12px;"></pre>
+        </div>
 
         <div id="preflightPanel" class="hidden" style="margin-bottom:22px;padding:16px 18px;border:1px solid var(--silver);border-radius:10px;background:var(--mineral);">
           <div class="action-bar" style="margin-bottom:10px;">
@@ -520,23 +533,31 @@ UI_HTML = r"""<!DOCTYPE html>
     </section>
 
     <footer>
-      &copy; 2026 VergeDocs &middot; vergedocs.com/tools/1099-converter/ &middot; support@vergedocs.com<br>
+      __FOOTER_LINE__<br>
       Independent local file-conversion utility — not affiliated with or endorsed by the IRS.
     </footer>
   </main>
 
-  <script>
+  <script nonce="__SCRIPT_NONCE__">
     (function () {
+      const CSRF_TOKEN = "__CSRF_TOKEN__";
       let currentLicenseKey = "";
-      let isMsixStore = false;
+      let isMsixStore = __IS_MSIX_STORE__;
       let currentFileName = "";
       let currentFileText = "";
       let lastResponse = null;
       let lastPreflight = null;
 
+      function apiHeaders(includeJson) {
+        const h = { "X-VergeDocs-CSRF": CSRF_TOKEN };
+        if (includeJson) h["Content-Type"] = "application/json";
+        return h;
+      }
+
       const dropzone = document.getElementById("dropzone");
       const fileInput = document.getElementById("fileInput");
       const browseBtn = document.getElementById("browseBtn");
+      const loadSampleBtn = document.getElementById("loadSampleBtn");
       const msixStorePill = document.getElementById("msixStorePill");
       const licenseToggleBtn = document.getElementById("licenseToggleBtn");
       const licenseDrawer = document.getElementById("licenseDrawer");
@@ -549,6 +570,9 @@ UI_HTML = r"""<!DOCTYPE html>
       const previewBanner = document.getElementById("previewBanner");
       const errorBanner = document.getElementById("errorBanner");
       const batchBanner = document.getElementById("batchBanner");
+      const xmlPanel = document.getElementById("xmlPanel");
+      const xmlSummary = document.getElementById("xmlSummary");
+      const xmlPreview = document.getElementById("xmlPreview");
       const preflightPanel = document.getElementById("preflightPanel");
       const preflightHeading = document.getElementById("preflightHeading");
       const preflightSummary = document.getElementById("preflightSummary");
@@ -562,6 +586,7 @@ UI_HTML = r"""<!DOCTYPE html>
       const withholdingColHeader = document.getElementById("withholdingColHeader");
       const downloadCsvBtn = document.getElementById("downloadCsvBtn");
       const exportBatchesBtn = document.getElementById("exportBatchesBtn");
+      const exportXmlBtn = document.getElementById("exportXmlBtn");
       const runPreflightBtn = document.getElementById("runPreflightBtn");
       const downloadPreflightMdBtn = document.getElementById("downloadPreflightMdBtn");
       const downloadPreflightJsonBtn = document.getElementById("downloadPreflightJsonBtn");
@@ -578,28 +603,57 @@ UI_HTML = r"""<!DOCTYPE html>
       function applyLicenseUi(status) {
         if (status && status.msix_store) {
           isMsixStore = true;
-          msixStorePill.classList.remove("hidden");
-          licenseToggleBtn.classList.add("hidden");
-          licenseDrawer.classList.remove("open");
-          licenseDrawer.classList.add("hidden");
+          if (msixStorePill) msixStorePill.classList.remove("hidden");
+          if (licenseToggleBtn) licenseToggleBtn.classList.add("hidden");
+          if (licenseDrawer) {
+            licenseDrawer.classList.remove("open");
+            licenseDrawer.classList.add("hidden");
+          }
           previewBanner.classList.add("hidden");
           return;
         }
+        if (!licenseToggleBtn) return;
         if (status && status.licensed) {
           const tierLabel = status.tier === "firm" ? "Practice/Firm" : "Standard";
           licenseToggleBtn.textContent = "Licensed: " + tierLabel + " (" + status.org + ")";
         } else {
-          licenseToggleBtn.textContent = "License: Free Preview (3 Payees)";
+          licenseToggleBtn.textContent = "__DEFAULT_LICENSE_LABEL__";
         }
       }
 
-      licenseToggleBtn.addEventListener("click", () => {
-        if (!isMsixStore) licenseDrawer.classList.toggle("open");
-      });
+      if (licenseToggleBtn && licenseDrawer) {
+        licenseToggleBtn.addEventListener("click", () => {
+          if (!isMsixStore) licenseDrawer.classList.toggle("open");
+        });
+      }
 
       browseBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         fileInput.click();
+      });
+
+      loadSampleBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        try {
+          const resp = await fetch("/api/sample", {
+            method: "GET",
+            headers: apiHeaders(false)
+          });
+          const data = await resp.json();
+          if (!resp.ok || !data.content) {
+            resultsArea.classList.remove("hidden");
+            errorBanner.classList.remove("hidden");
+            errorBanner.innerHTML = "<strong>Error:</strong> " + esc(data.error || "Could not load sample FIRE file.");
+            return;
+          }
+          currentFileName = data.filename || "vergedocs_sample_ty2026_1099_nec.txt";
+          currentFileText = data.content;
+          await runConvert();
+        } catch (err) {
+          resultsArea.classList.remove("hidden");
+          errorBanner.classList.remove("hidden");
+          errorBanner.innerHTML = "<strong>Error:</strong> Local server error loading built-in sample.";
+        }
       });
 
       dropzone.addEventListener("click", () => fileInput.click());
@@ -622,55 +676,59 @@ UI_HTML = r"""<!DOCTYPE html>
         }
       });
 
-      verifyLicenseBtn.addEventListener("click", async () => {
-        const key = licenseInput.value.trim();
-        licenseMessage.className = "license-msg";
-        if (!key) {
-          licenseMessage.className = "license-msg err";
-          licenseMessage.textContent = "Paste a vd_1099_v1 license key first.";
-          return;
-        }
-        try {
-          const resp = await fetch("/api/license/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ license_key: key })
-          });
-          const data = await resp.json();
-          if (!resp.ok || !data.valid) {
+      if (verifyLicenseBtn && licenseInput && licenseMessage) {
+        verifyLicenseBtn.addEventListener("click", async () => {
+          const key = licenseInput.value.trim();
+          licenseMessage.className = "license-msg";
+          if (!key) {
             licenseMessage.className = "license-msg err";
-            licenseMessage.textContent = data.error || "License verification failed.";
+            licenseMessage.textContent = "Paste a vd_1099_v1 license key first.";
             return;
           }
-          currentLicenseKey = key;
-          applyLicenseUi(data.status);
-          licenseMessage.textContent = "Verified offline (Ed25519) & saved locally: " + data.status.org + " — unlimited unmasked exports enabled.";
+          try {
+            const resp = await fetch("/api/license/verify", {
+              method: "POST",
+              headers: apiHeaders(true),
+              body: JSON.stringify({ license_key: key })
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.valid) {
+              licenseMessage.className = "license-msg err";
+              licenseMessage.textContent = data.error || "License verification failed.";
+              return;
+            }
+            currentLicenseKey = key;
+            applyLicenseUi(data.status);
+            licenseMessage.textContent = "Verified offline (Ed25519) & saved locally: " + data.status.org + " — unlimited unmasked exports enabled.";
+            if (currentFileText) {
+              await runConvert();
+            }
+          } catch (err) {
+            licenseMessage.className = "license-msg err";
+            licenseMessage.textContent = "Local server error verifying license.";
+          }
+        });
+      }
+
+      if (clearLicenseBtn && licenseInput && licenseMessage) {
+        clearLicenseBtn.addEventListener("click", async () => {
+          currentLicenseKey = "";
+          licenseInput.value = "";
+          try {
+            await fetch("/api/license/clear", {
+              method: "POST",
+              headers: apiHeaders(true),
+              body: JSON.stringify({})
+            });
+          } catch (err) { /* ignore */ }
+          applyLicenseUi({ licensed: false, msix_store: false });
+          licenseMessage.className = "license-msg";
+          licenseMessage.textContent = "Switched to Free Preview mode (first 3 payees, masked TINs).";
           if (currentFileText) {
             await runConvert();
           }
-        } catch (err) {
-          licenseMessage.className = "license-msg err";
-          licenseMessage.textContent = "Local server error verifying license.";
-        }
-      });
-
-      clearLicenseBtn.addEventListener("click", async () => {
-        currentLicenseKey = "";
-        licenseInput.value = "";
-        try {
-          await fetch("/api/license/clear", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({})
-          });
-        } catch (err) { /* ignore */ }
-        applyLicenseUi({ licensed: false, msix_store: false });
-        licenseMessage.className = "license-msg";
-        licenseMessage.textContent = "Switched to Free Preview mode (first 3 payees, masked TINs).";
-        if (currentFileText) {
-          await runConvert();
-        }
-      });
+        });
+      }
 
       function handleFile(file) {
         currentFileName = file.name;
@@ -683,9 +741,10 @@ UI_HTML = r"""<!DOCTYPE html>
       }
 
       async function runConvert() {
+        xmlPanel.classList.add("hidden");
         const resp = await fetch("/api/convert", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: apiHeaders(true),
           body: JSON.stringify({
             filename: currentFileName,
             content: currentFileText,
@@ -832,7 +891,7 @@ UI_HTML = r"""<!DOCTYPE html>
         if (!currentFileText) return;
         const resp = await fetch("/api/iris-batches", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: apiHeaders(true),
           body: JSON.stringify({
             filename: currentFileName,
             content: currentFileText,
@@ -856,11 +915,41 @@ UI_HTML = r"""<!DOCTYPE html>
         triggerBinaryDownload(stem + "_iris_portal_batches.zip", data.zip_base64, "application/zip");
       });
 
+      exportXmlBtn.addEventListener("click", async () => {
+        if (!currentFileText) return;
+        const resp = await fetch("/api/export-xml", {
+          method: "POST",
+          headers: apiHeaders(true),
+          body: JSON.stringify({
+            filename: currentFileName,
+            content: currentFileText,
+            license_key: currentLicenseKey || null
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          errorBanner.classList.remove("hidden");
+          errorBanner.innerHTML = "<strong>XML Export Error:</strong> " + esc(data.error || "Failed.");
+          return;
+        }
+        const vs = data.validation_summary || {};
+        xmlPanel.classList.remove("hidden");
+        xmlSummary.innerHTML =
+          "<strong>IRIS Exchange XML Exported:</strong> " +
+          `<span class="${data.well_formed ? "badge-pass" : "badge-fail"}">${data.well_formed ? "WELL-FORMED XML" : "INVALID"}</span> ` +
+          esc(vs.return_count) + " return(s) across " + esc(vs.payer_count) + " payer(s) (" +
+          esc((vs.form_types || []).join(", ")) + ") · " + esc(data.schema_note || "");
+        const lines = String(data.xml || "").split("\n");
+        xmlPreview.textContent = lines.slice(0, 35).join("\n") + (lines.length > 35 ? "\n... (" + lines.length + " total lines)" : "");
+        const stem = (currentFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
+        triggerDownload(stem + "_iris_exchange.xml", data.xml, "application/xml;charset=utf-8");
+      });
+
       runPreflightBtn.addEventListener("click", async () => {
         if (!currentFileText) return;
         const resp = await fetch("/api/preflight", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: apiHeaders(true),
           body: JSON.stringify({
             filename: currentFileName,
             content: currentFileText,
@@ -926,7 +1015,10 @@ UI_HTML = r"""<!DOCTYPE html>
       // Bootstrap initial license status (persisted key or Microsoft Store MSIX) & preloaded file if provided
       (async function bootstrap() {
         try {
-          const resp = await fetch("/api/bootstrap");
+          const resp = await fetch("/api/bootstrap", {
+            method: "GET",
+            headers: apiHeaders(false)
+          });
           if (!resp.ok) return;
           const boot = await resp.json();
           if (boot.license) applyLicenseUi(boot.license);
@@ -945,40 +1037,235 @@ UI_HTML = r"""<!DOCTYPE html>
 
 
 _ALLOWED_LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+CSRF_HEADER_NAME = "X-VergeDocs-CSRF"
+BUILTIN_SAMPLE_FILENAME = "vergedocs_sample_ty2026_1099_nec.txt"
 
 
-def _is_allowed_host_header(host_header: str | None) -> bool:
-    """Block DNS rebinding by allowing only loopback Host headers."""
-    if not host_header:
-        return True
+def build_builtin_sample_fire() -> str:
+    """Build a valid, self-contained multi-payee Tax Year 2026 Pub. 1220 FIRE sample file offline.
+
+    Zero external files required — lets desktop & Microsoft Store reviewers verify
+    parsing, control tie-out, pre-flight validation, CSV/XML export, and 100-row batching immediately.
+    """
+    payees = [
+        {
+            "tax_year": "2026",
+            "corrected": " ",
+            "name_control": "NORT",
+            "tin_type": "1",
+            "payee_tin": "234567891",
+            "account_number": "VEND-2026-001",
+            "payee_name": "NORTHSTAR CIVIL SURVEY LLC",
+            "payee_name_2": "ATTN ACCOUNTS RECEIVABLE",
+            "payee_address": "410 CONGRESS ST STE 400",
+            "payee_city": "BOSTON",
+            "payee_state": "MA",
+            "payee_zip": "02108",
+            "amounts_cents": {"1": 4850000, "4": 0},
+        },
+        {
+            "tax_year": "2026",
+            "corrected": " ",
+            "name_control": "VANC",
+            "tin_type": "2",
+            "payee_tin": "234567892",
+            "account_number": "CONT-2026-002",
+            "payee_name": "ELENA M VANCE",
+            "payee_name_2": "",
+            "payee_address": "84 FEDERAL ST",
+            "payee_city": "HOBOKEN",
+            "payee_state": "NJ",
+            "payee_zip": "07030",
+            "amounts_cents": {"1": 1940050, "4": 465612},
+        },
+        {
+            "tax_year": "2026",
+            "corrected": " ",
+            "name_control": "CHEN",
+            "tin_type": "2",
+            "payee_tin": "234567893",
+            "account_number": "CONT-2026-003",
+            "payee_name": "MARCUS CHEN",
+            "payee_name_2": "",
+            "payee_address": "19 STATE ST",
+            "payee_city": "HARTFORD",
+            "payee_state": "CT",
+            "payee_zip": "06103",
+            "amounts_cents": {"1": 1485000, "4": 0},
+        },
+        {
+            "tax_year": "2026",
+            "corrected": " ",
+            "name_control": "PINE",
+            "tin_type": "1",
+            "payee_tin": "345678901",
+            "account_number": "VEND-2026-004",
+            "payee_name": "PINECREST GEOTECH SERVICES INC",
+            "payee_name_2": "",
+            "payee_address": "88 COMMERCIAL ST",
+            "payee_city": "PORTLAND",
+            "payee_state": "ME",
+            "payee_zip": "04101",
+            "amounts_cents": {"1": 2745000, "4": 0},
+        },
+        {
+            "tax_year": "2026",
+            "corrected": " ",
+            "name_control": "PATE",
+            "tin_type": "2",
+            "payee_tin": "234567894",
+            "account_number": "CONT-2026-005",
+            "payee_name": "PRIYA PATEL",
+            "payee_name_2": "",
+            "payee_address": "300 ELM ST",
+            "payee_city": "MANCHESTER",
+            "payee_state": "NH",
+            "payee_zip": "03101",
+            "amounts_cents": {"1": 1890000, "4": 120000},
+        },
+    ]
+    return _build_fire_records_from_groups(
+        tax_year="2026",
+        transmitter_tin="123456781",
+        tcc="00001",
+        transmitter_name="MERIDIAN INDUSTRIAL HOLDINGS INC",
+        company_name="MERIDIAN INDUSTRIAL HOLDINGS INC",
+        company_address="100 SUMMER ST STE 1200",
+        company_city="BOSTON",
+        company_state="MA",
+        company_zip="02116",
+        test_file=False,
+        groups=[
+            {
+                "tax_year": "2026",
+                "form_type": "1099-NEC",
+                "payer_tin": "123456780",
+                "payer_name_control": "MERI",
+                "payer_name": "MERIDIAN INDUSTRIAL HOLDINGS INC",
+                "payer_name_2": "",
+                "payer_address": "100 SUMMER ST STE 1200",
+                "payer_city": "BOSTON",
+                "payer_state": "MA",
+                "payer_zip": "02116",
+                "payer_phone": "6175550199",
+                "payees": payees,
+            }
+        ],
+    )
+
+
+def _is_allowed_host_header(host_header: str | None, expected_port: int | None = None) -> bool:
+    """Block DNS rebinding by requiring a valid loopback Host header matching the bound port."""
+    if not host_header or not host_header.strip():
+        return False
     raw = host_header.strip().lower()
     if raw.startswith("["):
         end = raw.find("]")
         if end == -1:
             return False
         hostname = raw[1:end]
+        rest = raw[end + 1 :]
+        if not rest:
+            port = 80
+        elif rest.startswith(":") and rest[1:].isdigit():
+            port = int(rest[1:])
+        else:
+            return False
     else:
-        hostname = raw.split(":", 1)[0]
-    return hostname in _ALLOWED_LOCAL_HOSTS
+        if ":" in raw:
+            hostname, port_str = raw.rsplit(":", 1)
+            if not port_str.isdigit():
+                return False
+            port = int(port_str)
+        else:
+            hostname = raw
+            port = 80
+
+    if hostname not in _ALLOWED_LOCAL_HOSTS:
+        return False
+    if expected_port is not None and port != expected_port:
+        return False
+    return True
 
 
 def _is_allowed_origin_header(origin_header: str | None, expected_port: int) -> bool:
     """Allow absent Origin (non-browser/CLI) or same-origin localhost http://127.0.0.1:<port>."""
     if not origin_header or not origin_header.strip():
         return True
-    parsed = urllib.parse.urlparse(origin_header.strip())
+    raw = origin_header.strip()
+    if raw.lower() == "null":
+        return False
+    try:
+        parsed = urllib.parse.urlparse(raw)
+        port = parsed.port if parsed.port is not None else 80
+    except ValueError:
+        return False
     if parsed.scheme != "http":
         return False
     if (parsed.hostname or "").lower() not in _ALLOWED_LOCAL_HOSTS:
         return False
-    port = parsed.port if parsed.port is not None else 80
     return port == expected_port
 
 
-def _render_ui_html(*, msix_store: bool) -> str:
-    """Render UI HTML, removing external web-pricing banners when packaged for Microsoft Store (Policy 10.8)."""
-    pricing_suffix = "" if msix_store else " ($49 Standard / $149 Practice)"
-    return UI_HTML.replace("__WEB_PRICING_SUFFIX__", pricing_suffix)
+_LICENSE_TOGGLE_BTN_HTML = (
+    '<button type="button" id="licenseToggleBtn" class="pill pill-btn">'
+    "License: Free Preview (3 Payees)</button>"
+)
+
+_LICENSE_DRAWER_HTML = (
+    '<section id="licenseDrawer" class="license-drawer" aria-label="Offline License Key">\n'
+    "      <h3>Offline Ed25519 License Activation</h3>\n"
+    "      <p>Paste your <code>vd_1099_v1.&lt;payload&gt;.&lt;sig&gt;</code> key to unlock unlimited payees "
+    "and unmasked 9-digit TINs. Verified 100% locally — zero network calls.</p>\n"
+    '      <div class="license-input-row">\n'
+    '        <input id="licenseInput" class="license-input" type="text" placeholder="vd_1099_v1.eyJ..." '
+    'autocomplete="off" spellcheck="false">\n'
+    '        <button type="button" id="verifyLicenseBtn" class="btn btn-emerald">Verify Offline Key</button>\n'
+    '        <button type="button" id="clearLicenseBtn" class="btn btn-outline">Use Free Preview</button>\n'
+    "      </div>\n"
+    '      <div id="licenseMessage" class="license-msg"></div>\n'
+    "    </section>"
+)
+
+
+def _render_ui_html(*, msix_store: bool, csrf_token: str = "", script_nonce: str = "") -> str:
+    """Render UI HTML, stripping external web-purchase/license chrome server-side in Microsoft Store mode (Policy 10.8)."""
+    if msix_store:
+        msix_pill_html = (
+            '<span id="msixStorePill" class="pill">'
+            '<span class="pill-dot"></span>Microsoft Store Edition &middot; Unlimited</span>'
+        )
+        license_btn_html = ""
+        license_drawer_html = ""
+        footer_line = "&copy; 2026 VergeDocs &middot; support@vergedocs.com"
+        pricing_suffix = ""
+        default_license_label = ""
+        is_msix_js = "true"
+    else:
+        msix_pill_html = (
+            '<span id="msixStorePill" class="pill hidden">'
+            '<span class="pill-dot"></span>Microsoft Store Edition &middot; Unlimited</span>'
+        )
+        license_btn_html = _LICENSE_TOGGLE_BTN_HTML
+        license_drawer_html = _LICENSE_DRAWER_HTML
+        footer_line = (
+            "&copy; 2026 VergeDocs &middot; vergedocs.com/tools/1099-converter/ &middot; support@vergedocs.com"
+        )
+        pricing_suffix = " ($49 Standard / $149 Practice)"
+        default_license_label = "License: Free Preview (3 Payees)"
+        is_msix_js = "false"
+
+    return (
+        UI_HTML.replace("__MSIX_STORE_PILL_HTML__", msix_pill_html)
+        .replace("__LICENSE_TOGGLE_BTN_HTML__", license_btn_html)
+        .replace("__LICENSE_DRAWER_HTML__", license_drawer_html)
+        .replace("__FOOTER_LINE__", footer_line)
+        .replace("__WEB_PRICING_SUFFIX__", pricing_suffix)
+        .replace("__DEFAULT_LICENSE_LABEL__", default_license_label)
+        .replace("__IS_MSIX_STORE__", is_msix_js)
+        .replace("__CSRF_TOKEN__", csrf_token)
+        .replace("__SCRIPT_NONCE__", script_nonce)
+    )
 
 
 def _compute_amount_columns(result: FireParseResult) -> dict[str, Any]:
@@ -1067,6 +1354,7 @@ def create_server(
     should_persist = (public_key is None or license_file_path is not None) if persist_license is None else persist_license
     resolved_lic_path = Path(license_file_path) if license_file_path is not None else None
     preloaded_path = Path(initial_file) if initial_file is not None else None
+    session_csrf_token = secrets.token_urlsafe(32)
 
     def _effective_license_status(explicit_token: str | None = None) -> LicenseStatus:
         if explicit_token and explicit_token.strip():
@@ -1088,8 +1376,8 @@ def create_server(
             # Suppress default stderr request logs so no filenames or PII leak to consoles.
             return
 
-        def _send_security_headers(self) -> None:
-            self.send_header("Content-Security-Policy", CSP_HEADER)
+        def _send_security_headers(self, *, script_nonce: str | None = None) -> None:
+            self.send_header("Content-Security-Policy", _build_csp_header(script_nonce))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Cache-Control", "no-store")
@@ -1104,14 +1392,34 @@ def create_server(
             self.wfile.write(body)
 
         def _validate_request_origin(self, *, require_origin_check: bool) -> bool:
-            if not _is_allowed_host_header(self.headers.get("Host")):
-                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden Host header."})
+            bound_port = int(self.server.server_address[1])
+            if not _is_allowed_host_header(self.headers.get("Host"), expected_port=bound_port):
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden or missing Host header."})
                 return False
             if require_origin_check:
-                bound_port = int(self.server.server_address[1])
                 if not _is_allowed_origin_header(self.headers.get("Origin"), bound_port):
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden Origin header."})
                     return False
+            return True
+
+        def _validate_csrf_token(self) -> bool:
+            supplied = (self.headers.get(CSRF_HEADER_NAME) or "").strip()
+            if not supplied or not hmac.compare_digest(supplied, session_csrf_token):
+                self._send_json(
+                    HTTPStatus.FORBIDDEN,
+                    {"error": f"Missing or invalid {CSRF_HEADER_NAME} header."},
+                )
+                return False
+            return True
+
+        def _validate_json_content_type(self) -> bool:
+            ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            if ctype != "application/json":
+                self._send_json(
+                    HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
+                    {"error": "Content-Type must be application/json."},
+                )
+                return False
             return True
 
         def _read_json_body(self) -> dict[str, Any]:
@@ -1129,21 +1437,28 @@ def create_server(
             return data
 
         def do_GET(self) -> None:
-            if not self._validate_request_origin(require_origin_check=False):
+            if not self._validate_request_origin(require_origin_check=True):
                 return
 
-            if self.path in ("/", "/index.html"):
+            req_path = urllib.parse.urlparse(self.path).path
+
+            if req_path in ("/", "/index.html"):
                 msix = is_msix_packaged()
-                body = _render_ui_html(msix_store=msix).encode("utf-8")
+                script_nonce = secrets.token_urlsafe(16)
+                body = _render_ui_html(
+                    msix_store=msix,
+                    csrf_token=session_csrf_token,
+                    script_nonce=script_nonce,
+                ).encode("utf-8")
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
-                self._send_security_headers()
+                self._send_security_headers(script_nonce=script_nonce)
                 self.end_headers()
                 self.wfile.write(body)
                 return
 
-            if self.path == "/api/health":
+            if req_path == "/api/health":
                 self._send_json(
                     HTTPStatus.OK,
                     {
@@ -1157,7 +1472,21 @@ def create_server(
                 )
                 return
 
-            if self.path == "/api/bootstrap":
+            if req_path == "/api/sample":
+                if not self._validate_csrf_token():
+                    return
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "filename": BUILTIN_SAMPLE_FILENAME,
+                        "content": build_builtin_sample_fire(),
+                    },
+                )
+                return
+
+            if req_path == "/api/bootstrap":
+                if not self._validate_csrf_token():
+                    return
                 try:
                     status = _effective_license_status()
                 except LicenseError:
@@ -1186,6 +1515,10 @@ def create_server(
         def do_POST(self) -> None:
             if not self._validate_request_origin(require_origin_check=True):
                 return
+            if not self._validate_csrf_token():
+                return
+            if not self._validate_json_content_type():
+                return
 
             try:
                 body = self._read_json_body()
@@ -1193,7 +1526,9 @@ def create_server(
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
 
-            if self.path == "/api/license/verify":
+            req_path = urllib.parse.urlparse(self.path).path
+
+            if req_path in ("/api/license", "/api/license/verify"):
                 key = body.get("license_key")
                 if not isinstance(key, str) or not key.strip():
                     self._send_json(
@@ -1219,14 +1554,14 @@ def create_server(
                 )
                 return
 
-            if self.path == "/api/license/clear":
+            if req_path == "/api/license/clear":
                 if should_persist:
                     clear_saved_license(resolved_lic_path)
                 status = resolve_license_status(force_preview=True)
                 self._send_json(HTTPStatus.OK, {"ok": True, "status": status.to_dict()})
                 return
 
-            if self.path == "/api/convert":
+            if req_path == "/api/convert":
                 content = body.get("content")
                 filename = str(body.get("filename") or "fire_input.txt")
                 license_key = body.get("license_key")
@@ -1272,7 +1607,7 @@ def create_server(
                 )
                 return
 
-            if self.path == "/api/preflight":
+            if req_path == "/api/preflight":
                 content = body.get("content")
                 filename = str(body.get("filename") or "fire_input.txt")
                 license_key = body.get("license_key")
@@ -1309,7 +1644,7 @@ def create_server(
                 )
                 return
 
-            if self.path == "/api/iris-batches":
+            if req_path == "/api/iris-batches":
                 content = body.get("content")
                 filename = str(body.get("filename") or "fire_input.txt")
                 license_key = body.get("license_key")
@@ -1359,19 +1694,79 @@ def create_server(
                 )
                 return
 
+            if req_path == "/api/export-xml":
+                content = body.get("content")
+                filename = str(body.get("filename") or "fire_input.txt")
+                license_key = body.get("license_key")
+
+                if not isinstance(content, str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Missing 'content' string."})
+                    return
+
+                try:
+                    status = _effective_license_status(
+                        license_key if isinstance(license_key, str) and license_key.strip() else None
+                    )
+                except LicenseError as exc:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": exc.message, "code": exc.code},
+                    )
+                    return
+
+                parsed = parse_fire_text(content, source_name=Path(filename).name)
+                xml_text, exported_count = render_iris_xml(
+                    parsed,
+                    max_payees=status.max_payees,
+                    mask_tins=status.mask_tins,
+                )
+                well_formed = True
+                try:
+                    ET.fromstring(xml_text)
+                except ET.ParseError:
+                    well_formed = False
+
+                form_types = sorted({g.payer.form_type for g in parsed.payer_groups})
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "license": status.to_dict(),
+                        "xml": xml_text,
+                        "exported_payees": exported_count,
+                        "well_formed": well_formed,
+                        "schema_profile": VERGEDOCS_XML_SCHEMA_PROFILE,
+                        "a2a_xsd_validated": False,
+                        "schema_note": (
+                            "Structured VergeDocs IRIS Exchange XML (Pub. 5718-aligned naming; "
+                            "well-formed XML verified locally, not IRS A2A XSD-validated)."
+                        ),
+                        "validation_summary": {
+                            "well_formed": well_formed,
+                            "form_types": form_types,
+                            "payer_count": len(parsed.payer_groups),
+                            "return_count": exported_count,
+                            "tins_masked": status.mask_tins,
+                            "byte_length": len(xml_text.encode("utf-8")),
+                        },
+                    },
+                )
+                return
+
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
 
-    return ThreadingHTTPServer((LOCALHOST, port), LocalConverterHandler)
+    httpd = ThreadingHTTPServer((LOCALHOST, port), LocalConverterHandler)
+    httpd.csrf_token = session_csrf_token  # type: ignore[attr-defined]
+    return httpd
 
 
 def launch_tk_launcher(url: str, server: ThreadingHTTPServer) -> None:
-    """Optional minimal Tkinter desktop wrapper that keeps the 127.0.0.1 server alive."""
+    """Native Tkinter desktop control/status window keeping the 127.0.0.1 server alive with Quit."""
     import tkinter as tk
 
     root = tk.Tk()
     root.title(PRODUCT_NAME)
     root.configure(bg="#081B14")
-    root.geometry("460x210")
+    root.geometry("480x220")
     root.resizable(False, False)
 
     tk.Label(
@@ -1402,7 +1797,7 @@ def launch_tk_launcher(url: str, server: ThreadingHTTPServer) -> None:
     btn_frame.pack()
     tk.Button(
         btn_frame,
-        text="Open Converter in Browser",
+        text="Open in Browser",
         command=lambda: webbrowser.open(url),
         bg="#34D399",
         fg="#081B14",
@@ -1418,7 +1813,7 @@ def launch_tk_launcher(url: str, server: ThreadingHTTPServer) -> None:
 
     tk.Button(
         btn_frame,
-        text="Quit",
+        text="Quit VergeDocs 1099",
         command=_shutdown,
         bg="#2E5A44",
         fg="#F6F8F7",

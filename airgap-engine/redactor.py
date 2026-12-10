@@ -110,7 +110,7 @@ class Redactor:
         self._counts: dict[str, int] = {}
         self._total = 0
 
-    def _placeholder_for(self, entity_type: str, raw_value: str) -> str:
+    def _get_or_create_placeholder(self, entity_type: str, raw_value: str) -> str:
         norm_val = raw_value.strip()
         if entity_type in ("CC", "PHONE", "SSN", "EIN"):
             key_val = re.sub(r"\s+", " ", norm_val)
@@ -126,9 +126,16 @@ class Redactor:
             self._counters[entity_type] = idx
             placeholder = f"[{entity_type}_{idx}]"
             self._value_map[key] = placeholder
+        return placeholder
 
-        self._counts[entity_type] = self._counts.get(entity_type, 0) + 1
-        self._total += 1
+    def _record_redactions(self, entity_type: str, count: int) -> None:
+        if count > 0:
+            self._counts[entity_type] = self._counts.get(entity_type, 0) + count
+            self._total += count
+
+    def _placeholder_for(self, entity_type: str, raw_value: str) -> str:
+        placeholder = self._get_or_create_placeholder(entity_type, raw_value)
+        self._record_redactions(entity_type, 1)
         return placeholder
 
     def _collect_matches(self, text: str) -> list[tuple[int, int, str, str]]:
@@ -277,6 +284,23 @@ def redact_text(text: str, profile: str = "strict") -> tuple[str, dict[str, Any]
     return cleaned, redactor.audit().to_dict()
 
 
+_TIN_COLUMN_RE = re.compile(
+    r"\b(?:tin|ssn|ein|taxpayer\s*id|payee\s*tin|payer\s*tin)\b",
+    re.IGNORECASE,
+)
+
+
+def _normalize_col_header(col: str) -> str:
+    return re.sub(r"[_-]+", " ", str(col).strip().lower())
+
+
+def _is_tin_column_header(col: str) -> bool:
+    norm = _normalize_col_header(col)
+    if "type" in norm.split():
+        return False
+    return bool(_TIN_COLUMN_RE.search(norm))
+
+
 def redact_extraction_payload(
     markdown: str,
     tables: list[dict[str, Any]],
@@ -289,18 +313,90 @@ def redact_extraction_payload(
     if redactor.profile == "off":
         return markdown, tables, metadata, redactor.audit().to_dict()
 
-    redacted_md = redactor.redact_text(markdown)
+    # Collect unhyphenated 9-digit TIN/SSN/EIN values from structured TIN table columns & metadata
+    # so unmasked IRIS CSV/FIRE tables are redacted consistently across markdown, tables, and metadata,
+    # strictly respecting redactor._enabled_types and word-boundary column matching.
+    known_tin_replacements: list[tuple[str, str]] = []
+    if redactor._enabled_types & {"TIN", "SSN", "EIN"}:
+        seen_tins: set[str] = set()
+        for tbl in tables:
+            raw_cols = [str(c) for c in tbl.get("columns", [])]
+            cols_low = [c.strip().lower() for c in raw_cols]
+            cols_norm = [_normalize_col_header(c) for c in raw_cols]
+            tin_col_idxs = [i for i, c in enumerate(raw_cols) if _is_tin_column_header(c)]
+            type_col_idxs: dict[int, int] = {}
+            for i in tin_col_idxs:
+                for cand in (cols_low[i] + " type", cols_low[i] + "_type", cols_norm[i] + " type"):
+                    if cand in cols_low:
+                        type_col_idxs[i] = cols_low.index(cand)
+                        break
+                    if cand in cols_norm:
+                        type_col_idxs[i] = cols_norm.index(cand)
+                        break
+            for row in tbl.get("rows", []):
+                for i in tin_col_idxs:
+                    if i < len(row) and isinstance(row[i], str):
+                        val = row[i].strip()
+                        if len(val) == 9 and val.isdigit() and val not in seen_tins:
+                            t_label = ""
+                            if i in type_col_idxs and type_col_idxs[i] < len(row):
+                                t_label = str(row[type_col_idxs[i]]).upper()
+                            col_tokens = set(cols_norm[i].split())
+                            if "SSN" in t_label or "ssn" in col_tokens:
+                                etype = "SSN"
+                            elif "EIN" in t_label or "ein" in col_tokens:
+                                etype = "EIN"
+                            else:
+                                etype = "TIN"
+                            if etype in redactor._enabled_types:
+                                seen_tins.add(val)
+                                known_tin_replacements.append((val, etype))
+        tx_meta = metadata.get("transmitter") if isinstance(metadata, dict) else None
+        if isinstance(tx_meta, dict):
+            tx_tin = str(tx_meta.get("transmitter_tin") or "").strip()
+            tx_etype = (
+                "EIN"
+                if "EIN" in redactor._enabled_types
+                else ("TIN" if "TIN" in redactor._enabled_types else None)
+            )
+            if tx_etype is not None and len(tx_tin) == 9 and tx_tin.isdigit() and tx_tin not in seen_tins:
+                seen_tins.add(tx_tin)
+                known_tin_replacements.append((tx_tin, tx_etype))
+
+    def _redact_with_known_tins(text: str) -> str:
+        out = redactor.redact_text(text)
+        for raw_tin, etype in known_tin_replacements:
+            if raw_tin in out:
+                pat = rf"(?<!\d){re.escape(raw_tin)}(?!\d)"
+                if re.search(pat, out):
+                    ph = redactor._get_or_create_placeholder(etype, raw_tin)
+                    out, n_subs = re.subn(pat, ph, out)
+                    if n_subs > 0:
+                        redactor._record_redactions(etype, n_subs)
+        return out
+
+    redacted_md = _redact_with_known_tins(markdown)
     redacted_tables: list[dict[str, Any]] = []
     for tbl in tables:
         redacted_tables.append(
             {
                 **tbl,
-                "columns": [redactor.redact_text(str(c)) for c in tbl.get("columns", [])],
+                "columns": [_redact_with_known_tins(str(c)) for c in tbl.get("columns", [])],
                 "rows": [
-                    [redactor.redact_text(str(cell)) if isinstance(cell, str) else cell for cell in row]
+                    [_redact_with_known_tins(str(cell)) if isinstance(cell, str) else cell for cell in row]
                     for row in tbl.get("rows", [])
                 ],
             }
         )
-    redacted_meta = redactor.redact_value(metadata, _skip_keys=_METADATA_SAFE_KEYS)
+
+    def _redact_meta(val: Any) -> Any:
+        if isinstance(val, str):
+            return _redact_with_known_tins(val)
+        if isinstance(val, list):
+            return [_redact_meta(item) for item in val]
+        if isinstance(val, dict):
+            return {k: (v if k in _METADATA_SAFE_KEYS else _redact_meta(v)) for k, v in val.items()}
+        return val
+
+    redacted_meta = _redact_meta(metadata)
     return redacted_md, redacted_tables, redacted_meta, redactor.audit().to_dict()

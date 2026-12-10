@@ -132,8 +132,17 @@
     },
   };
 
+  const IS_INITIAL_STORE_MODE = document.documentElement.dataset.storeMode === "1";
+
+  function getCsrfToken() {
+    const meta = document.querySelector('meta[name="vergedocs-csrf"]');
+    return meta ? meta.getAttribute("content") || "" : "";
+  }
+
   const state = {
-    samples: FALLBACK_SAMPLES.slice(),
+    samples: IS_INITIAL_STORE_MODE
+      ? FALLBACK_SAMPLES.filter((s) => s.format !== "fire" && s.format !== "pub")
+      : FALLBACK_SAMPLES.slice(),
     formatsById: { ...FALLBACK_FORMATS },
     selectedFormatId: "xer",
     activeTab: "rendered",
@@ -701,18 +710,24 @@
     try {
       const resp = await fetch("/api/preview", {
         method: "POST",
+        headers: { "X-VergeDocs-CSRF": getCsrfToken() },
         body: form,
       });
       const data = await resp.json();
       if (!resp.ok || data.status !== "ok") {
         const err = data.error || {};
-        const tone = err.code === "adapter_unavailable" ? "info" : "error";
+        const tone =
+          err.code === "adapter_unavailable" || err.code === "format_excluded_in_store_edition"
+            ? "info"
+            : "error";
         const heading =
           err.code === "adapter_unavailable"
             ? "Optional local adapter required"
-            : err.code === "unsupported_format"
-              ? "Unsupported file format"
-              : "Could not parse file";
+            : err.code === "format_excluded_in_store_edition"
+              ? "Dedicated VergeDocs app required"
+              : err.code === "unsupported_format"
+                ? "Unsupported file format"
+                : "Could not parse file";
         const detailHint = err.details && err.details.install_hint ? ` ${err.details.install_hint}` : "";
         showAlert(heading, `${err.message || "Preview failed."}${detailHint}`, tone);
         return;
@@ -743,6 +758,8 @@
   }
 
   function applyStoreModeUi() {
+    document.documentElement.classList.add("vd-store-mode");
+    document.documentElement.dataset.storeMode = "1";
     document.title = "VergeDocs Studio — Offline Multi-Format Document Workbench";
     const accentEl = document.getElementById("brand-accent");
     if (accentEl) accentEl.textContent = "Studio";
@@ -750,6 +767,8 @@
     if (planPill) planPill.hidden = true;
     const upgradeCta = document.getElementById("upgrade-cta");
     if (upgradeCta) upgradeCta.hidden = true;
+    const railLabel = document.getElementById("rail-label");
+    if (railLabel) railLabel.textContent = "7 Formats";
 
     // Policy 10.1.1 zero-overlap guard: hide .pub and IRS 1099 references inside VergeDocs Studio
     const pubPill = els.formatPills.querySelector('[data-format-id="pub"]');
@@ -757,12 +776,12 @@
     const dropSub = document.getElementById("drop-subtitle");
     if (dropSub) {
       dropSub.textContent =
-        "Deterministic in-memory extraction for .xer, .vsdx, .ods, .odt, .odp, .rtf, .eml, .xps, .mpp, .mdb, and .wpd — zero cloud upload, zero retention.";
+        "Deterministic in-memory extraction for .xer, .vsdx, .ods, .odt, .odp, .rtf, .eml, .msg, .xps, .mpp, .mdb, and .wpd — zero cloud upload, zero retention.";
     }
     if (els.fileInput) {
       els.fileInput.setAttribute(
         "accept",
-        ".xer,.vsdx,.ods,.odt,.odp,.rtf,.eml,.mbox,.xps,.oxps,.docx,.xlsx,.csv,.tsv,.mpp,.mdb,.accdb,.pst,.wpd"
+        ".xer,.vsdx,.ods,.odt,.odp,.rtf,.eml,.msg,.mbox,.xps,.oxps,.docx,.xlsx,.csv,.tsv,.mpp,.mdb,.accdb,.pst,.wpd"
       );
     }
   }
@@ -771,10 +790,23 @@
     try {
       const resp = await fetch("/api/autoload", {
         method: "GET",
-        headers: { Accept: "application/json" },
+        headers: {
+          Accept: "application/json",
+          "X-VergeDocs-CSRF": getCsrfToken(),
+        },
       });
-      if (!resp.ok) return;
-      const data = await resp.json();
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok) {
+        const err = data && data.error ? data.error : {};
+        if (err.code === "format_excluded_in_store_edition") {
+          showAlert(
+            "Dedicated VergeDocs app required",
+            err.message || "This format is handled by a dedicated VergeDocs app on Microsoft Store.",
+            "info"
+          );
+        }
+        return;
+      }
       if (data && data.status === "ok") {
         applyPreviewResponse(data);
         showToast(`Opened ${data.filename} in ${formatLatency(data.elapsed_ms)}`);

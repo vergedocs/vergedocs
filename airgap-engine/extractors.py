@@ -1117,49 +1117,118 @@ _IRS_RETURN_TYPES: dict[str, str] = {
     "2": "1098",
 }
 
+_FIRE_AMOUNT_CODES: tuple[str, ...] = (
+    "1", "2", "3", "4", "5", "6", "7", "8", "9",
+    "A", "B", "C", "D", "E", "F", "G", "H", "J",
+)
+
+_FIRE_VALID_EIN_PREFIXES: frozenset[str] = frozenset(
+    {
+        *(f"{n:02d}" for n in range(1, 7)),
+        *(f"{n:02d}" for n in range(10, 17)),
+        *(f"{n:02d}" for n in range(20, 28)),
+        *(f"{n:02d}" for n in range(30, 49)),
+        *(f"{n:02d}" for n in range(50, 69)),
+        *(f"{n:02d}" for n in range(71, 78)),
+        *(f"{n:02d}" for n in range(80, 89)),
+        *(f"{n:02d}" for n in range(90, 96)),
+        "98",
+        "99",
+    }
+)
+
+_FIRE_BUSINESS_TOKENS: frozenset[str] = frozenset(
+    {
+        "LLC", "INC", "CORP", "CORPORATION", "LTD", "LP", "LLP", "PLLC", "PC", "PA",
+        "CO", "COMPANY", "HOLDINGS", "GROUP", "SERVICES", "PARTNERS", "TRUST",
+        "BANK", "ASSOCIATION", "ENTERPRISES", "SYSTEMS", "SOLUTIONS", "LABS",
+    }
+)
+
+
+def _infer_fire_payer_tin_type(raw_tin: str, payer_name: str) -> str:
+    """Return '2' (SSN) for sole-proprietor payers whose TIN is not a valid EIN campus prefix, else '1' (EIN)."""
+    digits = re.sub(r"\D", "", raw_tin or "")
+    if len(digits) == 9 and digits[:2] not in _FIRE_VALID_EIN_PREFIXES:
+        area = int(digits[:3])
+        group = int(digits[3:5])
+        serial = int(digits[5:])
+        if area not in (0, 666) and group != 0 and serial != 0:
+            tokens = {tok.rstrip(".,") for tok in (payer_name or "").upper().split()}
+            if not (tokens & _FIRE_BUSINESS_TOKENS):
+                return "2"
+    return "1"
+
 
 def _mask_tin(tin: str, tin_type: str = "") -> str:
     digits = re.sub(r"\D", "", tin)
     if len(digits) != 9:
-        return "***" if digits else ""
+        return "***-**-****" if digits else ""
     if tin_type == "1":  # EIN
         return f"**-***{digits[5:]}"
     return f"***-**-{digits[5:]}"
 
 
 def _format_tin(tin: str, tin_type: str, unmask: bool) -> str:
+    """Format TIN: masked by default, or raw unhyphenated 9-digit IRS IRIS string when unmasked."""
     digits = re.sub(r"\D", "", tin)
     if not digits:
         return ""
     if not unmask:
         return _mask_tin(digits, tin_type)
-    if len(digits) == 9:
-        if tin_type == "1":
-            return f"{digits[:2]}-{digits[2:]}"
-        return f"{digits[:3]}-{digits[3:5]}-{digits[5:]}"
     return digits
 
 
-def _parse_cents(raw: str) -> Decimal:
+def _parse_cents_strict(raw: str, *, allow_negative: bool = False) -> tuple[Decimal, str | None]:
+    """Parse fixed-width cent string strictly, returning (Decimal, error_reason_or_None)."""
     digits = raw.strip()
-    if not digits or not digits.isdigit():
-        return Decimal("0.00")
-    return (Decimal(int(digits)) / Decimal(100)).quantize(Decimal("0.01"))
+    if not digits:
+        return Decimal("0.00"), None
+    if digits.startswith("-"):
+        if not allow_negative:
+            return Decimal("0.00"), f"disallowed negative amount {digits!r}"
+        rest = digits[1:].strip()
+        if rest and rest.isdigit():
+            return (Decimal(-int(rest)) / Decimal(100)).quantize(Decimal("0.01")), None
+        return Decimal("0.00"), f"non-numeric negative amount {digits!r}"
+    if not digits.isdigit():
+        return Decimal("0.00"), f"non-numeric amount {digits!r}"
+    return (Decimal(int(digits)) / Decimal(100)).quantize(Decimal("0.01")), None
+
+
+def _parse_cents(raw: str, *, allow_negative: bool = False) -> Decimal:
+    val, _ = _parse_cents_strict(raw, allow_negative=allow_negative)
+    return val
 
 
 def _looks_like_irs_fire(data: bytes) -> bool:
-    text = _decode_text(data[:4096])
-    lines = [ln for ln in text.splitlines() if ln]
-    if not lines:
+    # Strict 1:1 latin-1 decoding preserves exact 750-byte IRS Pub. 1220 record offsets.
+    text = data[:4096].decode("latin-1")
+    if not text:
         return False
-    first = lines[0]
+    if "\n" not in text and "\r" not in text and len(data) >= 750 and len(data) % 750 == 0:
+        first = text[:750]
+    else:
+        lines = [ln for ln in text.splitlines() if ln]
+        if not lines:
+            return False
+        first = lines[0]
     return len(first) >= 748 and first[0] in {"T", "A", "B"} and first[1:5].isdigit()
+
+
+def _fire_withholding_slot_idx(form_type: str) -> int:
+    """Return 0-based amount slot index for Federal Income Tax Withheld (1099-DIV='A'=9, others='4'=3)."""
+    return 9 if form_type == "1099-DIV" else 3
 
 
 def extract_fire(data: bytes, *, unmask_tin: bool = False, **_: Any) -> dict[str, Any]:
     """Parse IRS Pub. 1220 FIRE 750-byte fixed-width 1099 records (T/A/B/C/K/F) into JSON + IRIS CSV rows."""
-    text = _decode_text(data)
-    raw_lines = [ln.rstrip("\r\n") for ln in text.splitlines() if ln.strip()]
+    # Strict 1:1 latin-1 decoding preserves exact 750-byte Pub. 1220 fixed-width offsets even with high bytes.
+    text = data.decode("latin-1")
+    if "\n" not in text and "\r" not in text and len(text) >= 750 and len(text) % 750 == 0:
+        raw_lines = [text[i : i + 750] for i in range(0, len(text), 750)]
+    else:
+        raw_lines = [ln.rstrip("\r\n") for ln in text.splitlines() if ln.strip()]
     if not raw_lines:
         raise ExtractionError("parse_error", "Empty IRS FIRE input.")
 
@@ -1170,7 +1239,11 @@ def extract_fire(data: bytes, *, unmask_tin: bool = False, **_: Any) -> dict[str
     k_records: list[dict[str, Any]] = []
     f_record: dict[str, Any] = {}
     length_warnings: list[str] = []
+    amount_errors: list[str] = []
+    structure_errors: list[str] = []
 
+    payer_groups: list[dict[str, Any]] = []
+    current_group: dict[str, Any] | None = None
     current_payer: dict[str, Any] | None = None
 
     for line_no, line in enumerate(raw_lines, start=1):
@@ -1196,82 +1269,167 @@ def extract_fire(data: bytes, *, unmask_tin: bool = False, **_: Any) -> dict[str
                 "contact_email": rec[358:408].strip(),
             }
         elif rec_type == "A":
-            ret_code = rec[25:27].strip()
+            ret_code = rec[25:27].strip().upper()
+            payer_name = (rec[52:92].strip() + " " + rec[92:132].strip()).strip()
+            raw_payer_tin = rec[11:20]
+            p_tin_code = _infer_fire_payer_tin_type(raw_payer_tin, payer_name)
             current_payer = {
                 "payer_index": len(payers) + 1,
                 "payment_year": rec[1:5].strip(),
                 "cfsf_indicator": rec[5:6].strip(),
-                "payer_tin": _format_tin(rec[11:20], "1", unmask_tin),
+                "payer_tin_type": "SSN" if p_tin_code == "2" else "EIN",
+                "payer_tin": _format_tin(raw_payer_tin, p_tin_code, unmask_tin),
                 "payer_name_control": rec[20:24].strip(),
                 "return_type_code": ret_code,
                 "form_type": _IRS_RETURN_TYPES.get(ret_code, f"1099-{ret_code}"),
                 "amount_codes": rec[27:45].strip(),
-                "payer_name": (rec[52:92].strip() + " " + rec[92:132].strip()).strip(),
+                "payer_name": payer_name,
                 "address": rec[133:173].strip(),
                 "city": rec[173:213].strip(),
                 "state": rec[213:215].strip(),
                 "zip": rec[215:224].strip(),
             }
             payers.append(current_payer)
+            current_group = {
+                "payer": current_payer,
+                "payees": [],
+                "c_record": None,
+                "k_records": [],
+            }
+            payer_groups.append(current_group)
         elif rec_type == "B":
+            if current_group is None:
+                structure_errors.append(f"Line {line_no}: orphan B-record appeared before any Payer 'A' record")
             tin_type = rec[10:11].strip()
+            form_type = current_payer["form_type"] if current_payer else "1099"
+            wh_slot_idx = _fire_withholding_slot_idx(form_type)
             amounts: dict[str, str] = {}
-            total = Decimal("0.00")
-            for idx in range(18):
+            slot_decimals: dict[str, Decimal] = {}
+            total_payments = Decimal("0.00")
+            fed_withheld = Decimal("0.00")
+            for idx, code in enumerate(_FIRE_AMOUNT_CODES):
                 start = 54 + idx * 12
-                val = _parse_cents(rec[start : start + 12])
+                allow_neg_slot = form_type == "1099-B" and idx != 3
+                val, amt_err = _parse_cents_strict(rec[start : start + 12], allow_negative=allow_neg_slot)
+                if amt_err is not None:
+                    amount_errors.append(f"Line {line_no} (B Payment Amount {code}): {amt_err}")
+                slot_decimals[code] = val
                 if val != Decimal("0.00"):
                     amounts[f"amount_{idx + 1}"] = f"{val:.2f}"
-                    total += val
-            state_tax = _parse_cents(rec[722:734])
-            local_tax = _parse_cents(rec[734:746])
+                if idx == wh_slot_idx:
+                    fed_withheld = val
+                else:
+                    total_payments += val
+            state_tax, st_err = _parse_cents_strict(rec[722:734], allow_negative=False)
+            if st_err is not None:
+                amount_errors.append(f"Line {line_no} (B State Tax Withheld): {st_err}")
+            local_tax, loc_err = _parse_cents_strict(rec[734:746], allow_negative=False)
+            if loc_err is not None:
+                amount_errors.append(f"Line {line_no} (B Local Tax Withheld): {loc_err}")
+            foreign_country_ind = rec[286:287].strip()
+            payee_name_1 = rec[287:327].strip()
+            payee_name_2 = rec[327:367].strip()
             payee = {
                 "payment_year": rec[1:5].strip(),
                 "corrected": rec[5:6].strip(),
-                "form_type": current_payer["form_type"] if current_payer else "1099",
+                "form_type": form_type,
+                "payer_tin_type": current_payer["payer_tin_type"] if current_payer else "EIN",
                 "payer_tin": current_payer["payer_tin"] if current_payer else "",
                 "payer_name": current_payer["payer_name"] if current_payer else "",
                 "tin_type": "EIN" if tin_type == "1" else "SSN/ITIN",
                 "payee_tin": _format_tin(rec[11:20], tin_type, unmask_tin),
                 "account_number": rec[20:40].strip(),
-                "payee_name": (rec[286:326].strip() + " " + rec[326:366].strip()).strip(),
+                "foreign_country_indicator": foreign_country_ind,
+                "payee_name_1": payee_name_1,
+                "payee_name_2": payee_name_2,
+                "payee_name": (payee_name_1 + " " + payee_name_2).strip(),
                 "address": rec[367:407].strip(),
                 "city": rec[447:487].strip(),
                 "state": rec[487:489].strip(),
                 "zip": rec[489:498].strip(),
                 "amounts": amounts,
-                "total_amount": f"{total:.2f}",
-                "state_tax_withheld": f"{state_tax:.2f}",
-                "local_tax_withheld": f"{local_tax:.2f}",
+                "total_amount": f"{total_payments:.2f}",
+                "federal_tax_withheld": f"{fed_withheld:.2f}" if fed_withheld != Decimal("0.00") else "",
+                "state_tax_withheld": f"{state_tax:.2f}" if state_tax != Decimal("0.00") else "",
+                "local_tax_withheld": f"{local_tax:.2f}" if local_tax != Decimal("0.00") else "",
                 "cfsf_state_code": rec[746:748].strip(),
+                "_slot_decimals": slot_decimals,
+                "_state_tax_dec": state_tax,
+                "_local_tax_dec": local_tax,
             }
             payees.append(payee)
+            if current_group is not None:
+                current_group["payees"].append(payee)
         elif rec_type == "C":
             cnt_raw = rec[1:9].strip()
+            form_type = current_payer["form_type"] if current_payer else "1099"
             ctrl_total = Decimal("0.00")
-            for idx in range(18):
+            c_slots: dict[str, Decimal] = {}
+            for idx, code in enumerate(_FIRE_AMOUNT_CODES):
                 start = 15 + idx * 18
-                ctrl_total += _parse_cents(rec[start : start + 18])
-            c_records.append(
-                {
-                    "payer_name": current_payer["payer_name"] if current_payer else "",
-                    "declared_payees": int(cnt_raw) if cnt_raw.isdigit() else 0,
-                    "control_total": f"{ctrl_total:.2f}",
+                allow_neg_slot = form_type == "1099-B" and idx != 3
+                val, amt_err = _parse_cents_strict(rec[start : start + 18], allow_negative=allow_neg_slot)
+                if amt_err is not None:
+                    amount_errors.append(f"Line {line_no} (C Control Total {code}): {amt_err}")
+                c_slots[code] = val
+                ctrl_total += val
+            c_entry = {
+                "payer_name": current_payer["payer_name"] if current_payer else "",
+                "declared_payees": int(cnt_raw) if cnt_raw.isdigit() else 0,
+                "control_total": f"{ctrl_total:.2f}",
+                "slot_totals": {k: f"{v:.2f}" for k, v in c_slots.items() if v != Decimal("0.00")},
+            }
+            c_records.append(c_entry)
+            if current_group is None:
+                structure_errors.append(f"Line {line_no}: orphan C-record appeared before any Payer 'A' record")
+            elif current_group["c_record"] is not None:
+                structure_errors.append(
+                    f"Line {line_no}: duplicate Control 'C' record for Payer #{current_group['payer']['payer_index']}"
+                )
+            else:
+                current_group["c_record"] = {
+                    **c_entry,
+                    "_slot_decimals": c_slots,
                 }
-            )
         elif rec_type == "K":
             cnt_raw = rec[1:9].strip()
+            form_type = current_payer["form_type"] if current_payer else "1099"
             ctrl_total = Decimal("0.00")
-            for idx in range(18):
+            k_slots: dict[str, Decimal] = {}
+            for idx, code in enumerate(_FIRE_AMOUNT_CODES):
                 start = 15 + idx * 18
-                ctrl_total += _parse_cents(rec[start : start + 18])
-            k_records.append(
-                {
-                    "cfsf_state_code": rec[746:748].strip(),
-                    "declared_payees": int(cnt_raw) if cnt_raw.isdigit() else 0,
-                    "control_total": f"{ctrl_total:.2f}",
-                }
-            )
+                allow_neg_slot = form_type == "1099-B" and idx != 3
+                val, amt_err = _parse_cents_strict(rec[start : start + 18], allow_negative=allow_neg_slot)
+                if amt_err is not None:
+                    amount_errors.append(f"Line {line_no} (K State Control Total {code}): {amt_err}")
+                k_slots[code] = val
+                ctrl_total += val
+            k_state_tax, kst_err = _parse_cents_strict(rec[706:724], allow_negative=False)
+            if kst_err is not None:
+                amount_errors.append(f"Line {line_no} (K State Tax Withheld): {kst_err}")
+            k_local_tax, kloc_err = _parse_cents_strict(rec[724:742], allow_negative=False)
+            if kloc_err is not None:
+                amount_errors.append(f"Line {line_no} (K Local Tax Withheld): {kloc_err}")
+            k_entry = {
+                "cfsf_state_code": rec[746:748].strip(),
+                "declared_payees": int(cnt_raw) if cnt_raw.isdigit() else 0,
+                "control_total": f"{ctrl_total:.2f}",
+                "state_tax_withheld": f"{k_state_tax:.2f}",
+                "local_tax_withheld": f"{k_local_tax:.2f}",
+                "slot_totals": {k: f"{v:.2f}" for k, v in k_slots.items() if v != Decimal("0.00")},
+            }
+            k_records.append(k_entry)
+            if current_group is None:
+                structure_errors.append(f"Line {line_no}: orphan K-record appeared before any Payer 'A' record")
+            else:
+                current_group["k_records"].append(
+                    {
+                        **k_entry,
+                        "_slot_decimals": k_slots,
+                        "_state_tax_dec": k_state_tax,
+                        "_local_tax_dec": k_local_tax,
+                    }
+                )
         elif rec_type == "F":
             a_cnt = rec[1:9].strip()
             b_cnt = rec[49:57].strip()
@@ -1283,32 +1441,140 @@ def extract_fire(data: bytes, *, unmask_tin: bool = False, **_: Any) -> dict[str
     if not (transmitter or payers or payees):
         raise ExtractionError("parse_error", "No valid IRS FIRE T/A/B records found.")
 
+    if not transmitter:
+        structure_errors.append("Missing required Transmitter 'T' record")
+    if not f_record:
+        structure_errors.append("Missing required End of Transmission 'F' record")
+
+    # Real per-slot B-vs-C, B-vs-K, and C/T payee count reconciliation tie-outs
+    payer_tie_outs: list[dict[str, Any]] = []
+    state_tie_outs: list[dict[str, Any]] = []
+    for grp in payer_groups:
+        grp_payer = grp["payer"]
+        grp_payees = grp["payees"]
+        c_rec = grp["c_record"]
+
+        b_slot_sums = {
+            code: sum((p["_slot_decimals"][code] for p in grp_payees), Decimal("0.00"))
+            for code in _FIRE_AMOUNT_CODES
+        }
+        c_slot_mismatches: dict[str, dict[str, str]] = {}
+        if c_rec is None:
+            c_count_match = False
+            c_passed = False
+        else:
+            c_count_match = c_rec["declared_payees"] == len(grp_payees)
+            for code in _FIRE_AMOUNT_CODES:
+                comp = b_slot_sums[code]
+                ctrl = c_rec["_slot_decimals"][code]
+                if comp != ctrl:
+                    c_slot_mismatches[code] = {
+                        "computed": f"{comp:.2f}",
+                        "control": f"{ctrl:.2f}",
+                        "delta": f"{(comp - ctrl):.2f}",
+                    }
+            c_passed = c_count_match and len(c_slot_mismatches) == 0
+
+        payer_tie_outs.append(
+            {
+                "payer_index": grp_payer["payer_index"],
+                "payer_name": grp_payer["payer_name"],
+                "form_type": grp_payer["form_type"],
+                "b_payee_count": len(grp_payees),
+                "c_declared_payees": c_rec["declared_payees"] if c_rec is not None else None,
+                "payee_count_match": c_count_match,
+                "slot_mismatches": c_slot_mismatches,
+                "passed": c_passed,
+            }
+        )
+
+        for k_rec in grp["k_records"]:
+            cfs_code = k_rec["cfsf_state_code"]
+            matching = [p for p in grp_payees if p["cfsf_state_code"] == cfs_code]
+            k_count_match = len(matching) == k_rec["declared_payees"]
+            k_slot_mismatches: dict[str, dict[str, str]] = {}
+            for code in _FIRE_AMOUNT_CODES:
+                comp = sum((p["_slot_decimals"][code] for p in matching), Decimal("0.00"))
+                ctrl = k_rec["_slot_decimals"][code]
+                if comp != ctrl:
+                    k_slot_mismatches[code] = {
+                        "computed": f"{comp:.2f}",
+                        "control": f"{ctrl:.2f}",
+                        "delta": f"{(comp - ctrl):.2f}",
+                    }
+            comp_st = sum((p["_state_tax_dec"] for p in matching), Decimal("0.00"))
+            comp_loc = sum((p["_local_tax_dec"] for p in matching), Decimal("0.00"))
+            st_match = comp_st == k_rec["_state_tax_dec"]
+            loc_match = comp_loc == k_rec["_local_tax_dec"]
+            k_passed = k_count_match and len(k_slot_mismatches) == 0 and st_match and loc_match
+            state_tie_outs.append(
+                {
+                    "payer_index": grp_payer["payer_index"],
+                    "cfsf_state_code": cfs_code,
+                    "b_payee_count": len(matching),
+                    "k_declared_payees": k_rec["declared_payees"],
+                    "payee_count_match": k_count_match,
+                    "slot_mismatches": k_slot_mismatches,
+                    "state_tax_match": st_match,
+                    "local_tax_match": loc_match,
+                    "passed": k_passed,
+                }
+            )
+
+    f_payer_match = (f_record.get("declared_payers") == len(payers)) if f_record else None
+    f_payee_match = (f_record.get("declared_payees") in (0, len(payees))) if f_record else None
+    t_payee_match = (transmitter.get("declared_payee_count") == len(payees)) if transmitter else None
+    c_payee_match = bool(payer_tie_outs) and all(t["payee_count_match"] for t in payer_tie_outs)
+    b_vs_c_passed = bool(payer_tie_outs) and all(t["passed"] for t in payer_tie_outs)
+    b_vs_k_passed = all(kt["passed"] for kt in state_tie_outs)
+    tie_out_passed = bool(
+        b_vs_c_passed
+        and b_vs_k_passed
+        and (t_payee_match is True)
+        and (f_payer_match is True)
+        and (f_payee_match is True)
+        and len(length_warnings) == 0
+        and len(amount_errors) == 0
+        and len(structure_errors) == 0
+    )
+
     # Validation summary
     validation = {
         "tin_masked": not unmask_tin,
         "actual_payers": len(payers),
         "actual_payees": len(payees),
-        "f_record_payer_match": (f_record.get("declared_payers") == len(payers)) if f_record else None,
-        "f_record_payee_match": (
-            (f_record.get("declared_payees") in (0, len(payees))) if f_record else None
-        ),
+        "t_record_payee_match": t_payee_match,
+        "c_record_payee_match": c_payee_match,
+        "f_record_payer_match": f_payer_match,
+        "f_record_payee_match": f_payee_match,
+        "b_vs_c_passed": b_vs_c_passed,
+        "b_vs_k_passed": b_vs_k_passed,
+        "tie_out_passed": tie_out_passed,
+        "payer_tie_outs": payer_tie_outs,
+        "state_tie_outs": state_tie_outs,
         "length_warnings": length_warnings,
+        "amount_errors": amount_errors,
+        "structure_errors": structure_errors,
     }
 
-    # IRIS-ready CSV columns & rows
+    # IRIS-ready CSV columns & rows (blank "" for unused boxes; Total Payments excludes Fed Withheld)
     iris_columns = [
         "Tax Year",
         "Form Type",
+        "Payer TIN Type",
         "Payer TIN",
         "Payer Name",
+        "Payee TIN Type",
         "Payee TIN",
         "Payee Name",
         "Account Number",
+        "Foreign Country Indicator",
         "Address",
         "City",
         "State",
         "ZIP",
         "Amount 1",
+        "Federal Tax Withheld",
         "Total Payments",
         "State Tax Withheld",
     ]
@@ -1316,16 +1582,20 @@ def extract_fire(data: bytes, *, unmask_tin: bool = False, **_: Any) -> dict[str
         [
             p["payment_year"],
             p["form_type"],
+            p["payer_tin_type"],
             p["payer_tin"],
             p["payer_name"],
+            p["tin_type"],
             p["payee_tin"],
             p["payee_name"],
             p["account_number"],
+            p["foreign_country_indicator"],
             p["address"],
             p["city"],
             p["state"],
             p["zip"],
-            p["amounts"].get("amount_1", "0.00"),
+            p["amounts"].get("amount_1", ""),
+            p["federal_tax_withheld"],
             p["total_amount"],
             p["state_tax_withheld"],
         ]
@@ -3369,8 +3639,8 @@ def detect_format(data: bytes, filename: str | None = None, format_hint: str | N
 
     candidate = FORMAT_ALIASES.get(candidate, candidate)
 
-    # IRS FIRE files commonly arrive with .txt extension
-    if candidate in ("", "txt") and _looks_like_irs_fire(data):
+    # IRS FIRE files commonly arrive with .txt, .dat, or .1099 extension
+    if candidate in ("", "txt", "dat", "1099") and _looks_like_irs_fire(data):
         return "fire"
 
     if candidate == "msg":

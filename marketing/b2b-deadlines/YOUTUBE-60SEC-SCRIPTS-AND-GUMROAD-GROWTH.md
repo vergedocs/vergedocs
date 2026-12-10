@@ -26,10 +26,10 @@
 | **0:08–0:20** | Simple 3-box diagram: `Copier (LAN Port 25)` → `VergeDocs Scan Relay (Windows)` → `Microsoft Graph (OAuth2 + MFA)`. | *"Instead of paying monthly for a cloud SMTP relay or fighting dynamic IP connectors on port 25, you can run a lightweight local Windows bridge that speaks OAuth2 directly to Microsoft Graph."* |
 | **0:20–0:42** | Open **VergeDocs Scan Relay** UI: sign in once with M365 Entra OAuth2, show `Listening on 192.168.1.50:2525`, point copier SMTP settings to that local IP, click **Send Test Scan**. | *"Install VergeDocs Scan Relay on any Windows PC or server on your LAN, authenticate once with Microsoft 365, and point your copier's SMTP host to that local IP. No firmware update, no cloud relay, and it works even if your ISP blocks port 25."* |
 | **0:42–0:53** | Show test PDF scan arriving cleanly inside Outlook inbox within 3 seconds. | *"Your scans land straight in Microsoft 365 with full MFA security — nothing ever touches a third-party cloud."* |
-| **0:53–1:00** | End card: `vergedocs.com/tools/scan-to-email-microsoft-365/` · `14-day eval · $99/office once · MSP packs $290/$625`. | *"Download the 14-day evaluation at vergedocs.com — link in the pinned comment. `$99` once per office, or MSP multi-office packs."* |
+| **0:53–1:00** | End card: `vergedocs.com/tools/scan-relay/` · `14-day eval · $99/office once · MSP packs $290/$625`. | *"Download the 14-day evaluation at vergedocs.com — link in the pinned comment. `$99` once per office, or MSP multi-office packs."* |
 
 **Description & Tags Template:**
-- **Pinned Comment:** `14-day evaluation + setup guide: https://vergedocs.com/tools/scan-to-email-microsoft-365/ | One-time license (Card or PayPal): https://vergedocs.gumroad.com/l/scan-relay-m365`
+- **Pinned Comment:** `14-day evaluation + setup guide: https://vergedocs.com/tools/scan-relay/ | One-time license (Card or PayPal): https://vergedocs.gumroad.com/l/vergedocs-scan-relay-single`
 - **Tags:** `535 5.7.139, scan to email microsoft 365, smtp basic auth disabled, ricoh scan to email m365, canon scan to email oauth, local smtp relay windows, msp copier fix`
 
 ---
@@ -42,13 +42,13 @@
 | Time | Visual (Screen Recording) | Spoken Script |
 | :--- | :--- | :--- |
 | **0:00–0:08** | Show IRS FIRE shutdown notice + a raw fixed-width Pub 1220 `.txt` file next to an IRIS portal CSV rejection error. | *"IRS FIRE is permanently closed, and if your accounting software still exports Pub 1220 text files — or Excel keeps stripping leading zeros from your IRIS CSV — here's the 60-second fix."* |
-| **0:08–0:22** | Open `vergedocs.com/tools/fire-to-iris-1099-converter/` in browser; drag-and-drop a sample Pub 1220 file (or 1099 spreadsheet). | *"Drop your Pub 1220 FIRE file or 1099 spreadsheet into VergeDocs. Everything parses 100% locally inside your browser — zero contractor SSNs or EINs ever leave your computer."* |
+| **0:08–0:22** | Open `vergedocs.com/tools/1099-converter/` in browser; drag-and-drop a sample Pub 1220 file (or 1099 spreadsheet). | *"Drop your Pub 1220 FIRE file or 1099 spreadsheet into VergeDocs. Everything parses 100% locally inside your browser — zero contractor SSNs or EINs ever leave your computer."* |
 | **0:22–0:42** | Show live validation table: green checks on TIN format, Box 1 total tie-out, and automatic split into `IRIS-1099-NEC-part1.csv` (100 rows) + `part2.csv`. | *"It validates every TIN, ties out your Box 1 totals, preserves leading zeros in ZIP codes, and automatically chunks files over 100 records to match the IRS IRIS portal cap."* |
 | **0:42–0:53** | Click **Download IRIS CSV ZIP**, open one CSV in Notepad showing exact IRS headers with zero `$` or comma errors. | *"No `$3` to `$5` per-form filing markups. Upload the clean CSVs straight into the IRS IRIS portal."* |
-| **0:53–1:00** | End card: `vergedocs.com/tools/fire-to-iris-1099-converter/` · `Free preview · $49 1 payer · $149 unlimited firm`. | *"Preview your file free at vergedocs.com — `$49` flat for one payer or `$149` for unlimited CPA firm clients."* |
+| **0:53–1:00** | End card: `vergedocs.com/tools/1099-converter/` · `Free preview · $49 1 payer · $149 unlimited firm`. | *"Preview your file free at vergedocs.com — `$49` flat for one payer or `$149` for unlimited CPA firm clients."* |
 
 **Description & Tags Template:**
-- **Pinned Comment:** `Free local preview: https://vergedocs.com/tools/fire-to-iris-1099-converter/ | Flat season license (Card or PayPal): https://vergedocs.gumroad.com/l/fire-to-iris-1099`
+- **Pinned Comment:** `Free local preview: https://vergedocs.com/tools/1099-converter/ | Flat season license (Card or PayPal): https://vergedocs.gumroad.com/l/vergedocs-1099-standard`
 - **Tags:** `irs fire to iris, pub 1220 to iris csv, 1099 nec iris csv, split iris csv 100 records, irs fire retired 2026, 1099 converter no per form fee`
 
 ---
@@ -62,12 +62,12 @@
 | :--- | :--- | :--- |
 | **0:00–0:08** | Show a Windows folder with 150 `.pub` church bulletins/newsletters; double-click one showing "How do you want to open this file?" | *"Microsoft retired Publisher in October 2026 — and Canva and Affinity can't open `.pub` files. Even Microsoft's PowerShell script fails once Publisher is removed."* |
 | **0:08–0:25** | Open **VergeDocs Publisher Rescue** on Windows; pick the root folder containing nested year/month subfolders. | *"With VergeDocs Publisher Rescue, just select your top folder. It scans every subfolder automatically without needing Microsoft Publisher installed."* |
-| **0:25–0:42** | Progress bar running; output folder opens showing identical subfolder tree with `.pdf`, editable `.pptx`, `.docx`, `.idml`, plus `conversion-report.csv`. | *"It preserves your exact folder structure and exports print-ready PDFs plus editable PowerPoint, Word, and InDesign IDML files you can bring straight into Canva, PowerPoint, or Affinity — along with a CSV report flagging any damaged files."* |
+| **0:25–0:42** | Progress bar running; output folder opens showing identical subfolder tree with `.pdf`, editable `.docx`, and `.pptx`, plus `conversion-report.csv`. | *"It preserves your exact folder structure and exports print-ready PDFs plus editable Word (DOCX) and PowerPoint (PPTX) files you can bring straight into Canva, PowerPoint, Word, or Affinity — along with a CSV report flagging any damaged files."* |
 | **0:42–0:53** | Open one converted `.pptx` in PowerPoint/Canva showing editable text boxes and images intact. | *"No rebuilding years of bulletins or flyers from scratch."* |
-| **0:53–1:00** | End card: `vergedocs.com/tools/bulk-publisher-converter/` · `Try 3 files free · $49 Personal · $149 Org · $299 IT Team`. | *"Convert your first 3 `.pub` files free at vergedocs.com — link in the pinned comment. One-time license from `$49`, 30-day refund."* |
+| **0:53–1:00** | End card: `vergedocs.com/tools/publisher-rescue/` · `Try 3 files free · $49 Personal · $149 Org · $299 IT Team`. | *"Convert your first 3 `.pub` files free at vergedocs.com — link in the pinned comment. One-time license from `$49`, 30-day refund."* |
 
 **Description & Tags Template:**
-- **Pinned Comment:** `Free 3-file Windows trial + browser preview: https://vergedocs.com/tools/bulk-publisher-converter/ | One-time license (Card or PayPal): https://vergedocs.gumroad.com/l/publisher-rescue`
+- **Pinned Comment:** `Free 3-file Windows trial + browser preview: https://vergedocs.com/tools/publisher-rescue/ | One-time license (Card or PayPal): https://vergedocs.gumroad.com/l/vergedocs-pub-rescue-solo`
 - **Tags:** `bulk convert microsoft publisher, microsoft publisher retired 2026, batch convert pub to pdf, pub to powerpoint, pub to canva, church bulletin publisher migration`
 
 ---

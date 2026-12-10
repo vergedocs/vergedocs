@@ -21,10 +21,10 @@ Eliminates Exchange Online SMTP Basic Auth failures (`535 5.7.139 Authentication
 ### Core Guarantees
 
 - **Zero External Runtime Dependencies:** Runs on Python 3.10+ standard library (pure-Python RFC 8032 Ed25519 verifier included, with optional `cryptography` acceleration).
-- **Zero Disk Retention:** Scanned PDFs and TIFFs are parsed strictly in memory and streamed directly to Microsoft Graph. No temp files, spool folders, or scan caches ever touch disk.
+- **Zero Disk Retention (Default Memory-Only Mode):** Scanned PDFs and TIFFs are parsed strictly in memory and streamed directly to Microsoft Graph with zero disk retention in default memory-only mode; an optional local Dead-Letter Queue (DLQ) file is written only when `--dlq-path` (`dlq_path` / `VERGEDOCS_DLQ_PATH`) is explicitly configured, and delivered/aged DLQ items can be purged anytime via the Admin UI or `POST /api/dlq/purge`.
 - **Zero PII Logging:** The local admin dashboard tracks operational counts and copier IPs only — never recipient addresses, subjects, filenames, or document contents.
 - **Zero Cloud Hop & Zero Phone-Home:** Scans travel directly from your LAN to `https://graph.microsoft.com`. Offline Ed25519 license verification makes zero external license-check requests.
-- **Large Scan Support:** Uses fast `/v1.0/users/{sender}/sendMail` for scans up to 3 MB and automatically switches to Microsoft Graph chunked `createUploadSession` for large multi-page PDF/TIFF attachments up to 150 MB.
+- **Large Scan Support:** Uses fast `/v1.0/users/{sender}/sendMail` for scans up to 3 MB (respecting `save_to_sent_items`) and automatically switches to Microsoft Graph chunked `createUploadSession` for large multi-page PDF/TIFF attachments up to 150 MB (note: Microsoft Graph's draft `/send` endpoint always saves large upload-session messages to Sent Items).
 
 ---
 

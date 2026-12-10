@@ -244,6 +244,141 @@ _OLE2_FREESECT = 0xFFFFFFFF
 _OLE2_ENDOFCHAIN = 0xFFFFFFFE
 _OLE2_FATSECT = 0xFFFFFFFD
 _OLE2_DIFSECT = 0xFFFFFFFC
+_OLE2_NOSTREAM = 0xFFFFFFFF
+_OLE2_MAX_STREAM_BYTES = 128 * 1024 * 1024
+_EXTRACTION_MAX_PARAGRAPHS = 2000
+_TEXT_SCAN_CHUNK_BYTES = 4 * 1024 * 1024
+
+_XML_ILLEGAL_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]")
+
+# UTF-16LE runs supporting ASCII, Latin-1 Supplement, Latin Extended-A, smart quotes,
+# dashes, bullets, ellipsis, currency symbols, and trademark symbol.
+_UTF16LE_BMP_RUN_RE = re.compile(
+    rb"(?:"
+    rb"[\x20-\x7e\r\n\t\xa0-\xff]\x00|"
+    rb"[\x00-\x7f]\x01|"
+    rb"[\x10-\x27\x30-\x3e\xa0-\xcf]\x20|"
+    rb"\x22\x21"
+    rb"){4,}"
+)
+
+_PUBLISHER_NOISE_EXACT: frozenset[str] = frozenset(
+    {
+        "root entry",
+        "quill",
+        "quillsub",
+        "contents",
+        "compobj",
+        "summaryinformation",
+        "documentsummaryinformation",
+        "escher",
+        "escherdelaystm",
+        "msodrawing",
+        "objects",
+        "envelope",
+        "internal",
+        "publisher",
+        "mspublisher",
+        "microsoft publisher",
+        "pub.document",
+        "publisher.document",
+        "winspool",
+        "microsoft print to pdf",
+        "microsoft xps document writer",
+        "hp universal printing",
+        "times new roman",
+        "arial",
+        "arial narrow",
+        "arial black",
+        "calibri",
+        "calibri light",
+        "cambria",
+        "cambria math",
+        "segoe ui",
+        "tahoma",
+        "verdana",
+        "georgia",
+        "comic sans ms",
+        "courier new",
+        "trebuchet ms",
+        "symbol",
+        "wingdings",
+        "wingdings 2",
+        "wingdings 3",
+        "webdings",
+        "garamond",
+        "century gothic",
+        "book antiqua",
+        "palatino linotype",
+        "lucida sans",
+        "lucida console",
+        "impact",
+        "franklin gothic medium",
+        "constantia",
+        "consolas",
+        "corbel",
+        "candara",
+    }
+)
+
+_PUBLISHER_NOISE_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"^(?:ne\d{2}|lpt\d|com\d|file):$", re.IGNORECASE),
+    re.compile(r"^(?:escher|msodrawing|quill)[a-z0-9_]*$", re.IGNORECASE),
+    re.compile(r"^\\\\[^\\]+\\[^\\]+$"),  # UNC printer share paths
+    re.compile(r"^(?:pcl\s*6|postscript|winspool)\b", re.IGNORECASE),
+)
+
+_PDF_PUNCT_TRANSLATION = str.maketrans(
+    {
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201a": "'",
+        "\u201b": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u201e": '"',
+        "\u201f": '"',
+        "\u2013": "-",
+        "\u2014": "--",
+        "\u2015": "--",
+        "\u2212": "-",
+        "\u2022": "*",
+        "\u2023": "*",
+        "\u25e6": "*",
+        "\u25aa": "*",
+        "\u2026": "...",
+        "\u00a0": " ",
+        "\u2122": "(TM)",
+        "\u20ac": "EUR",
+    }
+)
+
+
+def _xml_clean(text: str) -> str:
+    """Strip all XML 1.0 illegal control characters and non-characters."""
+    if not text:
+        return ""
+    cleaned = _XML_ILLEGAL_CTRL_RE.sub("", text)
+    # Strip any lone UTF-16 surrogates just in case
+    return "".join(ch for ch in cleaned if not (0xD800 <= ord(ch) <= 0xDFFF))
+
+
+def _xml_safe_escape(text: str) -> str:
+    return xml_escape(_xml_clean(text))
+
+
+def _normalize_for_pdf_latin1(text: str) -> str:
+    """Normalize smart punctuation cleanly before Latin-1 PDF encoding."""
+    cleaned = _xml_clean(text).translate(_PDF_PUNCT_TRANSLATION)
+    return cleaned.encode("latin-1", errors="replace").decode("latin-1")
+
+
+def _is_publisher_noise(line: str) -> bool:
+    low = line.strip().lower()
+    if not low or low in _PUBLISHER_NOISE_EXACT:
+        return True
+    return any(rx.match(low) for rx in _PUBLISHER_NOISE_PATTERNS)
+
 
 _PURE_MEDIA_SIGS: tuple[tuple[str, bytes], ...] = (
     ("PNG", b"\x89PNG\r\n\x1a\n"),
@@ -267,7 +402,7 @@ class PubExtractedDocument:
 
 
 def _parse_ole2_cfbf_streams(data: bytes) -> dict[str, bytes]:
-    """Parse OLE2 Compound File Binary Format (CFBF) streams natively in pure Python."""
+    """Parse OLE2 Compound File Binary Format (CFBF) streams keyed by full storage path."""
     if len(data) < 512 or data[:8] != OLE2_MAGIC:
         return {}
     try:
@@ -350,12 +485,19 @@ def _parse_ole2_cfbf_streams(data: bytes) -> dict[str, bytes]:
             else []
         )
 
-        entries: list[tuple[str, int, int, int]] = []
+        # Parse all 128-byte directory entries with red-black sibling/child pointers
+        raw_dir_entries: dict[int, tuple[str, int, int, int, int, int, int]] = {}
+        root_sid: int | None = None
         root_mini_stream = b""
-        for off in range(0, len(dir_bytes) - 127, 128):
+        num_entries = len(dir_bytes) // 128
+        for sid in range(num_entries):
+            off = sid * 128
             entry = dir_bytes[off : off + 128]
             name_len = struct.unpack_from("<H", entry, 64)[0]
             obj_type = entry[66]
+            left_sid = struct.unpack_from("<I", entry, 68)[0]
+            right_sid = struct.unpack_from("<I", entry, 72)[0]
+            child_sid = struct.unpack_from("<I", entry, 76)[0]
             start_sec = struct.unpack_from("<I", entry, 116)[0]
             stream_size = struct.unpack_from("<Q", entry, 120)[0]
             if sector_size == 512:
@@ -363,10 +505,10 @@ def _parse_ole2_cfbf_streams(data: bytes) -> dict[str, bytes]:
             if obj_type == 0 or name_len < 2 or name_len > 64:
                 continue
             name = entry[: name_len - 2].decode("utf-16-le", errors="ignore").strip("\x00")
+            raw_dir_entries[sid] = (name, obj_type, left_sid, right_sid, child_sid, start_sec, int(stream_size))
             if obj_type == 5:  # Root Entry
+                root_sid = sid
                 root_mini_stream = _read_chain(start_sec, int(stream_size))
-            elif obj_type == 2 and name:  # Stream
-                entries.append((name, start_sec, int(stream_size), obj_type))
 
         def _read_mini_chain(start_sec: int, size: int) -> bytes:
             if not root_mini_stream or not mini_fat:
@@ -385,67 +527,120 @@ def _parse_ole2_cfbf_streams(data: bytes) -> dict[str, bytes]:
                 cur = mini_fat[cur]
             return b"".join(chunks)[:size]
 
+        # Traverse directory tree from Root Entry to resolve full storage paths (e.g. Quill/QuillSub/CONTENTS)
+        resolved_streams: list[tuple[str, int, int]] = []
+        visited_sids: set[int] = set()
+
+        def _walk_tree(start_sid: int, prefix: str) -> None:
+            stack: list[tuple[int, str]] = [(start_sid, prefix)]
+            while stack:
+                sid, cur_prefix = stack.pop()
+                if sid == _OLE2_NOSTREAM or sid in visited_sids or sid not in raw_dir_entries:
+                    continue
+                visited_sids.add(sid)
+                name, obj_type, left_sid, right_sid, child_sid, start_sec, stream_size = raw_dir_entries[sid]
+                if right_sid != _OLE2_NOSTREAM and right_sid not in visited_sids:
+                    stack.append((right_sid, cur_prefix))
+                if left_sid != _OLE2_NOSTREAM and left_sid not in visited_sids:
+                    stack.append((left_sid, cur_prefix))
+                full_path = f"{cur_prefix}/{name}" if cur_prefix else name
+                if obj_type == 1:  # Storage
+                    if child_sid != _OLE2_NOSTREAM and child_sid not in visited_sids:
+                        stack.append((child_sid, full_path))
+                elif obj_type == 2 and name:  # Stream
+                    resolved_streams.append((full_path, start_sec, stream_size))
+
+        if root_sid is not None:
+            visited_sids.add(root_sid)
+            _, _, _, _, root_child, _, _ = raw_dir_entries[root_sid]
+            if root_child != _OLE2_NOSTREAM:
+                _walk_tree(root_child, "")
+
+        # Include any unlinked stream entries from minimal/synthetic CFBF fixtures
+        for sid, (name, obj_type, _, _, _, start_sec, stream_size) in raw_dir_entries.items():
+            if sid not in visited_sids and obj_type == 2 and name:
+                resolved_streams.append((name, start_sec, stream_size))
+
         streams: dict[str, bytes] = {}
-        for name, start_sec, stream_size, _ in entries:
-            if stream_size <= 0 or stream_size > 32 * 1024 * 1024:
+        for full_path, start_sec, stream_size in resolved_streams:
+            if stream_size <= 0:
                 continue
+            read_size = min(stream_size, _OLE2_MAX_STREAM_BYTES)
             if stream_size < mini_cutoff and root_mini_stream and mini_fat:
-                content = _read_mini_chain(start_sec, stream_size)
+                content = _read_mini_chain(start_sec, read_size)
             else:
-                content = _read_chain(start_sec, stream_size)
-            if content:
-                streams[name] = content
+                content = _read_chain(start_sec, read_size)
+            if not content:
+                continue
+            key = full_path
+            if key in streams:
+                suffix = 2
+                while f"{full_path}#{suffix}" in streams:
+                    suffix += 1
+                key = f"{full_path}#{suffix}"
+            streams[key] = content
         return streams
     except Exception:
         return {}
 
 
-def _extract_clean_paragraphs(blobs: Sequence[bytes]) -> list[str]:
-    """Extract clean readable UTF-16LE and ASCII text paragraphs from .pub streams."""
-    raw_lines: list[str] = []
-    skip_tokens = {
-        "root entry",
-        "quill",
-        "quillsub",
-        "contents",
-        "compobj",
-        "summaryinformation",
-        "documentsummaryinformation",
-        "escher",
-        "escherdelaystm",
-        "msodrawing",
-    }
-
-    for blob in blobs:
-        # Prefer UTF-16LE runs (Microsoft Publisher Quill text streams store story text in UTF-16LE)
-        for match in re.finditer(rb"(?:[\x20-\x7e\r\n\t]\x00){4,}", blob):
-            decoded = match.group(0).decode("utf-16-le", errors="ignore")
-            for piece in re.split(r"[\r\n\x0b\x0c]+", decoded):
-                cleaned = re.sub(r"\s+", " ", piece).strip()
-                if len(cleaned) >= 4 and cleaned.lower() not in skip_tokens:
-                    raw_lines.append(cleaned)
-
-        # Supplement with readable ASCII runs
-        for match in re.finditer(rb"[\x20-\x7e]{6,}", blob):
-            decoded = match.group(0).decode("ascii", errors="ignore")
-            cleaned = re.sub(r"\s+", " ", decoded).strip()
-            if len(cleaned) < 6 or cleaned.lower() in skip_tokens:
-                continue
-            # Filter noisy binary gibberish (require at least 55% alphanumeric/space)
-            alnum = sum(1 for ch in cleaned if ch.isalnum() or ch == " ")
-            if alnum / max(1, len(cleaned)) < 0.55:
-                continue
-            raw_lines.append(cleaned)
-
-    # Deduplicate preserving order
+def _extract_clean_paragraphs(blobs: Sequence[bytes], *, max_paragraphs: int = _EXTRACTION_MAX_PARAGRAPHS) -> list[str]:
+    """Extract clean readable UTF-16LE (Unicode BMP) and ASCII text paragraphs from .pub streams."""
     deduped: list[str] = []
     seen: set[str] = set()
-    for line in raw_lines:
-        key = line.lower()
+
+    def _add_candidate(raw_piece: str) -> None:
+        if len(deduped) >= max_paragraphs:
+            return
+        cleaned = re.sub(r"\s+", " ", _xml_clean(raw_piece)).strip()
+        if len(cleaned) < 4 or _is_publisher_noise(cleaned):
+            return
+        key = cleaned.lower()
         if key not in seen:
             seen.add(key)
-            deduped.append(line)
-    return deduped[:250]
+            deduped.append(cleaned)
+
+    for blob in blobs:
+        if len(deduped) >= max_paragraphs:
+            break
+        # Stream-scan large blobs in bounded chunks with slight overlap so runs don't split
+        blob_len = len(blob)
+        step = _TEXT_SCAN_CHUNK_BYTES
+        overlap = 512
+        offset = 0
+        while offset < blob_len and len(deduped) < max_paragraphs:
+            end = min(blob_len, offset + step + overlap)
+            chunk = blob[offset:end]
+
+            # Prefer UTF-16LE runs (Microsoft Publisher Quill text streams store story text in UTF-16LE)
+            for match in _UTF16LE_BMP_RUN_RE.finditer(chunk):
+                decoded = match.group(0).decode("utf-16-le", errors="ignore")
+                for piece in re.split(r"[\r\n\x0b\x0c]+", decoded):
+                    _add_candidate(piece)
+                if len(deduped) >= max_paragraphs:
+                    break
+
+            if len(deduped) >= max_paragraphs:
+                break
+
+            # Supplement with readable ASCII runs
+            for match in re.finditer(rb"[\x20-\x7e]{6,}", chunk):
+                decoded = match.group(0).decode("ascii", errors="ignore")
+                cleaned = re.sub(r"\s+", " ", _xml_clean(decoded)).strip()
+                if len(cleaned) < 6 or _is_publisher_noise(cleaned):
+                    continue
+                alnum = sum(1 for ch in cleaned if ch.isalnum() or ch == " ")
+                if alnum / max(1, len(cleaned)) < 0.55:
+                    continue
+                _add_candidate(cleaned)
+                if len(deduped) >= max_paragraphs:
+                    break
+
+            if end >= blob_len:
+                break
+            offset += step
+
+    return deduped[:max_paragraphs]
 
 
 def extract_pub_document(source_path: Path) -> PubExtractedDocument:
@@ -455,12 +650,15 @@ def extract_pub_document(source_path: Path) -> PubExtractedDocument:
 
     # Prioritize Quill / Contents text streams, then remaining streams, plus full payload fallback
     ordered_blobs: list[bytes] = []
+    seen_blob_ids: set[int] = set()
     for name, content in streams.items():
         if any(tok in name.lower() for tok in ("quill", "text", "content", "summary")):
             ordered_blobs.append(content)
+            seen_blob_ids.add(id(content))
     for name, content in streams.items():
-        if content not in ordered_blobs:
+        if id(content) not in seen_blob_ids:
             ordered_blobs.append(content)
+            seen_blob_ids.add(id(content))
     if not ordered_blobs:
         ordered_blobs.append(data)
 
@@ -503,8 +701,8 @@ def extract_pub_document(source_path: Path) -> PubExtractedDocument:
 
 
 def _pdf_escape(text: str) -> str:
-    ascii_safe = text.encode("latin-1", errors="replace").decode("latin-1")
-    return ascii_safe.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    latin1_safe = _normalize_for_pdf_latin1(text)
+    return latin1_safe.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
 def _write_valid_pdf(doc: PubExtractedDocument, output_path: Path) -> None:
@@ -520,12 +718,11 @@ def _write_valid_pdf(doc: PubExtractedDocument, output_path: Path) -> None:
     if doc.media_counts:
         media_str = ", ".join(f"{k}: {v}" for k, v in sorted(doc.media_counts.items()))
         lines_for_pages.append(("F1", f"Embedded media detected: {media_str}", 9))
-    if doc.stream_names:
-        lines_for_pages.append(("F1", f"OLE2 streams: {', '.join(doc.stream_names[:10])}", 9))
     lines_for_pages.append(("F1", "-" * 86, 9))
 
     for para in doc.paragraphs:
-        wrapped = textwrap.wrap(para, width=84) or [para[:84]]
+        norm_para = _normalize_for_pdf_latin1(para)
+        wrapped = textwrap.wrap(norm_para, width=84) or [norm_para[:84]]
         for wline in wrapped:
             lines_for_pages.append(("F1", wline, 11))
         lines_for_pages.append(("F1", "", 6))
@@ -625,18 +822,18 @@ def _write_valid_docx(doc: PubExtractedDocument, output_path: Path) -> None:
     )
 
     para_xml_parts: list[str] = [
-        f'<w:p><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t xml:space="preserve">{xml_escape(doc.title)}</w:t></w:r></w:p>',
+        f'<w:p><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t xml:space="preserve">{_xml_safe_escape(doc.title)}</w:t></w:r></w:p>',
         f'<w:p><w:r><w:rPr><w:i/><w:sz w:val="18"/></w:rPr>'
-        f'<w:t xml:space="preserve">{xml_escape(f"Source: {doc.source_name} ({doc.file_bytes:,} bytes) — Extracted offline by VergeDocs Publisher Rescue")}</w:t></w:r></w:p>',
+        f'<w:t xml:space="preserve">{_xml_safe_escape(f"Source: {doc.source_name} ({doc.file_bytes:,} bytes) — Extracted offline by VergeDocs Publisher Rescue")}</w:t></w:r></w:p>',
     ]
     if doc.media_counts:
         media_summary = ", ".join(f"{k}: {v}" for k, v in sorted(doc.media_counts.items()))
         para_xml_parts.append(
-            f'<w:p><w:r><w:t xml:space="preserve">{xml_escape(f"Embedded media assets detected: {media_summary}")}</w:t></w:r></w:p>'
+            f'<w:p><w:r><w:t xml:space="preserve">{_xml_safe_escape(f"Embedded media assets detected: {media_summary}")}</w:t></w:r></w:p>'
         )
     for para in doc.paragraphs:
         para_xml_parts.append(
-            f'<w:p><w:r><w:t xml:space="preserve">{xml_escape(para)}</w:t></w:r></w:p>'
+            f'<w:p><w:r><w:t xml:space="preserve">{_xml_safe_escape(para)}</w:t></w:r></w:p>'
         )
 
     document_xml = (
@@ -657,8 +854,7 @@ def _write_valid_docx(doc: PubExtractedDocument, output_path: Path) -> None:
 
 
 def _write_valid_pptx(doc: PubExtractedDocument, output_path: Path) -> None:
-    """Write a real, valid OOXML .pptx presentation archive containing extracted slide text."""
-    # Group paragraphs into clean slides (up to 6 paragraphs per slide)
+    """Write a real, PowerPoint-valid ECMA-376 OOXML .pptx presentation archive."""
     slides_content: list[list[str]] = []
     chunk_size = 6
     for i in range(0, len(doc.paragraphs), chunk_size):
@@ -678,6 +874,12 @@ def _write_valid_pptx(doc: PubExtractedDocument, output_path: Path) -> None:
         '<Default Extension="xml" ContentType="application/xml"/>'
         '<Override PartName="/ppt/presentation.xml" '
         'ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>'
+        '<Override PartName="/ppt/slideMasters/slideMaster1.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>'
+        '<Override PartName="/ppt/slideLayouts/slideLayout1.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>'
+        '<Override PartName="/ppt/theme/theme1.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>'
         f"{slide_overrides}"
         "</Types>"
     )
@@ -689,11 +891,16 @@ def _write_valid_pptx(doc: PubExtractedDocument, output_path: Path) -> None:
         'Target="ppt/presentation.xml"/>'
         "</Relationships>"
     )
-    pres_rels_items = "".join(
-        f'<Relationship Id="rId{idx}" '
-        f'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" '
-        f'Target="slides/slide{idx}.xml"/>'
-        for idx in range(1, len(slides_content) + 1)
+    pres_rels_items = (
+        '<Relationship Id="rId1" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" '
+        'Target="slideMasters/slideMaster1.xml"/>'
+        + "".join(
+            f'<Relationship Id="rId{idx + 1}" '
+            f'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" '
+            f'Target="slides/slide{idx}.xml"/>'
+            for idx in range(1, len(slides_content) + 1)
+        )
     )
     pres_rels = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -702,7 +909,7 @@ def _write_valid_pptx(doc: PubExtractedDocument, output_path: Path) -> None:
         "</Relationships>"
     )
     sld_id_list = "".join(
-        f'<p:sldId id="{255 + idx}" r:id="rId{idx}"/>'
+        f'<p:sldId id="{255 + idx}" r:id="rId{idx + 1}"/>'
         for idx in range(1, len(slides_content) + 1)
     )
     presentation_xml = (
@@ -710,10 +917,117 @@ def _write_valid_pptx(doc: PubExtractedDocument, output_path: Path) -> None:
         '<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
         'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+        '<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>'
         f"<p:sldIdLst>{sld_id_list}</p:sldIdLst>"
         '<p:sldSz cx="12192000" cy="6858000" type="screen16x9"/>'
         '<p:notesSz cx="6858000" cy="9144000"/>'
         "</p:presentation>"
+    )
+
+    slide_master_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+        "<p:cSld>"
+        '<p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>'
+        "<p:spTree>"
+        '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+        "<p:grpSpPr/>"
+        "</p:spTree></p:cSld>"
+        '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" '
+        'accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>'
+        '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>'
+        "</p:sldMaster>"
+    )
+    slide_master_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" '
+        'Target="../slideLayouts/slideLayout1.xml"/>'
+        '<Relationship Id="rId2" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" '
+        'Target="../theme/theme1.xml"/>'
+        "</Relationships>"
+    )
+
+    slide_layout_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank" preserve="1">'
+        '<p:cSld name="Blank"><p:spTree>'
+        '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+        "<p:grpSpPr/>"
+        "</p:spTree></p:cSld>"
+        "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>"
+        "</p:sldLayout>"
+    )
+    slide_layout_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" '
+        'Target="../slideMasters/slideMaster1.xml"/>'
+        "</Relationships>"
+    )
+
+    theme_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="VergeDocs Theme">'
+        "<a:themeElements>"
+        '<a:clrScheme name="VergeDocs">'
+        '<a:dk1><a:srgbClr val="081B14"/></a:dk1>'
+        '<a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>'
+        '<a:dk2><a:srgbClr val="103226"/></a:dk2>'
+        '<a:lt2><a:srgbClr val="F6F8F7"/></a:lt2>'
+        '<a:accent1><a:srgbClr val="2E5A44"/></a:accent1>'
+        '<a:accent2><a:srgbClr val="34D399"/></a:accent2>'
+        '<a:accent3><a:srgbClr val="465750"/></a:accent3>'
+        '<a:accent4><a:srgbClr val="667871"/></a:accent4>'
+        '<a:accent5><a:srgbClr val="059669"/></a:accent5>'
+        '<a:accent6><a:srgbClr val="D4DCE0"/></a:accent6>'
+        '<a:hlink><a:srgbClr val="2E5A44"/></a:hlink>'
+        '<a:folHlink><a:srgbClr val="103226"/></a:folHlink>'
+        "</a:clrScheme>"
+        '<a:fontScheme name="VergeDocs">'
+        '<a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>'
+        '<a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont>'
+        "</a:fontScheme>"
+        '<a:fmtScheme name="VergeDocs">'
+        '<a:fillStyleLst>'
+        '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+        '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+        '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+        "</a:fillStyleLst>"
+        '<a:lnStyleLst>'
+        '<a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>'
+        '<a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>'
+        '<a:ln w="28575"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>'
+        "</a:lnStyleLst>"
+        '<a:effectStyleLst>'
+        "<a:effectStyle><a:effectLst/></a:effectStyle>"
+        "<a:effectStyle><a:effectLst/></a:effectStyle>"
+        "<a:effectStyle><a:effectLst/></a:effectStyle>"
+        "</a:effectStyleLst>"
+        '<a:bgFillStyleLst>'
+        '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+        '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+        '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+        "</a:bgFillStyleLst>"
+        "</a:fmtScheme>"
+        "</a:themeElements>"
+        "</a:theme>"
+    )
+
+    slide_to_layout_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" '
+        'Target="../slideLayouts/slideLayout1.xml"/>'
+        "</Relationships>"
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -722,11 +1036,16 @@ def _write_valid_pptx(doc: PubExtractedDocument, output_path: Path) -> None:
         zf.writestr("_rels/.rels", root_rels.encode("utf-8"))
         zf.writestr("ppt/_rels/presentation.xml.rels", pres_rels.encode("utf-8"))
         zf.writestr("ppt/presentation.xml", presentation_xml.encode("utf-8"))
+        zf.writestr("ppt/slideMasters/slideMaster1.xml", slide_master_xml.encode("utf-8"))
+        zf.writestr("ppt/slideMasters/_rels/slideMaster1.xml.rels", slide_master_rels.encode("utf-8"))
+        zf.writestr("ppt/slideLayouts/slideLayout1.xml", slide_layout_xml.encode("utf-8"))
+        zf.writestr("ppt/slideLayouts/_rels/slideLayout1.xml.rels", slide_layout_rels.encode("utf-8"))
+        zf.writestr("ppt/theme/theme1.xml", theme_xml.encode("utf-8"))
 
         for idx, lines in enumerate(slides_content, start=1):
             heading = doc.title if idx == 1 else f"{doc.title} (Slide {idx})"
             body_paras = "".join(
-                f"<a:p><a:r><a:rPr lang=\"en-US\" sz=\"1600\"/><a:t>{xml_escape(line)}</a:t></a:r></a:p>"
+                f'<a:p><a:r><a:rPr lang="en-US" sz="1600"/><a:t>{_xml_safe_escape(line)}</a:t></a:r></a:p>'
                 for line in lines
             )
             slide_xml = (
@@ -739,25 +1058,23 @@ def _write_valid_pptx(doc: PubExtractedDocument, output_path: Path) -> None:
                 "<p:grpSpPr/>"
                 "<p:sp>"
                 '<p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
-                '<p:spPr><a:xfrm><a:off x="457200" y="365760"/><a:ext cx="11277600" cy="914400"/></a:xfrm></p:spPr>'
+                '<p:spPr><a:xfrm><a:off x="457200" y="365760"/><a:ext cx="11277600" cy="914400"/></a:xfrm>'
+                '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
                 f'<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2800" b="1"/>'
-                f"<a:t>{xml_escape(heading)}</a:t></a:r></a:p></p:txBody>"
+                f"<a:t>{_xml_safe_escape(heading)}</a:t></a:r></a:p></p:txBody>"
                 "</p:sp>"
                 "<p:sp>"
                 '<p:nvSpPr><p:cNvPr id="3" name="Content"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
-                '<p:spPr><a:xfrm><a:off x="457200" y="1371600"/><a:ext cx="11277600" cy="4937760"/></a:xfrm></p:spPr>'
-                f"<p:txBody><a:bodyPr wrap=\"square\"/><a:lstStyle/>{body_paras}</p:txBody>"
+                '<p:spPr><a:xfrm><a:off x="457200" y="1371600"/><a:ext cx="11277600" cy="4937760"/></a:xfrm>'
+                '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
+                f'<p:txBody><a:bodyPr wrap="square"/><a:lstStyle/>{body_paras}</p:txBody>'
                 "</p:sp>"
-                "</p:spTree></p:cSld></p:sld>"
+                "</p:spTree></p:cSld>"
+                "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>"
+                "</p:sld>"
             )
             zf.writestr(f"ppt/slides/slide{idx}.xml", slide_xml.encode("utf-8"))
-            zf.writestr(
-                f"ppt/slides/_rels/slide{idx}.xml.rels",
-                (
-                    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-                    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>'
-                ).encode("utf-8"),
-            )
+            zf.writestr(f"ppt/slides/_rels/slide{idx}.xml.rels", slide_to_layout_rels.encode("utf-8"))
 
 
 class PurePythonPubEngine:

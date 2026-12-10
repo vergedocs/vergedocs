@@ -16,7 +16,7 @@
     MA: 1, MI: 1, MN: 1, MS: 1, MO: 1, MT: 1, NE: 1, NV: 1, NH: 1, NJ: 1,
     NM: 1, NY: 1, NC: 1, ND: 1, OH: 1, OK: 1, OR: 1, PA: 1, RI: 1, SC: 1,
     SD: 1, TN: 1, TX: 1, UT: 1, VT: 1, VA: 1, WA: 1, WV: 1, WI: 1, WY: 1,
-    DC: 1, PR: 1, VI: 1, GU: 1, AS: 1, MP: 1, AA: 1, AE: 1, AP: 1
+    DC: 1, PR: 1, VI: 1, GU: 1, AS: 1, MP: 1, FM: 1, MH: 1, PW: 1, AA: 1, AE: 1, AP: 1
   };
 
   /* Official IRS Publication 1220 A-Record Type of Return Codes (Pos 26-27) */
@@ -28,8 +28,47 @@
     "B": "1099-B",
     "9": "1099-R",
     "S": "1099-S",
-    "MC": "1099-K"
+    "MC": "1099-K",
+    "3": "1099-G",
+    "5": "1099-C",
+    "7": "1099-PATR"
   };
+
+  /* All 18 Pub. 1220 payment amount / control total slot codes */
+  var B_AMOUNT_CODES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F", "G", "H", "J"];
+
+  /* Per-form [primaryCode, withholdingCode, primaryHeader, withholdingHeader] */
+  var FORM_AMOUNT_META = {
+    "1099-NEC":  ["1", "4", "Box 1 Nonemployee Compensation", "Box 4 Federal Income Tax Withheld"],
+    "1099-MISC": ["1", "4", "Box 1 Rents", "Box 4 Federal Income Tax Withheld"],
+    "1099-INT":  ["1", "4", "Box 1 Interest Income", "Box 4 Federal Income Tax Withheld"],
+    "1099-DIV":  ["1", "A", "Box 1a Total Ordinary Dividends", "Box 4 Federal Income Tax Withheld"],
+    "1099-B":    ["2", "4", "Box 1d Proceeds", "Box 4 Federal Income Tax Withheld"],
+    "1099-R":    ["1", "4", "Box 1 Gross Distribution", "Box 4 Federal Income Tax Withheld"],
+    "1099-K":    ["1", "4", "Box 1a Gross Payment Card/Third Party Network Transactions", "Box 4 Federal Income Tax Withheld"],
+    "1099-G":    ["1", "4", "Box 1 Unemployment Compensation", "Box 4 Federal Income Tax Withheld"],
+    "1099-C":    ["2", "4", "Box 2 Amount of Debt Discharged", "Box 4 Federal Income Tax Withheld"],
+    "1099-S":    ["2", "4", "Box 2 Gross Proceeds", "Box 4 Federal Income Tax Withheld"],
+    "1099-PATR": ["1", "4", "Box 1 Patronage Dividends", "Box 4 Federal Income Tax Withheld"]
+  };
+
+  /* Official IRS 2-digit EIN campus prefixes */
+  var VALID_EIN_PREFIXES = {};
+  (function () {
+    var ranges = [[1, 6], [10, 16], [20, 27], [30, 48], [50, 68], [71, 77], [80, 88], [90, 95]];
+    ranges.forEach(function (r) {
+      for (var n = r[0]; n <= r[1]; n++) {
+        VALID_EIN_PREFIXES[(n < 10 ? "0" : "") + n] = 1;
+      }
+    });
+    VALID_EIN_PREFIXES["98"] = 1;
+    VALID_EIN_PREFIXES["99"] = 1;
+  })();
+
+  /* Valid IRS ITIN 4th-5th digit groups (50-65, 70-88, 90-92, 94-99) */
+  function isValidItinGroup(g) {
+    return (g >= 50 && g <= 65) || (g >= 70 && g <= 88) || (g >= 90 && g <= 92) || (g >= 94 && g <= 99);
+  }
 
   var TIN_TYPE_LABELS = {
     "1": "EIN",
@@ -46,8 +85,10 @@
   }
 
   function formatMoneyCents(cents) {
-    var val = (Number(cents) || 0) / 100;
-    return "$" + val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    var num = Number(cents) || 0;
+    var neg = num < 0;
+    var val = Math.abs(num) / 100;
+    return (neg ? "-$" : "$") + val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
   function formatBytes(n) {
@@ -246,20 +287,64 @@
       return { valid: false, reason: "Expected 9 digits (found " + clean.length + ")" };
     }
     if (/^(\d)\1{8}$/.test(clean)) {
-      return { valid: false, reason: "Repeating digits (" + clean + ")" };
+      return { valid: false, reason: "Repeating digits placeholder" };
+    }
+    if (clean === "123456789" || clean === "987654321") {
+      return { valid: false, reason: "Sequential digits placeholder" };
     }
     if (tinType === "2") {
-      var prefix = clean.slice(0, 3);
-      if (prefix === "000" || prefix === "666") {
-        return { valid: false, reason: "Invalid SSN area prefix (" + prefix + ")" };
+      var area = parseInt(clean.slice(0, 3), 10);
+      var grp = parseInt(clean.slice(3, 5), 10);
+      var serial = parseInt(clean.slice(5), 10);
+      if (area === 0 || area === 666) {
+        return { valid: false, reason: "Invalid SSN area prefix (" + clean.slice(0, 3) + ")" };
       }
-      if (clean.slice(3, 5) === "00" || clean.slice(5) === "0000") {
-        return { valid: false, reason: "Invalid zero SSN group/serial" };
+      if (area >= 900) {
+        if (!isValidItinGroup(grp)) {
+          return { valid: false, reason: "Invalid ITIN group (" + clean.slice(3, 5) + ")" };
+        }
+      } else if (grp === 0) {
+        return { valid: false, reason: "Invalid zero SSN group (00)" };
       }
-    } else if (clean.slice(0, 2) === "00") {
-      return { valid: false, reason: "Invalid EIN prefix (00)" };
+      if (serial === 0) {
+        return { valid: false, reason: "Invalid zero SSN/ITIN serial (0000)" };
+      }
+      return { valid: true, reason: "" };
     }
-    return { valid: true, reason: "" };
+    if (tinType === "1") {
+      var prefix = clean.slice(0, 2);
+      if (!VALID_EIN_PREFIXES[prefix]) {
+        return { valid: false, reason: "Unassigned IRS EIN prefix (" + prefix + ")" };
+      }
+      if (clean.slice(2) === "0000000") {
+        return { valid: false, reason: "Invalid all-zero EIN serial" };
+      }
+      return { valid: true, reason: "" };
+    }
+    /* Unknown TIN type: accept if valid as either EIN or SSN/ITIN */
+    if (validateTin(clean, "1").valid || validateTin(clean, "2").valid) {
+      return { valid: true, reason: "" };
+    }
+    return { valid: false, reason: "Failed strict IRS EIN/SSN/ITIN digit validation" };
+  }
+
+  function parseFireAmountCents(raw, allowNegative) {
+    var s = String(raw == null ? "" : raw).trim();
+    if (!s) return { cents: 0, valid: true };
+    if (s.charAt(0) === "-") {
+      var rest = s.slice(1).trim();
+      if (!allowNegative) {
+        return { cents: 0, valid: false, reason: "Negative amount not permitted in this box" };
+      }
+      if (/^\d+$/.test(rest)) {
+        return { cents: -parseInt(rest, 10), valid: true };
+      }
+      return { cents: 0, valid: false, reason: "Non-numeric negative amount" };
+    }
+    if (/^\d+$/.test(s)) {
+      return { cents: parseInt(s, 10), valid: true };
+    }
+    return { cents: 0, valid: false, reason: "Non-numeric amount" };
   }
 
   function maskTin(rawTin, tinType) {
@@ -269,6 +354,12 @@
     }
     var last4 = clean.slice(5);
     return tinType === "1" ? "**-***" + last4 : "***-**-" + last4;
+  }
+
+  function zeroSlotMap() {
+    var m = {};
+    B_AMOUNT_CODES.forEach(function (c) { m[c] = 0; });
+    return m;
   }
 
   function parseFireText(text, filename) {
@@ -302,6 +393,9 @@
     var sumBox4 = 0;
     var non750Count = 0;
     var orphanBCount = 0;
+    var amountErrors = [];
+    var tRecord = null;
+    var fRecord = null;
 
     records.forEach(function (line, lineIdx) {
       var len = line.length;
@@ -319,11 +413,20 @@
       if (rtype === "T") {
         var tyT = slice1(line, 2, 4).trim();
         if (tyT) taxYear = tyT;
+        var tPayeesRaw = slice1(line, 296, 8).trim();
+        tRecord = {
+          present: true,
+          declaredPayees: /^\d+$/.test(tPayeesRaw) ? parseInt(tPayeesRaw, 10) : 0,
+          declaredPayeesValid: !tPayeesRaw || /^\d+$/.test(tPayeesRaw)
+        };
       } else if (rtype === "A") {
         var tyA = slice1(line, 2, 4).trim();
         if (tyA) taxYear = tyA;
         var retCode = slice1(line, 26, 2).trim().toUpperCase();
-        var formType = RETURN_TYPE_LABELS[retCode] || RETURN_TYPE_LABELS[retCode.charAt(0)] || ("UNKNOWN(" + (retCode || "BLANK") + ")");
+        /* Exact Pub. 1220 return-type lookup only (no 1-char collision fallback) */
+        var formType = Object.prototype.hasOwnProperty.call(RETURN_TYPE_LABELS, retCode)
+          ? RETURN_TYPE_LABELS[retCode]
+          : ("UNKNOWN(" + (retCode || "BLANK") + ")");
         formTypesMap[formType] = true;
         var pName = slice1(line, 53, 40).trim();
         if (pName && !primaryPayerName) primaryPayerName = pName;
@@ -339,6 +442,7 @@
           payerState: slice1(line, 214, 2).trim().toUpperCase(),
           payerZip: slice1(line, 216, 9).trim(),
           payees: [],
+          sumSlotsCents: zeroSlotMap(),
           sumBox1Cents: 0,
           sumBox4Cents: 0,
           cRecord: null
@@ -359,6 +463,7 @@
             payerState: "",
             payerZip: "",
             payees: [],
+            sumSlotsCents: zeroSlotMap(),
             sumBox1Cents: 0,
             sumBox4Cents: 0,
             cRecord: null,
@@ -367,11 +472,32 @@
           payerGroups.push(currentGroup);
         }
 
-        var tinType = slice1(line, 11, 1).trim() || "1";
+        var bTaxYear = slice1(line, 2, 4).trim() || currentGroup.taxYear || taxYear || "2026";
+        var tinType = slice1(line, 11, 1).trim();
         var rawTin = slice1(line, 12, 9).trim();
         var acct = slice1(line, 21, 20).trim();
-        var box1 = parseInt(slice1(line, 55, 12).replace(/\D/g, "") || "0", 10) || 0;
-        var box4 = parseInt(slice1(line, 91, 12).replace(/\D/g, "") || "0", 10) || 0;
+        var formMeta = FORM_AMOUNT_META[currentGroup.formType] || ["1", "4", "Primary Box Amount", "Federal Income Tax Withheld"];
+        var primaryCode = formMeta[0];
+        var whCode = formMeta[1];
+
+        var amountsCents = zeroSlotMap();
+        var amtErrors = [];
+        B_AMOUNT_CODES.forEach(function (code, idx) {
+          var rawSlot = slice1(line, 55 + idx * 12, 12);
+          var allowNeg = (currentGroup.formType === "1099-B" && code !== "4");
+          var parsedAmt = parseFireAmountCents(rawSlot, allowNeg);
+          if (!parsedAmt.valid) {
+            var bAmtErr = "Amount " + code + ": " + parsedAmt.reason;
+            amtErrors.push(bAmtErr);
+            amountErrors.push("Payee #" + (payees.length + 1) + " " + bAmtErr);
+          }
+          amountsCents[code] = parsedAmt.cents;
+          currentGroup.sumSlotsCents[code] += parsedAmt.cents;
+        });
+
+        var primaryCents = amountsCents[primaryCode] || 0;
+        var whCents = amountsCents[whCode] || 0;
+
         /* IRS Pub 1220 B-record exact offsets: pos 287 Foreign Ind, 288-327 Name 1, 328-367 Name 2 */
         var foreignInd = slice1(line, 287, 1).trim();
         var name1 = slice1(line, 288, 40).trim();
@@ -383,10 +509,10 @@
         var zip = slice1(line, 490, 9).trim();
         var seq = slice1(line, 500, 8).trim() || String(lineIdx + 1);
 
-        sumBox1 += box1;
-        sumBox4 += box4;
-        currentGroup.sumBox1Cents += box1;
-        currentGroup.sumBox4Cents += box4;
+        sumBox1 += primaryCents;
+        sumBox4 += whCents;
+        currentGroup.sumBox1Cents += primaryCents;
+        currentGroup.sumBox4Cents += whCents;
 
         var tinCheck = validateTin(rawTin, tinType);
         var isForeign = foreignInd === "1";
@@ -395,11 +521,14 @@
         if (!validLength) errors.push("Length: " + len + " bytes (expected 750)");
         if (!tinCheck.valid) errors.push("TIN: " + tinCheck.reason);
         if (!stateValid) errors.push("State: invalid code '" + (state || "blank") + "'");
+        if (amtErrors.length) errors.push(amtErrors[0]);
 
         var payeeObj = {
           rowNum: payees.length + 1,
           seq: seq.replace(/^0+/, "") || String(payees.length + 1),
+          taxYear: bTaxYear,
           payerIndex: currentGroup.index,
+          payerTinRaw: currentGroup.payerTin,
           payerName: currentGroup.payerName,
           payerTinMasked: currentGroup.payerTin ? maskTin(currentGroup.payerTin, "1") : "",
           payerAddr: currentGroup.payerAddr,
@@ -421,21 +550,51 @@
           state: state,
           stateValid: stateValid,
           zip: zip,
-          box1Cents: box1,
-          box4Cents: box4,
+          amountsCents: amountsCents,
+          primaryCode: primaryCode,
+          withholdingCode: whCode,
+          box1Cents: primaryCents,
+          box4Cents: whCents,
           errors: errors
         };
         currentGroup.payees.push(payeeObj);
         payees.push(payeeObj);
       } else if (rtype === "C") {
+        var cSlots = zeroSlotMap();
+        var cSlotErrors = [];
+        var cFormType = currentGroup ? currentGroup.formType : "1099-NEC";
+        var cMeta = FORM_AMOUNT_META[cFormType] || ["1", "4"];
+        B_AMOUNT_CODES.forEach(function (code, idx) {
+          var rawCtrl = slice1(line, 16 + idx * 18, 18);
+          var allowNegC = (cFormType === "1099-B" && code !== "4");
+          var parsedCtrl = parseFireAmountCents(rawCtrl, allowNegC);
+          if (!parsedCtrl.valid) {
+            var cErr = "C-Record Control " + code + ": " + parsedCtrl.reason;
+            cSlotErrors.push(cErr);
+            amountErrors.push("Payer #" + (currentGroup ? currentGroup.index : 0) + " " + cErr);
+          }
+          cSlots[code] = parsedCtrl.cents;
+        });
         var cRec = {
           count: parseInt(slice1(line, 2, 8).replace(/\D/g, "") || "0", 10) || 0,
-          box1Cents: parseInt(slice1(line, 16, 18).replace(/\D/g, "") || "0", 10) || 0,
-          box4Cents: parseInt(slice1(line, 70, 18).replace(/\D/g, "") || "0", 10) || 0
+          slotsCents: cSlots,
+          slotErrors: cSlotErrors,
+          box1Cents: cSlots[cMeta[0]] || 0,
+          box4Cents: cSlots[cMeta[1]] || 0
         };
         if (currentGroup && !currentGroup.cRecord) {
           currentGroup.cRecord = cRec;
         }
+      } else if (rtype === "F") {
+        var fPayersRaw = slice1(line, 2, 8).trim();
+        var fPayeesRaw = slice1(line, 50, 8).trim();
+        fRecord = {
+          present: true,
+          declaredPayers: /^\d+$/.test(fPayersRaw) ? parseInt(fPayersRaw, 10) : 0,
+          declaredPayees: /^\d+$/.test(fPayeesRaw) ? parseInt(fPayeesRaw, 10) : 0,
+          declaredPayersValid: /^\d+$/.test(fPayersRaw),
+          declaredPayeesValid: !fPayeesRaw || /^\d+$/.test(fPayeesRaw)
+        };
       }
     });
 
@@ -452,19 +611,44 @@
       cTotals.count += g.cRecord.count;
       cTotals.box1Cents += g.cRecord.box1Cents;
       cTotals.box4Cents += g.cRecord.box4Cents;
-      var ok = (
-        g.cRecord.count === g.payees.length &&
-        g.cRecord.box1Cents === g.sumBox1Cents &&
-        g.cRecord.box4Cents === g.sumBox4Cents
-      );
-      if (!ok) {
-        payerMismatches.push(
-          "Payer #" + g.index + " (" + g.payerName + "): B-sum " +
-          formatMoneyCents(g.sumBox1Cents) + " (" + g.payees.length + " payees) vs C-record " +
-          formatMoneyCents(g.cRecord.box1Cents) + " (" + g.cRecord.count + " payees)"
-        );
+
+      var slotDiffs = [];
+      B_AMOUNT_CODES.forEach(function (code) {
+        var bSum = g.sumSlotsCents[code] || 0;
+        var cVal = g.cRecord.slotsCents[code] || 0;
+        if (bSum !== cVal) {
+          slotDiffs.push("Code " + code + ": B=" + formatMoneyCents(bSum) + " vs C=" + formatMoneyCents(cVal));
+        }
+      });
+      var countOk = g.cRecord.count === g.payees.length;
+      if (!countOk || slotDiffs.length > 0) {
+        var parts = [];
+        if (!countOk) parts.push("payees B=" + g.payees.length + " vs C=" + g.cRecord.count);
+        if (slotDiffs.length) parts.push(slotDiffs.slice(0, 3).join(", "));
+        payerMismatches.push("Payer #" + g.index + " (" + g.payerName + "): " + parts.join("; "));
       }
     });
+
+    var transmissionErrors = [];
+    if (tRecord && tRecord.present) {
+      if (!tRecord.declaredPayeesValid || tRecord.declaredPayees !== payees.length) {
+        transmissionErrors.push(
+          "T-Record declares " + tRecord.declaredPayees + " payees (pos 296-303), parsed " + payees.length
+        );
+      }
+    }
+    if (fRecord && fRecord.present) {
+      if (!fRecord.declaredPayersValid || fRecord.declaredPayers !== counts.A) {
+        transmissionErrors.push(
+          "F-Record declares " + fRecord.declaredPayers + " payers (pos 2-9), parsed " + counts.A
+        );
+      }
+      if (!fRecord.declaredPayeesValid || (fRecord.declaredPayees !== 0 && fRecord.declaredPayees !== payees.length)) {
+        transmissionErrors.push(
+          "F-Record declares " + fRecord.declaredPayees + " payees (pos 50-57), parsed " + payees.length
+        );
+      }
+    }
 
     var formTypes = Object.keys(formTypesMap);
     var tinErrors = payees.filter(function (p) { return !p.tinValid; });
@@ -473,7 +657,17 @@
       payerGroups.length > 0 &&
       missingCRecordPayers === 0 &&
       payerMismatches.length === 0 &&
+      amountErrors.length === 0 &&
+      transmissionErrors.length === 0 &&
       cTotals.present
+    );
+    var totalErrors = (
+      tinErrors.length +
+      stateErrors.length +
+      payerMismatches.length +
+      orphanBCount +
+      amountErrors.length +
+      transmissionErrors.length
     );
 
     /* Fail closed on empty files, 0 valid Payee B-records, or malformed record lengths */
@@ -488,7 +682,17 @@
       invalidReasons.push(non750Count + " record line" + (non750Count === 1 ? "" : "s") + " failed IRS Pub 1220 750-byte width validation");
     }
     var isInvalidFile = invalidReasons.length > 0;
-    var batchCount = payees.length > 0 ? Math.ceil(payees.length / 100) : 0;
+
+    /* Exact IRS Pub. 5717 IRIS Portal batch count bucketed by (tax_year, payer_tin, form_type) */
+    var irisBuckets = {};
+    payees.forEach(function (p) {
+      var bKey = [p.taxYear || taxYear || "2026", p.payerTinRaw || ("p" + p.payerIndex), p.formType].join("|");
+      irisBuckets[bKey] = (irisBuckets[bKey] || 0) + 1;
+    });
+    var batchCount = 0;
+    Object.keys(irisBuckets).forEach(function (k) {
+      batchCount += Math.ceil(irisBuckets[k] / 100);
+    });
 
     return {
       filename: filename,
@@ -505,6 +709,11 @@
       payerMismatches: payerMismatches,
       missingCRecordPayers: missingCRecordPayers,
       orphanBCount: orphanBCount,
+      amountErrors: amountErrors,
+      transmissionErrors: transmissionErrors,
+      tRecord: tRecord,
+      fRecord: fRecord,
+      totalErrors: totalErrors,
       tieOutPass: tieOutPass,
       batchCount: batchCount,
       tinErrors: tinErrors,
@@ -517,7 +726,12 @@
   }
 
   function buildMaskedIrisCsv(parsed) {
-    /* Official IRS Pub 5717 IRIS Taxpayer Portal CSV header naming */
+    /* Official IRS Pub 5717 IRIS Taxpayer Portal CSV header naming (form-specific boxes, blank "" if unused) */
+    var singleForm = parsed.formTypes && parsed.formTypes.length === 1 ? parsed.formTypes[0] : "";
+    var formMeta = FORM_AMOUNT_META[singleForm] || ["1", "4", "Primary Box Amount", "Box 4 Federal Income Tax Withheld"];
+    var primaryHeader = formMeta[2];
+    var whHeader = formMeta[3];
+
     var headers = [
       "Tax Year",
       "Form Type",
@@ -531,18 +745,19 @@
       "Recipient TIN (Masked Preview)",
       "Recipient Name Line 1",
       "Recipient Name Line 2",
+      "Foreign Country Indicator",
       "Recipient Street Address",
       "Recipient City",
       "Recipient State",
       "Recipient ZIP Code",
       "Account Number",
-      "Box 1 Nonemployee Compensation",
-      "Box 4 Federal Income Tax Withheld",
+      primaryHeader,
+      whHeader,
       "Pre-Flight Audit Status"
     ];
     var previewRows = parsed.payees.slice(0, 5).map(function (p) {
       return [
-        parsed.taxYear,
+        p.taxYear || parsed.taxYear,
         p.formType,
         p.payerTinMasked,
         p.payerName,
@@ -554,13 +769,14 @@
         p.maskedTin,
         p.name,
         p.name2,
+        p.foreignInd || "",
         p.addr,
         p.city,
         p.state,
         p.zip,
         p.acct,
-        (p.box1Cents / 100).toFixed(2),
-        (p.box4Cents / 100).toFixed(2),
+        p.box1Cents !== 0 ? (p.box1Cents / 100).toFixed(2) : "",
+        p.box4Cents !== 0 ? (p.box4Cents / 100).toFixed(2) : "",
         p.errors.length ? "ERROR: " + p.errors.join("; ") : "PASS"
       ];
     });
@@ -663,15 +879,18 @@
             ? parsed.stateErrors.slice(0, 3).map(function (e) { return "Row #" + e.rowNum + " (" + e.name + "): invalid USPS state '" + (e.state || "blank") + "'"; }).join(" · ")
             : "All " + parsed.payees.length + " payee state abbreviations match valid USPS codes.";
 
-          var tieTone = parsed.payerMismatches.length > 0 ? "fail" : (parsed.missingCRecordPayers > 0 || !parsed.cTotals.present ? "warn" : "pass");
-          var tiePill = parsed.payerMismatches.length > 0 ? "MISMATCH" : (parsed.missingCRecordPayers > 0 || !parsed.cTotals.present ? "WARN" : "PASS");
-          var tieDetail = parsed.payerMismatches.length > 0
-            ? parsed.payerMismatches.slice(0, 2).join(" · ")
+          var tieIssues = parsed.payerMismatches.concat(parsed.amountErrors || [], parsed.transmissionErrors || []);
+          var tieTone = tieIssues.length > 0 ? "fail" : (parsed.missingCRecordPayers > 0 || !parsed.cTotals.present ? "warn" : "pass");
+          var tiePill = tieIssues.length > 0 ? "MISMATCH" : (parsed.missingCRecordPayers > 0 || !parsed.cTotals.present ? "WARN" : "PASS");
+          var tieDetail = tieIssues.length > 0
+            ? tieIssues.slice(0, 2).join(" · ")
             : (parsed.missingCRecordPayers > 0 || !parsed.cTotals.present
               ? parsed.missingCRecordPayers + " payer group(s) missing a C-Record control trailer; verify total " + formatMoneyCents(parsed.sumBox1Cents) + " against ERP ledger."
               : "Per-payer Sum(B-Record Box 1) " + formatMoneyCents(parsed.sumBox1Cents) + " matches C-Record control totals across " + parsed.payerGroups.length + " payer(s) / " + parsed.cTotals.count + " payees.");
 
-          var totalErrors = parsed.tinErrors.length + parsed.stateErrors.length + parsed.payerMismatches.length + parsed.orphanBCount;
+          var totalErrors = typeof parsed.totalErrors === "number"
+            ? parsed.totalErrors
+            : (parsed.tinErrors.length + parsed.stateErrors.length + parsed.payerMismatches.length + parsed.orphanBCount + (parsed.amountErrors ? parsed.amountErrors.length : 0) + (parsed.transmissionErrors ? parsed.transmissionErrors.length : 0));
           var deadlineTone = totalErrors > 0 ? "warn" : "pass";
           var deadlinePill = totalErrors > 0 ? "ACTION REQ" : "READY";
           var deadlineDetail = totalErrors > 0
@@ -1296,13 +1515,22 @@
   };
 
   function psSingleQuote(str) {
-    /* Safe single-quoted PowerShell literal: strip CR/LF/NUL and double single quotes */
-    var clean = String(str == null ? "" : str).replace(/[\r\n\0]+/g, "").trim();
+    /* Safe single-quoted PowerShell literal:
+     * - Strip CR/LF/NUL and Unicode line terminators (U+0085 NEL, U+2028 LS, U+2029 PS)
+     * - Normalize Unicode smart single quotes (U+2018..U+201B) to ASCII ' before doubling
+     *   (PowerShell treats smart single quotes as string delimiters!)
+     */
+    var clean = String(str == null ? "" : str)
+      .replace(/[\r\n\0\u0085\u2028\u2029]+/g, "")
+      .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+      .trim();
     return "'" + clean.replace(/'/g, "''") + "'";
   }
 
   function sanitizeSingleLine(str, fallback) {
-    var clean = String(str == null ? "" : str).replace(/[\r\n\0]+/g, "").trim();
+    var clean = String(str == null ? "" : str)
+      .replace(/[\r\n\0\u0085\u2028\u2029]+/g, "")
+      .trim();
     return clean || fallback;
   }
 
@@ -1373,7 +1601,8 @@
       "",
       "# 3. Restrict Mail.Send strictly to VergeDocs-Scan-Senders via RBAC Management Scope",
       "$Group = Get-DistributionGroup -Identity 'VergeDocs-Scan-Senders'",
-      "$Filter = \"MemberOfGroup -eq '$($Group.DistinguishedName)'\"",
+      "$EscapedDn = $Group.DistinguishedName.Replace(\"'\", \"''\")",
+      "$Filter = \"MemberOfGroup -eq '$EscapedDn'\"",
       "New-ManagementScope -Name 'Scope-VergeDocs-Scanners' -RecipientRestrictionFilter $Filter",
       "New-ManagementRoleAssignment -Name 'VergeDocs-MailSend-Scoped' -Role 'Application Mail.Send' -App $AppId -CustomResourceScope 'Scope-VergeDocs-Scanners'",
       "",
@@ -1387,6 +1616,7 @@
     var bindIp = sanitizeSingleLine(cfg.bindIp, "127.0.0.1");
     var sender = sanitizeSingleLine(cfg.sender, "scans@contoso-ops.example");
     var appId = sanitizeSingleLine(cfg.appId, "00000000-0000-0000-0000-000000000000");
+    var tenantId = sanitizeSingleLine(cfg.tenantId, "");
 
     var allowedIps;
     if (fleetSize === "msp" || authMode === "msp_multi") {
@@ -1408,9 +1638,9 @@
         max_message_bytes: 36700160
       },
       graph: {
-        tenant_id: "<YOUR-ENTRA-TENANT-ID>",
+        tenant_id: tenantId,
         client_id: appId,
-        client_secret: "<SET-VIA-VERGEDOCS_CLIENT_SECRET-ENV-VAR>",
+        client_secret: "",
         sender_mailbox: sender,
         default_sender: sender,
         force_default_sender: true,
@@ -1482,7 +1712,7 @@
 
       if (state.tab === "config") {
         activeCodeText = buildRelayLanConfig(state.brand, state.fleet, state.auth, cfg);
-        if (codeTitle) codeTitle.textContent = "LAN Relay Configuration (relay.json)";
+        if (codeTitle) codeTitle.textContent = "LAN Relay Configuration (relay.json — set VERGEDOCS_TENANT_ID & VERGEDOCS_CLIENT_SECRET env vars)";
       } else {
         activeCodeText = buildExchangePowerShell(state.brand, state.fleet, state.auth, cfg);
         if (codeTitle) codeTitle.textContent = "Exchange Online RBAC Application Access Policy (PowerShell)";

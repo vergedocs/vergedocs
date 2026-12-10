@@ -37,6 +37,12 @@
   display: none !important;
 }
 
+.vd-store-mode #plan-pill,
+.vd-store-mode #upgrade-cta,
+.vd-store-mode [data-format-id="pub"] {
+  display: none !important;
+}
+
 .vd-label-compact {
   display: none;
 }

@@ -20,9 +20,15 @@ import os
 import subprocess
 import sys
 import threading
+import webbrowser
 from pathlib import Path
 from typing import Callable
 
+from audit_report import (
+    DEFAULT_AUDIT_FILENAME,
+    build_migration_audit,
+    write_audit_report,
+)
 from converter import (
     BatchConversionResult,
     ConversionEngine,
@@ -52,9 +58,9 @@ THEME: dict[str, str] = {
 }
 
 HONEST_FIDELITY_NOTICE = (
-    "100% Offline via built-in extractor or local LibreOffice (soffice) — zero files uploaded. "
-    "PDF preserves fixed page layout best; DOCX and PPTX layout fidelity depends on "
-    "source .pub file complexity."
+    "100% Offline via built-in text extractor or local LibreOffice (soffice) — zero files uploaded. "
+    "Full DTP page layout uses local LibreOffice when installed; built-in fallback extracts text offline. "
+    "DOCX and PPTX layout fidelity depends on source .pub file complexity."
 )
 
 TRIAL_BANNER_TEXT = (
@@ -117,6 +123,8 @@ class PublisherRescueApp:
         self._cancel_event = threading.Event()
         self._worker_thread: threading.Thread | None = None
         self._last_output_dir: Path | None = None
+        self._last_batch_result: BatchConversionResult | None = None
+        self._last_audit_path: Path | None = None
 
         self._configure_window()
         self._configure_styles()
@@ -200,8 +208,11 @@ class PublisherRescueApp:
             anchor="w",
         ).pack(anchor="w", pady=(2, 0))
 
+        header_right = tk.Frame(header, bg=THEME["bg_primary"])
+        header_right.pack(side="right", anchor="ne")
+
         self.badge_label = tk.Label(
-            header,
+            header_right,
             text="FREE TRIAL",
             font=("Segoe UI", 9, "bold"),
             fg=THEME["accent"],
@@ -211,7 +222,26 @@ class PublisherRescueApp:
             highlightthickness=1,
             highlightbackground=THEME["border"],
         )
-        self.badge_label.pack(side="right", anchor="ne")
+        self.badge_label.pack(side="right")
+
+        self.license_btn = tk.Button(
+            header_right,
+            text="Activate License",
+            command=self._open_license_dialog,
+            font=("Segoe UI", 9),
+            fg=THEME["text_primary"],
+            bg=THEME["bg_surface"],
+            activebackground=THEME["border"],
+            activeforeground=THEME["text_primary"],
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=THEME["border"],
+            padx=12,
+            pady=5,
+            cursor="hand2",
+        )
+        if not self._msix_mode:
+            self.license_btn.pack(side="right", padx=(0, 8))
 
         # Honest Trial & Fidelity Banner
         banner_card = tk.Frame(
@@ -274,7 +304,7 @@ class PublisherRescueApp:
 
         self.format_buttons: dict[str, tk.Radiobutton] = {}
         format_labels = [
-            ("pdf", "PDF (Archival Layout)"),
+            ("pdf", "PDF (Offline Extract — uses LibreOffice if installed)"),
             ("docx", "DOCX (Editable Word)"),
             ("pptx", "PPTX (Editable Slides)"),
         ]
@@ -327,10 +357,10 @@ class PublisherRescueApp:
         )
         self.convert_btn.pack(side="left")
 
-        self.license_btn = tk.Button(
+        self.audit_btn = tk.Button(
             actions,
-            text="Activate License",
-            command=self._open_license_dialog,
+            text="Generate EOL Audit Report (.html)",
+            command=self._generate_audit_report,
             font=("Segoe UI", 10),
             fg=THEME["text_primary"],
             bg=THEME["bg_surface"],
@@ -343,8 +373,7 @@ class PublisherRescueApp:
             pady=8,
             cursor="hand2",
         )
-        if not self._msix_mode:
-            self.license_btn.pack(side="left", padx=(10, 0))
+        self.audit_btn.pack(side="left", padx=(10, 0))
 
         self.cancel_btn = tk.Button(
             actions,
@@ -734,17 +763,19 @@ class PublisherRescueApp:
                     cancel_event=self._cancel_event,
                 )
                 try:
-                    self.root.after(0, lambda: self._finish_conversion(result))
+                    self.root.after(0, lambda r=result: self._finish_conversion(r))
                 except RuntimeError:
                     pass
             except LicenseError as exc:
+                msg = f"License required: {exc.message}"
                 try:
-                    self.root.after(0, lambda: self._handle_worker_error(f"License required: {exc.message}"))
+                    self.root.after(0, lambda m=msg: self._handle_worker_error(m))
                 except RuntimeError:
                     pass
             except Exception as exc:
+                msg = f"Conversion error: {exc}"
                 try:
-                    self.root.after(0, lambda: self._handle_worker_error(f"Conversion error: {exc}"))
+                    self.root.after(0, lambda m=msg: self._handle_worker_error(m))
                 except RuntimeError:
                     pass
 
@@ -760,6 +791,7 @@ class PublisherRescueApp:
         self.convert_btn.configure(state="normal")
         self.cancel_btn.configure(state="disabled")
         self.progress.configure(value=100)
+        self._last_batch_result = result
         self._last_output_dir = result.output_dir
         if result.output_dir.exists():
             self.open_output_btn.configure(state="normal")
@@ -777,6 +809,59 @@ class PublisherRescueApp:
         self._append_log(summary)
         if result.report_path:
             self._append_log(f"Audit report saved: {result.report_path}")
+
+    def _generate_audit_report(self, *, open_in_browser: bool = True) -> Path | None:
+        """Scan the selected input folder and write the HTML Oct 2026 EOL Migration Audit Report."""
+        src = self.input_var.get().strip()
+        src_path = Path(src) if src else None
+        if not src_path or (not src_path.is_dir() and not src_path.is_file()):
+            self._messagebox.showwarning(
+                "Source Required",
+                "Select an existing .pub file or folder before generating an EOL Audit Report.",
+            )
+            return None
+
+        scan_dir = src_path if src_path.is_dir() else src_path.parent
+        dst_raw = self.output_var.get().strip()
+        dest_dir = Path(dst_raw) if dst_raw else scan_dir
+        target_html = dest_dir / DEFAULT_AUDIT_FILENAME
+
+        matching_batch: BatchConversionResult | None = None
+        last_batch = getattr(self, "_last_batch_result", None)
+        if last_batch is not None and last_batch.input_dir.resolve() == scan_dir.resolve():
+            matching_batch = last_batch
+
+        try:
+            summary = build_migration_audit(scan_dir, batch_result=matching_batch)
+            report_path = write_audit_report(target_html, summary)
+        except Exception as exc:
+            msg = f"EOL Audit Report error: {exc}"
+            self.status_var.set(msg)
+            self._append_log(f"[ERROR] {msg}")
+            self._messagebox.showerror("VergeDocs Publisher Rescue", msg)
+            return None
+
+        self._last_audit_path = report_path
+        self._last_output_dir = report_path.parent
+        if report_path.parent.exists():
+            self.open_output_btn.configure(state="normal")
+
+        status_line = (
+            f"EOL Audit Report saved · {summary.total_files} .pub file(s) | "
+            f"{summary.total_pages} pages | {summary.total_embedded_media} media | "
+            f"{len(summary.missing_font_fallbacks)} font fallback(s)"
+        )
+        self.status_var.set(status_line)
+        self._append_log(f"[AUDIT] {status_line}")
+        self._append_log(f"[AUDIT] HTML report: {report_path}")
+
+        if open_in_browser:
+            try:
+                webbrowser.open(report_path.resolve().as_uri())
+            except Exception:
+                pass
+
+        return report_path
 
     def _handle_worker_error(self, message: str) -> None:
         self.convert_btn.configure(state="normal")

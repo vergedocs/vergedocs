@@ -10,7 +10,7 @@ Payload schema:
         "product": "1099-converter",
         "org": "<Company or Firm Name>",
         "tier": "standard" | "firm",
-        "seats": 1 | 10,
+        "seats": 1 | 5,
         "issued_at": "<ISO-8601 UTC timestamp>",
         "expires_at": null | "<ISO-8601 UTC timestamp>"
     }
@@ -269,7 +269,7 @@ def issue_license(
     if norm_tier not in VALID_TIERS:
         raise ValueError(f"tier must be one of {sorted(VALID_TIERS)}")
 
-    resolved_seats = seats if seats is not None else (10 if norm_tier == "firm" else 1)
+    resolved_seats = seats if seats is not None else (5 if norm_tier == "firm" else 1)
     if resolved_seats <= 0:
         raise ValueError("seats must be a positive integer")
 
@@ -363,7 +363,7 @@ def verify_license(
     if tier not in VALID_TIERS:
         raise LicenseError("license_malformed", f"Unsupported license tier {tier!r}.")
 
-    seats_raw = payload.get("seats", 10 if tier == "firm" else 1)
+    seats_raw = payload.get("seats", 5 if tier == "firm" else 1)
     if not isinstance(seats_raw, int) or isinstance(seats_raw, bool) or seats_raw <= 0:
         raise LicenseError("license_malformed", "License 'seats' must be a positive integer.")
 

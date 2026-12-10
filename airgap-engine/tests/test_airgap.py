@@ -273,7 +273,8 @@ def build_sample_irs_fire() -> bytes:
     _place(b_rec, 12, "555667777", 9)
     _place(b_rec, 21, "ACCT-9001", 20)
     _place(b_rec, 55, "000001234567", 12)
-    _place(b_rec, 287, "JANE DOE CONSULTING", 40)
+    _place(b_rec, 287, " ", 1)  # Foreign Country Indicator (pos 287)
+    _place(b_rec, 288, "JANE DOE CONSULTING", 40)  # First Payee Name Line (pos 288-327)
     _place(b_rec, 368, "42 OAK AVE", 40)
     _place(b_rec, 448, "AUSTIN", 40)
     _place(b_rec, 488, "TX", 2)
@@ -292,6 +293,7 @@ def build_sample_irs_fire() -> bytes:
     _place(k_rec, 1, "K", 1)
     _place(k_rec, 2, "00000001", 8)
     _place(k_rec, 16, "000000000001234567", 18)
+    _place(k_rec, 707, "000000000000050000", 18)
     _place(k_rec, 747, "48", 2)
 
     # F Record (End of Transmission)
@@ -1030,10 +1032,11 @@ class TestExtractors(unittest.TestCase):
         self.assertIn("12345.67", iris_tbl["rows"][0])
         self.assertIn("500.00", iris_tbl["rows"][0])
 
-        # Explicit unmasked mode
+        # Explicit unmasked mode (unhyphenated 9-digit IRS IRIS TIN format)
         res_unmasked = extractors.extract_document(raw_fire, filename="filing.fire", unmask_tin=True)
         self.assertFalse(res_unmasked["metadata"]["validation"]["tin_masked"])
-        self.assertIn("555-66-7777", res_unmasked["markdown"])
+        self.assertIn("555667777", res_unmasked["markdown"])
+        self.assertNotIn("555-66-7777", res_unmasked["markdown"])
 
     def test_extract_eml_and_mbox(self) -> None:
         raw_eml, expected_sha = build_sample_eml()

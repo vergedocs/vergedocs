@@ -645,12 +645,13 @@ def test_local_web_ui_loopback_and_api():
             assert health["offline"] is True
 
         corpus_text = CORPUS_FILE.read_text(encoding="latin-1")
+        csrf_hdr = {"Content-Type": "application/json", "X-VergeDocs-CSRF": server.csrf_token}
 
         # POST /api/convert (Free Preview)
         req_prev = urllib.request.Request(
             f"{base}/api/convert",
             data=json.dumps({"filename": "irs_fire_1099.txt", "content": corpus_text}).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers=csrf_hdr,
             method="POST",
         )
         with urllib.request.urlopen(req_prev, timeout=5) as resp:
@@ -666,7 +667,7 @@ def test_local_web_ui_loopback_and_api():
         req_ver = urllib.request.Request(
             f"{base}/api/license/verify",
             data=json.dumps({"license_key": valid_key}).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers=csrf_hdr,
             method="POST",
         )
         with urllib.request.urlopen(req_ver, timeout=5) as resp:
@@ -679,7 +680,7 @@ def test_local_web_ui_loopback_and_api():
             data=json.dumps(
                 {"filename": "irs_fire_1099.txt", "content": corpus_text, "license_key": valid_key}
             ).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers=csrf_hdr,
             method="POST",
         )
         with urllib.request.urlopen(req_full, timeout=5) as resp:

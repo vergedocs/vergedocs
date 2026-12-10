@@ -51,7 +51,7 @@ EXPECTED_EXTENSIONS: dict[str, set[str]] = {
     "1099-iris-converter": {".fire", ".1099"},
 }
 
-REBUILT_ONEDIR_GUI_APPS = {"vergedocs-studio", "publisher-rescue"}
+REBUILT_ONEDIR_GUI_APPS = {"vergedocs-studio", "publisher-rescue", "1099-iris-converter"}
 VERSION_RX = re.compile(r"^\d+\.\d+\.\d+\.\d+$")
 
 
@@ -324,7 +324,69 @@ def test_store_submissions_doc_present_and_complete() -> None:
         "$49.00",
     ):
         assert required in doc, f"Missing required text {required!r} in STORE-SUBMISSIONS.md"
-    # Verify fabricated claims were removed
+    # Verify fabricated claims and un-runnable Store CLI claims were removed
     assert "IDML" not in doc
     assert "HTML5 web archives" not in doc
     assert "84 mixed legacy documents" not in doc
+    assert "batch-export" not in doc
+    assert "Run `audit` from the command line" not in doc
+    # Pass 3B H3 regression: 1099 Store copy aligns truthfully with GUI (no round-trip CLI or IRS A2A XSD claims)
+    assert "round-trip back to FIRE" not in doc
+    assert "IRIS -> FIRE" not in doc
+    assert "IRIS A2A XML" not in doc
+    assert "structured IRIS Exchange XML (well-formed XML verified locally)" in doc
+    assert "Generate EOL Audit Report (.html)" in doc
+
+
+def test_studio_msix_excludes_server_keygen_caches_pyc_and_1099_corpus() -> None:
+    """C3 regression: VergeDocs Studio MSIX must bundle ONLY minimal runtime modules & Policy 10.1.1 clean corpus."""
+    studio_msix = DIST_DIR / "VergeDocs-Studio-1.0.0-x64.msix"
+    assert studio_msix.is_file()
+    with zipfile.ZipFile(studio_msix, "r") as zf:
+        names = zf.namelist()
+        lower_names = [n.lower() for n in names]
+
+    forbidden_substrings = (
+        "keygen_cli.py",
+        "airgap-engine/server.py",
+        "license_manager.py",
+        "dockerfile",
+        "docker-compose",
+        ".pytest_cache",
+        "__pycache__",
+        "irs_fire_1099.txt",
+    )
+    for bad in forbidden_substrings:
+        matches = [n for n in lower_names if bad in n]
+        assert not matches, f"Forbidden artifact matching {bad!r} found inside VergeDocs Studio MSIX: {matches[:5]}"
+
+    pyc_files = [n for n in lower_names if n.endswith(".pyc")]
+    assert not pyc_files, f"Compiled .pyc files must not be packaged loose inside MSIX: {pyc_files[:5]}"
+
+    # Pass 3B L2 regression: staged benchmarks/corpus/manifest.json inside Studio MSIX must have zero 1099 entries
+    with zipfile.ZipFile(studio_msix, "r") as zf:
+        manifest_members = [n for n in zf.namelist() if n.lower().endswith("benchmarks/corpus/manifest.json")]
+        assert manifest_members, "Expected staged benchmarks/corpus/manifest.json in VergeDocs Studio MSIX"
+        for mname in manifest_members:
+            manifest_raw = zf.read(mname).decode("utf-8")
+            assert "irs_fire_1099.txt" not in manifest_raw
+            assert "fire_1099" not in manifest_raw
+            import json as _json
+
+            parsed = _json.loads(manifest_raw)
+            fixture_files = [f.get("file") for f in parsed.get("fixtures", [])]
+            assert "irs_fire_1099.txt" not in fixture_files
+            assert len(fixture_files) == 5
+
+
+def test_filter_studio_corpus_manifest_helper() -> None:
+    """Pass 3B L2 unit test: filter_studio_corpus_manifest strips irs_fire_1099.txt / fire_1099."""
+    import json as _json
+
+    raw = (MSIX_ROOT.parent / "benchmarks" / "corpus" / "manifest.json").read_text(encoding="utf-8")
+    filtered = build_msix.filter_studio_corpus_manifest(raw)
+    assert "irs_fire_1099.txt" not in filtered
+    assert "fire_1099" not in filtered
+    parsed = _json.loads(filtered)
+    assert len(parsed["fixtures"]) == 5
+    assert all(f["format"] != "fire_1099" for f in parsed["fixtures"])

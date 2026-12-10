@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -31,6 +32,38 @@ BUILD_TMP_ROOT = Path(r"C:\work\_build_tmp")
 DEFAULT_MAKEAPPX_PATHS = [
     Path(r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.19041.0\x64\makeappx.exe"),
 ]
+
+
+# Minimal runtime extraction modules required by VergeDocs Studio (never bundle airgap-engine/server.py,
+# license_manager.py, keygen_cli.py, Dockerfile, docker-compose*, tests/, .pytest_cache/, or .pyc).
+STUDIO_MINIMAL_ENGINE_FILES: tuple[str, ...] = (
+    "extractors.py",
+    "chunker.py",
+    "ole2_parser.py",
+    "redactor.py",
+)
+
+# Policy 10.1.1: exclude IRS 1099 FIRE corpus fixture from VergeDocs Studio MSIX.
+STUDIO_EXCLUDED_CORPUS_FILES: frozenset[str] = frozenset({"irs_fire_1099.txt"})
+STUDIO_EXCLUDED_CORPUS_FORMATS: frozenset[str] = frozenset({"fire", "fire_1099", "pub"})
+
+
+def filter_studio_corpus_manifest(raw_json_text: str) -> str:
+    """Filter Store-excluded 1099/pub fixtures out of staged benchmarks/corpus/manifest.json."""
+    data = json.loads(raw_json_text)
+    if isinstance(data, dict) and isinstance(data.get("fixtures"), list):
+        data["fixtures"] = [
+            entry
+            for entry in data["fixtures"]
+            if not (
+                isinstance(entry, dict)
+                and (
+                    str(entry.get("file", "")).strip() in STUDIO_EXCLUDED_CORPUS_FILES
+                    or str(entry.get("format", "")).strip().lower() in STUDIO_EXCLUDED_CORPUS_FORMATS
+                )
+            )
+        ]
+    return json.dumps(data, indent=2) + "\n"
 
 
 @dataclass(frozen=True)
@@ -59,8 +92,6 @@ APPS: tuple[AppSpec, ...] = (
         extra_paths=("suite", "airgap-engine"),
         add_data=(
             ("suite/static", "static"),
-            ("airgap-engine", "airgap-engine"),
-            ("benchmarks/corpus", "benchmarks/corpus"),
         ),
         hidden_imports=(
             "server",
@@ -68,6 +99,8 @@ APPS: tuple[AppSpec, ...] = (
             "license_gate",
             "extractors",
             "chunker",
+            "ole2_parser",
+            "redactor",
             "tkinter",
             "cryptography.hazmat.primitives.asymmetric.ed25519",
         ),
@@ -193,8 +226,9 @@ def build_onedir_bundle(
     work_dir = tmp_root / f"msix-pyi-work-{app.key}"
     dist_parent = tmp_root / f"msix-pyi-dist-{app.key}"
     spec_dir = tmp_root / f"msix-pyi-spec-{app.key}"
+    data_stage_dir = tmp_root / f"msix-pyi-data-{app.key}"
 
-    for d in (work_dir, dist_parent, spec_dir):
+    for d in (work_dir, dist_parent, spec_dir, data_stage_dir):
         if d.exists():
             shutil.rmtree(d, ignore_errors=True)
         d.mkdir(parents=True, exist_ok=True)
@@ -228,6 +262,34 @@ def build_onedir_bundle(
         if abs_src.exists():
             cmd.extend(["--add-data", f"{abs_src}{sep}{dst_rel}"])
 
+    # C3 fix: For vergedocs-studio, stage ONLY minimal extraction modules + Policy-10.1.1-clean corpus
+    if app.key == "vergedocs-studio":
+        staged_engine = data_stage_dir / "airgap-engine"
+        staged_engine.mkdir(parents=True, exist_ok=True)
+        engine_src = REPO_ROOT / "airgap-engine"
+        for fname in STUDIO_MINIMAL_ENGINE_FILES:
+            src_f = engine_src / fname
+            if not src_f.is_file():
+                raise FileNotFoundError(f"Missing required Studio runtime module: {src_f}")
+            shutil.copy2(src_f, staged_engine / fname)
+        cmd.extend(["--add-data", f"{staged_engine}{sep}airgap-engine"])
+
+        corpus_src = REPO_ROOT / "benchmarks" / "corpus"
+        if corpus_src.is_dir():
+            staged_corpus = data_stage_dir / "corpus"
+            staged_corpus.mkdir(parents=True, exist_ok=True)
+            for item in sorted(corpus_src.iterdir()):
+                if not item.is_file():
+                    continue
+                if item.name in STUDIO_EXCLUDED_CORPUS_FILES or item.suffix.lower() == ".pyc":
+                    continue
+                if item.name == "manifest.json":
+                    filtered = filter_studio_corpus_manifest(item.read_text(encoding="utf-8"))
+                    (staged_corpus / item.name).write_text(filtered, encoding="utf-8")
+                else:
+                    shutil.copy2(item, staged_corpus / item.name)
+            cmd.extend(["--add-data", f"{staged_corpus}{sep}benchmarks/corpus"])
+
     for mod in app.hidden_imports:
         cmd.extend(["--hidden-import", mod])
 
@@ -255,8 +317,16 @@ def build_onedir_bundle(
         shutil.rmtree(stage_app_dir)
     shutil.copytree(built_dir, stage_app_dir)
 
+    # Prune any stray bytecode/cache artifacts before packing MSIX
+    for stray_dir in list(stage_app_dir.rglob("__pycache__")) + list(stage_app_dir.rglob(".pytest_cache")):
+        if stray_dir.is_dir():
+            shutil.rmtree(stray_dir, ignore_errors=True)
+    for stray_pyc in list(stage_app_dir.rglob("*.pyc")):
+        if stray_pyc.is_file():
+            stray_pyc.unlink(missing_ok=True)
+
     # Clean up temporary build dirs after copying into stage
-    for d in (work_dir, dist_parent, spec_dir):
+    for d in (work_dir, dist_parent, spec_dir, data_stage_dir):
         shutil.rmtree(d, ignore_errors=True)
 
     return stage_app_dir / app.exe_name

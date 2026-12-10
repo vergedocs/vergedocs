@@ -457,11 +457,32 @@ class GraphMailSender:
         message: RelayMessage,
         recipient_count: int,
     ) -> GraphSendResult:
-        """Create draft message, stream attachments via Graph UploadSession, and send."""
+        """Create draft message, stream non-empty attachments via Graph UploadSession, and send.
+
+        Notes:
+        - Zero-byte attachments are attached inline on the draft message because Microsoft Graph's
+          `createUploadSession` requires `size >= 1` and cannot accept an empty `Content-Range`.
+        - Microsoft Graph's draft `/messages/{id}/send` endpoint does not expose a `saveToSentItems`
+          toggle (unlike `/sendMail`), so Exchange Online retains large upload-session messages in
+          Sent Items regardless of `GraphConfig.save_to_sent_items`.
+        """
         cfg = self.config
         sender_enc = urllib.parse.quote(sender, safe="")
 
+        zero_byte_atts = [att for att in message.attachments if len(att.data) == 0]
+        non_empty_atts = [att for att in message.attachments if len(att.data) > 0]
+
         draft_obj = build_graph_message_object(message, include_attachments=False)
+        if zero_byte_atts:
+            draft_obj["attachments"] = [
+                {
+                    "@odata.type": "#microsoft.graph.fileAttachment",
+                    "name": att.filename,
+                    "contentType": att.content_type or "application/octet-stream",
+                    "contentBytes": "",
+                }
+                for att in zero_byte_atts
+            ]
         create_resp = self._graph_json_request(
             "POST",
             f"/users/{sender_enc}/messages",
@@ -481,7 +502,7 @@ class GraphMailSender:
         msg_id_enc = urllib.parse.quote(message_id, safe="")
         chunk_size = max(320 * 1024, int(cfg.upload_chunk_bytes))
 
-        for att in message.attachments:
+        for att in non_empty_atts:
             total_len = len(att.data)
             if total_len > cfg.max_attachment_bytes:
                 raise GraphSenderError(

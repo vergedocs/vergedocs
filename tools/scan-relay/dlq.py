@@ -250,6 +250,15 @@ class DeadLetterQueue:
             target: Optional[DeadLetterEntry] = next((e for e in self._entries if e.id == entry_id), None)
             if target is None:
                 return {"ok": False, "found": False, "id": entry_id, "error": f"DLQ entry '{entry_id}' not found."}
+            if target.status == "delivered":
+                return {
+                    "ok": False,
+                    "found": True,
+                    "already_delivered": True,
+                    "id": entry_id,
+                    "error": f"DLQ entry '{entry_id}' has already been delivered.",
+                    "entry": target.to_inspection_dict(),
+                }
             msg = target.message
             copier_ip = target.copier_ip
             att_count = target.attachment_count
@@ -328,6 +337,44 @@ class DeadLetterQueue:
         with self._lock:
             before = len(self._entries)
             self._entries = [e for e in self._entries if e.status != "delivered"]
+            removed = before - len(self._entries)
+            if removed:
+                self._save_locked()
+            return removed
+
+    def purge(
+        self,
+        *,
+        include_all: bool = False,
+        older_than_hours: Optional[float] = None,
+    ) -> int:
+        """Purge delivered, aged, or all DLQ items immediately."""
+        cutoff: Optional[_dt.datetime] = None
+        if older_than_hours is not None and older_than_hours >= 0:
+            cutoff = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(hours=float(older_than_hours))
+
+        def _should_remove(entry: DeadLetterEntry) -> bool:
+            if include_all:
+                return True
+            if entry.status == "delivered":
+                return True
+            if cutoff is not None:
+                try:
+                    ts = entry.created_utc.strip()
+                    if ts.endswith("Z"):
+                        ts = ts[:-1] + "+00:00"
+                    created_dt = _dt.datetime.fromisoformat(ts)
+                    if created_dt.tzinfo is None:
+                        created_dt = created_dt.replace(tzinfo=_dt.timezone.utc)
+                    if created_dt <= cutoff:
+                        return True
+                except ValueError:
+                    pass
+            return False
+
+        with self._lock:
+            before = len(self._entries)
+            self._entries = [e for e in self._entries if not _should_remove(e)]
             removed = before - len(self._entries)
             if removed:
                 self._save_locked()

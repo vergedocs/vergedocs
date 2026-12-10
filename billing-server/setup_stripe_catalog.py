@@ -177,9 +177,11 @@ def build_price_payload(spec: SkuSpec, product_id: str, *, transfer_lookup_key: 
 
 
 def build_payment_link_payload(spec: SkuSpec, price_id: str) -> dict[str, Any]:
+    link_metadata = dict(spec.to_stripe_metadata())
+    link_metadata["price_id"] = price_id
     payload: dict[str, Any] = {
         "line_items": [{"price": price_id, "quantity": 1}],
-        "metadata": spec.to_stripe_metadata(),
+        "metadata": link_metadata,
         "allow_promotion_codes": True,
         "after_completion": {
             "type": "redirect",
@@ -199,6 +201,28 @@ def build_payment_link_payload(spec: SkuSpec, price_id: str) -> dict[str, Any]:
     if spec.is_recurring:
         payload["subscription_data"] = {"metadata": spec.to_stripe_metadata()}
     return payload
+
+
+def _payment_link_matches_price(link: dict[str, Any], price_id: str) -> bool:
+    """Return True only if an active Payment Link matches price_id via metadata or line_items."""
+    meta = link.get("metadata") if isinstance(link.get("metadata"), dict) else {}
+    if str(meta.get("price_id") or "").strip() == price_id:
+        return True
+    line_items = link.get("line_items")
+    items: list[Any] = []
+    if isinstance(line_items, dict) and isinstance(line_items.get("data"), list):
+        items = line_items["data"]
+    elif isinstance(line_items, list):
+        items = line_items
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        item_price = item.get("price")
+        if isinstance(item_price, str) and item_price == price_id:
+            return True
+        if isinstance(item_price, dict) and item_price.get("id") == price_id:
+            return True
+    return False
 
 
 def discover_site_checkout_slots(site_dir: Path) -> list[str]:
@@ -290,21 +314,22 @@ def plan_or_apply_stripe_catalog(
         for prod in existing_products:
             meta = prod.get("metadata") if isinstance(prod.get("metadata"), dict) else {}
             if meta.get("sku"):
-                product_by_sku[str(meta["sku"])] = prod
+                product_by_sku.setdefault(str(meta["sku"]), prod)
 
         existing_prices = client.list_all("/prices", extra_params={"active": True})
         price_by_lookup: dict[str, dict[str, Any]] = {}
         for price in existing_prices:
             lk = price.get("lookup_key")
             if lk:
-                price_by_lookup[str(lk)] = price
+                price_by_lookup.setdefault(str(lk), price)
 
         existing_links = client.list_all("/payment_links", extra_params={"active": True})
-        link_by_sku: dict[str, dict[str, Any]] = {}
+        links_by_sku: dict[str, list[dict[str, Any]]] = {}
         for link in existing_links:
             meta = link.get("metadata") if isinstance(link.get("metadata"), dict) else {}
             if meta.get("sku"):
-                link_by_sku[str(meta["sku"])] = link
+                # Stripe returns newest-first: preserve ALL active links per SKU in newest-first order
+                links_by_sku.setdefault(str(meta["sku"]), []).append(link)
 
         for spec in SKUS:
             prod_payload = build_product_payload(spec)
@@ -325,10 +350,21 @@ def plan_or_apply_stripe_catalog(
 
             price_payload = build_price_payload(spec, product["id"])
             existing_price = price_by_lookup.get(spec.stripe_lookup_key)
+            existing_currency = str(existing_price.get("currency") or "").lower() if existing_price else ""
+            existing_rec = existing_price.get("recurring") if existing_price else None
+            existing_interval = (
+                str(existing_rec.get("interval") or "").lower()
+                if isinstance(existing_rec, dict)
+                else None
+            )
+            expected_interval = spec.billing_interval if spec.is_recurring else None
+
             if (
                 existing_price
                 and existing_price.get("product") == product["id"]
                 and existing_price.get("unit_amount") == spec.unit_amount_cents
+                and existing_currency == "usd"
+                and existing_interval == expected_interval
             ):
                 price = existing_price
                 price_action = "reused"
@@ -337,15 +373,41 @@ def plan_or_apply_stripe_catalog(
                     "POST",
                     "/prices",
                     params=price_payload,
-                    idempotency_key=f"vd-price-{spec.sku}-{spec.unit_amount_cents}-v1",
+                    idempotency_key=f"vd-price-{spec.sku}-{spec.unit_amount_cents}-{expected_interval or 'one_time'}-v1",
                 )
                 price_action = "created"
 
-            existing_link = link_by_sku.get(spec.sku)
-            if price_action == "reused" and existing_link and existing_link.get("url"):
-                link = existing_link
+            sku_links = links_by_sku.get(spec.sku, [])
+            deactivated_link_ids: list[str] = []
+            matched_link: dict[str, Any] | None = None
+            if price_action == "reused":
+                for cand in sku_links:
+                    if cand.get("url") and _payment_link_matches_price(cand, str(price["id"])):
+                        matched_link = cand
+                        break
+
+            if matched_link is not None:
+                link = matched_link
                 link_action = "reused"
+                for stale in sku_links:
+                    stale_id = str(stale.get("id") or "")
+                    if stale_id and stale_id != str(matched_link.get("id") or ""):
+                        client.request(
+                            "POST",
+                            f"/payment_links/{stale_id}",
+                            params={"active": False},
+                        )
+                        deactivated_link_ids.append(stale_id)
             else:
+                for stale in sku_links:
+                    stale_id = str(stale.get("id") or "")
+                    if stale_id:
+                        client.request(
+                            "POST",
+                            f"/payment_links/{stale_id}",
+                            params={"active": False},
+                        )
+                        deactivated_link_ids.append(stale_id)
                 link_payload = build_payment_link_payload(spec, price["id"])
                 link = client.request(
                     "POST",
@@ -356,21 +418,23 @@ def plan_or_apply_stripe_catalog(
                 link_action = "created"
 
             stripe_urls_by_slot[spec.stripe_slot] = str(link["url"])
-            actions.append(
-                {
-                    "sku": spec.sku,
-                    "stripe_slot": spec.stripe_slot,
-                    "gumroad_slot": spec.gumroad_slot,
-                    "price_display": spec.price_display,
-                    "product_id": product["id"],
-                    "product_action": product_action,
-                    "price_id": price["id"],
-                    "price_action": price_action,
-                    "payment_link_id": link["id"],
-                    "payment_link_action": link_action,
-                    "payment_link_url": link["url"],
-                }
-            )
+            action_entry: dict[str, Any] = {
+                "sku": spec.sku,
+                "stripe_slot": spec.stripe_slot,
+                "gumroad_slot": spec.gumroad_slot,
+                "price_display": spec.price_display,
+                "product_id": product["id"],
+                "product_action": product_action,
+                "price_id": price["id"],
+                "price_action": price_action,
+                "payment_link_id": link["id"],
+                "payment_link_action": link_action,
+                "payment_link_url": link["url"],
+            }
+            if deactivated_link_ids:
+                action_entry["deactivated_payment_link_id"] = deactivated_link_ids[0]
+                action_entry["deactivated_payment_link_ids"] = deactivated_link_ids
+            actions.append(action_entry)
 
     checkout_urls = build_checkout_urls_map(
         stripe_urls_by_slot,

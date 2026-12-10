@@ -566,12 +566,13 @@ def test_gui_preflight_and_iris_batches_endpoints() -> None:
             assert "Export 100-Row IRIS Portal Batches" in html
 
         # POST /api/preflight (licensed)
+        csrf_hdr = {"Content-Type": "application/json", "X-VergeDocs-CSRF": server.csrf_token}
         req_pf = urllib.request.Request(
             f"{base}/api/preflight",
             data=json.dumps(
                 {"filename": "nec_120.txt", "content": fire_text, "license_key": std_key}
             ).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers=csrf_hdr,
             method="POST",
         )
         with urllib.request.urlopen(req_pf, timeout=5) as resp:
@@ -587,7 +588,7 @@ def test_gui_preflight_and_iris_batches_endpoints() -> None:
             data=json.dumps(
                 {"filename": "nec_120.txt", "content": fire_text, "license_key": std_key}
             ).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers=csrf_hdr,
             method="POST",
         )
         with urllib.request.urlopen(req_b, timeout=5) as resp:
@@ -611,7 +612,7 @@ def test_gui_preflight_and_iris_batches_endpoints() -> None:
         req_prev = urllib.request.Request(
             f"{base}/api/iris-batches",
             data=json.dumps({"filename": "nec_120.txt", "content": fire_text}).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers=csrf_hdr,
             method="POST",
         )
         with urllib.request.urlopen(req_prev, timeout=5) as resp:

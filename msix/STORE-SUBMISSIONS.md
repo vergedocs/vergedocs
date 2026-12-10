@@ -40,7 +40,7 @@ VergeDocs intentionally ships **three genuinely distinct, non-overlapping deskto
 | --- | --- | --- | --- | --- | ---: |
 | **VergeDocs Studio** | `VergeDocs.VergeDocsStudio` | `app\VergeDocs-Suite-1.0.0-win64.exe` | `.ods`, `.odp`, `.odt`, `.wpd`, `.xps`, `.oxps`, `.mpp`, `.xer`, `.vsdx`, `.mdb`, `.accdb`, `.rtf` | Engineers, analysts & offices inspecting legacy project schedules, diagrams, spreadsheets, email chains, and legal filings locally with Rendered Tables, RAG Markdown, and Structured JSON export | `$29.99` |
 | **VergeDocs Publisher Rescue** | `VergeDocs.PublisherRescue` | `app\VergeDocs-PublisherRescue-1.0.0-win64.exe` | `.pub` | Communications teams & IT admins running post-Oct 2026 Microsoft Publisher EOL folder migrations to PDF, DOCX, and PPTX offline with built-in extractor + optional LibreOffice and CSV conversion reports | `$49.00` |
-| **VergeDocs 1099 IRIS Converter** | `VergeDocs.1099IRISConverter` | `app\VergeDocs-1099Converter-1.0.0-win64.exe` | `.fire`, `.1099` | CPAs, payroll departments & tax filers converting 750-byte IRS Pub. 1220 FIRE files into 100-row IRS IRIS portal CSV batches and IRIS A2A XML with payer tie-out reconciliation offline | `$49.00` |
+| **VergeDocs 1099 IRIS Converter** | `VergeDocs.1099IRISConverter` | `app\VergeDocs-1099Converter-1.0.0-win64.exe` | `.fire`, `.1099` | CPAs, payroll departments & tax filers converting 750-byte IRS Pub. 1220 FIRE files into 100-row IRS IRIS portal CSV batches and structured IRIS Exchange XML (well-formed XML verified locally) with payer tie-out reconciliation offline | `$49.00` |
 
 **Zero overlap guarantee:**
 - **Zero shared file extensions** across the 3 apps (`12` vs `1` vs `2`, pairwise intersection = `∅`).
@@ -74,9 +74,9 @@ VergeDocs intentionally ships **three genuinely distinct, non-overlapping deskto
 Instead of installing a dozen single-purpose viewers or uploading confidential engineering schedules, diagrams, ledgers, and legal filings to cloud websites, VergeDocs Studio parses files strictly in memory on your PC with zero network transfer and zero disk retention.
 
 **Key Capabilities**
-- **Unified Multi-Format Workbench:** Inspect Primavera P6 (`.xer`), Microsoft Visio (`.vsdx`), OpenDocument (`.ods`, `.odt`, `.odp`), Rich Text (`.rtf`), RFC 5322 email threads (`.eml`, `.mbox`), XPS/OpenXPS (`.xps`, `.oxps`), plus optional local-adapter formats (`.mpp`, `.mdb`, `.accdb`, `.wpd`) in one streamlined desktop application.
+- **Unified Multi-Format Workbench:** Inspect Primavera P6 (`.xer`), Microsoft Visio (`.vsdx`), OpenDocument (`.ods`, `.odt`, `.odp`), Rich Text (`.rtf`), RFC 5322 email threads (`.eml`, `.msg`, `.mbox`), XPS/OpenXPS (`.xps`, `.oxps`), plus optional local-adapter formats (`.mpp`, `.mdb`, `.accdb`, `.wpd`) in one streamlined desktop application.
 - **Three Structured Views:** Switch instantly between **Rendered Tables & Outline** (with interactive row filtering), **RAG Markdown**, and **Structured JSON**—plus a collapsible **Metadata Inspector** showing parser latency, tables, and RAG chunks.
-- **One-Click Local Export & File Associations:** Double-click supported files from Windows Explorer to pre-load them directly in the workbench, then export clean `.md` or `.json` files locally (with CLI `batch-export` available for automated directory conversion to Markdown, CSV, JSON, and HTML).
+- **One-Click Local Export & File Associations:** Double-click supported files from Windows Explorer to pre-load them directly in the workbench, then export clean `.md` or `.json` files locally with a single click.
 - **100% Offline & Zero Retention:** Zero cloud uploads, zero telemetry, and zero external accounts required—built for legal discovery, engineering, finance, and regulated teams.
 
 **Support & Privacy**
@@ -118,8 +118,8 @@ Designed for communications teams, nonprofits, schools, print shops, and IT admi
 **Key Capabilities**
 - **Works Out of the Box Offline:** Includes a built-in pure-Python offline `.pub` extractor that writes real **PDF**, **DOCX**, and **PPTX** files immediately—and automatically upgrades to full DTP layout rendering whenever local **LibreOffice (`soffice`)** is installed.
 - **Non-Destructive Folder Mirroring:** Recursively converts entire folder trees (or a single double-clicked `.pub` file) while keeping original `.pub` files untouched and mirroring your exact subdirectory structure in the output folder.
-- **Dry-Run Mode & Corrupt-File Safety:** Preview every discovered `.pub` file before converting, skip 0-byte or corrupted containers gracefully without aborting the batch, and write a structured `conversion-report.csv` audit log.
-- **Post-EOL Audit Report (CLI):** Run `audit` from the command line to generate a standalone HTML readiness scorecard detailing page/frame counts, embedded PNG/JPEG/GIF media, and recommended open font fallbacks.
+- **Dry-Run Mode, EOL Audit Report & Corrupt-File Safety:** Preview every discovered `.pub` file before converting, click **Generate EOL Audit Report (.html)** to produce a standalone HTML Oct 2026 migration audit (pages, frames, embedded media, and font fallbacks), skip 0-byte or corrupted containers gracefully without aborting the batch, and write a structured `conversion-report.csv` audit log.
+- **Live Progress & Output Folder Inspection:** Monitor per-file conversion timing and status in the built-in progress console, cancel cleanly between files, and open your mirrored output directory directly from the workstation.
 
 **Support & Privacy**
 - Privacy Policy: `https://vergedocs.com/privacy/`
@@ -127,9 +127,9 @@ Designed for communications teams, nonprofits, schools, print shops, and IT admi
 
 ### Certification Notes for Microsoft Store Reviewers (App 2)
 
-> **Policy 10.1.1 Distinct Product Statement:** VergeDocs Publisher Rescue is a specialized bulk folder-migration utility exclusively for Microsoft Publisher (`.pub`) archives. Unlike `VergeDocs Studio` (general document viewer/extractor), Publisher Rescue orchestrates recursive `.pub` directory tree preservation, PDF/DOCX/PPTX batch conversion (via built-in offline extractor or optional local LibreOffice), and `conversion-report.csv` logging. It associates exclusively with `.pub` and has zero overlap with our other apps.
+> **Policy 10.1.1 Distinct Product Statement:** VergeDocs Publisher Rescue is a specialized bulk folder-migration utility exclusively for Microsoft Publisher (`.pub`) archives. Unlike `VergeDocs Studio` (general document viewer/extractor), Publisher Rescue orchestrates recursive `.pub` directory tree preservation, PDF/DOCX/PPTX batch conversion (via built-in offline extractor or optional local LibreOffice), HTML EOL Migration Audit Reports, and `conversion-report.csv` logging. It associates exclusively with `.pub` and has zero overlap with our other apps.
 >
-> **Testing Instructions:** Launch `VergeDocs Publisher Rescue` from the Start menu or double-click any `.pub` file (opens the native desktop GUI directly with zero console window). Select a source folder (or pre-loaded `.pub` file), choose an output folder and format (`PDF`, `DOCX`, or `PPTX`), and click **Convert Folder**. Works 100% offline out-of-the-box even without LibreOffice installed; no account, license key, or internet access is required.
+> **Testing Instructions:** Launch `VergeDocs Publisher Rescue` from the Start menu or double-click any `.pub` file (opens the native desktop GUI directly with zero console window). Select a source folder (or pre-loaded `.pub` file), choose an output folder and format (`PDF`, `DOCX`, or `PPTX`), and click **Convert Folder** (or click **Generate EOL Audit Report (.html)** to inspect pages, frames, media, and font fallbacks). Works 100% offline out-of-the-box even without LibreOffice installed; no account, license key, or internet access is required.
 
 ---
 
@@ -149,18 +149,18 @@ Designed for communications teams, nonprofits, schools, print shops, and IT admi
   - Screenshots (1366×768, captured directly from the live VergeDocs 1099 Converter desktop UI):
     1. `msix/1099-iris-converter/screenshots/01-fire-to-iris-workstation.png` — Local 750-byte IRS Pub. 1220 FIRE upload workstation with TIN-masked privacy guarantee and built-in sample loader.
     2. `msix/1099-iris-converter/screenshots/02-tie-out-reconciliation.png` — Payer control-total tie-out summary, preflight checks, and TIN-masked payee inspection table.
-    3. `msix/1099-iris-converter/screenshots/03-iris-xml-schema-validator.png` — IRIS Taxpayer Portal 100-row CSV batch preview and one-click IRIS CSV / ZIP / IRIS A2A XML local export.
+    3. `msix/1099-iris-converter/screenshots/03-iris-xml-schema-validator.png` — IRIS Taxpayer Portal 100-row CSV batch preview and one-click IRIS CSV / ZIP / structured IRIS Exchange XML (well-formed XML verified locally) export.
 
 ### Full Store Description (App 3)
 
 **VergeDocs 1099 IRIS Converter** is an air-gapped Windows desktop tax compliance workstation built for CPAs, accounting firms, payroll departments, and ERP administrators transitioning from the retiring IRS FIRE system to the mandatory IRS IRIS filing platform for Tax Year 2026 / 2027 filing.
 
-Convert legacy **750-byte fixed-width IRS Publication 1220 FIRE files** into **IRS IRIS Taxpayer Portal 100-row CSV batches** and **IRS IRIS A2A XML**—plus round-trip back to FIRE—strictly on your local workstation so recipient SSNs, EINs, and compensation totals never touch an external cloud server.
+Convert legacy **750-byte fixed-width IRS Publication 1220 FIRE files** into **IRS IRIS Taxpayer Portal 100-row CSV batches** and **structured IRIS Exchange XML (well-formed XML verified locally)** strictly on your local workstation so recipient SSNs, EINs, and compensation totals never touch an external cloud server.
 
 **Key Capabilities**
-- **7 Supported 1099 Forms:** Full bidirectional parsing and conversion for `1099-NEC`, `1099-MISC`, `1099-INT`, `1099-DIV`, `1099-R`, `1099-K`, and `1099-B`.
+- **7 Supported 1099 Forms:** Full offline parsing and conversion for `1099-NEC`, `1099-MISC`, `1099-INT`, `1099-DIV`, `1099-R`, `1099-K`, and `1099-B`.
 - **Automatic 100-Row IRIS Portal Splitting:** Automatically splits large payee rosters into compliant 100-row CSV batch files matching IRS IRIS Taxpayer Portal upload limits.
-- **IRIS A2A XML & Round-Trip Verification:** Generate schema-structured IRIS XML transmissions and run bidirectional `IRIS -> FIRE` round-trip checks.
+- **Structured IRIS Exchange XML Export:** Generate structured IRIS Exchange XML (well-formed XML verified locally) alongside 100-row CSV batches and ZIP archives.
 - **Penny-Exact Tie-Out & Preflight Checks:** Reconcile every FIRE `T/A/B/C/K/F` record and box total against generated IRIS outputs with zero-variance workpaper reports and preflight validation.
 - **Zero Cloud SSN Exposure:** 100% offline local execution with zero telemetry, zero network calls, and TIN masking in on-screen previews.
 
@@ -170,6 +170,6 @@ Convert legacy **750-byte fixed-width IRS Publication 1220 FIRE files** into **I
 
 ### Certification Notes for Microsoft Store Reviewers (App 3)
 
-> **Policy 10.1.1 Distinct Product Statement:** VergeDocs 1099 IRIS Converter is a specialized IRS tax-compliance conversion workstation designed exclusively for converting 750-byte IRS Publication 1220 FIRE files (`.fire`, `.1099`) into IRS IRIS 100-row CSV batches and IRIS XML with automated payer control-total reconciliation. It serves tax and payroll professionals and has completely distinct domain logic, file-type associations, UI, and binary from `VergeDocs Studio` and `VergeDocs Publisher Rescue`.
+> **Policy 10.1.1 Distinct Product Statement:** VergeDocs 1099 IRIS Converter is a specialized IRS tax-compliance conversion workstation designed exclusively for converting 750-byte IRS Publication 1220 FIRE files (`.fire`, `.1099`) into IRS IRIS 100-row CSV batches and structured IRIS Exchange XML (well-formed XML verified locally) with automated payer control-total reconciliation. It serves tax and payroll professionals and has completely distinct domain logic, file-type associations, UI, and binary from `VergeDocs Studio` and `VergeDocs Publisher Rescue`.
 >
 > **Testing Instructions:** Launch `VergeDocs 1099 IRIS Converter` from the Start menu (runs locally on loopback with `runFullTrust` strictly for local file I/O so confidential taxpayer TIN/SSN records never leave the machine). Click the built-in sample button or open a local test FIRE file to inspect tie-out totals and export IRIS CSV/XML offline. No account, license key, or network connection is required.
