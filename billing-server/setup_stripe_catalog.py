@@ -35,6 +35,7 @@ from catalog import (
     SKUS,
     SITE_URL,
     SkuSpec,
+    get_legal_entity,
 )
 
 STRIPE_API_BASE = "https://api.stripe.com/v1"
@@ -382,6 +383,7 @@ def plan_or_apply_stripe_catalog(
 
     return {
         "dry_run": dry_run,
+        "legal_entity": get_legal_entity(),
         "sku_count": len(SKUS),
         "total_checkout_slots": len(checkout_urls),
         "site_slots_discovered": len(site_slots),
@@ -402,6 +404,11 @@ def main(argv: list[str] | None = None) -> int:
         "--dry-run",
         action="store_true",
         help="Preview the full Stripe API plan and checkout-urls.json with zero network calls.",
+    )
+    parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Execute live idempotent Stripe Products, Prices & Payment Links provisioning (requires STRIPE_SECRET_KEY).",
     )
     parser.add_argument(
         "--out",
@@ -434,8 +441,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.dry_run and args.apply:
+        print("Error: Cannot pass both --dry-run and --apply.", file=sys.stderr)
+        return 2
+
+    dry_run = bool(args.dry_run) and not bool(args.apply)
     secret_key = os.environ.get("STRIPE_SECRET_KEY", "").strip()
-    if not args.dry_run and not secret_key:
+    if not dry_run and not secret_key:
         print(
             "Error: STRIPE_SECRET_KEY environment variable is required (or pass --dry-run).",
             file=sys.stderr,
@@ -443,7 +455,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     result = plan_or_apply_stripe_catalog(
-        dry_run=args.dry_run,
+        dry_run=dry_run,
         secret_key=secret_key,
         include_gumroad_urls=args.include_gumroad_urls,
         site_dir=args.site_dir,

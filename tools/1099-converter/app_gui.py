@@ -19,6 +19,7 @@ Copyright (c) 2026 VergeDocs (https://vergedocs.com/tools/1099-converter/)
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import sys
 import threading
@@ -35,10 +36,20 @@ from fire_parser import (
     parse_fire_text,
     render_iris_csv,
 )
+from iris_exchange import (
+    IRIS_PORTAL_DEFAULT_MAX_PER_FILE,
+    render_iris_portal_batches,
+    render_iris_portal_batches_zip,
+)
 from license_gate import (
     LicenseError,
     LicenseStatus,
     resolve_license_status,
+)
+from preflight import (
+    DEFAULT_TARGET_TAX_YEAR,
+    render_preflight_markdown,
+    run_preflight_checks,
 )
 
 LOCALHOST = "127.0.0.1"
@@ -417,7 +428,7 @@ UI_HTML = r"""<!DOCTYPE html>
     <section class="card">
       <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Select 750-byte IRS FIRE file">
         <h2>Select a 750-Byte IRS FIRE File</h2>
-        <p>Drop a Publication 1220 <code>.txt</code> file here or choose from your workstation. Supports 1099-NEC, 1099-MISC, 1099-INT, and 1099-DIV.</p>
+        <p>Drop a Publication 1220 <code>.txt</code> file here or choose from your workstation. Supports 1099-NEC, 1099-MISC, 1099-INT, 1099-DIV, 1099-R, 1099-K, and 1099-B with Tax Year 2026 IRIS pre-flight &amp; 100-row portal batching.</p>
         <input id="fileInput" type="file" accept=".txt,.fire,.dat,text/plain" class="hidden">
         <button type="button" id="browseBtn" class="btn btn-primary">Choose FIRE File</button>
       </div>
@@ -437,11 +448,31 @@ UI_HTML = r"""<!DOCTYPE html>
           </div>
           <div class="btn-group">
             <button type="button" id="downloadCsvBtn" class="btn btn-primary">Download IRIS CSV</button>
-            <button type="button" id="downloadJsonBtn" class="btn btn-outline">Download Tie-Out Report (.json)</button>
+            <button type="button" id="exportBatchesBtn" class="btn btn-emerald">Export 100-Row IRIS Portal Batches</button>
+            <button type="button" id="runPreflightBtn" class="btn btn-outline">Run IRS Pre-Flight Check</button>
           </div>
         </div>
 
-        <h4 class="section-title">Payer Control Tie-Out (Sum of B-Records vs. C-Record)</h4>
+        <div id="batchBanner" class="banner banner-preview hidden"></div>
+
+        <div id="preflightPanel" class="hidden" style="margin-bottom:22px;padding:16px 18px;border:1px solid var(--silver);border-radius:10px;background:var(--mineral);">
+          <div class="action-bar" style="margin-bottom:10px;">
+            <div>
+              <h4 class="section-title" style="margin-bottom:2px;" id="preflightHeading">IRS IRIS Pre-Flight Check (Tax Year 2026)</h4>
+              <div style="font-size:12.5px;color:var(--muted);" id="preflightSummary"></div>
+            </div>
+            <div class="btn-group">
+              <button type="button" id="downloadPreflightMdBtn" class="btn btn-outline">Download Pre-Flight (.md)</button>
+              <button type="button" id="downloadPreflightJsonBtn" class="btn btn-outline">Download Pre-Flight (.json)</button>
+            </div>
+          </div>
+          <div id="preflightIssues"></div>
+        </div>
+
+        <div class="action-bar" style="margin-bottom:10px;">
+          <h4 class="section-title" style="margin:0;">Payer Control Tie-Out (Sum of B-Records vs. C-Record)</h4>
+          <button type="button" id="downloadJsonBtn" class="btn btn-outline" style="padding:6px 12px;font-size:12.5px;">Download Tie-Out Report (.json)</button>
+        </div>
         <div class="table-wrap" style="margin-bottom:22px;">
           <table>
             <thead>
@@ -492,6 +523,7 @@ UI_HTML = r"""<!DOCTYPE html>
       let currentFileName = "";
       let currentFileText = "";
       let lastResponse = null;
+      let lastPreflight = null;
 
       const dropzone = document.getElementById("dropzone");
       const fileInput = document.getElementById("fileInput");
@@ -506,12 +538,21 @@ UI_HTML = r"""<!DOCTYPE html>
       const metricsGrid = document.getElementById("metricsGrid");
       const previewBanner = document.getElementById("previewBanner");
       const errorBanner = document.getElementById("errorBanner");
+      const batchBanner = document.getElementById("batchBanner");
+      const preflightPanel = document.getElementById("preflightPanel");
+      const preflightHeading = document.getElementById("preflightHeading");
+      const preflightSummary = document.getElementById("preflightSummary");
+      const preflightIssues = document.getElementById("preflightIssues");
       const fileTitle = document.getElementById("fileTitle");
       const fileSubtitle = document.getElementById("fileSubtitle");
       const tieOutBody = document.getElementById("tieOutBody");
       const payeeBody = document.getElementById("payeeBody");
       const payeeTableHeading = document.getElementById("payeeTableHeading");
       const downloadCsvBtn = document.getElementById("downloadCsvBtn");
+      const exportBatchesBtn = document.getElementById("exportBatchesBtn");
+      const runPreflightBtn = document.getElementById("runPreflightBtn");
+      const downloadPreflightMdBtn = document.getElementById("downloadPreflightMdBtn");
+      const downloadPreflightJsonBtn = document.getElementById("downloadPreflightJsonBtn");
       const downloadJsonBtn = document.getElementById("downloadJsonBtn");
 
       function esc(val) {
@@ -726,10 +767,110 @@ UI_HTML = r"""<!DOCTYPE html>
         URL.revokeObjectURL(url);
       }
 
+      function triggerBinaryDownload(filename, b64, mime) {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const blob = new Blob([bytes], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
       downloadCsvBtn.addEventListener("click", () => {
         if (!lastResponse) return;
         const stem = (currentFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
         triggerDownload(stem + "_iris.csv", lastResponse.csv, "text/csv;charset=utf-8");
+      });
+
+      exportBatchesBtn.addEventListener("click", async () => {
+        if (!currentFileText) return;
+        const resp = await fetch("/api/iris-batches", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: currentFileName,
+            content: currentFileText,
+            license_key: currentLicenseKey || null
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          batchBanner.classList.remove("hidden");
+          batchBanner.innerHTML = "<strong>Batch Export Error:</strong> " + esc(data.error || "Failed.");
+          return;
+        }
+        const m = data.manifest || {};
+        batchBanner.classList.remove("hidden");
+        batchBanner.innerHTML =
+          "<strong>100-Row IRIS Portal Batches Ready:</strong> Generated <strong>" +
+          esc(m.total_batches) + " CSV file(s)</strong> (" + esc(m.total_returns) +
+          " returns, max " + esc(m.iris_portal_limit_per_file) +
+          "/file) + <code>batch_manifest.json</code>.";
+        const stem = (currentFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
+        triggerBinaryDownload(stem + "_iris_portal_batches.zip", data.zip_base64, "application/zip");
+      });
+
+      runPreflightBtn.addEventListener("click", async () => {
+        if (!currentFileText) return;
+        const resp = await fetch("/api/preflight", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: currentFileName,
+            content: currentFileText,
+            license_key: currentLicenseKey || null
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          errorBanner.classList.remove("hidden");
+          errorBanner.innerHTML = "<strong>Pre-Flight Error:</strong> " + esc(data.error || "Failed.");
+          return;
+        }
+        lastPreflight = data;
+        const pf = data.preflight || {};
+        preflightPanel.classList.remove("hidden");
+        preflightHeading.innerHTML =
+          "IRS IRIS Pre-Flight Check (Tax Year " + esc(pf.target_tax_year) + ") &nbsp; " +
+          `<span class="${pf.ready_to_file ? "badge-pass" : "badge-fail"}">${pf.ready_to_file ? "READY TO FILE" : "ACTION REQUIRED"}</span>`;
+        preflightSummary.textContent =
+          pf.error_count + " error(s), " + pf.warning_count + " warning(s) · Total Box Amount: " +
+          pf.total_box_amount_formatted + " · " + pf.irs_portal_batches_required + " IRIS Portal batch(es) required";
+
+        const chunks = [];
+        if (pf.errors && pf.errors.length > 0) {
+          const items = pf.errors.map((e) => `<li><strong>Line ${esc(e.line)} [${esc(e.code)}]:</strong> ${esc(e.message)}</li>`).join("");
+          chunks.push(`<div class="banner banner-error" style="margin-bottom:10px;"><strong>Blocking Rejections:</strong><ul class="issue-list">${items}</ul></div>`);
+        } else {
+          chunks.push(`<div class="banner banner-preview" style="margin-bottom:10px;"><strong>All IRS Pre-Flight Checks Passed:</strong> Zero TIN, state, address, amount, or Tax Year ${esc(pf.target_tax_year)} blockers detected.</div>`);
+        }
+        if (pf.warnings && pf.warnings.length > 0) {
+          const witems = pf.warnings.map((w) => `<li><strong>Line ${esc(w.line)} [${esc(w.code)}]:</strong> ${esc(w.message)}</li>`).join("");
+          chunks.push(`<div style="padding:10px 14px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:13px;"><strong>Warnings:</strong><ul class="issue-list">${witems}</ul></div>`);
+        }
+        preflightIssues.innerHTML = chunks.join("");
+      });
+
+      downloadPreflightMdBtn.addEventListener("click", () => {
+        if (!lastPreflight) return;
+        const stem = (currentFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
+        triggerDownload(stem + "_preflight.md", lastPreflight.markdown, "text/markdown;charset=utf-8");
+      });
+
+      downloadPreflightJsonBtn.addEventListener("click", () => {
+        if (!lastPreflight) return;
+        const stem = (currentFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
+        triggerDownload(
+          stem + "_preflight.json",
+          JSON.stringify(lastPreflight.preflight, null, 2) + "\n",
+          "application/json;charset=utf-8"
+        );
       });
 
       downloadJsonBtn.addEventListener("click", () => {
@@ -913,6 +1054,100 @@ def create_server(
                         "report": report,
                         "csv": csv_text,
                         "preview_rows": preview_rows,
+                    },
+                )
+                return
+
+            if self.path == "/api/preflight":
+                content = body.get("content")
+                filename = str(body.get("filename") or "fire_input.txt")
+                license_key = body.get("license_key")
+                target_tax_year = str(body.get("target_tax_year") or DEFAULT_TARGET_TAX_YEAR).strip()
+
+                if not isinstance(content, str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Missing 'content' string."})
+                    return
+
+                try:
+                    status = resolve_license_status(
+                        token=license_key if isinstance(license_key, str) and license_key.strip() else None,
+                        public_key=public_key,
+                    )
+                except LicenseError as exc:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": exc.message, "code": exc.code},
+                    )
+                    return
+
+                parsed = parse_fire_text(content, source_name=Path(filename).name)
+                pf = run_preflight_checks(
+                    parsed,
+                    target_tax_year=target_tax_year,
+                    mask_tins=status.mask_tins,
+                )
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "license": status.to_dict(),
+                        "preflight": pf.to_dict(),
+                        "markdown": render_preflight_markdown(pf),
+                    },
+                )
+                return
+
+            if self.path == "/api/iris-batches":
+                content = body.get("content")
+                filename = str(body.get("filename") or "fire_input.txt")
+                license_key = body.get("license_key")
+                target_tax_year = str(body.get("target_tax_year") or DEFAULT_TARGET_TAX_YEAR).strip()
+                raw_max = body.get("max_per_file", IRIS_PORTAL_DEFAULT_MAX_PER_FILE)
+                try:
+                    max_per_file = int(raw_max)
+                    if max_per_file <= 0:
+                        raise ValueError("max_per_file must be positive.")
+                except (TypeError, ValueError):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid max_per_file value."})
+                    return
+
+                if not isinstance(content, str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Missing 'content' string."})
+                    return
+
+                try:
+                    status = resolve_license_status(
+                        token=license_key if isinstance(license_key, str) and license_key.strip() else None,
+                        public_key=public_key,
+                    )
+                except LicenseError as exc:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": exc.message, "code": exc.code},
+                    )
+                    return
+
+                parsed = parse_fire_text(content, source_name=Path(filename).name)
+                csv_files, manifest = render_iris_portal_batches(
+                    parsed,
+                    max_per_file=max_per_file,
+                    mask_tins=status.mask_tins,
+                    max_payees=status.max_payees,
+                    target_tax_year=target_tax_year,
+                )
+                zip_bytes, _ = render_iris_portal_batches_zip(
+                    parsed,
+                    max_per_file=max_per_file,
+                    mask_tins=status.mask_tins,
+                    max_payees=status.max_payees,
+                    target_tax_year=target_tax_year,
+                )
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "license": status.to_dict(),
+                        "manifest": manifest,
+                        "files": csv_files,
+                        "zip_base64": base64.b64encode(zip_bytes).decode("ascii"),
                     },
                 )
                 return

@@ -1,0 +1,262 @@
+"""Automated verification suite for all 3 policy-safe VergeDocs MSIX packages."""
+from __future__ import annotations
+
+import hashlib
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+from io import BytesIO
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+MSIX_ROOT = Path(__file__).resolve().parent.parent
+DIST_DIR = MSIX_ROOT / "dist"
+if str(MSIX_ROOT) not in sys.path:
+    sys.path.insert(0, str(MSIX_ROOT))
+
+import build_msix  # noqa: E402
+import update_publisher_id  # noqa: E402
+
+NS = {
+    "pkg": "http://schemas.microsoft.com/appx/manifest/foundation/windows10",
+    "uap": "http://schemas.microsoft.com/appx/manifest/uap/windows10",
+    "rescap": "http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities",
+}
+
+EXPECTED_ICON_DIMS: dict[str, tuple[int, int]] = {
+    "Square44x44Logo.png": (44, 44),
+    "Square71x71Logo.png": (71, 71),
+    "Square150x150Logo.png": (150, 150),
+    "Wide310x150Logo.png": (310, 150),
+    "StoreLogo.png": (50, 50),
+    "StoreIcon300x300.png": (300, 300),
+    "SplashScreen.png": (620, 300),
+}
+
+EXPECTED_EXTENSIONS: dict[str, set[str]] = {
+    "vergedocs-studio": {
+        ".ods", ".odp", ".odt", ".wpd", ".xps", ".oxps",
+        ".mpp", ".xer", ".vsdx", ".mdb", ".accdb", ".rtf",
+    },
+    "publisher-rescue": {".pub"},
+    "1099-iris-converter": {".fire", ".1099"},
+}
+
+
+def _parse_manifest_xml(raw_xml: bytes) -> ET.Element:
+    return ET.fromstring(raw_xml)
+
+
+def _extract_file_types(root: ET.Element) -> set[str]:
+    return {
+        (el.text or "").strip().lower()
+        for el in root.findall(".//uap:SupportedFileTypes/uap:FileType", NS)
+        if (el.text or "").strip()
+    }
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+@pytest.mark.parametrize("app", build_msix.APPS, ids=lambda a: a.key)
+def test_msix_package_exists_and_valid_zip(app: build_msix.AppSpec) -> None:
+    msix_path = DIST_DIR / app.msix_name
+    assert msix_path.is_file(), f"Missing compiled MSIX: {msix_path}"
+    assert msix_path.stat().st_size > 1_000_000, f"MSIX unexpectedly small: {msix_path}"
+
+    with zipfile.ZipFile(msix_path, "r") as zf:
+        assert zf.testzip() is None, f"Corrupt ZIP member in {msix_path}"
+        names = set(zf.namelist())
+        assert "AppxManifest.xml" in names
+        assert "AppxBlockMap.xml" in names
+        assert "[Content_Types].xml" in names
+        assert f"app/{app.exe_name}" in names
+        for icon_name in EXPECTED_ICON_DIMS:
+            assert f"Assets/{icon_name}" in names
+
+
+def test_sha256sums_match_compiled_msix_files() -> None:
+    sums_path = MSIX_ROOT / "SHA256SUMS.txt"
+    assert sums_path.is_file()
+    entries: dict[str, str] = {}
+    for line in sums_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        digest, filename = line.split(None, 1)
+        entries[filename.strip()] = digest.strip().lower()
+
+    expected_names = {a.msix_name for a in build_msix.APPS}
+    assert set(entries.keys()) == expected_names
+    for app in build_msix.APPS:
+        actual = build_msix.sha256_file(DIST_DIR / app.msix_name)
+        assert entries[app.msix_name] == actual
+
+
+@pytest.mark.parametrize("app", build_msix.APPS, ids=lambda a: a.key)
+def test_manifest_xml_valid_inside_msix_and_on_disk(app: build_msix.AppSpec) -> None:
+    disk_manifest = (MSIX_ROOT / app.key / "AppxManifest.xml").read_bytes()
+    with zipfile.ZipFile(DIST_DIR / app.msix_name, "r") as zf:
+        packed_manifest = zf.read("AppxManifest.xml")
+
+    for source_label, raw_xml in [("disk", disk_manifest), ("msix", packed_manifest)]:
+        root = _parse_manifest_xml(raw_xml)
+
+        identity = root.find("pkg:Identity", NS)
+        assert identity is not None, f"Missing <Identity> in {source_label} manifest"
+        assert identity.attrib["Name"] == app.identity_name
+        assert identity.attrib["ProcessorArchitecture"] == "x64"
+        assert identity.attrib["Publisher"].startswith("CN=")
+        assert identity.attrib["Version"] == "1.0.0.0"
+
+        props = root.find("pkg:Properties", NS)
+        assert props is not None
+        pub_disp = props.find("pkg:PublisherDisplayName", NS)
+        assert pub_disp is not None and pub_disp.text == "VergeDocs"
+
+        tdf = root.find("pkg:Dependencies/pkg:TargetDeviceFamily", NS)
+        assert tdf is not None
+        assert tdf.attrib["Name"] == "Windows.Desktop"
+        assert tdf.attrib["MinVersion"] == "10.0.19041.0"
+        assert tdf.attrib["MaxVersionTested"] == "10.0.26100.0"
+
+        app_el = root.find("pkg:Applications/pkg:Application", NS)
+        assert app_el is not None
+        assert app_el.attrib["Executable"] == f"app\\{app.exe_name}"
+        assert app_el.attrib["EntryPoint"] == "Windows.FullTrustApplication"
+
+        cap = root.find("pkg:Capabilities/rescap:Capability", NS)
+        assert cap is not None and cap.attrib["Name"] == "runFullTrust"
+
+        file_types = _extract_file_types(root)
+        assert file_types == EXPECTED_EXTENSIONS[app.key]
+
+
+@pytest.mark.parametrize("app", build_msix.APPS, ids=lambda a: a.key)
+def test_exact_icon_dimensions_on_disk_and_in_msix(app: build_msix.AppSpec) -> None:
+    assets_dir = MSIX_ROOT / app.key / "assets"
+    with zipfile.ZipFile(DIST_DIR / app.msix_name, "r") as zf:
+        for icon_name, expected_size in EXPECTED_ICON_DIMS.items():
+            disk_path = assets_dir / icon_name
+            assert disk_path.is_file(), f"Missing icon on disk: {disk_path}"
+            with Image.open(disk_path) as im:
+                assert im.size == expected_size, f"{disk_path} size {im.size} != {expected_size}"
+
+            packed_bytes = zf.read(f"Assets/{icon_name}")
+            with Image.open(BytesIO(packed_bytes)) as im:
+                assert im.size == expected_size, (
+                    f"{app.msix_name}!/Assets/{icon_name} size {im.size} != {expected_size}"
+                )
+
+
+def test_storefront_screenshots_dimensions_and_distinctness() -> None:
+    all_hashes: set[str] = set()
+    for app in build_msix.APPS:
+        shots_dir = MSIX_ROOT / app.key / "screenshots"
+        pngs = sorted(shots_dir.glob("*.png"))
+        assert len(pngs) == 3, f"Expected 3 screenshots in {shots_dir}, found {len(pngs)}"
+        for shot in pngs:
+            with Image.open(shot) as im:
+                assert im.size == (1366, 768), f"{shot} size {im.size} != (1366, 768)"
+            digest = _sha256_bytes(shot.read_bytes())
+            assert digest not in all_hashes, f"Duplicate screenshot detected: {shot}"
+            all_hashes.add(digest)
+    assert len(all_hashes) == 9
+
+
+def test_policy_10_1_1_distinct_identities_and_non_overlapping_extensions() -> None:
+    identity_names: list[str] = []
+    display_names: list[str] = []
+    app_ids: list[str] = []
+    executables: list[str] = []
+    descriptions: list[str] = []
+    fta_names: list[str] = []
+    icon_hashes: list[str] = []
+    ext_sets: dict[str, set[str]] = {}
+
+    for app in build_msix.APPS:
+        root = _parse_manifest_xml((MSIX_ROOT / app.key / "AppxManifest.xml").read_bytes())
+        identity_names.append(root.find("pkg:Identity", NS).attrib["Name"])  # type: ignore[union-attr]
+        display_names.append(root.find("pkg:Properties/pkg:DisplayName", NS).text or "")  # type: ignore[union-attr]
+        app_el = root.find("pkg:Applications/pkg:Application", NS)
+        assert app_el is not None
+        app_ids.append(app_el.attrib["Id"])
+        executables.append(app_el.attrib["Executable"])
+        ve = app_el.find("uap:VisualElements", NS)
+        assert ve is not None
+        descriptions.append(ve.attrib["Description"])
+        fta = app_el.find(".//uap:FileTypeAssociation", NS)
+        assert fta is not None
+        fta_names.append(fta.attrib["Name"])
+        ext_sets[app.key] = _extract_file_types(root)
+        icon_hashes.append(
+            _sha256_bytes((MSIX_ROOT / app.key / "assets" / "StoreIcon300x300.png").read_bytes())
+        )
+
+    assert len(set(identity_names)) == 3
+    assert len(set(display_names)) == 3
+    assert len(set(app_ids)) == 3
+    assert len(set(executables)) == 3
+    assert len(set(descriptions)) == 3
+    assert len(set(fta_names)) == 3
+    assert len(set(icon_hashes)) == 3
+
+    keys = list(ext_sets.keys())
+    for i in range(len(keys)):
+        for j in range(i + 1, len(keys)):
+            overlap = ext_sets[keys[i]] & ext_sets[keys[j]]
+            assert not overlap, f"Overlapping file types between {keys[i]} and {keys[j]}: {overlap}"
+
+
+def test_update_publisher_id_dry_run_succeeds_without_mutation() -> None:
+    before = {
+        app.key: (MSIX_ROOT / app.key / "AppxManifest.xml").read_text(encoding="utf-8")
+        for app in build_msix.APPS
+    }
+    proc = subprocess.run(
+        [sys.executable, str(MSIX_ROOT / "update_publisher_id.py"), "--dry-run"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"dry-run failed:\nSTDOUT:{proc.stdout}\nSTDERR:{proc.stderr}"
+    assert "[DRY-RUN]" in proc.stdout
+    for app in build_msix.APPS:
+        assert f"{app.key}/AppxManifest.xml" in proc.stdout
+        after = (MSIX_ROOT / app.key / "AppxManifest.xml").read_text(encoding="utf-8")
+        assert after == before[app.key], f"dry-run mutated {app.key}/AppxManifest.xml!"
+
+
+def test_update_publisher_id_transform_preserves_valid_xml() -> None:
+    sample_xml = (MSIX_ROOT / "vergedocs-studio" / "AppxManifest.xml").read_text(encoding="utf-8")
+    new_pub = "CN=12345678-90AB-CDEF-1234-567890ABCDEF"
+    updated, changes = update_publisher_id.update_manifest_text(
+        sample_xml, publisher=new_pub, version="1.0.2.0"
+    )
+    assert len(changes) == 2
+    root = ET.fromstring(updated.encode("utf-8"))
+    identity = root.find("pkg:Identity", NS)
+    assert identity is not None
+    assert identity.attrib["Publisher"] == new_pub
+    assert identity.attrib["Version"] == "1.0.2.0"
+
+
+def test_store_submissions_doc_present_and_complete() -> None:
+    doc = (MSIX_ROOT / "STORE-SUBMISSIONS.md").read_text(encoding="utf-8")
+    for required in (
+        "VergeDocs Studio",
+        "VergeDocs Publisher Rescue",
+        "VergeDocs 1099 IRIS Converter",
+        "VergeDocs.VergeDocsStudio",
+        "VergeDocs.PublisherRescue",
+        "VergeDocs.1099IRISConverter",
+        "https://vergedocs.com/privacy/",
+        "support@vergedocs.com",
+        "Policy 10.1.1",
+        "$19.99",
+        "$49.00",
+    ):
+        assert required in doc, f"Missing required text {required!r} in STORE-SUBMISSIONS.md"

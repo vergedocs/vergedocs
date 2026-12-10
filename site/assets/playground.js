@@ -3155,7 +3155,7 @@
     };
   }
 
-  // Expose reusable engine globally for format-widget.js
+  // Expose reusable engine globally for format-widget.js & wave1-tools.js
   window.VergeDocsEngine = {
     SAMPLES: SAMPLES,
     parseBytes: parseBytes,
@@ -3163,7 +3163,11 @@
     buildCsvFromRows: buildCsvFromRows,
     escapeHtml: escapeHtml,
     formatBytes: formatBytes,
-    encodeUtf8: encodeUtf8
+    encodeUtf8: encodeUtf8,
+    encodeUtf16LeBytes: encodeUtf16LeBytes,
+    isOle2: isOle2,
+    parseOle2: parseOle2,
+    buildOle2: buildOle2
   };
 
   /* -------------------------------------------------------------------------

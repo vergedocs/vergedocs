@@ -8,6 +8,7 @@
   <link rel="canonical" href="https://vergedocs.com/tools/scan-relay/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/portals.css">
 </head>
 <body>
   <header class="vd-header">
@@ -122,7 +123,119 @@ basic authentication is disabled.
       </div>
     </section>
 
-    <section id="scan-relay-pricing" class="vd-section">
+    <section id="fleet-diagnostic" class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Interactive M365 Admin Generator &middot; 100% Client-Side</span>
+          <h2 class="vd-h2"><code>535 5.7.139</code> Fleet Diagnostic &amp; Entra <code>Mail.Send</code> Config Generator.</h2>
+          <p class="vd-lead">
+            Select your copier brand, fleet size, and Microsoft 365 authentication pattern to generate the exact Exchange Online RBAC Application Access Policy PowerShell script and LAN-only relay configuration.
+          </p>
+        </div>
+
+        <div class="vd-w1-shell" data-w1-scan>
+          <div class="vd-w1-head">
+            <div>
+              <span class="vd-w1-head-eyebrow">Exchange Online RBAC + LAN SMTP :2525 Blueprint</span>
+              <h3 class="vd-w1-head-title">M365 Copier Scan Relay Configurator</h3>
+            </div>
+            <span class="vd-badge-emerald">Zero Cloud Relay &middot; Instant Copy</span>
+          </div>
+
+          <div class="vd-w1-body">
+            <div class="vd-w1-form-grid">
+              <div class="vd-field">
+                <label for="vd-scan-brand">Copier / MFP Brand</label>
+                <select id="vd-scan-brand" class="vd-w1-select" data-w1-brand>
+                  <option value="ricoh">Ricoh (MP / IM / Aficio)</option>
+                  <option value="canon">Canon (imageRUNNER / ADVANCE)</option>
+                  <option value="xerox">Xerox (WorkCentre / AltaLink)</option>
+                  <option value="brother">Brother (MFC-L / HL-L)</option>
+                  <option value="hp">HP (LaserJet Enterprise / PageWide)</option>
+                  <option value="konica">Konica Minolta (bizhub C-Series)</option>
+                  <option value="kyocera">Kyocera (TASKalfa / ECOSYS)</option>
+                  <option value="sharp">Sharp (MX / BP Series)</option>
+                </select>
+              </div>
+
+              <div class="vd-field">
+                <label>Fleet Size (MFPs)</label>
+                <div class="vd-w1-fleet-group" role="group" aria-label="Copier fleet size">
+                  <button type="button" class="vd-w1-fleet-btn is-active" aria-pressed="true" data-w1-fleet="1-5">1–5</button>
+                  <button type="button" class="vd-w1-fleet-btn" aria-pressed="false" data-w1-fleet="6-25">6–25</button>
+                  <button type="button" class="vd-w1-fleet-btn" aria-pressed="false" data-w1-fleet="25+">25+</button>
+                </div>
+              </div>
+
+              <div class="vd-field">
+                <label for="vd-scan-auth">M365 Authentication Mode</label>
+                <select id="vd-scan-auth" class="vd-w1-select" data-w1-auth>
+                  <option value="app_rbac">Entra App-Only (Mail.Send + RBAC)</option>
+                  <option value="delegated_shared">Delegated Shared Mailbox OAuth 2.0</option>
+                  <option value="msp_multi">Multi-Tenant MSP App Registration</option>
+                </select>
+              </div>
+            </div>
+
+            <details class="vd-w1-advanced">
+              <summary>Optional: Customize Relay LAN IP, Sender Mailbox &amp; Entra App ID</summary>
+              <div class="vd-w1-advanced-grid">
+                <div class="vd-field">
+                  <label for="vd-scan-ip">LAN Relay Bind IP</label>
+                  <input id="vd-scan-ip" type="text" class="vd-input" value="127.0.0.1" placeholder="127.0.0.1 or 192.168.10.25" data-w1-bind-ip>
+                </div>
+                <div class="vd-field">
+                  <label for="vd-scan-sender">M365 Sender Mailbox</label>
+                  <input id="vd-scan-sender" type="text" class="vd-input" value="scans@contoso-ops.example" placeholder="scans@yourdomain.com" data-w1-sender>
+                </div>
+                <div class="vd-field">
+                  <label for="vd-scan-appid">Entra App (Client) ID</label>
+                  <input id="vd-scan-appid" type="text" class="vd-input" value="00000000-0000-0000-0000-000000000000" placeholder="Entra Application GUID" data-w1-appid>
+                </div>
+              </div>
+            </details>
+
+            <div class="vd-w1-rec-strip">
+              <div>
+                <span class="vd-w1-sublabel" style="display:block;margin-bottom:4px;">Hardware &amp; LAN Diagnostic</span>
+                <strong style="display:block;font-size:0.96rem;color:var(--vd-pine);margin-bottom:4px;" data-w1-diag-title>Ricoh (MP / IM / Aficio) &middot; Port :2525 LAN Relay</strong>
+                <div style="font-family:var(--vd-font-mono);font-size:0.78rem;color:var(--vd-steel);margin-bottom:6px;" data-w1-diag-path></div>
+                <div style="font-size:0.84rem;color:var(--vd-ink-muted);" data-w1-diag-note></div>
+              </div>
+
+              <div class="vd-w1-rec-tier-box">
+                <span class="vd-w1-rec-tier-label">Recommended Scan Relay Tier</span>
+                <span class="vd-w1-rec-tier-name" data-w1-rec-name>Single Site ($99 one-time)</span>
+                <span class="vd-w1-rec-tier-meta" data-w1-rec-meta>1 office site. Windows Service &amp; Docker.</span>
+                <div style="margin-top:8px;">
+                  <button type="button" class="vd-btn vd-btn--primary vd-btn--sm" data-w1-rec-btn>View Recommended License</button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="vd-w1-subbar" style="margin-bottom:10px;">
+                <div class="vd-fw-tabs" role="tablist" aria-label="Generated configuration outputs">
+                  <button type="button" class="vd-fw-tab is-active" role="tab" aria-selected="true" data-w1-scan-tab="powershell">Exchange Online RBAC PowerShell</button>
+                  <button type="button" class="vd-fw-tab" role="tab" aria-selected="false" data-w1-scan-tab="config">LAN Relay &amp; Copier Config</button>
+                </div>
+                <span style="font-size:0.8rem;color:var(--vd-ink-muted);">Generated locally &middot; 0 bytes sent</span>
+              </div>
+
+              <div class="vd-code-box">
+                <div class="vd-code-head">
+                  <span data-w1-code-title>Exchange Online RBAC Application Access Policy (PowerShell)</span>
+                  <button type="button" class="vd-copy-btn" data-w1-copy-btn>Copy Snippet</button>
+                </div>
+                <pre class="vd-w1-code-pre"><code data-w1-code-out></code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="scan-relay-pricing" class="vd-section vd-section--white">
       <div class="vd-container">
         <div class="vd-section-head vd-section-head--center">
           <span class="vd-eyebrow">One-Time Perpetual Licenses</span>
@@ -133,7 +246,7 @@ basic authentication is disabled.
         </div>
 
         <div class="vd-grid-4">
-          <article class="vd-card">
+          <article id="tier-single-site" class="vd-card">
             <span class="vd-card-tag">1 Office</span>
             <h3 class="vd-h3">Single Site</h3>
             <div class="vd-price">
@@ -152,7 +265,7 @@ basic authentication is disabled.
             </div>
           </article>
 
-          <article class="vd-card vd-card--featured">
+          <article id="tier-multi-device" class="vd-card vd-card--featured">
             <span class="vd-card-tag">Best for Offices</span>
             <h3 class="vd-h3">Multi-Device</h3>
             <div class="vd-price">
@@ -171,7 +284,7 @@ basic authentication is disabled.
             </div>
           </article>
 
-          <article class="vd-card">
+          <article id="tier-msp-5site" class="vd-card">
             <span class="vd-card-tag">MSP Pack</span>
             <h3 class="vd-h3">MSP 5-Site</h3>
             <div class="vd-price">
@@ -190,7 +303,7 @@ basic authentication is disabled.
             </div>
           </article>
 
-          <article class="vd-card vd-card--dark">
+          <article id="tier-msp-unlimited" class="vd-card vd-card--dark">
             <span class="vd-card-tag">MSP Unlimited</span>
             <h3 class="vd-h3">MSP Unlimited</h3>
             <div class="vd-price">
@@ -261,5 +374,6 @@ basic authentication is disabled.
   </footer>
 
   <script src="/assets/app.js" defer></script>
+  <script src="/assets/wave1-tools.js" defer></script>
 </body>
 </html>

@@ -27,7 +27,9 @@ from fire_parser import (
     write_reconciliation_json,
 )
 from iris_exchange import (
+    IRIS_PORTAL_DEFAULT_MAX_PER_FILE,
     IrisExchangeError,
+    export_iris_portal_batches,
     iris_csv_to_fire,
     iris_xml_to_fire,
     write_iris_xml,
@@ -36,6 +38,11 @@ from license_gate import (
     LicenseError,
     LicenseStatus,
     resolve_license_status,
+)
+from preflight import (
+    DEFAULT_TARGET_TAX_YEAR,
+    run_preflight_checks,
+    write_preflight_report,
 )
 
 VERSION = "1.0.0"
@@ -88,6 +95,13 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         print(f"Error: Input file not found: {input_path}", file=sys.stderr)
         return 2
 
+    if not args.out and not args.iris_batches and not args.preflight_report:
+        print(
+            "Error: Provide at least one output target: --out, --iris-batches, or --preflight-report.",
+            file=sys.stderr,
+        )
+        return 2
+
     try:
         status = resolve_license_status(
             token=args.license,
@@ -99,29 +113,58 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         return 2
 
     result = parse_fire_file(input_path, strict_tin=True if getattr(args, "strict_tin", False) else None)
+    target_year = getattr(args, "target_tax_year", DEFAULT_TARGET_TAX_YEAR)
+    max_per_batch = getattr(args, "max_per_batch", IRIS_PORTAL_DEFAULT_MAX_PER_FILE)
+
+    preflight_dict: dict | None = None
+    if args.preflight_report:
+        preflight = run_preflight_checks(
+            result,
+            target_tax_year=target_year,
+            mask_tins=status.mask_tins,
+            max_per_batch=max_per_batch,
+        )
+        write_preflight_report(preflight, args.preflight_report)
+        preflight_dict = preflight.to_dict()
 
     if args.strict and not result.tie_out_passed:
         _print_reconciliation_summary(result, status, exported_count=0)
         print("Aborted (--strict): input file failed reconciliation checks.", file=sys.stderr)
         return 1
 
-    out_path = Path(args.out)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    to_fmt = getattr(args, "to", "iris-csv")
-    if to_fmt == "iris-xml":
-        exported_count = write_iris_xml(
+    exported_count = 0
+    out_path: Path | None = None
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        to_fmt = getattr(args, "to", "iris-csv")
+        if to_fmt == "iris-xml":
+            exported_count = write_iris_xml(
+                result,
+                out_path,
+                max_payees=status.max_payees,
+                mask_tins=status.mask_tins,
+            )
+        else:
+            exported_count = write_iris_csv(
+                result,
+                out_path,
+                max_payees=status.max_payees,
+                mask_tins=status.mask_tins,
+            )
+
+    batch_manifest: dict | None = None
+    if args.iris_batches:
+        batch_manifest = export_iris_portal_batches(
             result,
-            out_path,
-            max_payees=status.max_payees,
+            args.iris_batches,
+            max_per_file=max_per_batch,
             mask_tins=status.mask_tins,
-        )
-    else:
-        exported_count = write_iris_csv(
-            result,
-            out_path,
             max_payees=status.max_payees,
-            mask_tins=status.mask_tins,
+            target_tax_year=target_year,
         )
+        if not args.out:
+            exported_count = int(batch_manifest["total_returns"])
 
     if args.report:
         report_path = Path(args.report)
@@ -142,11 +185,31 @@ def _cmd_convert(args: argparse.Namespace) -> int:
             license_tier=status.tier,
             payees_exported=exported_count,
         )
-        payload["output_csv"] = str(out_path)
+        if out_path is not None:
+            payload["output_csv"] = str(out_path)
+        if batch_manifest is not None:
+            payload["iris_batches"] = batch_manifest
+            payload["iris_batches_dir"] = str(Path(args.iris_batches))
+        if preflight_dict is not None:
+            payload["preflight"] = preflight_dict
+            payload["preflight_report"] = str(Path(args.preflight_report))
         print(json.dumps(payload, indent=2))
     else:
         _print_reconciliation_summary(result, status, exported_count=exported_count)
-        print(f"IRIS CSV Saved:  {out_path}")
+        if out_path is not None:
+            print(f"IRIS CSV Saved:  {out_path}")
+        if batch_manifest is not None:
+            print(
+                f"IRIS Batches:    {batch_manifest['total_batches']} file(s) "
+                f"(<= {max_per_batch}/file) -> {args.iris_batches}"
+            )
+        if preflight_dict is not None:
+            pf_tag = "READY TO FILE" if preflight_dict["ready_to_file"] else "ACTION REQUIRED"
+            print(
+                f"IRS Pre-Flight:  [{pf_tag}] "
+                f"({preflight_dict['error_count']} error(s), {preflight_dict['warning_count']} warning(s)) "
+                f"-> {args.preflight_report}"
+            )
         if args.report:
             print(f"Tie-Out Report:  {args.report}")
 
@@ -170,6 +233,16 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
         print(f"License Error [{exc.code}]: {exc.message}", file=sys.stderr)
         return 2
 
+    preflight_dict: dict | None = None
+    if getattr(args, "preflight_report", None):
+        preflight = run_preflight_checks(
+            result,
+            target_tax_year=getattr(args, "target_tax_year", DEFAULT_TARGET_TAX_YEAR),
+            mask_tins=status.mask_tins,
+        )
+        write_preflight_report(preflight, args.preflight_report)
+        preflight_dict = preflight.to_dict()
+
     if args.json:
         report = result.to_reconciliation_dict(
             mask_tins=status.mask_tins,
@@ -177,9 +250,19 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
             license_tier=status.tier,
             payees_exported=0,
         )
+        if preflight_dict is not None:
+            report["preflight"] = preflight_dict
+            report["preflight_report"] = str(Path(args.preflight_report))
         print(json.dumps(report, indent=2))
     else:
         _print_reconciliation_summary(result, status)
+        if preflight_dict is not None:
+            pf_tag = "READY TO FILE" if preflight_dict["ready_to_file"] else "ACTION REQUIRED"
+            print(
+                f"IRS Pre-Flight:  [{pf_tag}] "
+                f"({preflight_dict['error_count']} error(s), {preflight_dict['warning_count']} warning(s)) "
+                f"-> {args.preflight_report}"
+            )
 
     return 0 if result.tie_out_passed else 1
 
@@ -348,10 +431,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_conv = sub.add_parser("convert", help="Convert a 750-byte IRS FIRE file to IRIS CSV.")
+    p_conv = sub.add_parser("convert", help="Convert a 750-byte IRS FIRE file to IRIS CSV/XML or 100-row IRIS Portal batches.")
     p_conv.add_argument("input", help="Path to input 750-byte IRS FIRE .txt file.")
-    p_conv.add_argument("--out", required=True, help="Output path for IRIS CSV or XML file.")
+    p_conv.add_argument("--out", default=None, help="Output path for single IRIS CSV or XML file.")
     p_conv.add_argument("--to", choices=["iris-csv", "iris-xml"], default="iris-csv", help="Output format (default: iris-csv).")
+    p_conv.add_argument("--iris-batches", dest="iris_batches", default=None, help="Output directory for auto-split <=100-row IRS IRIS Portal CSV batches + batch_manifest.json.")
+    p_conv.add_argument("--max-per-batch", dest="max_per_batch", type=int, default=IRIS_PORTAL_DEFAULT_MAX_PER_FILE, help="Max returns per IRIS Portal CSV batch (default: 100).")
+    p_conv.add_argument("--preflight-report", dest="preflight_report", default=None, help="Optional output path for IRS IRIS Pre-Flight report (.json or .md).")
+    p_conv.add_argument("--target-tax-year", dest="target_tax_year", default=DEFAULT_TARGET_TAX_YEAR, help="Target Tax Year for IRS IRIS pre-flight validation (default: 2026).")
     p_conv.add_argument("--report", help="Optional output path for JSON reconciliation tie-out report.")
     p_conv.add_argument("--license", help="Offline Ed25519 license key (vd_1099_v1.<payload>.<sig>).")
     p_conv.add_argument("--license-file", help="Path to file containing offline license key.")
@@ -366,6 +453,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_insp.add_argument("--license", help="Optional license key to unmask payer TIN in JSON output.")
     p_insp.add_argument("--license-file", help="Path to file containing offline license key.")
     p_insp.add_argument("--strict-tin", action="store_true", help="Enforce strict IRS EIN/SSN/ITIN prefix & digit checks.")
+    p_insp.add_argument("--preflight-report", dest="preflight_report", default=None, help="Optional output path for IRS IRIS Pre-Flight report (.json or .md).")
+    p_insp.add_argument("--target-tax-year", dest="target_tax_year", default=DEFAULT_TARGET_TAX_YEAR, help="Target Tax Year for IRS IRIS pre-flight validation (default: 2026).")
     p_insp.add_argument("--json", action="store_true", help="Print reconciliation report as JSON.")
     p_insp.set_defaults(func=_cmd_inspect)
 

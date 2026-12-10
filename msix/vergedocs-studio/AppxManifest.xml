@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <Identity
+    Name="VergeDocs.VergeDocsStudio"
+    Publisher="CN=REPLACE-WITH-PARTNER-CENTER-PUBLISHER-ID"
+    Version="1.0.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>VergeDocs Studio</DisplayName>
+    <PublisherDisplayName>VergeDocs</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily
+      Name="Windows.Desktop"
+      MinVersion="10.0.19041.0"
+      MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application
+      Id="VergeDocsStudio"
+      Executable="app\VergeDocs-Suite-1.0.0-win64.exe"
+      EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="VergeDocs Studio"
+        Description="Unified offline multi-format document workbench and batch exporter for OpenDocument, WordPerfect, XPS, Microsoft Project, Primavera P6, Visio, Access, and RTF files."
+        BackgroundColor="#081B14"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile
+          Wide310x150Logo="Assets\Wide310x150Logo.png"
+          Square71x71Logo="Assets\Square71x71Logo.png" />
+        <uap:SplashScreen
+          Image="Assets\SplashScreen.png"
+          BackgroundColor="#081B14" />
+      </uap:VisualElements>
+      <Extensions>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="vergedocs-studio-documents">
+            <uap:DisplayName>VergeDocs Studio Supported Documents</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.ods</uap:FileType>
+              <uap:FileType>.odp</uap:FileType>
+              <uap:FileType>.odt</uap:FileType>
+              <uap:FileType>.wpd</uap:FileType>
+              <uap:FileType>.xps</uap:FileType>
+              <uap:FileType>.oxps</uap:FileType>
+              <uap:FileType>.mpp</uap:FileType>
+              <uap:FileType>.xer</uap:FileType>
+              <uap:FileType>.vsdx</uap:FileType>
+              <uap:FileType>.mdb</uap:FileType>
+              <uap:FileType>.accdb</uap:FileType>
+              <uap:FileType>.rtf</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -923,3 +923,533 @@
     padding: 20px;
   }
 }
+
+/* -------------------------------------------------------------------------
+ * 8. Wave-1 Interactive Tool Workspaces (1099 Validator, .pub Inspector, Scan Relay Config)
+ * ------------------------------------------------------------------------- */
+.vd-w1-shell {
+  background: var(--vd-surface);
+  border: 1px solid var(--vd-border);
+  border-radius: var(--vd-radius-lg);
+  overflow: hidden;
+  box-shadow: var(--vd-shadow-md);
+}
+
+.vd-w1-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 24px;
+  background: var(--vd-pine);
+  color: var(--vd-mineral);
+  border-bottom: 1px solid var(--vd-border-dark);
+}
+
+.vd-w1-head-eyebrow {
+  display: block;
+  font-family: var(--vd-font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--vd-emerald);
+  margin-bottom: 3px;
+}
+
+.vd-w1-head-title {
+  font-size: 1.08rem;
+  font-weight: 600;
+  color: var(--vd-mineral);
+  margin: 0;
+}
+
+.vd-w1-body {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.vd-w1-drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border: 1.5px dashed var(--vd-border);
+  border-radius: var(--vd-radius-md);
+  background: var(--vd-mineral);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.vd-w1-drop.is-dragover {
+  border-color: var(--vd-emerald);
+  background: rgba(52, 211, 153, 0.09);
+}
+
+.vd-w1-drop-info {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.vd-w1-drop-title {
+  display: block;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--vd-pine);
+  margin-bottom: 3px;
+}
+
+.vd-w1-drop-sub {
+  font-size: 0.83rem;
+  color: var(--vd-ink-muted);
+  word-break: break-word;
+}
+
+.vd-w1-drop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* KPI Metric Strip */
+.vd-w1-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.vd-w1-kpi {
+  background: var(--vd-mineral);
+  border: 1px solid var(--vd-border);
+  border-radius: var(--vd-radius-md);
+  padding: 14px 16px;
+  min-width: 0;
+}
+
+.vd-w1-kpi-label {
+  display: block;
+  font-family: var(--vd-font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--vd-ink-muted);
+  margin-bottom: 6px;
+}
+
+.vd-w1-kpi-val {
+  display: block;
+  font-family: var(--vd-font-mono);
+  font-size: 1.22rem;
+  font-weight: 700;
+  color: var(--vd-pine);
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+.vd-w1-kpi-sub {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--vd-ink-muted);
+  margin-top: 4px;
+}
+
+/* Pre-Flight Audit Checks */
+.vd-w1-audit-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.vd-w1-audit-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--vd-radius-md);
+  border: 1px solid var(--vd-border);
+  background: var(--vd-surface);
+  min-width: 0;
+}
+
+.vd-w1-audit-item--pass {
+  border-color: #B7E4CE;
+  background: #F3FBF7;
+}
+
+.vd-w1-audit-item--warn {
+  border-color: #F4D08A;
+  background: #FFFBF0;
+}
+
+.vd-w1-audit-item--fail {
+  border-color: #F5B8B3;
+  background: #FFF5F5;
+}
+
+.vd-w1-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--vd-font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.vd-w1-status-pill--pass {
+  background: #DDF5E8;
+  color: #0E5A3C;
+  border: 1px solid #A8DEC2;
+}
+
+.vd-w1-status-pill--warn {
+  background: #FEF0C7;
+  color: #93500A;
+  border: 1px solid #F7D37A;
+}
+
+.vd-w1-status-pill--fail {
+  background: #FEE4E2;
+  color: #B42318;
+  border: 1px solid #F8B4AE;
+}
+
+.vd-w1-audit-text {
+  min-width: 0;
+}
+
+.vd-w1-audit-title {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--vd-pine);
+  margin-bottom: 2px;
+}
+
+.vd-w1-audit-detail {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--vd-ink-muted);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+/* Preview Sub-header & Tabs */
+.vd-w1-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vd-w1-sublabel {
+  font-family: var(--vd-font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--vd-steel);
+}
+
+.vd-w1-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  text-align: left;
+}
+
+.vd-w1-table th,
+.vd-w1-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--vd-border);
+  white-space: nowrap;
+}
+
+.vd-w1-table th {
+  background: var(--vd-mineral);
+  color: var(--vd-pine);
+  font-family: var(--vd-font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.vd-w1-table tr:last-child td {
+  border-bottom: none;
+}
+
+.vd-w1-table td.vd-w1-cell-wrap {
+  white-space: normal;
+  min-width: 180px;
+}
+
+.vd-w1-table tr.is-row-error {
+  background: #FFF6F6;
+}
+
+/* Story Text Excerpt Box */
+.vd-w1-story-box {
+  background: var(--vd-mineral);
+  border: 1px solid var(--vd-border);
+  border-radius: var(--vd-radius-md);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.vd-w1-story-para {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--vd-ink);
+  padding-bottom: 10px;
+  border-bottom: 1px solid #E3EAE6;
+}
+
+.vd-w1-story-para:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+/* Scan Relay Form Controls */
+.vd-w1-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: end;
+}
+
+.vd-w1-select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--vd-border);
+  border-radius: var(--vd-radius-sm);
+  background: var(--vd-surface);
+  color: var(--vd-ink);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.vd-w1-select:focus {
+  outline: none;
+  border-color: var(--vd-steel);
+  box-shadow: 0 0 0 3px rgba(46, 90, 68, 0.16);
+}
+
+.vd-w1-fleet-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--vd-mineral);
+  border: 1px solid var(--vd-border);
+  border-radius: var(--vd-radius-sm);
+}
+
+.vd-w1-fleet-btn {
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  padding: 8px 6px;
+  font-family: var(--vd-font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--vd-ink-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: center;
+}
+
+.vd-w1-fleet-btn:hover {
+  color: var(--vd-pine);
+  background: rgba(46, 90, 68, 0.08);
+}
+
+.vd-w1-fleet-btn.is-active {
+  background: var(--vd-pine);
+  color: var(--vd-emerald);
+}
+
+.vd-w1-advanced {
+  border: 1px solid var(--vd-border);
+  border-radius: var(--vd-radius-md);
+  background: var(--vd-mineral);
+}
+
+.vd-w1-advanced summary {
+  cursor: pointer;
+  padding: 11px 16px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--vd-pine);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vd-w1-advanced summary::-webkit-details-marker {
+  display: none;
+}
+
+.vd-w1-advanced summary::after {
+  content: "+";
+  font-family: var(--vd-font-mono);
+  color: var(--vd-steel);
+}
+
+.vd-w1-advanced[open] summary::after {
+  content: "−";
+}
+
+.vd-w1-advanced-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 0 16px 16px;
+  border-top: 1px solid #E3EAE6;
+  padding-top: 14px;
+}
+
+/* Scan Relay Recommendation Banner */
+.vd-w1-rec-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: var(--vd-radius-md);
+  background: var(--vd-mineral);
+  border: 1px solid var(--vd-border);
+  align-items: center;
+}
+
+.vd-w1-rec-tier-box {
+  background: var(--vd-pine);
+  color: var(--vd-mineral);
+  border-radius: var(--vd-radius-md);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vd-w1-rec-tier-label {
+  font-family: var(--vd-font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--vd-emerald);
+}
+
+.vd-w1-rec-tier-name {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--vd-mineral);
+}
+
+.vd-w1-rec-tier-meta {
+  font-size: 0.82rem;
+  color: var(--vd-silver);
+}
+
+/* Footer Action Bar */
+.vd-w1-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--vd-border);
+}
+
+.vd-w1-footer-meta {
+  font-family: var(--vd-font-mono);
+  font-size: 0.78rem;
+  color: var(--vd-ink-muted);
+}
+
+.vd-w1-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.vd-w1-code-pre {
+  margin: 0;
+  padding: 16px 18px;
+  background: #06140F;
+  color: #E2ECE8;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  overflow-x: auto;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.vd-w1-card-highlight {
+  outline: 2px solid var(--vd-emerald);
+  outline-offset: 2px;
+}
+
+.vd-w1-shell .vd-copy-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 980px) {
+  .vd-w1-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .vd-w1-form-grid,
+  .vd-w1-advanced-grid,
+  .vd-w1-rec-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .vd-w1-head,
+  .vd-w1-body {
+    padding: 16px;
+  }
+
+  .vd-w1-kpis,
+  .vd-w1-audit-list {
+    grid-template-columns: 1fr;
+  }
+
+  .vd-w1-drop {
+    padding: 14px;
+  }
+
+  .vd-w1-drop-actions,
+  .vd-w1-footer-actions {
+    width: 100%;
+  }
+
+  .vd-w1-drop-actions .vd-btn,
+  .vd-w1-footer-actions .vd-btn {
+    flex: 1 1 100%;
+  }
+}

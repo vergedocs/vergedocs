@@ -32,8 +32,10 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from catalog import (
+    BRAND_NAME,
     SKUS,
     SkuSpec,
+    get_legal_entity,
     get_sku,
     resolve_sku_from_gumroad,
 )
@@ -172,6 +174,7 @@ class BillingConfig:
     gumroad_seller_id: str = ""
     gumroad_webhook_secret: str = ""
     include_token_in_response: bool = False
+    legal_entity: str = BRAND_NAME
 
 
 class BillingService:
@@ -195,6 +198,7 @@ class BillingService:
             "ok": True,
             "service": "vergedocs-billing",
             "version": SERVER_VERSION,
+            "legal_entity": self.config.legal_entity,
             "catalog_skus": len(SKUS),
             "public_key_b64url": self.issuer.public_key_b64url,
             "mail_provider": self.mailer.provider,
@@ -696,6 +700,7 @@ class BillingService:
         resp: dict[str, Any] = {
             "ok": True,
             "already_fulfilled": already_fulfilled,
+            "legal_entity": self.config.legal_entity,
             "provider": record.provider,
             "event_id": record.event_id,
             "sale_id": record.sale_id,
@@ -825,6 +830,7 @@ def build_service_from_env() -> BillingService:
             "VERGEDOCS_DEBUG_RETURN_TOKEN", ""
         ).strip().lower()
         in {"1", "true", "yes"},
+        legal_entity=get_legal_entity(),
     )
     return BillingService(issuer=issuer, store=store, mailer=mailer, config=config)
 

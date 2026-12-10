@@ -9,6 +9,7 @@ Copyright (c) 2026 VergeDocs — https://vergedocs.com — billing@vergedocs.com
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -23,10 +24,26 @@ ProductLine = Literal[
 ]
 
 BRAND_NAME = "VergeDocs"
+ENV_LEGAL_ENTITY = "VERGEDOCS_LEGAL_ENTITY"
 SITE_URL = "https://vergedocs.com"
 BILLING_EMAIL = "billing@vergedocs.com"
 SUPPORT_EMAIL = "support@vergedocs.com"
 COPYRIGHT_LINE = "© 2026 VergeDocs"
+
+
+def get_legal_entity(override: str | None = None) -> str:
+    """Resolve the active legal entity from override or VERGEDOCS_LEGAL_ENTITY (default: VergeDocs)."""
+    if override is not None and override.strip():
+        return override.strip()
+    return os.environ.get(ENV_LEGAL_ENTITY, "").strip() or BRAND_NAME
+
+
+def format_copyright_line(legal_entity: str | None = None) -> str:
+    """Render clean copyright attribution using the configured legal entity."""
+    entity = get_legal_entity(legal_entity)
+    if entity.lower() == BRAND_NAME.lower():
+        return COPYRIGHT_LINE
+    return f"© 2026 {entity} ({BRAND_NAME})"
 
 
 @dataclass(frozen=True)
@@ -491,6 +508,10 @@ for _spec in SKUS:
         # Also allow Gumroad permalinks matching the slot name or SKU directly
         SKU_BY_GUMROAD_PERMALINK[_spec.gumroad_slot.lower()] = _spec
     SKU_BY_GUMROAD_PERMALINK[_spec.sku.lower()] = _spec
+
+# Wave-1 Gumroad aliases for VergeDocs Studio (maps to suite_solo_annual / suite_team_annual)
+SKU_BY_GUMROAD_PERMALINK["vergedocs-studio-solo"] = SKU_BY_ID["suite_solo_annual"]
+SKU_BY_GUMROAD_PERMALINK["vergedocs-studio-team"] = SKU_BY_ID["suite_team_annual"]
 
 # Canonical lookup by Stripe lookup_key
 SKU_BY_LOOKUP_KEY: dict[str, SkuSpec] = {

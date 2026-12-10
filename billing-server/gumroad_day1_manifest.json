@@ -1,0 +1,240 @@
+{
+  "schema_version": "1.0.0",
+  "wave": "wave_1_direct_checkout",
+  "brand": "VergeDocs",
+  "site_url": "https://vergedocs.com",
+  "support_email": "support@vergedocs.com",
+  "billing_email": "billing@vergedocs.com",
+  "legal_entity_env_var": "VERGEDOCS_LEGAL_ENTITY",
+  "default_legal_entity": "VergeDocs",
+  "copyright_notice": "© 2026 VergeDocs",
+  "gumroad_store_base": "https://vergedocs.gumroad.com/l",
+  "webhook": {
+    "endpoint_path": "/webhooks/gumroad",
+    "production_url_template": "https://billing.vergedocs.com/webhooks/gumroad?token=<GUMROAD_WEBHOOK_SECRET>",
+    "auth_header_alternative": "X-Gumroad-Secret",
+    "required_env_vars": [
+      "VERGEDOCS_LEGAL_ENTITY",
+      "VERGEDOCS_SIGNING_PRIVATE_KEY_FILE",
+      "GUMROAD_SELLER_ID",
+      "GUMROAD_WEBHOOK_SECRET",
+      "VERGEDOCS_MAIL_PROVIDER"
+    ],
+    "custom_checkout_fields": [
+      {
+        "name": "Organization",
+        "required": false,
+        "purpose": "Embedded into offline Ed25519 license payload as buyer_org / holder."
+      }
+    ]
+  },
+  "products": [
+    {
+      "product_id": "publisher_rescue",
+      "product_name": "VergeDocs Publisher Rescue",
+      "tagline": "Offline bulk Microsoft Publisher (.pub) converter to PDF, DOCX, and PPTX with Oct 2026 EOL audit report.",
+      "landing_url": "https://vergedocs.com/tools/publisher-rescue/",
+      "release_binary": "VergeDocs-PublisherRescue-1.0.0-win64.exe",
+      "token_prefix": "vd_pub_v1",
+      "tiers": [
+        {
+          "tier_name": "Solo (1 Seat)",
+          "price_usd": 49,
+          "billing_type": "one_time",
+          "catalog_sku": "pub_rescue_solo",
+          "gumroad_permalink": "vergedocs-pub-rescue-solo",
+          "gumroad_checkout_slot": "publisher-rescue-solo-gumroad",
+          "stripe_checkout_slot": "publisher-rescue-solo-stripe",
+          "gumroad_title": "VergeDocs Publisher Rescue — Solo (1 Seat, Perpetual)",
+          "gumroad_summary": "Convert unlimited Microsoft Publisher (.pub) files offline to PDF, DOCX, and PPTX on 1 workstation. Includes CLI batch mode and HTML EOL audit report. Zero cloud uploads.",
+          "entitlements": {
+            "seats": 1,
+            "perpetual": true,
+            "offline_ed25519": true
+          }
+        },
+        {
+          "tier_name": "Team (5 Seats)",
+          "price_usd": 149,
+          "billing_type": "one_time",
+          "catalog_sku": "pub_rescue_team",
+          "gumroad_permalink": "vergedocs-pub-rescue-team",
+          "gumroad_checkout_slot": "publisher-rescue-team-gumroad",
+          "stripe_checkout_slot": "publisher-rescue-team-stripe",
+          "gumroad_title": "VergeDocs Publisher Rescue — Team (5 Seats, Perpetual)",
+          "gumroad_summary": "Offline bulk .pub archive migration to PDF, DOCX, and PPTX across up to 5 team workstations. Includes unattended CLI batch pipelines and EOL audit reports.",
+          "entitlements": {
+            "seats": 5,
+            "perpetual": true,
+            "offline_ed25519": true
+          }
+        },
+        {
+          "tier_name": "Agency / Organization (Unlimited Seats)",
+          "price_usd": 299,
+          "billing_type": "one_time",
+          "catalog_sku": "pub_rescue_agency",
+          "gumroad_permalink": "vergedocs-pub-rescue-agency",
+          "gumroad_checkout_slot": "publisher-rescue-org-gumroad",
+          "stripe_checkout_slot": "publisher-rescue-org-stripe",
+          "gumroad_title": "VergeDocs Publisher Rescue — Agency / Org (Unlimited Seats, Perpetual)",
+          "gumroad_summary": "Organization-wide perpetual offline license for unlimited workstations migrating legacy .pub archives before and after Microsoft Publisher EOL.",
+          "entitlements": {
+            "seats": 0,
+            "unlimited_seats": true,
+            "perpetual": true,
+            "offline_ed25519": true
+          }
+        }
+      ]
+    },
+    {
+      "product_id": "fire_1099",
+      "product_name": "VergeDocs 1099 IRIS Converter",
+      "tagline": "100% offline IRS Pub. 1220 FIRE (750-byte) to Tax Year 2026 IRIS CSV/XML converter with 100-row portal auto-batcher and pre-flight rejection validator.",
+      "landing_url": "https://vergedocs.com/tools/1099-converter/",
+      "release_binary": "VergeDocs-1099Converter-1.0.0-win64.exe",
+      "token_prefix": "vd_1099_v1",
+      "tiers": [
+        {
+          "tier_name": "Standard (1 Workstation)",
+          "price_usd": 49,
+          "billing_type": "one_time",
+          "catalog_sku": "fire_1099_standard",
+          "gumroad_permalink": "vergedocs-1099-standard",
+          "gumroad_checkout_slot": "1099-standard-gumroad",
+          "stripe_checkout_slot": "1099-standard-stripe",
+          "gumroad_title": "VergeDocs 1099 IRIS Converter — Standard (1 Workstation, Perpetual)",
+          "gumroad_summary": "Convert unlimited IRS FIRE Pub. 1220 payees locally with unmasked 9-digit TINs, exact integer-cent Box 1/Box 4 tie-out, IRS Pre-Flight rejection checks, and automatic 100-return IRS IRIS Taxpayer Portal CSV batch splitting.",
+          "entitlements": {
+            "workstations": 1,
+            "unlimited_payees": true,
+            "iris_100_row_batcher": true,
+            "preflight_validator": true,
+            "perpetual": true,
+            "offline_ed25519": true
+          }
+        },
+        {
+          "tier_name": "Practice / Firm (10 Workstations)",
+          "price_usd": 149,
+          "billing_type": "one_time",
+          "catalog_sku": "fire_1099_firm",
+          "gumroad_permalink": "vergedocs-1099-firm",
+          "gumroad_checkout_slot": "1099-firm-gumroad",
+          "stripe_checkout_slot": "1099-firm-stripe",
+          "gumroad_title": "VergeDocs 1099 IRIS Converter — Practice / Firm (10 Workstations, Perpetual)",
+          "gumroad_summary": "CPA and payroll firm license for up to 10 workstations. Includes multi-file batch folder conversion, Tax Year 2026 IRS IRIS 100-row portal auto-batching, and pre-flight rejection reports — zero SSNs ever touch the cloud.",
+          "entitlements": {
+            "workstations": 10,
+            "unlimited_payees": true,
+            "batch_folder_mode": true,
+            "iris_100_row_batcher": true,
+            "preflight_validator": true,
+            "perpetual": true,
+            "offline_ed25519": true
+          }
+        }
+      ]
+    },
+    {
+      "product_id": "scan_relay",
+      "product_name": "VergeDocs Scan Relay",
+      "tagline": "Local LAN SMTP-to-Microsoft 365 Graph OAuth 2.0 copier relay fixing Exchange Online SMTP Basic Auth retirement (535 5.7.139).",
+      "landing_url": "https://vergedocs.com/tools/scan-relay/",
+      "release_binary": "VergeDocs-ScanRelay-1.0.0-win64.exe",
+      "token_prefix": "vd_relay_v1",
+      "tiers": [
+        {
+          "tier_name": "Single Copier",
+          "price_usd": 99,
+          "billing_type": "one_time",
+          "catalog_sku": "scan_relay_single",
+          "gumroad_permalink": "vergedocs-scan-relay-single",
+          "gumroad_checkout_slot": "scan-relay-single-gumroad",
+          "stripe_checkout_slot": "scan-relay-single-stripe",
+          "gumroad_title": "VergeDocs Scan Relay — Single Copier (Perpetual)",
+          "gumroad_summary": "Fix broken Scan-to-Email on 1 MFP/copier (Ricoh, Canon, Xerox, Konica Minolta, Sharp, Brother, HP) with a local LAN OAuth 2.0 Graph API relay. Zero cloud document proxying.",
+          "entitlements": {
+            "max_copiers": 1,
+            "perpetual": true,
+            "offline_ed25519": true
+          }
+        },
+        {
+          "tier_name": "Multi-Site (25 Copiers)",
+          "price_usd": 299,
+          "billing_type": "one_time",
+          "catalog_sku": "scan_relay_multisite",
+          "gumroad_permalink": "vergedocs-scan-relay-multisite",
+          "gumroad_checkout_slot": "scan-relay-msp5-gumroad",
+          "stripe_checkout_slot": "scan-relay-msp5-stripe",
+          "gumroad_title": "VergeDocs Scan Relay — Multi-Site (25 Copiers, Perpetual)",
+          "gumroad_summary": "Perpetual offline OAuth 2.0 Graph API scan relay covering up to 25 copiers/scanners across branch offices or MSP client LANs, with dead-letter retry queue and copier config templates.",
+          "entitlements": {
+            "max_copiers": 25,
+            "perpetual": true,
+            "offline_ed25519": true
+          }
+        },
+        {
+          "tier_name": "MSP Unlimited",
+          "price_usd": 625,
+          "billing_type": "one_time",
+          "catalog_sku": "scan_relay_msp",
+          "gumroad_permalink": "vergedocs-scan-relay-msp",
+          "gumroad_checkout_slot": "scan-relay-msp-unlimited-gumroad",
+          "stripe_checkout_slot": "scan-relay-msp-unlimited-stripe",
+          "gumroad_title": "VergeDocs Scan Relay — MSP Unlimited (Perpetual)",
+          "gumroad_summary": "Unlimited copiers and unlimited client deployments for Managed Service Providers migrating legacy fleet scanners off M365 SMTP Basic Auth.",
+          "entitlements": {
+            "max_copiers": null,
+            "unlimited_copiers": true,
+            "perpetual": true,
+            "offline_ed25519": true
+          }
+        }
+      ]
+    },
+    {
+      "product_id": "vergedocs_studio",
+      "product_name": "VergeDocs Studio",
+      "tagline": "Unified offline multi-format viewer & exporter workbench for .mpp, .xer, .vsdx, .pub, .mdb/.accdb, .xps, .wpd, .ods, and .pst/.msg.",
+      "landing_url": "https://vergedocs.com/pricing/#suite",
+      "release_binary": "VergeDocs-Suite-1.0.0-win64.exe",
+      "token_prefix": "vd_suite_v1",
+      "tiers": [
+        {
+          "tier_name": "Solo (1 Seat)",
+          "price_usd": 29,
+          "billing_type": "one_time",
+          "catalog_sku": "suite_solo_annual",
+          "gumroad_permalink": "vergedocs-studio-solo",
+          "gumroad_checkout_slot": null,
+          "stripe_checkout_slot": "suite-solo-stripe",
+          "gumroad_title": "VergeDocs Studio — Solo (1 Seat)",
+          "gumroad_summary": "Open and batch-export 19+ legacy and proprietary business formats (.mpp, .xer, .vsdx, .pub, .mdb/.accdb, .xps, .wpd, .ods, .pst/.msg) 100% locally on 1 workstation with zero cloud uploads.",
+          "entitlements": {
+            "seats": 1,
+            "offline_ed25519": true
+          }
+        },
+        {
+          "tier_name": "Team (5-10 Seats)",
+          "price_usd": 79,
+          "billing_type": "one_time",
+          "catalog_sku": "suite_team_annual",
+          "gumroad_permalink": "vergedocs-studio-team",
+          "gumroad_checkout_slot": null,
+          "stripe_checkout_slot": "suite-team-stripe",
+          "gumroad_title": "VergeDocs Studio — Team",
+          "gumroad_summary": "Multi-seat offline document workbench for engineering, project controls, legal, and operations teams opening and exporting dark binary formats locally.",
+          "entitlements": {
+            "seats": 5,
+            "offline_ed25519": true
+          }
+        }
+      ]
+    }
+  ]
+}

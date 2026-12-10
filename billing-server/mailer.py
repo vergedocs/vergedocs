@@ -25,10 +25,11 @@ from typing import Any, Callable
 from catalog import (
     BILLING_EMAIL,
     BRAND_NAME,
-    COPYRIGHT_LINE,
     SITE_URL,
     SUPPORT_EMAIL,
     SkuSpec,
+    format_copyright_line,
+    get_legal_entity,
 )
 from license_issuer import IssuedLicense
 
@@ -81,6 +82,7 @@ class MailerConfig:
     api_key: str = ""
     api_endpoint: str = ""
     timeout_seconds: float = 15.0
+    legal_entity: str = BRAND_NAME
 
     @classmethod
     def from_env(cls) -> "MailerConfig":
@@ -125,6 +127,7 @@ class MailerConfig:
             api_key=api_key,
             api_endpoint=os.environ.get("VERGEDOCS_MAIL_API_ENDPOINT", "").strip(),
             timeout_seconds=float(os.environ.get("VERGEDOCS_MAIL_TIMEOUT", "15")),
+            legal_entity=get_legal_entity(),
         )
 
 
@@ -135,8 +138,11 @@ def render_license_email(
     to_email: str,
     from_header: str = DEFAULT_FROM_HEADER,
     reply_to: str = SUPPORT_EMAIL,
+    legal_entity: str | None = None,
 ) -> EmailPayload:
     """Render clean plain-text and HTML license delivery emails."""
+    resolved_entity = get_legal_entity(legal_entity)
+    copyright_line = format_copyright_line(resolved_entity)
     activation_cmd = (
         spec.activation_cli.replace("<LICENSE_KEY>", issued.token)
         if spec.activation_cli
@@ -154,6 +160,7 @@ def render_license_email(
         f"  Product:       {spec.name}",
         f"  License ID:    {issued.license_id}",
         f"  Licensed To:   {issued.holder}",
+        f"  Seller:        {resolved_entity}",
         f"  Tier:          {spec.tier}",
         f"  Issued At:     {issued.issued_at}",
         f"  Valid Until:   {expiry_line}",
@@ -169,13 +176,14 @@ def render_license_email(
         "",
         f"Need help or a formal W-9 / invoice copy? Reply directly to {SUPPORT_EMAIL}.",
         "",
-        f"{COPYRIGHT_LINE} · {SITE_URL}",
+        f"{copyright_line} · {SITE_URL}",
     ]
     text_body = "\n".join(text_lines)
 
     esc_name = html.escape(spec.name)
     esc_lic_id = html.escape(issued.license_id)
     esc_holder = html.escape(issued.holder)
+    esc_entity = html.escape(resolved_entity)
     esc_tier = html.escape(spec.tier)
     esc_issued = html.escape(issued.issued_at)
     esc_expiry = html.escape(expiry_line)
@@ -183,7 +191,7 @@ def render_license_email(
     esc_cmd = html.escape(activation_cmd)
     esc_download = html.escape(spec.download_url)
     esc_support = html.escape(SUPPORT_EMAIL)
-    esc_copyright = html.escape(COPYRIGHT_LINE)
+    esc_copyright = html.escape(copyright_line)
     esc_site = html.escape(SITE_URL)
 
     html_body = f"""<!DOCTYPE html>
@@ -200,6 +208,7 @@ def render_license_email(
       <table style="width:100%;border-collapse:collapse;margin:0 0 20px;font-size:14px;">
         <tr><td style="padding:6px 0;color:#4B5E56;width:140px;">License ID</td><td style="padding:6px 0;font-weight:600;">{esc_lic_id}</td></tr>
         <tr><td style="padding:6px 0;color:#4B5E56;">Licensed To</td><td style="padding:6px 0;">{esc_holder}</td></tr>
+        <tr><td style="padding:6px 0;color:#4B5E56;">Seller</td><td style="padding:6px 0;">{esc_entity}</td></tr>
         <tr><td style="padding:6px 0;color:#4B5E56;">Tier</td><td style="padding:6px 0;">{esc_tier}</td></tr>
         <tr><td style="padding:6px 0;color:#4B5E56;">Issued</td><td style="padding:6px 0;">{esc_issued}</td></tr>
         <tr><td style="padding:6px 0;color:#4B5E56;">Valid Until</td><td style="padding:6px 0;">{esc_expiry}</td></tr>
@@ -267,6 +276,7 @@ class LicenseMailer:
             to_email=to_email,
             from_header=self._config.from_header,
             reply_to=self._config.reply_to,
+            legal_entity=self._config.legal_entity,
         )
         return self.send_payload(payload)
 

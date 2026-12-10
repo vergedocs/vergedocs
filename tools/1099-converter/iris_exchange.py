@@ -18,12 +18,15 @@ Copyright (c) 2026 VergeDocs (https://vergedocs.com/tools/1099-converter/)
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
+import json
 import re
 import xml.etree.ElementTree as ET
+import zipfile
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 from xml.sax.saxutils import escape as _xml_escape
 
 from fire_parser import (
@@ -34,7 +37,10 @@ from fire_parser import (
     RECORD_WIDTH,
     TIN_TYPE_LABELS,
     FireParseResult,
+    PayeeRecord,
+    PayerRecord,
     format_cents,
+    format_currency,
     mask_tin,
     parse_fire_text,
     validate_tin,
@@ -710,3 +716,283 @@ def iris_xml_to_fire(
     )
     parsed = parse_fire_text(fire_text, source_name="iris_xml_converted.txt", strict_tin=strict_tin)
     return fire_text, parsed
+
+
+# ---------------------------------------------------------------------------
+# IRS IRIS Taxpayer Portal 100-Return Auto-Batcher (Tax Year 2026)
+# ---------------------------------------------------------------------------
+
+IRIS_PORTAL_DEFAULT_MAX_PER_FILE = 100
+
+IRIS_PORTAL_BASE_HEADERS: tuple[str, ...] = (
+    "Tax Year",
+    "Form Type",
+    "Corrected Return Indicator",
+    "Payer TIN",
+    "Payer Name",
+    "Payer Name Line 2",
+    "Payer Address",
+    "Payer City",
+    "Payer State",
+    "Payer ZIP Code",
+    "Payer Phone",
+    "Recipient TIN Type",
+    "Recipient TIN",
+    "Recipient Name Control",
+    "Recipient Name",
+    "Recipient Name Line 2",
+    "Recipient Address",
+    "Recipient City",
+    "Recipient State",
+    "Recipient ZIP Code",
+    "Account Number",
+)
+
+IRIS_PORTAL_EXTRA_HEADERS: tuple[str, ...] = (
+    "Direct Sales Indicator",
+    "Second TIN Notice",
+    "FATCA Filing Requirement",
+    "State Income Tax Withheld",
+    "Local Income Tax Withheld",
+    "Combined Fed State Code",
+)
+
+
+def _form_filename_slug(form_type: str) -> str:
+    """Convert a form type like '1099-NEC' to '1099_nec'."""
+    slug = re.sub(r"[^a-z0-9]+", "_", form_type.strip().lower()).strip("_")
+    return slug or "1099"
+
+
+def _normalize_batch_records(
+    records: FireParseResult | Iterable[tuple[PayerRecord, PayeeRecord]],
+    *,
+    max_payees: int | None = None,
+) -> tuple[str, list[tuple[PayerRecord, PayeeRecord]]]:
+    if isinstance(records, FireParseResult):
+        source_name = records.source_name
+        pairs = records.all_payees
+    else:
+        source_name = "<records>"
+        pairs = list(records)
+    if max_payees is not None:
+        pairs = pairs[: max(0, int(max_payees))]
+    return source_name, pairs
+
+
+def _render_single_form_batch_csv(
+    form_type: str,
+    batch_pairs: list[tuple[PayerRecord, PayeeRecord]],
+    *,
+    mask_tins: bool = False,
+    default_tax_year: str = "2026",
+) -> tuple[str, int]:
+    """Render one <=100-row Tax Year 2026 IRIS CSV for a single 1099 form type."""
+    defs = FORM_BOX_DEFINITIONS.get(form_type, {})
+    if defs:
+        box_columns = [(code, header) for code, (header, _lbl) in defs.items()]
+    else:
+        box_columns = [("1", "Payment Amount Code 1"), ("4", "Payment Amount Code 4")]
+
+    headers = list(IRIS_PORTAL_BASE_HEADERS) + [hdr for _code, hdr in box_columns] + list(IRIS_PORTAL_EXTRA_HEADERS)
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
+    writer.writerow(headers)
+
+    batch_box_cents = 0
+    for payer, payee in batch_pairs:
+        payer_tin_out = mask_tin(payer.payer_tin, "1") if mask_tins else payer.payer_tin
+        payee_tin_out = mask_tin(payee.payee_tin, payee.tin_type) if mask_tins else payee.payee_tin
+
+        row = [
+            payee.payment_year or payer.payment_year or default_tax_year,
+            payer.form_type,
+            payee.corrected_indicator,
+            payer_tin_out,
+            payer.payer_name_1,
+            payer.payer_name_2,
+            payer.payer_address,
+            payer.payer_city,
+            payer.payer_state,
+            payer.payer_zip,
+            payer.payer_phone,
+            TIN_TYPE_LABELS.get(payee.tin_type, payee.tin_type),
+            payee_tin_out,
+            payee.name_control,
+            payee.payee_name_1,
+            payee.payee_name_2,
+            payee.payee_address,
+            payee.payee_city,
+            payee.payee_state,
+            payee.payee_zip,
+            payee.account_number,
+        ]
+
+        active_set = set(payer.amount_codes)
+        for code, _hdr in box_columns:
+            val_cents = payee.amounts_cents.get(code, 0)
+            if val_cents > 0:
+                batch_box_cents += val_cents
+            if val_cents != 0 or code in active_set:
+                row.append(format_cents(val_cents))
+            else:
+                row.append("")
+
+        row.extend(
+            [
+                "X" if payee.direct_sales_indicator == "1" else "",
+                "X" if payee.second_tin_notice == "2" else "",
+                "X" if payee.fatca_indicator == "1" else "",
+                format_cents(payee.state_tax_withheld_cents) if payee.state_tax_withheld_cents else "",
+                format_cents(payee.local_tax_withheld_cents) if payee.local_tax_withheld_cents else "",
+                payee.combined_fed_state_code,
+            ]
+        )
+        writer.writerow(row)
+
+    return buf.getvalue(), batch_box_cents
+
+
+def render_iris_portal_batches(
+    records: FireParseResult | Iterable[tuple[PayerRecord, PayeeRecord]],
+    *,
+    max_per_file: int = IRIS_PORTAL_DEFAULT_MAX_PER_FILE,
+    mask_tins: bool = False,
+    max_payees: int | None = None,
+    target_tax_year: str = "2026",
+) -> tuple[dict[str, str], dict[str, Any]]:
+    """Group returns by 1099 form type and split into <=100-row IRIS Portal CSVs in memory.
+
+    Returns ``(csv_files_by_name, manifest_dict)``. Zero temporary files are created.
+    """
+    if max_per_file <= 0:
+        raise ValueError("max_per_file must be a positive integer.")
+
+    source_name, all_pairs = _normalize_batch_records(records, max_payees=max_payees)
+
+    by_form: dict[str, list[tuple[PayerRecord, PayeeRecord]]] = {}
+    for payer, payee in all_pairs:
+        form_type = (payer.form_type or payee.form_type or "UNKNOWN").strip().upper()
+        by_form.setdefault(form_type, []).append((payer, payee))
+
+    csv_files: dict[str, str] = {}
+    batch_entries: list[dict[str, Any]] = []
+    forms_summary: dict[str, dict[str, Any]] = {}
+    grand_total_cents = 0
+
+    for form_type, pairs in by_form.items():
+        slug = _form_filename_slug(form_type)
+        chunks = [pairs[i : i + max_per_file] for i in range(0, len(pairs), max_per_file)]
+        form_filenames: list[str] = []
+        form_total_cents = 0
+
+        for idx, chunk in enumerate(chunks, start=1):
+            filename = f"iris_{slug}_batch_{idx:03d}.csv"
+            csv_text, batch_cents = _render_single_form_batch_csv(
+                form_type,
+                chunk,
+                mask_tins=mask_tins,
+                default_tax_year=target_tax_year,
+            )
+            csv_files[filename] = csv_text
+            form_filenames.append(filename)
+            form_total_cents += batch_cents
+            grand_total_cents += batch_cents
+
+            digest = hashlib.sha256(csv_text.encode("utf-8")).hexdigest()
+            chunk_years = sorted(
+                {(payee.payment_year or payer.payment_year or target_tax_year) for payer, payee in chunk}
+            )
+            batch_entries.append(
+                {
+                    "filename": filename,
+                    "form_type": form_type,
+                    "batch_index": idx,
+                    "batch_count_for_form": len(chunks),
+                    "row_count": len(chunk),
+                    "tax_years": chunk_years,
+                    "total_box_amount_cents": batch_cents,
+                    "total_box_amount_usd": format_cents(batch_cents),
+                    "total_box_amount_formatted": format_currency(batch_cents),
+                    "sha256": digest,
+                }
+            )
+
+        forms_summary[form_type] = {
+            "return_count": len(pairs),
+            "batch_count": len(chunks),
+            "files": form_filenames,
+            "total_box_amount_cents": form_total_cents,
+            "total_box_amount_usd": format_cents(form_total_cents),
+            "total_box_amount_formatted": format_currency(form_total_cents),
+        }
+
+    manifest: dict[str, Any] = {
+        "product": "VergeDocs 1099 Converter",
+        "version": "1.0.0",
+        "source_file": source_name,
+        "target_tax_year": target_tax_year,
+        "iris_portal_limit_per_file": max_per_file,
+        "tins_masked": mask_tins,
+        "total_returns": len(all_pairs),
+        "total_batches": len(batch_entries),
+        "total_box_amount_cents": grand_total_cents,
+        "total_box_amount_usd": format_cents(grand_total_cents),
+        "total_box_amount_formatted": format_currency(grand_total_cents),
+        "forms": forms_summary,
+        "batches": batch_entries,
+    }
+    return csv_files, manifest
+
+
+def export_iris_portal_batches(
+    records: FireParseResult | Iterable[tuple[PayerRecord, PayeeRecord]],
+    out_dir: str | Path,
+    max_per_file: int = IRIS_PORTAL_DEFAULT_MAX_PER_FILE,
+    *,
+    mask_tins: bool = False,
+    max_payees: int | None = None,
+    target_tax_year: str = "2026",
+) -> dict[str, Any]:
+    """Export IRS IRIS Taxpayer Portal <=100-row CSV batches + batch_manifest.json to out_dir."""
+    target_dir = Path(out_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    csv_files, manifest = render_iris_portal_batches(
+        records,
+        max_per_file=max_per_file,
+        mask_tins=mask_tins,
+        max_payees=max_payees,
+        target_tax_year=target_tax_year,
+    )
+
+    for filename, csv_text in csv_files.items():
+        (target_dir / filename).write_text(csv_text, encoding="utf-8", newline="")
+
+    manifest_path = target_dir / "batch_manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return manifest
+
+
+def render_iris_portal_batches_zip(
+    records: FireParseResult | Iterable[tuple[PayerRecord, PayeeRecord]],
+    *,
+    max_per_file: int = IRIS_PORTAL_DEFAULT_MAX_PER_FILE,
+    mask_tins: bool = False,
+    max_payees: int | None = None,
+    target_tax_year: str = "2026",
+) -> tuple[bytes, dict[str, Any]]:
+    """Package all <=100-row IRIS Portal CSV batches + batch_manifest.json into an in-memory ZIP."""
+    csv_files, manifest = render_iris_portal_batches(
+        records,
+        max_per_file=max_per_file,
+        mask_tins=mask_tins,
+        max_payees=max_payees,
+        target_tax_year=target_tax_year,
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for filename, csv_text in csv_files.items():
+            zf.writestr(filename, csv_text.encode("utf-8"))
+        zf.writestr("batch_manifest.json", (json.dumps(manifest, indent=2) + "\n").encode("utf-8"))
+    return buf.getvalue(), manifest

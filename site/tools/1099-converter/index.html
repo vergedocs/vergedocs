@@ -8,6 +8,7 @@
   <link rel="canonical" href="https://vergedocs.com/tools/1099-converter/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/portals.css">
 </head>
 <body>
   <header class="vd-header">
@@ -118,7 +119,85 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
       </div>
     </section>
 
-    <section id="converter-pricing" class="vd-section">
+    <section id="iris-validator" class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Live Browser Pre-Flight Check &middot; 0 Bytes Uploaded</span>
+          <h2 class="vd-h2">2027 IRS FIRE-to-IRIS Validator &amp; 100-Row Batch Previewer.</h2>
+          <p class="vd-lead">
+            Drop any fixed-width IRS Pub 1220 <code>.txt</code> FIRE file or load our realistic Tax Year 2026 1099-NEC sample to catch TIN truncation, invalid state codes, and IRIS 100-row batch splits locally in browser RAM.
+          </p>
+        </div>
+
+        <div class="vd-w1-shell" data-w1-1099>
+          <div class="vd-w1-head">
+            <div>
+              <span class="vd-w1-head-eyebrow">100% Client-Side RAM Engine &middot; Zero Network Requests</span>
+              <h3 class="vd-w1-head-title">IRS FIRE Pub 1220 Pre-Flight Auditor</h3>
+            </div>
+            <span class="vd-badge-emerald">0 SSNs / TINs Uploaded</span>
+          </div>
+
+          <div class="vd-w1-body">
+            <div class="vd-w1-drop" data-w1-drop>
+              <div class="vd-w1-drop-info">
+                <span class="vd-w1-drop-title">Drop a local IRS Pub 1220 FIRE <code>.txt</code> file here</span>
+                <span class="vd-w1-drop-sub" data-w1-file-status>Ready — load the built-in 12-payee TY2026 sample or choose a local .txt file</span>
+              </div>
+              <div class="vd-w1-drop-actions">
+                <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-w1-sample>Load Sample Tax Year 2026 1099-NEC FIRE File</button>
+                <label class="vd-btn vd-btn--outline vd-btn--sm" style="cursor:pointer;">
+                  Choose Local .txt
+                  <input type="file" accept=".txt,.fire,.dat" class="sr-only" data-w1-file>
+                </label>
+              </div>
+            </div>
+
+            <div class="vd-w1-kpis" data-w1-kpis></div>
+
+            <div>
+              <div class="vd-w1-subbar" style="margin-bottom:10px;">
+                <span class="vd-w1-sublabel">Pre-Flight Rejection Audit</span>
+                <span style="font-size:0.8rem;color:var(--vd-ink-muted);">Catches IRS IRIS schema rejections before Feb 1, 2027</span>
+              </div>
+              <div class="vd-w1-audit-list" data-w1-audit></div>
+            </div>
+
+            <div>
+              <div class="vd-w1-subbar" style="margin-bottom:10px;">
+                <span class="vd-w1-sublabel">Masked-TIN Payee Preview (First 5 Rows)</span>
+                <span style="font-size:0.8rem;color:var(--vd-ink-muted);" data-w1-preview-note>Showing first 5 rows (masked)</span>
+              </div>
+              <div class="vd-table-wrap">
+                <table class="vd-w1-table">
+                  <thead>
+                    <tr>
+                      <th>Row</th>
+                      <th>Payee / Account</th>
+                      <th>Masked TIN</th>
+                      <th>State / ZIP</th>
+                      <th>Box 1</th>
+                      <th>Audit Status</th>
+                    </tr>
+                  </thead>
+                  <tbody data-w1-tbody></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="vd-w1-footer">
+              <span class="vd-w1-footer-meta" data-w1-timing>Validated locally in browser RAM &middot; 0 bytes uploaded</span>
+              <div class="vd-w1-footer-actions">
+                <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-w1-download-csv>Download Sample IRIS CSV (Masked)</button>
+                <a class="vd-btn vd-btn--pine vd-btn--sm" href="#converter-pricing">Unlock Full Unmasked Export ($49–$149)</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="converter-pricing" class="vd-section vd-section--white">
       <div class="vd-container">
         <div class="vd-section-head vd-section-head--center">
           <span class="vd-eyebrow">One-Time Perpetual Licenses</span>
@@ -221,5 +300,6 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
   </footer>
 
   <script src="/assets/app.js" defer></script>
+  <script src="/assets/wave1-tools.js" defer></script>
 </body>
 </html>
