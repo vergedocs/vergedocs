@@ -124,9 +124,9 @@ SKUS: tuple[SkuSpec, ...] = (
     SkuSpec(
         sku="scan_relay_single",
         product_line="scan_relay",
-        name="VergeDocs Scan Relay — Single Copier",
+        name="VergeDocs Scan Relay — Single Site (Up to 3 MFPs)",
         description=(
-            "Perpetual offline license for 1 copier/scanner. Fixes M365 SMTP Basic Auth "
+            "Perpetual offline license for 1 site (up to 3 copiers/MFPs). Fixes M365 SMTP Basic Auth "
             "retirement (535 5.7.139) via local OAuth 2.0 Graph API relay."
         ),
         price_usd=99,
@@ -137,7 +137,7 @@ SKUS: tuple[SkuSpec, ...] = (
         stripe_slot="scan-relay-single-stripe",
         gumroad_slot="scan-relay-single-gumroad",
         gumroad_permalink="vergedocs-scan-relay-single",
-        max_copiers=1,
+        max_copiers=3,
         default_days_valid=None,
         download_url=f"{SITE_URL}/tools/scan-relay/",
         activation_cli="vergedocs-scan-relay verify-license --key <LICENSE_KEY>",
@@ -146,9 +146,9 @@ SKUS: tuple[SkuSpec, ...] = (
     SkuSpec(
         sku="scan_relay_office",
         product_line="scan_relay",
-        name="VergeDocs Scan Relay — Office (5 Copiers)",
+        name="VergeDocs Scan Relay — Office (Up to 15 MFPs)",
         description=(
-            "Perpetual offline license for up to 5 copiers/scanners on a local LAN "
+            "Perpetual offline license for up to 15 copiers/MFPs on a local LAN "
             "with zero cloud document relay."
         ),
         price_usd=149,
@@ -159,7 +159,7 @@ SKUS: tuple[SkuSpec, ...] = (
         stripe_slot="scan-relay-multi-stripe",
         gumroad_slot="scan-relay-multi-gumroad",
         gumroad_permalink="vergedocs-scan-relay-office",
-        max_copiers=5,
+        max_copiers=15,
         default_days_valid=None,
         download_url=f"{SITE_URL}/tools/scan-relay/",
         activation_cli="vergedocs-scan-relay verify-license --key <LICENSE_KEY>",
@@ -168,9 +168,9 @@ SKUS: tuple[SkuSpec, ...] = (
     SkuSpec(
         sku="scan_relay_multisite",
         product_line="scan_relay",
-        name="VergeDocs Scan Relay — Multi-Site (25 Copiers)",
+        name="VergeDocs Scan Relay — Multi-Site (Up to 250 MFPs)",
         description=(
-            "Perpetual offline license for up to 25 copiers across offices or MSP client sites."
+            "Perpetual offline license for up to 250 / Unlimited-class site MFPs across offices or branch LANs."
         ),
         price_usd=290,
         billing_interval="one_time",
@@ -180,7 +180,7 @@ SKUS: tuple[SkuSpec, ...] = (
         stripe_slot="scan-relay-msp5-stripe",
         gumroad_slot="scan-relay-msp5-gumroad",
         gumroad_permalink="vergedocs-scan-relay-multisite",
-        max_copiers=25,
+        max_copiers=250,
         default_days_valid=None,
         download_url=f"{SITE_URL}/tools/scan-relay/",
         activation_cli="vergedocs-scan-relay verify-license --key <LICENSE_KEY>",
@@ -191,7 +191,7 @@ SKUS: tuple[SkuSpec, ...] = (
         product_line="scan_relay",
         name="VergeDocs Scan Relay — MSP Unlimited",
         description=(
-            "Perpetual offline license for unlimited copiers and client deployments across an MSP."
+            "Perpetual offline license for unlimited client sites and MFPs across an MSP portfolio."
         ),
         price_usd=625,
         billing_interval="one_time",
@@ -254,9 +254,9 @@ SKUS: tuple[SkuSpec, ...] = (
     SkuSpec(
         sku="pub_rescue_agency",
         product_line="publisher_rescue",
-        name="VergeDocs Publisher Rescue — Agency / Organization",
+        name="VergeDocs Publisher Rescue — Agency (Unlimited / 25+ Seats)",
         description=(
-            "Perpetual unlimited-seat organization license for offline bulk .pub conversion "
+            "Perpetual unlimited-seat (25+ seats) agency/organization license for offline bulk .pub conversion "
             "and unattended CLI batch pipelines."
         ),
         price_usd=299,
@@ -273,14 +273,14 @@ SKUS: tuple[SkuSpec, ...] = (
         activation_cli="vergedocs-pub-rescue inspect-license --license <LICENSE_KEY>",
         stripe_lookup_key="vd_pub_rescue_agency_usd",
     ),
-    # --- 3. VergeDocs 1099 Converter (2 SKUs) ---
+    # --- 3. VergeDocs 1099 IRIS Converter (2 SKUs) ---
     SkuSpec(
         sku="fire_1099_standard",
         product_line="fire_1099",
-        name="VergeDocs 1099 Converter — Standard",
+        name="VergeDocs 1099 IRIS Converter — Standard (1 Seat)",
         description=(
-            "Perpetual 1-workstation offline IRS FIRE Pub. 1220 to IRIS CSV converter "
-            "with unlimited payees, unmasked TINs, and Box 1/Box 4 control tie-out."
+            "Perpetual 1-seat offline IRS FIRE Pub. 1220 to IRIS CSV/XML converter "
+            "for all 1099 forms with unmasked TINs and Box 1/Box 4 control tie-out."
         ),
         price_usd=49,
         billing_interval="one_time",
@@ -300,10 +300,10 @@ SKUS: tuple[SkuSpec, ...] = (
     SkuSpec(
         sku="fire_1099_firm",
         product_line="fire_1099",
-        name="VergeDocs 1099 Converter — Firm (10 Workstations)",
+        name="VergeDocs 1099 IRIS Converter — Practice (5 Seats)",
         description=(
-            "Perpetual 10-workstation CPA/payroll firm license with multi-file batch "
-            "folder conversion and zero SSN cloud uploads."
+            "Perpetual 5-seat CPA/payroll practice license supporting multi-payer "
+            "batch folder conversion across all 1099 forms with zero SSN cloud uploads."
         ),
         price_usd=149,
         billing_interval="one_time",
@@ -313,57 +313,57 @@ SKUS: tuple[SkuSpec, ...] = (
         stripe_slot="1099-firm-stripe",
         gumroad_slot="1099-firm-gumroad",
         gumroad_permalink="vergedocs-1099-firm",
-        max_workstations=10,
-        max_seats=10,
+        max_workstations=5,
+        max_seats=5,
         default_days_valid=None,
         download_url=f"{SITE_URL}/tools/1099-converter/",
         activation_cli="vergedocs-1099 license-status --license <LICENSE_KEY>",
         stripe_lookup_key="vd_fire_1099_firm_usd",
     ),
-    # --- 4. VergeDocs Suite (2 SKUs) ---
+    # --- 4. VergeDocs Studio / Suite (2 SKUs) ---
     SkuSpec(
         sku="suite_solo_annual",
         product_line="suite",
-        name="VergeDocs Suite — Solo Annual",
+        name="VergeDocs Studio — Solo (Perpetual)",
         description=(
-            "Annual 1-seat offline multi-format viewer & exporter for .mpp, .xer, .vsdx, "
+            "Perpetual 1-seat offline multi-format viewer & exporter for .mpp, .xer, .vsdx, "
             ".pub, .mdb/.accdb, .xps, .wpd, .ods, and .pst/.msg."
         ),
-        price_usd=79,
-        billing_interval="year",
+        price_usd=29,
+        billing_interval="one_time",
         tier="solo",
         token_prefix="vd_suite_v1",
-        license_product_id="vergedocs-suite",
+        license_product_id="suite",
         stripe_slot="suite-solo-stripe",
-        gumroad_slot=None,
-        gumroad_permalink="vergedocs-suite-solo",
+        gumroad_slot="suite-solo-gumroad",
+        gumroad_permalink="vergedocs-studio-solo",
         max_seats=1,
-        default_days_valid=365,
+        default_days_valid=None,
         download_url=f"{SITE_URL}/pricing/#suite",
         activation_cli="VERGEDOCS_SUITE_LICENSE=<LICENSE_KEY> vergedocs-suite",
-        stripe_lookup_key="vd_suite_solo_annual_usd",
+        stripe_lookup_key="vd_suite_solo_perpetual_usd",
     ),
     SkuSpec(
         sku="suite_team_annual",
         product_line="suite",
-        name="VergeDocs Suite — Team Annual (5 Seats)",
+        name="VergeDocs Studio — Team (5 Seats, Perpetual)",
         description=(
-            "Annual 5-seat offline enterprise document workbench across engineering, "
+            "Perpetual 5-seat offline enterprise document workbench across engineering, "
             "project controls, legal, and operations staff."
         ),
-        price_usd=199,
-        billing_interval="year",
+        price_usd=79,
+        billing_interval="one_time",
         tier="team",
         token_prefix="vd_suite_v1",
-        license_product_id="vergedocs-suite",
+        license_product_id="suite",
         stripe_slot="suite-team-stripe",
-        gumroad_slot=None,
-        gumroad_permalink="vergedocs-suite-team",
+        gumroad_slot="suite-team-gumroad",
+        gumroad_permalink="vergedocs-studio-team",
         max_seats=5,
-        default_days_valid=365,
+        default_days_valid=None,
         download_url=f"{SITE_URL}/pricing/#suite",
         activation_cli="VERGEDOCS_SUITE_LICENSE=<LICENSE_KEY> vergedocs-suite",
-        stripe_lookup_key="vd_suite_team_annual_usd",
+        stripe_lookup_key="vd_suite_team_perpetual_usd",
     ),
     # --- 5. VergeDocs Cloud API + MCP (3 SKUs) ---
     SkuSpec(
@@ -394,9 +394,9 @@ SKUS: tuple[SkuSpec, ...] = (
         name="VergeDocs Cloud API + MCP — Pro",
         description=(
             "Monthly zero-retention Cloud API & MCP subscription: "
-            "15,000 document parses/month, priority worker queue, up to 50 MiB/file."
+            "10,000 document parses/month, priority worker queue, up to 50 MiB/file."
         ),
-        price_usd=79,
+        price_usd=49,
         billing_interval="month",
         tier="pro",
         token_prefix="vd_api_v1",
@@ -404,7 +404,7 @@ SKUS: tuple[SkuSpec, ...] = (
         stripe_slot="cloud-pro-stripe",
         gumroad_slot=None,
         gumroad_permalink=None,
-        monthly_requests=15_000,
+        monthly_requests=10_000,
         default_days_valid=35,
         download_url=f"{SITE_URL}/pricing/#cloud",
         activation_cli="export VERGEDOCS_API_KEY=<LICENSE_KEY>",
@@ -509,14 +509,20 @@ for _spec in SKUS:
         SKU_BY_GUMROAD_PERMALINK[_spec.gumroad_slot.lower()] = _spec
     SKU_BY_GUMROAD_PERMALINK[_spec.sku.lower()] = _spec
 
-# Wave-1 Gumroad aliases for VergeDocs Studio (maps to suite_solo_annual / suite_team_annual)
+# Wave-1 Gumroad & legacy aliases for VergeDocs Studio / Suite
 SKU_BY_GUMROAD_PERMALINK["vergedocs-studio-solo"] = SKU_BY_ID["suite_solo_annual"]
 SKU_BY_GUMROAD_PERMALINK["vergedocs-studio-team"] = SKU_BY_ID["suite_team_annual"]
+SKU_BY_GUMROAD_PERMALINK["vergedocs-suite-solo"] = SKU_BY_ID["suite_solo_annual"]
+SKU_BY_GUMROAD_PERMALINK["vergedocs-suite-team"] = SKU_BY_ID["suite_team_annual"]
+SKU_BY_GUMROAD_PERMALINK["suite_solo"] = SKU_BY_ID["suite_solo_annual"]
+SKU_BY_GUMROAD_PERMALINK["suite_team"] = SKU_BY_ID["suite_team_annual"]
 
 # Canonical lookup by Stripe lookup_key
 SKU_BY_LOOKUP_KEY: dict[str, SkuSpec] = {
     spec.stripe_lookup_key: spec for spec in SKUS if spec.stripe_lookup_key
 }
+SKU_BY_LOOKUP_KEY["vd_suite_solo_annual_usd"] = SKU_BY_ID["suite_solo_annual"]
+SKU_BY_LOOKUP_KEY["vd_suite_team_annual_usd"] = SKU_BY_ID["suite_team_annual"]
 
 
 def get_sku(identifier: str) -> SkuSpec:
@@ -538,36 +544,48 @@ def get_sku(identifier: str) -> SkuSpec:
     raise KeyError(f"Unknown VergeDocs SKU or checkout slot: {identifier!r}")
 
 
+def _clean_gumroad_candidate(raw: str) -> str:
+    """Normalize a Gumroad permalink/URL by stripping query strings, fragments, and base path."""
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return ""
+    cleaned = cleaned.split("?", 1)[0].split("#", 1)[0].strip().strip("/")
+    if "/" in cleaned:
+        cleaned = cleaned.rsplit("/", 1)[-1].strip()
+    return cleaned
+
+
 def resolve_sku_from_gumroad(
     *,
     product_permalink: str = "",
+    permalink: str = "",
     sku: str = "",
     product_name: str = "",
 ) -> SkuSpec:
     """Resolve a VergeDocs SKU from a Gumroad Ping webhook payload."""
-    for candidate in (sku, product_permalink):
-        cleaned = (candidate or "").strip().strip("/")
+    for candidate in (sku, product_permalink, permalink):
+        cleaned = _clean_gumroad_candidate(candidate)
         if not cleaned:
             continue
-        # Handle full URLs like https://vergedocs.gumroad.com/l/vergedocs-scan-relay-single
-        if "/" in cleaned:
-            cleaned = cleaned.rsplit("/", 1)[-1]
         try:
             return get_sku(cleaned)
         except KeyError:
             pass
 
-    # Fallback: normalize common Gumroad permalink variants
-    norm = (product_permalink or "").strip().lower().replace("_", "-")
-    for spec in SKUS:
-        if spec.gumroad_permalink and spec.gumroad_permalink.lower() == norm:
-            return spec
-        if spec.sku.replace("_", "-") == norm:
-            return spec
+    # Fallback: normalize common Gumroad permalink variants (hyphens vs underscores)
+    for candidate in (product_permalink, permalink):
+        norm = _clean_gumroad_candidate(candidate).lower().replace("_", "-")
+        if not norm:
+            continue
+        for spec in SKUS:
+            if spec.gumroad_permalink and spec.gumroad_permalink.lower() == norm:
+                return spec
+            if spec.sku.replace("_", "-") == norm:
+                return spec
 
     raise KeyError(
         f"Unable to map Gumroad sale to a VergeDocs SKU "
-        f"(permalink={product_permalink!r}, sku={sku!r}, product_name={product_name!r})"
+        f"(permalink={product_permalink or permalink!r}, sku={sku!r}, product_name={product_name!r})"
     )
 
 

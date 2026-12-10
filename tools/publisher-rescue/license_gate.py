@@ -79,10 +79,28 @@ TIER_CATALOG: dict[str, dict[str, Any]] = {
 
 VALID_TIERS: frozenset[str] = frozenset(TIER_CATALOG.keys())
 
-# Production Ed25519 public verification key placeholder (raw 32-byte base64url).
-# Replace at release packaging time with the VergeDocs release public key.
+# Production Ed25519 public verification key (raw 32-byte base64url).
 # Never embed a private signing key in shipped binaries.
-DEFAULT_PUBLIC_KEY_B64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+DEFAULT_PUBLIC_KEY_B64 = "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM"
+
+
+def is_msix_packaged() -> bool:
+    """Return True when running inside a Windows MSIX / Microsoft Store package."""
+    if os.environ.get("VERGEDOCS_MSIX_STORE", "").strip() == "1":
+        return True
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+
+        length = ctypes.c_uint32(0)
+        rc = ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), None)
+        if rc == 122 and length.value > 0:  # ERROR_INSUFFICIENT_BUFFER
+            buf = ctypes.create_unicode_buffer(length.value)
+            rc = ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), buf)
+        return rc == 0
+    except Exception:
+        return False
 
 
 class LicenseError(Exception):
@@ -122,6 +140,8 @@ class LicenseClaims:
 
     @property
     def tier_label(self) -> str:
+        if self.tier == "store":
+            return "Microsoft Store"
         if self.tier in TIER_CATALOG:
             return str(TIER_CATALOG[self.tier]["label"])
         return "Free Trial"
@@ -425,6 +445,20 @@ def verify_license(
     )
 
 
+def msix_store_claims() -> LicenseClaims:
+    """Return full unlocked claims for paid Microsoft Store MSIX packages (Policy 10.8)."""
+    return LicenseClaims(
+        mode="licensed",
+        tier="store",
+        holder="Microsoft Store License",
+        seats=1,
+        max_files=None,
+        allowed_formats=LICENSED_ALLOWED_FORMATS,
+        cli_batch_enabled=True,
+        algorithm="msix-store",
+    )
+
+
 def trial_claims() -> LicenseClaims:
     """Return the default Free Trial capability claims (3 .pub files -> PDF)."""
     return LicenseClaims(
@@ -441,13 +475,13 @@ def trial_claims() -> LicenseClaims:
 
 def default_license_store_path() -> Path:
     """Return the local offline path where the desktop UI stores an activated key."""
-    if sys.platform == "win32":
-        appdata = os.environ.get("APPDATA")
-        if appdata:
-            return Path(appdata) / "VergeDocs" / "PublisherRescue" / "license.key"
+    if sys.platform == "win32" or os.name == "nt":
+        local_appdata = os.environ.get("LOCALAPPDATA")
+        base = Path(local_appdata) if local_appdata else (Path.home() / "AppData" / "Local")
+        return base / "VergeDocs" / "publisher-rescue.lic"
     xdg = os.environ.get("XDG_CONFIG_HOME")
     base = Path(xdg) if xdg else (Path.home() / ".config")
-    return base / "vergedocs-publisher-rescue" / "license.key"
+    return base / "VergeDocs" / "publisher-rescue.lic"
 
 
 class LicenseGate:
@@ -543,9 +577,14 @@ class LicenseGate:
     def get_claims(self, *, now: datetime | None = None) -> LicenseClaims:
         """Return validated licensed claims, or Free Trial claims when no token is supplied.
 
-        When a token IS supplied, invalid/tampered/expired tokens ALWAYS raise
+        Inside a paid Microsoft Store MSIX package, full paid features unlock automatically
+        with zero external license-key prompts (Microsoft Store Policy 10.8).
+
+        When a token IS supplied outside MSIX, invalid/tampered/expired tokens ALWAYS raise
         ``LicenseError`` rather than silently downgrading to trial mode.
         """
+        if is_msix_packaged():
+            return msix_store_claims()
         if not self._token:
             return trial_claims()
         return verify_license(self._token, self._public_key, now=now)

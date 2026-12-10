@@ -19,15 +19,21 @@
     DC: 1, PR: 1, VI: 1, GU: 1, AS: 1, MP: 1, AA: 1, AE: 1, AP: 1
   };
 
+  /* Official IRS Publication 1220 A-Record Type of Return Codes (Pos 26-27) */
   var RETURN_TYPE_LABELS = {
     "NE": "1099-NEC",
     "A": "1099-MISC",
     "6": "1099-INT",
     "1": "1099-DIV",
     "B": "1099-B",
-    "R": "1099-R",
+    "9": "1099-R",
     "S": "1099-S",
-    "7": "1099-K"
+    "MC": "1099-K"
+  };
+
+  var TIN_TYPE_LABELS = {
+    "1": "EIN",
+    "2": "SSN"
   };
 
   function esc(str) {
@@ -54,6 +60,23 @@
     var s = String(v == null ? "" : v);
     if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
     return s;
+  }
+
+  function decodeLatin1Bytes(bytes) {
+    if (!bytes || !bytes.length) return "";
+    if (typeof TextDecoder !== "undefined") {
+      try {
+        return new TextDecoder("iso-8859-1").decode(bytes);
+      } catch (_) {
+        // Fallback below
+      }
+    }
+    var chunks = [];
+    for (var i = 0; i < bytes.length; i += 8192) {
+      var slice = bytes.subarray(i, Math.min(bytes.length, i + 8192));
+      chunks.push(String.fromCharCode.apply(null, slice));
+    }
+    return chunks.join("");
   }
 
   function triggerLocalDownload(filename, content, mimeType) {
@@ -120,56 +143,64 @@
 
   function buildSampleFire2026() {
     /* 12 realistic Payee B-records for Tax Year 2026 1099-NEC (due Feb 1, 2027).
+     * Exact IRS Publication 1220 750-byte field positions.
      * Intentionally includes 2 pre-flight errors so buyers see the validator catch them:
      *   - Payee #3: Truncated 8-digit TIN ("99004128") — classic Excel/ERP zero-strip bug
      *   - Payee #5: Invalid USPS state code ("XX") — causes immediate IRS IRIS rejection
      */
     var payees = [
-      { tinType: "1", tin: "990014821", acct: "VEND-1042", ctrl: "NORT", name: "NORTHSTAR CIVIL SURVEY LLC", addr: "410 CONGRESS ST STE 400", city: "BOSTON", state: "MA", zip: "02108", box1: 4850000, box4: 0 },
-      { tinType: "2", tin: "800128842", acct: "CONT-2019", ctrl: "VANC", name: "ELENA VANCE CONSULTING", addr: "84 FEDERAL ST", city: "HOBOKEN", state: "NJ", zip: "07030", box1: 1940050, box4: 465612 },
-      { tinType: "1", tin: "99004128",  acct: "VEND-1088", ctrl: "CASC", name: "CASCADE FIELD SURVEYING LLC", addr: "1120 NW FLANDERS ST", city: "PORTLAND", state: "OR", zip: "97209", box1: 3125000, box4: 0 },
-      { tinType: "2", tin: "800245179", acct: "CONT-2084", ctrl: "CHEN", name: "MARCUS CHEN STRUCTURAL PE", addr: "19 STATE ST", city: "HARTFORD", state: "CT", zip: "06103", box1: 1485000, box4: 0 },
-      { tinType: "1", tin: "990035904", acct: "VEND-1155", ctrl: "HARB", name: "HARBORVIEW ELECTRICAL SUPPLY", addr: "225 WATER ST", city: "NEWARK", state: "XX", zip: "07102", box1: 6280000, box4: 0 },
-      { tinType: "1", tin: "990051203", acct: "VEND-1190", ctrl: "PINE", name: "PINECREST GEOTECH SERVICES INC", addr: "88 COMMERCIAL ST", city: "PORTLAND", state: "ME", zip: "04101", box1: 2745000, box4: 0 },
-      { tinType: "2", tin: "800319402", acct: "CONT-2114", ctrl: "PATEL", name: "PRIYA PATEL COMPLIANCE CPA", addr: "300 ELM ST", city: "MANCHESTER", state: "NH", zip: "03101", box1: 1890000, box4: 0 },
-      { tinType: "1", tin: "990063418", acct: "VEND-1212", ctrl: "ALDE", name: "ALDERBROOK RIGGING & CRANE LLC", addr: "512 MARKET ST", city: "TACOMA", state: "WA", zip: "98402", box1: 5412500, box4: 0 },
-      { tinType: "1", tin: "990074192", acct: "VEND-1248", ctrl: "SUMM", name: "SUMMIT THERMAL INSPECTION INC", addr: "740 17TH ST STE 900", city: "DENVER", state: "CO", zip: "80202", box1: 2260000, box4: 0 },
-      { tinType: "2", tin: "800482195", acct: "CONT-2160", ctrl: "SOTO", name: "DAVID SOTO CONTROLS ENGINEER", addr: "1450 CONGRESS AVE", city: "AUSTIN", state: "TX", zip: "78701", box1: 3180000, box4: 0 },
-      { tinType: "1", tin: "990081560", acct: "VEND-1291", ctrl: "REDB", name: "REDBRIDGE SAFETY AUDITORS LLC", addr: "101 N TRYON ST", city: "CHARLOTTE", state: "NC", zip: "28246", box1: 1640000, box4: 0 },
-      { tinType: "1", tin: "990092347", acct: "VEND-1305", ctrl: "IRON", name: "IRONWOOD ENVIRONMENTAL LABS", addr: "2100 POWELL ST", city: "EMERYVILLE", state: "CA", zip: "94608", box1: 3665000, box4: 0 }
+      { tinType: "1", tin: "990014821", acct: "VEND-1042", ctrl: "NORT", name: "NORTHSTAR CIVIL SURVEY LLC", name2: "", addr: "410 CONGRESS ST STE 400", city: "BOSTON", state: "MA", zip: "02108", box1: 4850000, box4: 0 },
+      { tinType: "2", tin: "800128842", acct: "CONT-2019", ctrl: "VANC", name: "ELENA VANCE CONSULTING", name2: "", addr: "84 FEDERAL ST", city: "HOBOKEN", state: "NJ", zip: "07030", box1: 1940050, box4: 465612 },
+      { tinType: "1", tin: "99004128",  acct: "VEND-1088", ctrl: "CASC", name: "CASCADE FIELD SURVEYING LLC", name2: "", addr: "1120 NW FLANDERS ST", city: "PORTLAND", state: "OR", zip: "97209", box1: 3125000, box4: 0 },
+      { tinType: "2", tin: "800245179", acct: "CONT-2084", ctrl: "CHEN", name: "MARCUS CHEN STRUCTURAL PE", name2: "", addr: "19 STATE ST", city: "HARTFORD", state: "CT", zip: "06103", box1: 1485000, box4: 0 },
+      { tinType: "1", tin: "990035904", acct: "VEND-1155", ctrl: "HARB", name: "HARBORVIEW ELECTRICAL SUPPLY", name2: "", addr: "225 WATER ST", city: "NEWARK", state: "XX", zip: "07102", box1: 6280000, box4: 0 },
+      { tinType: "1", tin: "990051203", acct: "VEND-1190", ctrl: "PINE", name: "PINECREST GEOTECH SERVICES INC", name2: "", addr: "88 COMMERCIAL ST", city: "PORTLAND", state: "ME", zip: "04101", box1: 2745000, box4: 0 },
+      { tinType: "2", tin: "800319402", acct: "CONT-2114", ctrl: "PATEL", name: "PRIYA PATEL COMPLIANCE CPA", name2: "", addr: "300 ELM ST", city: "MANCHESTER", state: "NH", zip: "03101", box1: 1890000, box4: 0 },
+      { tinType: "1", tin: "990063418", acct: "VEND-1212", ctrl: "ALDE", name: "ALDERBROOK RIGGING & CRANE LLC", name2: "", addr: "512 MARKET ST", city: "TACOMA", state: "WA", zip: "98402", box1: 5412500, box4: 0 },
+      { tinType: "1", tin: "990074192", acct: "VEND-1248", ctrl: "SUMM", name: "SUMMIT THERMAL INSPECTION INC", name2: "", addr: "740 17TH ST STE 900", city: "DENVER", state: "CO", zip: "80202", box1: 2260000, box4: 0 },
+      { tinType: "2", tin: "800482195", acct: "CONT-2160", ctrl: "SOTO", name: "DAVID SOTO CONTROLS ENGINEER", name2: "", addr: "1450 CONGRESS AVE", city: "AUSTIN", state: "TX", zip: "78701", box1: 3180000, box4: 0 },
+      { tinType: "1", tin: "990081560", acct: "VEND-1291", ctrl: "REDB", name: "REDBRIDGE SAFETY AUDITORS LLC", name2: "", addr: "101 N TRYON ST", city: "CHARLOTTE", state: "NC", zip: "28246", box1: 1640000, box4: 0 },
+      { tinType: "1", tin: "990092347", acct: "VEND-1305", ctrl: "IRON", name: "IRONWOOD ENVIRONMENTAL LABS", name2: "", addr: "2100 POWELL ST", city: "EMERYVILLE", state: "CA", zip: "94608", box1: 3665000, box4: 0 }
     ];
 
     var totalBox1 = payees.reduce(function (a, p) { return a + p.box1; }, 0);
     var totalBox4 = payees.reduce(function (a, p) { return a + p.box4; }, 0);
 
+    /* Pub 1220 T-Record: City=230-269, State=270-271, ZIP=272-280 */
     var recT = makeFixedRecord(750, [
       [1, 1, "T"],
       [2, 4, "2026"],
       [7, 9, "990090001"],
       [16, 5, "9Z401"],
       [30, 40, "MERIDIAN INDUSTRIAL HOLDINGS INC"],
-      [160, 40, "BOSTON"],
-      [200, 2, "MA"],
-      [202, 9, "02116"],
+      [110, 40, "MERIDIAN INDUSTRIAL HOLDINGS INC"],
+      [190, 40, "100 SUMMER ST STE 1200"],
+      [230, 40, "BOSTON"],
+      [270, 2, "MA"],
+      [272, 9, "02116"],
       [296, 8, String(payees.length), "0", true],
       [304, 40, "AP COMPLIANCE"],
       [344, 15, "6175550199"],
       [500, 8, "00000001"]
     ]);
 
+    /* Pub 1220 A-Record: Amount Codes=28-45, Addr=134-173, City=174-213, State=214-215, ZIP=216-224 */
     var recA = makeFixedRecord(750, [
       [1, 1, "A"],
       [2, 4, "2026"],
       [12, 9, "990090001"],
       [21, 4, "MERI"],
       [26, 2, "NE"],
+      [28, 18, "14"],
       [53, 40, "MERIDIAN INDUSTRIAL HOLDINGS INC"],
-      [175, 40, "BOSTON"],
-      [215, 2, "MA"],
-      [217, 9, "02116"],
+      [134, 40, "100 SUMMER ST STE 1200"],
+      [174, 40, "BOSTON"],
+      [214, 2, "MA"],
+      [216, 9, "02116"],
       [500, 8, "00000002"]
     ]);
 
+    /* Pub 1220 B-Record: Foreign Ind=287, Name 1=288-327, Name 2=328-367, Addr=368-407, City=448-487, State=488-489, ZIP=490-498 */
     var recBs = payees.map(function (p, idx) {
       return makeFixedRecord(750, [
         [1, 1, "B"],
@@ -180,7 +211,9 @@
         [21, 20, p.acct],
         [55, 12, String(p.box1), "0", true],
         [91, 12, String(p.box4), "0", true],
-        [248, 40, p.name],
+        [287, 1, " "],
+        [288, 40, p.name],
+        [328, 40, p.name2 || ""],
         [368, 40, p.addr],
         [448, 40, p.city],
         [488, 2, p.state],
@@ -240,11 +273,13 @@
 
   function parseFireText(text, filename) {
     var t0 = performance.now();
-    var normalized = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-    var rawLines = normalized.split("\n").filter(function (l) { return l.trim().length > 0; });
+    var rawStr = String(text == null ? "" : text);
+    var normalized = rawStr.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    var hasNewlines = normalized.indexOf("\n") !== -1;
+    var rawLines = normalized.split("\n").filter(function (l) { return l.length > 0; });
     var records = [];
 
-    if (rawLines.length === 1 && rawLines[0].length >= 1500 && rawLines[0].length % 750 === 0) {
+    if (!hasNewlines && rawLines.length === 1 && rawLines[0].length >= 750 && rawLines[0].length % 750 === 0) {
       for (var i = 0; i < rawLines[0].length; i += 750) {
         records.push(rawLines[0].slice(i, i + 750));
       }
@@ -256,21 +291,30 @@
       return line.slice(pos1 - 1, pos1 - 1 + len);
     }
 
-    var counts = { T: 0, A: 0, B: 0, C: 0, F: 0 };
+    var counts = { T: 0, A: 0, B: 0, C: 0, K: 0, F: 0, other: 0 };
     var taxYear = "";
-    var payerName = "";
+    var primaryPayerName = "";
     var formTypesMap = {};
-    var activeFormType = "1099-NEC";
+    var payerGroups = [];
+    var currentGroup = null;
     var payees = [];
-    var cTotals = { count: 0, box1Cents: 0, box4Cents: 0, present: false };
     var sumBox1 = 0;
     var sumBox4 = 0;
     var non750Count = 0;
+    var orphanBCount = 0;
 
     records.forEach(function (line, lineIdx) {
+      var len = line.length;
+      /* Standard Pub 1220 records are 750 bytes (or 748 payload bytes + 2-byte CRLF) */
+      var validLength = (len === 750) || (hasNewlines && len === 748);
+      if (!validLength) non750Count++;
+
       var rtype = line.charAt(0).toUpperCase();
-      if (line.length !== 750) non750Count++;
-      if (counts[rtype] !== undefined) counts[rtype]++;
+      if (counts[rtype] !== undefined) {
+        counts[rtype]++;
+      } else {
+        counts.other++;
+      }
 
       if (rtype === "T") {
         var tyT = slice1(line, 2, 4).trim();
@@ -279,17 +323,60 @@
         var tyA = slice1(line, 2, 4).trim();
         if (tyA) taxYear = tyA;
         var retCode = slice1(line, 26, 2).trim().toUpperCase();
-        activeFormType = RETURN_TYPE_LABELS[retCode] || RETURN_TYPE_LABELS[retCode.charAt(0)] || "1099-NEC";
-        formTypesMap[activeFormType] = true;
+        var formType = RETURN_TYPE_LABELS[retCode] || RETURN_TYPE_LABELS[retCode.charAt(0)] || ("UNKNOWN(" + (retCode || "BLANK") + ")");
+        formTypesMap[formType] = true;
         var pName = slice1(line, 53, 40).trim();
-        if (pName) payerName = pName;
+        if (pName && !primaryPayerName) primaryPayerName = pName;
+        currentGroup = {
+          index: payerGroups.length + 1,
+          taxYear: tyA || taxYear || "2026",
+          formType: formType,
+          returnCode: retCode,
+          payerTin: slice1(line, 12, 9).trim(),
+          payerName: pName || ("Payer #" + (payerGroups.length + 1)),
+          payerAddr: slice1(line, 134, 40).trim(),
+          payerCity: slice1(line, 174, 40).trim(),
+          payerState: slice1(line, 214, 2).trim().toUpperCase(),
+          payerZip: slice1(line, 216, 9).trim(),
+          payees: [],
+          sumBox1Cents: 0,
+          sumBox4Cents: 0,
+          cRecord: null
+        };
+        payerGroups.push(currentGroup);
       } else if (rtype === "B") {
+        if (!currentGroup) {
+          orphanBCount++;
+          currentGroup = {
+            index: payerGroups.length + 1,
+            taxYear: taxYear || "2026",
+            formType: "1099-NEC",
+            returnCode: "NE",
+            payerTin: "",
+            payerName: "Missing A-Record Payer",
+            payerAddr: "",
+            payerCity: "",
+            payerState: "",
+            payerZip: "",
+            payees: [],
+            sumBox1Cents: 0,
+            sumBox4Cents: 0,
+            cRecord: null,
+            orphan: true
+          };
+          payerGroups.push(currentGroup);
+        }
+
         var tinType = slice1(line, 11, 1).trim() || "1";
         var rawTin = slice1(line, 12, 9).trim();
         var acct = slice1(line, 21, 20).trim();
         var box1 = parseInt(slice1(line, 55, 12).replace(/\D/g, "") || "0", 10) || 0;
         var box4 = parseInt(slice1(line, 91, 12).replace(/\D/g, "") || "0", 10) || 0;
-        var name = slice1(line, 248, 40).trim() || ("Payee #" + (payees.length + 1));
+        /* IRS Pub 1220 B-record exact offsets: pos 287 Foreign Ind, 288-327 Name 1, 328-367 Name 2 */
+        var foreignInd = slice1(line, 287, 1).trim();
+        var name1 = slice1(line, 288, 40).trim();
+        var name2 = slice1(line, 328, 40).trim();
+        var displayName = name1 || ("Payee #" + (payees.length + 1));
         var addr = slice1(line, 368, 40).trim();
         var city = slice1(line, 448, 40).trim();
         var state = slice1(line, 488, 2).trim().toUpperCase();
@@ -298,20 +385,34 @@
 
         sumBox1 += box1;
         sumBox4 += box4;
+        currentGroup.sumBox1Cents += box1;
+        currentGroup.sumBox4Cents += box4;
 
         var tinCheck = validateTin(rawTin, tinType);
-        var stateValid = !!USPS_STATES[state];
+        var isForeign = foreignInd === "1";
+        var stateValid = isForeign ? true : !!USPS_STATES[state];
         var errors = [];
+        if (!validLength) errors.push("Length: " + len + " bytes (expected 750)");
         if (!tinCheck.valid) errors.push("TIN: " + tinCheck.reason);
         if (!stateValid) errors.push("State: invalid code '" + (state || "blank") + "'");
 
-        payees.push({
+        var payeeObj = {
           rowNum: payees.length + 1,
           seq: seq.replace(/^0+/, "") || String(payees.length + 1),
-          formType: activeFormType,
+          payerIndex: currentGroup.index,
+          payerName: currentGroup.payerName,
+          payerTinMasked: currentGroup.payerTin ? maskTin(currentGroup.payerTin, "1") : "",
+          payerAddr: currentGroup.payerAddr,
+          payerCity: currentGroup.payerCity,
+          payerState: currentGroup.payerState,
+          payerZip: currentGroup.payerZip,
+          formType: currentGroup.formType,
           acct: acct,
-          name: name,
+          name: displayName,
+          name2: name2,
+          foreignInd: foreignInd,
           tinType: tinType,
+          tinTypeLabel: TIN_TYPE_LABELS[tinType] || "UNKNOWN",
           maskedTin: maskTin(rawTin, tinType),
           tinValid: tinCheck.valid,
           tinReason: tinCheck.reason,
@@ -323,61 +424,141 @@
           box1Cents: box1,
           box4Cents: box4,
           errors: errors
-        });
+        };
+        currentGroup.payees.push(payeeObj);
+        payees.push(payeeObj);
       } else if (rtype === "C") {
-        cTotals.present = true;
-        cTotals.count += parseInt(slice1(line, 2, 8).replace(/\D/g, "") || "0", 10) || 0;
-        cTotals.box1Cents += parseInt(slice1(line, 16, 18).replace(/\D/g, "") || "0", 10) || 0;
-        cTotals.box4Cents += parseInt(slice1(line, 70, 18).replace(/\D/g, "") || "0", 10) || 0;
+        var cRec = {
+          count: parseInt(slice1(line, 2, 8).replace(/\D/g, "") || "0", 10) || 0,
+          box1Cents: parseInt(slice1(line, 16, 18).replace(/\D/g, "") || "0", 10) || 0,
+          box4Cents: parseInt(slice1(line, 70, 18).replace(/\D/g, "") || "0", 10) || 0
+        };
+        if (currentGroup && !currentGroup.cRecord) {
+          currentGroup.cRecord = cRec;
+        }
+      }
+    });
+
+    var cTotals = { count: 0, box1Cents: 0, box4Cents: 0, present: false };
+    var payerMismatches = [];
+    var missingCRecordPayers = 0;
+
+    payerGroups.forEach(function (g) {
+      if (!g.cRecord) {
+        missingCRecordPayers++;
+        return;
+      }
+      cTotals.present = true;
+      cTotals.count += g.cRecord.count;
+      cTotals.box1Cents += g.cRecord.box1Cents;
+      cTotals.box4Cents += g.cRecord.box4Cents;
+      var ok = (
+        g.cRecord.count === g.payees.length &&
+        g.cRecord.box1Cents === g.sumBox1Cents &&
+        g.cRecord.box4Cents === g.sumBox4Cents
+      );
+      if (!ok) {
+        payerMismatches.push(
+          "Payer #" + g.index + " (" + g.payerName + "): B-sum " +
+          formatMoneyCents(g.sumBox1Cents) + " (" + g.payees.length + " payees) vs C-record " +
+          formatMoneyCents(g.cRecord.box1Cents) + " (" + g.cRecord.count + " payees)"
+        );
       }
     });
 
     var formTypes = Object.keys(formTypesMap);
-    if (!formTypes.length) formTypes = ["1099-NEC"];
-
     var tinErrors = payees.filter(function (p) { return !p.tinValid; });
     var stateErrors = payees.filter(function (p) { return !p.stateValid; });
-    var tieOutPass = !cTotals.present || (cTotals.count === payees.length && cTotals.box1Cents === sumBox1 && cTotals.box4Cents === sumBox4);
-    var batchCount = Math.max(1, Math.ceil(payees.length / 100));
+    var tieOutPass = (
+      payerGroups.length > 0 &&
+      missingCRecordPayers === 0 &&
+      payerMismatches.length === 0 &&
+      cTotals.present
+    );
+
+    /* Fail closed on empty files, 0 valid Payee B-records, or malformed record lengths */
+    var invalidReasons = [];
+    if (records.length === 0) {
+      invalidReasons.push("File is empty (0 records found)");
+    }
+    if (payees.length === 0) {
+      invalidReasons.push("0 valid Payee B-records detected");
+    }
+    if (non750Count > 0) {
+      invalidReasons.push(non750Count + " record line" + (non750Count === 1 ? "" : "s") + " failed IRS Pub 1220 750-byte width validation");
+    }
+    var isInvalidFile = invalidReasons.length > 0;
+    var batchCount = payees.length > 0 ? Math.ceil(payees.length / 100) : 0;
 
     return {
       filename: filename,
       taxYear: taxYear || "2026",
-      payerName: payerName || "Uploaded FIRE Payer",
+      payerName: primaryPayerName || (isInvalidFile ? "Unrecognized File" : "Uploaded FIRE Payer"),
       formTypes: formTypes,
+      payerGroups: payerGroups,
       counts: counts,
       totalLines: records.length,
       payees: payees,
       sumBox1Cents: sumBox1,
       sumBox4Cents: sumBox4,
       cTotals: cTotals,
+      payerMismatches: payerMismatches,
+      missingCRecordPayers: missingCRecordPayers,
+      orphanBCount: orphanBCount,
       tieOutPass: tieOutPass,
       batchCount: batchCount,
       tinErrors: tinErrors,
       stateErrors: stateErrors,
       non750Count: non750Count,
+      isInvalidFile: isInvalidFile,
+      invalidReasons: invalidReasons,
       parseMs: performance.now() - t0
     };
   }
 
   function buildMaskedIrisCsv(parsed) {
+    /* Official IRS Pub 5717 IRIS Taxpayer Portal CSV header naming */
     var headers = [
-      "Tax_Year", "Form_Type", "Payer_Name", "Payee_Account", "Payee_Name",
-      "Payee_TIN_Masked_Preview", "Street_Address", "City", "State", "ZIP_Code",
-      "Box_1_NEC_USD", "Box_4_Fed_Withheld_USD", "PreFlight_Audit"
+      "Tax Year",
+      "Form Type",
+      "Payer TIN (Masked)",
+      "Payer Name",
+      "Payer Street Address",
+      "Payer City",
+      "Payer State",
+      "Payer ZIP Code",
+      "Recipient TIN Type",
+      "Recipient TIN (Masked Preview)",
+      "Recipient Name Line 1",
+      "Recipient Name Line 2",
+      "Recipient Street Address",
+      "Recipient City",
+      "Recipient State",
+      "Recipient ZIP Code",
+      "Account Number",
+      "Box 1 Nonemployee Compensation",
+      "Box 4 Federal Income Tax Withheld",
+      "Pre-Flight Audit Status"
     ];
     var previewRows = parsed.payees.slice(0, 5).map(function (p) {
       return [
         parsed.taxYear,
         p.formType,
-        parsed.payerName,
-        p.acct,
-        p.name,
+        p.payerTinMasked,
+        p.payerName,
+        p.payerAddr,
+        p.payerCity,
+        p.payerState,
+        p.payerZip,
+        p.tinTypeLabel,
         p.maskedTin,
+        p.name,
+        p.name2,
         p.addr,
         p.city,
         p.state,
         p.zip,
+        p.acct,
         (p.box1Cents / 100).toFixed(2),
         (p.box4Cents / 100).toFixed(2),
         p.errors.length ? "ERROR: " + p.errors.join("; ") : "PASS"
@@ -405,24 +586,43 @@
 
     var currentParsed = null;
 
+    function renderAuditCard(tone, pill, title, detail) {
+      return [
+        '<div class="vd-w1-audit-item vd-w1-audit-item--' + tone + '">',
+          '<span class="vd-w1-status-pill vd-w1-status-pill--' + tone + '">' + esc(pill) + '</span>',
+          '<div class="vd-w1-audit-text">',
+            '<span class="vd-w1-audit-title">' + esc(title) + '</span>',
+            '<span class="vd-w1-audit-detail">' + esc(detail) + '</span>',
+          '</div>',
+        '</div>'
+      ].join("");
+    }
+
     function renderParsed(parsed) {
       currentParsed = parsed;
 
       if (fileStatus) {
-        fileStatus.textContent = parsed.filename + " · TY " + parsed.taxYear + " · " + parsed.payerName;
+        if (parsed.isInvalidFile) {
+          fileStatus.textContent = parsed.filename + " — INVALID FILE (non-750-byte lines: " + parsed.non750Count + ", B-records: " + parsed.payees.length + ")";
+        } else {
+          fileStatus.textContent = parsed.filename + " · TY " + parsed.taxYear + " · " + parsed.payerName + (parsed.payerGroups.length > 1 ? " (+" + (parsed.payerGroups.length - 1) + " payers)" : "");
+        }
       }
 
       if (kpiMount) {
+        var non750Note = parsed.non750Count > 0
+          ? ' · <strong style="color:#B42318;">' + esc(parsed.non750Count) + ' non-750-byte line' + (parsed.non750Count === 1 ? '' : 's') + '</strong>'
+          : '';
         kpiMount.innerHTML = [
           '<div class="vd-w1-kpi">',
             '<span class="vd-w1-kpi-label">Parsed Records</span>',
-            '<span class="vd-w1-kpi-val">' + esc(parsed.payees.length) + ' Payees</span>',
-            '<span class="vd-w1-kpi-sub">' + esc(parsed.totalLines) + ' FIRE lines (T:' + parsed.counts.T + ' A:' + parsed.counts.A + ' B:' + parsed.counts.B + ' C:' + parsed.counts.C + ' F:' + parsed.counts.F + ')</span>',
+            '<span class="vd-w1-kpi-val"' + (parsed.isInvalidFile ? ' style="color:#B42318;"' : '') + '>' + esc(parsed.payees.length) + ' Payees</span>',
+            '<span class="vd-w1-kpi-sub">' + esc(parsed.totalLines) + ' lines (T:' + parsed.counts.T + ' A:' + parsed.counts.A + ' B:' + parsed.counts.B + ' C:' + parsed.counts.C + ' F:' + parsed.counts.F + ')' + non750Note + '</span>',
           '</div>',
           '<div class="vd-w1-kpi">',
             '<span class="vd-w1-kpi-label">Form Types Detected</span>',
-            '<span class="vd-w1-kpi-val">' + esc(parsed.formTypes.join(" / ")) + '</span>',
-            '<span class="vd-w1-kpi-sub">Tax Year ' + esc(parsed.taxYear) + ' Pub 1220</span>',
+            '<span class="vd-w1-kpi-val">' + esc(parsed.formTypes.length ? parsed.formTypes.join(" / ") : "None") + '</span>',
+            '<span class="vd-w1-kpi-sub">' + (parsed.isInvalidFile ? 'Not a valid Pub 1220 FIRE file' : ('Tax Year ' + esc(parsed.taxYear) + ' Pub 1220')) + '</span>',
           '</div>',
           '<div class="vd-w1-kpi">',
             '<span class="vd-w1-kpi-label">Total Reported Dollars</span>',
@@ -432,51 +632,65 @@
           '<div class="vd-w1-kpi">',
             '<span class="vd-w1-kpi-label">IRIS 100-Row Batches</span>',
             '<span class="vd-w1-kpi-val">' + esc(parsed.batchCount) + (parsed.batchCount === 1 ? " Batch" : " Batches") + '</span>',
-            '<span class="vd-w1-kpi-sub">Auto-split at 100 rows / CSV</span>',
+            '<span class="vd-w1-kpi-sub">' + (parsed.isInvalidFile ? 'Blocked until valid FIRE file' : 'Auto-split at 100 rows / CSV') + '</span>',
           '</div>'
         ].join("");
       }
 
       if (auditMount) {
-        var tinTone = parsed.tinErrors.length ? "fail" : "pass";
-        var tinPill = parsed.tinErrors.length ? (parsed.tinErrors.length + " Error" + (parsed.tinErrors.length > 1 ? "s" : "")) : "PASS";
-        var tinDetail = parsed.tinErrors.length
-          ? parsed.tinErrors.slice(0, 3).map(function (e) { return "Row #" + e.rowNum + " (" + e.name + "): " + e.tinReason; }).join(" · ")
-          : "All " + parsed.payees.length + " payee TINs match 9-digit EIN/SSN rules with leading zeros preserved.";
+        if (parsed.isInvalidFile) {
+          auditMount.innerHTML = [
+            '<div class="vd-w1-audit-item vd-w1-audit-item--fail" style="grid-column:1 / -1;">',
+              '<span class="vd-w1-status-pill vd-w1-status-pill--fail">INVALID FILE</span>',
+              '<div class="vd-w1-audit-text">',
+                '<span class="vd-w1-audit-title">INVALID FILE — NOT A VALID 750-BYTE IRS FIRE FILE</span>',
+                '<span class="vd-w1-audit-detail">' + esc(parsed.invalidReasons.join(" · ")) + '. Upload an unmodified IRS Publication 1220 fixed-width 750-byte ASCII/Latin-1 FIRE text file (containing T, A, B, C, and F records) or load our Tax Year 2026 sample.</span>',
+              '</div>',
+            '</div>',
+            renderAuditCard("fail", "BLOCKED", "Record Width & Structure", "Found " + parsed.non750Count + " non-750-byte line(s) across " + parsed.totalLines + " total line(s) and " + parsed.payees.length + " Payee B-record(s)."),
+            renderAuditCard("fail", "BLOCKED", "IRS IRIS Pre-Flight Status", "Cannot pass TIN, USPS state, or C-record tie-out checks on an invalid or empty input file.")
+          ].join("");
+        } else {
+          var tinTone = parsed.tinErrors.length ? "fail" : "pass";
+          var tinPill = parsed.tinErrors.length ? (parsed.tinErrors.length + " Error" + (parsed.tinErrors.length > 1 ? "s" : "")) : "PASS";
+          var tinDetail = parsed.tinErrors.length
+            ? parsed.tinErrors.slice(0, 3).map(function (e) { return "Row #" + e.rowNum + " (" + e.name + "): " + e.tinReason; }).join(" · ")
+            : "All " + parsed.payees.length + " payee TINs match 9-digit EIN/SSN rules with leading zeros preserved.";
 
-        var stateTone = parsed.stateErrors.length ? "fail" : "pass";
-        var statePill = parsed.stateErrors.length ? (parsed.stateErrors.length + " Error" + (parsed.stateErrors.length > 1 ? "s" : "")) : "PASS";
-        var stateDetail = parsed.stateErrors.length
-          ? parsed.stateErrors.slice(0, 3).map(function (e) { return "Row #" + e.rowNum + " (" + e.name + "): invalid USPS state '" + (e.state || "blank") + "'"; }).join(" · ")
-          : "All " + parsed.payees.length + " payee state abbreviations match valid USPS codes.";
+          var stateTone = parsed.stateErrors.length ? "fail" : "pass";
+          var statePill = parsed.stateErrors.length ? (parsed.stateErrors.length + " Error" + (parsed.stateErrors.length > 1 ? "s" : "")) : "PASS";
+          var stateDetail = parsed.stateErrors.length
+            ? parsed.stateErrors.slice(0, 3).map(function (e) { return "Row #" + e.rowNum + " (" + e.name + "): invalid USPS state '" + (e.state || "blank") + "'"; }).join(" · ")
+            : "All " + parsed.payees.length + " payee state abbreviations match valid USPS codes.";
 
-        var tieTone = !parsed.cTotals.present ? "warn" : (parsed.tieOutPass ? "pass" : "fail");
-        var tiePill = !parsed.cTotals.present ? "WARN" : (parsed.tieOutPass ? "PASS" : "MISMATCH");
-        var tieDetail = !parsed.cTotals.present
-          ? "No C-Record control trailer found in file; verify total " + formatMoneyCents(parsed.sumBox1Cents) + " against ERP ledger."
-          : (parsed.tieOutPass
-            ? "Sum(B-Record Box 1) " + formatMoneyCents(parsed.sumBox1Cents) + " matches C-Record control total across " + parsed.cTotals.count + " payees."
-            : "Mismatch: B-Records total " + formatMoneyCents(parsed.sumBox1Cents) + " vs C-Record " + formatMoneyCents(parsed.cTotals.box1Cents) + ".");
+          var tieTone = parsed.payerMismatches.length > 0 ? "fail" : (parsed.missingCRecordPayers > 0 || !parsed.cTotals.present ? "warn" : "pass");
+          var tiePill = parsed.payerMismatches.length > 0 ? "MISMATCH" : (parsed.missingCRecordPayers > 0 || !parsed.cTotals.present ? "WARN" : "PASS");
+          var tieDetail = parsed.payerMismatches.length > 0
+            ? parsed.payerMismatches.slice(0, 2).join(" · ")
+            : (parsed.missingCRecordPayers > 0 || !parsed.cTotals.present
+              ? parsed.missingCRecordPayers + " payer group(s) missing a C-Record control trailer; verify total " + formatMoneyCents(parsed.sumBox1Cents) + " against ERP ledger."
+              : "Per-payer Sum(B-Record Box 1) " + formatMoneyCents(parsed.sumBox1Cents) + " matches C-Record control totals across " + parsed.payerGroups.length + " payer(s) / " + parsed.cTotals.count + " payees.");
 
-        var totalErrors = parsed.tinErrors.length + parsed.stateErrors.length + (parsed.tieOutPass ? 0 : 1);
-        var deadlineTone = totalErrors > 0 ? "warn" : "pass";
-        var deadlinePill = totalErrors > 0 ? "ACTION REQ" : "READY";
-        var deadlineDetail = totalErrors > 0
-          ? "Feb 1, 2027 TY2026 1099-NEC IRIS deadline: resolve " + totalErrors + " pre-flight rejection issue" + (totalErrors > 1 ? "s" : "") + " before uploading."
-          : "Ready for IRS IRIS CSV submission ahead of the Feb 1, 2027 TY2026 1099-NEC filing deadline.";
+          var totalErrors = parsed.tinErrors.length + parsed.stateErrors.length + parsed.payerMismatches.length + parsed.orphanBCount;
+          var deadlineTone = totalErrors > 0 ? "warn" : "pass";
+          var deadlinePill = totalErrors > 0 ? "ACTION REQ" : "READY";
+          var deadlineDetail = totalErrors > 0
+            ? "Feb 1, 2027 TY2026 1099-NEC IRIS deadline: resolve " + totalErrors + " pre-flight rejection issue" + (totalErrors > 1 ? "s" : "") + " before uploading."
+            : "Ready for IRS IRIS CSV submission ahead of the Feb 1, 2027 TY2026 1099-NEC filing deadline.";
 
-        auditMount.innerHTML = [
-          renderAuditCard(tinTone, tinPill, "TIN Format & Leading-Zero Check", tinDetail),
-          renderAuditCard(stateTone, statePill, "USPS State Code Validation", stateDetail),
-          renderAuditCard(tieTone, tiePill, "C-Record Control Tie-Out", tieDetail),
-          renderAuditCard(deadlineTone, deadlinePill, "Feb 1, 2027 IRS IRIS Readiness", deadlineDetail)
-        ].join("");
+          auditMount.innerHTML = [
+            renderAuditCard(tinTone, tinPill, "TIN Format & Leading-Zero Check", tinDetail),
+            renderAuditCard(stateTone, statePill, "USPS State Code Validation", stateDetail),
+            renderAuditCard(tieTone, tiePill, "Per-Payer C-Record Control Tie-Out", tieDetail),
+            renderAuditCard(deadlineTone, deadlinePill, "Feb 1, 2027 IRS IRIS Readiness", deadlineDetail)
+          ].join("");
+        }
       }
 
       if (tbodyMount) {
         var first5 = parsed.payees.slice(0, 5);
         if (!first5.length) {
-          tbodyMount.innerHTML = '<tr><td colspan="6">No Payee B-Records detected. Verify your file is an IRS Publication 1220 FIRE .txt batch.</td></tr>';
+          tbodyMount.innerHTML = '<tr class="is-row-error"><td colspan="6"><strong>INVALID FILE — NOT A VALID 750-BYTE IRS FIRE FILE.</strong> No valid Payee B-Records detected.</td></tr>';
         } else {
           tbodyMount.innerHTML = first5.map(function (p) {
             var hasErr = p.errors.length > 0;
@@ -499,29 +713,19 @@
 
       if (previewNote) {
         var shown = Math.min(5, parsed.payees.length);
-        previewNote.textContent = "Showing first " + shown + " of " + parsed.payees.length + " payees (TINs masked in browser preview)";
+        previewNote.textContent = parsed.isInvalidFile
+          ? "Validation failed (" + parsed.non750Count + " non-750-byte line(s), " + parsed.payees.length + " B-record(s))"
+          : "Showing first " + shown + " of " + parsed.payees.length + " payees (TINs masked in browser preview)";
       }
 
       if (downloadBtn) {
-        downloadBtn.disabled = parsed.payees.length === 0;
+        downloadBtn.disabled = parsed.isInvalidFile || parsed.payees.length === 0;
       }
 
       if (timingEl) {
         var ms = parsed.parseMs < 1 ? parsed.parseMs.toFixed(2) : parsed.parseMs.toFixed(1);
-        timingEl.textContent = "Validated locally in " + ms + " ms · 0 bytes uploaded · 100% browser RAM";
+        timingEl.textContent = (parsed.isInvalidFile ? "Rejected" : "Validated") + " locally in " + ms + " ms · 0 bytes uploaded · 100% browser RAM";
       }
-    }
-
-    function renderAuditCard(tone, pill, title, detail) {
-      return [
-        '<div class="vd-w1-audit-item vd-w1-audit-item--' + tone + '">',
-          '<span class="vd-w1-status-pill vd-w1-status-pill--' + tone + '">' + esc(pill) + '</span>',
-          '<div class="vd-w1-audit-text">',
-            '<span class="vd-w1-audit-title">' + esc(title) + '</span>',
-            '<span class="vd-w1-audit-detail">' + esc(detail) + '</span>',
-          '</div>',
-        '</div>'
-      ].join("");
     }
 
     function loadSample() {
@@ -533,9 +737,14 @@
       if (!file) return;
       var reader = new FileReader();
       reader.onload = function () {
-        renderParsed(parseFireText(String(reader.result || ""), file.name));
+        var bytes = new Uint8Array(reader.result || new ArrayBuffer(0));
+        var decoded = decodeLatin1Bytes(bytes);
+        renderParsed(parseFireText(decoded, file.name));
       };
-      reader.readAsText(file);
+      reader.onerror = function () {
+        renderParsed(parseFireText("", file.name));
+      };
+      reader.readAsArrayBuffer(file);
     }
 
     if (sampleBtn) {
@@ -572,7 +781,7 @@
 
     if (downloadBtn) {
       downloadBtn.addEventListener("click", function () {
-        if (!currentParsed || !currentParsed.payees.length) return;
+        if (!currentParsed || currentParsed.isInvalidFile || !currentParsed.payees.length) return;
         var csv = buildMaskedIrisCsv(currentParsed);
         triggerLocalDownload("vergedocs_iris_preview_masked.csv", csv, "text/csv;charset=utf-8");
       });
@@ -585,6 +794,114 @@
   /* =========================================================================
    * MODULE 2: Zero-Upload .pub OLE2 File Inspector & Preview Widget
    * ========================================================================= */
+  function extractUtf16LeRunsLocal(bytes, minChars, maxRuns) {
+    minChars = minChars || 3;
+    maxRuns = maxRuns || 500;
+    var runs = [];
+    var seen = {};
+    var i = 0;
+    var n = bytes.length;
+    while (i + 1 < n && runs.length < maxRuns) {
+      var chars = [];
+      var j = i;
+      while (j + 1 < n) {
+        var lo = bytes[j];
+        var hi = bytes[j + 1];
+        if (hi === 0 && ((lo >= 0x20 && lo <= 0x7E) || lo === 0x09 || lo === 0x0A || lo === 0x0D)) {
+          chars.push(String.fromCharCode(lo));
+          j += 2;
+        } else {
+          break;
+        }
+      }
+      if (chars.length >= minChars) {
+        var s = chars.join("").replace(/\s+/g, " ").trim();
+        if (s.length >= minChars && !seen[s]) {
+          seen[s] = true;
+          runs.push(s);
+        }
+        i = j + 2;
+      } else {
+        i += 2;
+      }
+    }
+    return runs;
+  }
+
+  function extractAsciiRunsLocal(bytes, minChars, maxRuns) {
+    minChars = minChars || 5;
+    maxRuns = maxRuns || 500;
+    var runs = [];
+    var seen = {};
+    var buf = [];
+    for (var i = 0; i <= bytes.length; i++) {
+      var b = i < bytes.length ? bytes[i] : 0;
+      if ((b >= 0x20 && b <= 0x7E) || b === 0x09) {
+        buf.push(String.fromCharCode(b));
+      } else {
+        if (buf.length >= minChars && runs.length < maxRuns) {
+          var s = buf.join("").replace(/\s+/g, " ").trim();
+          if (s.length >= minChars && !seen[s]) {
+            seen[s] = true;
+            runs.push(s);
+          }
+        }
+        buf = [];
+      }
+    }
+    return runs;
+  }
+
+  function extractPubParagraphsFromOle(ole) {
+    var streamPaths = Object.keys(ole.streams || {});
+    var quillPaths = streamPaths.filter(function (p) {
+      var low = p.toLowerCase();
+      var leaf = low.split("/").pop();
+      return (low.indexOf("quill") !== -1 || leaf === "contents") && low.indexOf("summaryinformation") === -1;
+    });
+    var ordered = quillPaths.concat(streamPaths.filter(function (p) {
+      var low = p.toLowerCase();
+      return quillPaths.indexOf(p) === -1 && low.indexOf("summaryinformation") === -1 && low.indexOf("escherdelay") === -1;
+    }));
+
+    var paragraphs = [];
+    var seen = {};
+    ordered.forEach(function (sp) {
+      var payload = ole.streams[sp];
+      if (!payload || !payload.length) return;
+      var runs = extractUtf16LeRunsLocal(payload, 3, 500);
+      if (!runs.length) runs = extractAsciiRunsLocal(payload, 5, 500);
+      runs.forEach(function (para) {
+        if (seen[para]) return;
+        seen[para] = true;
+        paragraphs.push(para);
+      });
+    });
+    return paragraphs;
+  }
+
+  function hasPublisherOle2Signature(ole) {
+    var entries = ole && Array.isArray(ole.entries) ? ole.entries : [];
+    var names = entries.map(function (e) {
+      return String(e.path || e.name || "").toLowerCase();
+    });
+    return names.some(function (p) {
+      var leaf = p.split("/").pop();
+      return p.indexOf("quill") !== -1 || leaf === "contents" || p.indexOf("escher") !== -1;
+    });
+  }
+
+  function detectNonPublisherOle2Hint(ole) {
+    var names = (ole && Array.isArray(ole.entries) ? ole.entries : []).map(function (e) {
+      return String(e.path || e.name || "").toLowerCase();
+    });
+    if (names.some(function (n) { return n.indexOf("worddocument") !== -1; })) return "Microsoft Word (.doc)";
+    if (names.some(function (n) { return n === "workbook" || n === "book" || n.slice(-9) === "/workbook"; })) return "Microsoft Excel (.xls)";
+    if (names.some(function (n) { return n.indexOf("__substg1.0") !== -1; })) return "Outlook Message (.msg)";
+    if (names.some(function (n) { return n.indexOf("_stringpool") !== -1 || n.indexOf("msi") !== -1; })) return "Windows Installer (.msi)";
+    return "non-Publisher OLE2 container";
+  }
+
   function countEmbeddedImages(streamsMap) {
     var jpegCount = 0;
     var pngCount = 0;
@@ -599,7 +916,7 @@
         escherBlips++;
       }
       for (var i = 0; i < b.length - 7; i++) {
-        // JPEG SOI + APP0/APP1 marker
+        // JPEG SOI + APP0/APP1/DQT marker
         if (b[i] === 0xFF && b[i + 1] === 0xD8 && b[i + 2] === 0xFF && (b[i + 3] === 0xE0 || b[i + 3] === 0xE1 || b[i + 3] === 0xDB)) {
           jpegCount++;
           i += 16;
@@ -635,50 +952,32 @@
 
   function buildSamplePubBrochure(engine) {
     var storyText = [
-      "SPRING & SUMMER MUNICIPAL PARKS GUIDE (4-PAGE TRI-FOLD BROCHURE)",
-      "Page 1 - Cover & Civic Highlights: Regional trail maintenance schedules, community center hours, and seasonal aquatic facility openings across all six park districts.",
-      "Page 2 - Facility Rental Policies: Pavilion reservations open 90 days in advance. Submit group permit applications to parks@civic-ops.example or call (503) 555-0144.",
-      "Page 3 - Youth Athletics & Trail Map: Updated soccer complex field assignments, ADA accessible trailhead parking, and emergency call-box coordinates.",
-      "Page 4 - October 2026 Publisher EOL Archival Notice: Legacy Microsoft Publisher (.pub) templates must be converted to PDF, DOCX, and PPTX prior to Microsoft 365 Publisher retirement."
+      "SPRING & SUMMER MUNICIPAL PARKS GUIDE (TRI-FOLD BROCHURE)",
+      "Cover & Civic Highlights: Regional trail maintenance schedules, community center hours, and seasonal aquatic facility openings across all six park districts.",
+      "Facility Rental Policies: Pavilion reservations open 90 days in advance. Submit group permit applications to parks@civic-ops.example or call (503) 555-0144.",
+      "Youth Athletics & Trail Map: Updated soccer complex field assignments, ADA accessible trailhead parking, and emergency call-box coordinates.",
+      "October 2026 Publisher EOL Archival Notice: Legacy Microsoft Publisher (.pub) templates must be converted to PDF, DOCX, and PPTX prior to Microsoft 365 Publisher retirement."
     ].join("\0\0");
 
     var contentsText = [
-      "Publisher Document Layout - 4 Pages - Letter Tri-Fold",
-      "Master Page A: Two-column municipal newsletter header with seal graphic",
-      "Master Page B: Schedule table and contact footer block"
+      "Publisher Document Layout - Letter Tri-Fold",
+      "Master Layout A: Two-column municipal newsletter header with seal graphic",
+      "Master Layout B: Schedule table and contact footer block"
     ].join("\0\0");
 
-    // Synthetic EscherDelayStm containing genuine JPEG and PNG magic byte headers so binary asset scanner detects 3 embedded images
+    // Synthetic EscherDelayStm containing genuine JPEG and PNG magic byte headers so binary asset scanner detects 3 embedded media candidates
     var mediaBuf = new Uint8Array(256);
-    // Embedded JPEG #1 (cover hero photo marker)
     mediaBuf.set([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46], 16);
-    // Embedded PNG #1 (municipal seal graphic marker)
     mediaBuf.set([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52], 96);
-    // Embedded JPEG #2 (trail map graphic marker)
     mediaBuf.set([0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x12, 0x45, 0x78, 0x69, 0x66], 176);
 
     return engine.buildOle2([
       { name: "Quill", data: engine.encodeUtf16LeBytes(storyText) },
       { name: "Contents", data: engine.encodeUtf16LeBytes(contentsText) },
-      { name: "EscherStm", data: engine.encodeUtf8("ESCHER_PUB_LAYOUT_FRAMES_P1_P2_P3_P4") },
+      { name: "EscherStm", data: engine.encodeUtf8("ESCHER_PUB_LAYOUT_FRAMES") },
       { name: "EscherDelayStm", data: mediaBuf },
       { name: "CompObj", data: engine.encodeUtf8("Microsoft Publisher 16.0 Document") }
     ]);
-  }
-
-  function estimatePubPages(paragraphs, streamCount, rawByteLen) {
-    var joined = paragraphs.join("\n");
-    var pageMatches = joined.match(/\bPage\s+(\d+)\b/gi) || [];
-    var maxPageNum = 0;
-    pageMatches.forEach(function (m) {
-      var n = parseInt(m.replace(/\D/g, ""), 10) || 0;
-      if (n > maxPageNum && n <= 200) maxPageNum = n;
-    });
-    if (maxPageNum > 0) return maxPageNum;
-    var wordCount = joined.split(/\s+/).filter(Boolean).length;
-    var byWords = Math.ceil(wordCount / 220);
-    var bySize = Math.ceil(rawByteLen / 95000);
-    return Math.max(1, Math.min(200, Math.max(byWords, bySize, streamCount >= 5 ? 2 : 1)));
   }
 
   function initPubInspector() {
@@ -720,35 +1019,84 @@
       });
     });
 
+    function renderPubError(filename, title, detail) {
+      currentExtractText = "";
+      if (downloadTxtBtn) downloadTxtBtn.disabled = true;
+      if (fileStatus) fileStatus.textContent = filename + " — " + title;
+      /* Clear stale KPIs/badges so prior sample status never lingers on error */
+      if (kpiMount) {
+        kpiMount.innerHTML = [
+          '<div class="vd-w1-audit-item vd-w1-audit-item--fail" style="grid-column:1 / -1;">',
+            '<span class="vd-w1-status-pill vd-w1-status-pill--fail">INVALID .PUB</span>',
+            '<div class="vd-w1-audit-text">',
+              '<span class="vd-w1-audit-title">' + esc(title) + '</span>',
+              '<span class="vd-w1-audit-detail">' + esc(detail) + '</span>',
+            '</div>',
+          '</div>'
+        ].join("");
+      }
+      if (storyMount) {
+        storyMount.innerHTML = [
+          '<div class="vd-w1-audit-item vd-w1-audit-item--fail">',
+            '<span class="vd-w1-status-pill vd-w1-status-pill--fail">ERROR</span>',
+            '<div class="vd-w1-audit-text">',
+              '<span class="vd-w1-audit-title">' + esc(title) + '</span>',
+              '<span class="vd-w1-audit-detail">' + esc(detail) + '</span>',
+            '</div>',
+          '</div>'
+        ].join("");
+      }
+      if (streamsTbody) {
+        streamsTbody.innerHTML = '<tr class="is-row-error"><td colspan="4">' + esc(title) + ' — no valid Microsoft Publisher streams to display.</td></tr>';
+      }
+      if (timingEl) {
+        timingEl.textContent = "Rejected locally in browser RAM · 0 bytes uploaded";
+      }
+    }
+
     function inspectPubBytes(bytes, filename) {
       var t0 = performance.now();
       currentFilename = filename;
 
-      if (!engine.isOle2(bytes)) {
-        if (fileStatus) fileStatus.textContent = filename + " — Not a valid OLE2 .pub container";
-        if (storyMount) {
-          storyMount.innerHTML = '<p class="vd-w1-story-para">Selected file does not begin with the Microsoft OLE2 Compound File magic header (<code>D0 CF 11 E0 A1 B1 1A E1</code>). Please choose a valid <code>.pub</code> file or click Load Sample Legacy .pub Brochure.</p>';
-        }
+      if (!bytes || !bytes.length || !engine.isOle2(bytes)) {
+        renderPubError(
+          filename,
+          "Not a Microsoft Publisher (.pub) file",
+          "Selected file does not begin with the Microsoft OLE2 Compound File magic header (D0 CF 11 E0 A1 B1 1A E1). Choose a valid .pub file or click Load Sample Legacy .pub Brochure."
+        );
         return;
       }
 
-      var ole = engine.parseOle2(bytes);
-      var assets = countEmbeddedImages(ole.streams);
+      try {
+        /* Single OLE2 parse per upload — no duplicate parseOle2 invocation */
+        var ole = engine.parseOle2(bytes);
+        if (!hasPublisherOle2Signature(ole)) {
+          var hint = detectNonPublisherOle2Hint(ole);
+          renderPubError(
+            filename,
+            "Not a Microsoft Publisher (.pub) file",
+            "This OLE2 file appears to be a " + hint + " (missing Microsoft Publisher Quill, Contents, or Escher streams). Publisher Rescue strictly requires genuine Microsoft Publisher (.pub) containers."
+          );
+          return;
+        }
 
-      engine.parseBytes(bytes, filename, "pub").then(function (parsed) {
-        var elapsed = performance.now() - t0;
-        var paragraphs = (parsed.json && parsed.json.paragraphs) || [];
-        var wordCount = (parsed.metadata && parsed.metadata.word_count) || 0;
+        var assets = countEmbeddedImages(ole.streams);
+        var paragraphs = extractPubParagraphsFromOle(ole);
+        var joinedText = paragraphs.join("\n\n");
+        var extractedChars = joinedText.length;
+        var wordCount = joinedText ? joinedText.split(/\s+/).filter(Boolean).length : 0;
         var streamEntries = ole.entries.filter(function (e) { return e.typeLabel === "stream"; });
-        var estPages = estimatePubPages(paragraphs, streamEntries.length, bytes.length);
+        var elapsed = performance.now() - t0;
 
         currentExtractText = [
           "VergeDocs Publisher Rescue — Local Zero-Upload Extraction Preview",
           "Source File: " + filename + " (" + formatBytes(bytes.length) + ")",
-          "OLE2 CFBF Version: " + ole.majorVersion + "." + ole.minorVersion + " | Streams: " + streamEntries.length + " | Estimated Pages: " + estPages,
+          "OLE2 CFBF Version: " + ole.majorVersion + "." + ole.minorVersion + " | OLE2 Streams: " + streamEntries.length + " | Extracted Text Chars: " + extractedChars,
           "----------------------------------------------------------------",
           ""
         ].concat(paragraphs).join("\n\n");
+
+        if (downloadTxtBtn) downloadTxtBtn.disabled = false;
 
         if (fileStatus) {
           fileStatus.textContent = filename + " · " + formatBytes(bytes.length) + " · OLE2 CFBF v" + ole.majorVersion + "." + ole.minorVersion;
@@ -763,29 +1111,29 @@
             '<div class="vd-w1-kpi">',
               '<span class="vd-w1-kpi-label">OLE2 Streams</span>',
               '<span class="vd-w1-kpi-val">' + esc(streamEntries.length) + ' Streams</span>',
-              '<span class="vd-w1-kpi-sub">CFBF v' + esc(ole.majorVersion + "." + ole.minorVersion) + ' verified</span>',
+              '<span class="vd-w1-kpi-sub">CFBF v' + esc(ole.majorVersion + "." + ole.minorVersion) + ' · Publisher signature verified</span>',
             '</div>',
             '<div class="vd-w1-kpi">',
-              '<span class="vd-w1-kpi-label">Estimated Pages</span>',
-              '<span class="vd-w1-kpi-val">' + esc(estPages) + (estPages === 1 ? " Page" : " Pages") + '</span>',
-              '<span class="vd-w1-kpi-sub">' + esc(paragraphs.length) + ' story blocks · ' + esc(wordCount) + ' words</span>',
+              '<span class="vd-w1-kpi-label">Extracted Text Chars</span>',
+              '<span class="vd-w1-kpi-val">' + esc(extractedChars.toLocaleString("en-US")) + ' chars</span>',
+              '<span class="vd-w1-kpi-sub">' + esc(paragraphs.length) + ' text runs · ' + esc(wordCount) + ' words</span>',
             '</div>',
             '<div class="vd-w1-kpi">',
-              '<span class="vd-w1-kpi-label">Images &amp; Assets</span>',
-              '<span class="vd-w1-kpi-val">' + esc(assets.total > 0 ? assets.total + " Embedded" : assets.escherStreams + " Layout") + '</span>',
+              '<span class="vd-w1-kpi-label">Embedded Media Candidates</span>',
+              '<span class="vd-w1-kpi-val">' + esc(assets.total > 0 ? assets.total + " Candidates" : assets.escherStreams + " Layout") + '</span>',
               '<span class="vd-w1-kpi-sub">' + esc(assetSub) + '</span>',
             '</div>',
             '<div class="vd-w1-kpi">',
-              '<span class="vd-w1-kpi-label">Oct 2026 EOL Status</span>',
-              '<span class="vd-w1-kpi-val" style="color:var(--vd-steel);">Migration Ready</span>',
-              '<span class="vd-w1-kpi-sub">PDF · DOCX · PPTX supported</span>',
+              '<span class="vd-w1-kpi-label">Container Status</span>',
+              '<span class="vd-w1-kpi-val" style="color:var(--vd-steel);">Valid .pub OLE2</span>',
+              '<span class="vd-w1-kpi-sub">PDF · DOCX · PPTX desktop export</span>',
             '</div>'
           ].join("");
         }
 
         if (storyMount) {
           if (!paragraphs.length) {
-            storyMount.innerHTML = '<p class="vd-w1-story-para">OLE2 container parsed successfully, but no uncompressed UTF-16LE/ASCII story text runs were found in this file. The full desktop app extracts compressed Quill frames and renders fixed-layout PDFs.</p>';
+            storyMount.innerHTML = '<p class="vd-w1-story-para">Valid Microsoft Publisher OLE2 container detected, but no uncompressed UTF-16LE/ASCII story text runs were found in this file. The full desktop app extracts compressed Quill frames and renders archival PDFs.</p>';
           } else {
             storyMount.innerHTML = paragraphs.slice(0, 12).map(function (p) {
               return '<p class="vd-w1-story-para">' + esc(p) + '</p>';
@@ -810,7 +1158,13 @@
           var ms = elapsed < 1 ? elapsed.toFixed(2) : elapsed.toFixed(1);
           timingEl.textContent = "Inspected locally in " + ms + " ms · 0 bytes uploaded · Oct 2026 Publisher EOL safe";
         }
-      });
+      } catch (err) {
+        renderPubError(
+          filename,
+          "Corrupt or unreadable OLE2 .pub container",
+          "Local parser could not read this OLE2 compound binary structure (" + (err && err.message ? err.message : "malformed sector table") + ")."
+        );
+      }
     }
 
     function loadSample() {
@@ -823,6 +1177,9 @@
       var rd = new FileReader();
       rd.onload = function () {
         inspectPubBytes(new Uint8Array(rd.result || new ArrayBuffer(0)), file.name);
+      };
+      rd.onerror = function () {
+        renderPubError(file.name, "Unable to read local file", "Browser FileReader encountered an I/O error reading the selected file.");
       };
       rd.readAsArrayBuffer(file);
     }
@@ -938,125 +1295,136 @@
     }
   };
 
+  function psSingleQuote(str) {
+    /* Safe single-quoted PowerShell literal: strip CR/LF/NUL and double single quotes */
+    var clean = String(str == null ? "" : str).replace(/[\r\n\0]+/g, "").trim();
+    return "'" + clean.replace(/'/g, "''") + "'";
+  }
+
+  function sanitizeSingleLine(str, fallback) {
+    var clean = String(str == null ? "" : str).replace(/[\r\n\0]+/g, "").trim();
+    return clean || fallback;
+  }
+
   function getRecommendedTier(fleetSize, authMode) {
-    if (fleetSize === "25+") {
+    if (fleetSize === "msp" || authMode === "msp_multi") {
       return {
         name: "MSP Unlimited",
         price: "$625 one-time",
         cardId: "tier-msp-unlimited",
-        detail: "Unlimited client tenants & devices, priority setup support, W-9 / PO invoice ready."
+        detail: "Unlimited client sites & MFPs across your MSP portfolio, W-9 / PO invoice ready."
       };
     }
-    if (fleetSize === "6-25" || authMode === "msp_multi") {
+    if (fleetSize === "16+") {
       return {
-        name: authMode === "msp_multi" ? "MSP 5-Site" : "MSP 5-Site / Multi-Device",
-        price: authMode === "msp_multi" ? "$290 one-time" : "$149–$290 one-time",
-        cardId: authMode === "msp_multi" ? "tier-msp-5site" : "tier-multi-device",
-        detail: authMode === "msp_multi"
-          ? "Deploy across up to 5 distinct client M365 tenants with silent MSI / scripted config."
-          : "Covers unlimited MFPs across one org ($149) or up to 5 branch sites / tenants ($290)."
+        name: "Multi-Site",
+        price: "$290 one-time",
+        cardId: "tier-msp-5site",
+        detail: "Up to 250 / Unlimited-class site MFPs across branch offices with scripted deployment."
+      };
+    }
+    if (fleetSize === "4-15") {
+      return {
+        name: "Office",
+        price: "$149 one-time",
+        cardId: "tier-multi-device",
+        detail: "Up to 15 MFPs across one office organization with IP allowlist & auto token refresh."
       };
     }
     return {
       name: "Single Site",
       price: "$99 one-time",
       cardId: "tier-single-site",
-      detail: "1 office site (up to 3 MFPs; upgrade to Multi-Device $149 for 4–5 MFPs). Windows Service & Docker."
+      detail: "1 office site (up to 3 MFPs). Windows Service & Docker."
     };
   }
 
   function buildExchangePowerShell(brandKey, fleetSize, authMode, cfg) {
     var brand = BRAND_PROFILES[brandKey] || BRAND_PROFILES.ricoh;
-    var sender = cfg.sender || "scans@contoso-ops.example";
-    var domain = sender.indexOf("@") !== -1 ? sender.split("@")[1] : "contoso-ops.example";
-    var appId = cfg.appId || "00000000-0000-0000-0000-000000000000";
+    var sender = sanitizeSingleLine(cfg.sender, "scans@contoso-ops.example");
+    var domain = sender.indexOf("@") !== -1 ? sanitizeSingleLine(sender.split("@").slice(1).join("@"), "contoso-ops.example") : "contoso-ops.example";
+    var appId = sanitizeSingleLine(cfg.appId, "00000000-0000-0000-0000-000000000000");
     var objId = "11111111-1111-1111-1111-111111111111";
 
-    if (authMode === "delegated_shared") {
-      return [
-        "# VergeDocs Scan Relay — Delegated Shared Mailbox OAuth 2.0 Setup",
-        "# Fleet Profile: " + brand.name + " (" + fleetSize + " MFPs) | Zero Basic Auth",
-        "Install-Module ExchangeOnlineManagement -Scope CurrentUser -Force",
-        "Connect-ExchangeOnline -UserPrincipalName admin@" + domain,
-        "",
-        "# 1. Create dedicated unlicensed Shared Mailbox for copier scans",
-        "New-Mailbox -Shared -Name \"VergeDocs Scan Sender\" -PrimarySmtpAddress \"" + sender + "\"",
-        "",
-        "# 2. Confirm legacy SMTP Basic Auth remains disabled tenant-wide (secure default)",
-        "Set-TransportConfig -SmtpClientAuthenticationDisabled $true",
-        "",
-        "# 3. Grant Send-As to the relay service account (used with OAuth 2.0 refresh token)",
-        "Add-RecipientPermission -Identity \"" + sender + "\" -Trustee \"relay-svc@" + domain + "\" -AccessRights SendAs -Confirm:$false",
-        "",
-        "# Next: Authorize VergeDocs Scan Relay locally via OAuth 2.0 Device Code flow (Mail.Send delegated)."
-      ].join("\n");
-    }
-
     var scopeNote = authMode === "msp_multi"
-      ? "# Run per client M365 tenant (multi-tenant MSP Entra App Registration)"
-      : "# Scope Mail.Send strictly to the dedicated scan mailbox group (least-privilege RBAC)";
+      ? "# Run per client M365 tenant (multi-tenant MSP Entra App Registration + Graph Client Credentials)"
+      : "# Scope Graph Mail.Send strictly to the dedicated scan mailbox group (least-privilege Exchange RBAC)";
 
     return [
-      "# VergeDocs Scan Relay — Exchange Online RBAC for Applications (Mail.Send)",
+      "# VergeDocs Scan Relay — Exchange Online RBAC for Applications (Graph Client Credentials + Mail.Send)",
       "# Replaces deprecated New-ApplicationAccessPolicy & resolves SMTP 535 5.7.139",
       "# Target Fleet: " + brand.name + " (" + fleetSize + " MFPs)",
       scopeNote,
       "",
-      "Connect-ExchangeOnline -UserPrincipalName admin@" + domain,
+      "$AdminUpn      = " + psSingleQuote("admin@" + domain),
+      "$SenderMailbox = " + psSingleQuote(sender),
+      "$GroupAddress  = " + psSingleQuote("scan-senders@" + domain),
+      "$AppId         = " + psSingleQuote(appId),
+      "$ObjectId      = " + psSingleQuote(objId) + "  # Enterprise Application Object ID",
+      "",
+      "Connect-ExchangeOnline -UserPrincipalName $AdminUpn",
       "",
       "# 1. Create a mail-enabled security group holding ONLY approved scan sender mailbox(es)",
-      "New-DistributionGroup -Name \"VergeDocs-Scan-Senders\" -Type \"Security\" -PrimarySmtpAddress \"scan-senders@" + domain + "\"",
-      "Add-DistributionGroupMember -Identity \"VergeDocs-Scan-Senders\" -Member \"" + sender + "\"",
+      "New-DistributionGroup -Name 'VergeDocs-Scan-Senders' -Type 'Security' -PrimarySmtpAddress $GroupAddress",
+      "Add-DistributionGroupMember -Identity 'VergeDocs-Scan-Senders' -Member $SenderMailbox",
       "",
       "# 2. Register your Entra ID Enterprise App Service Principal in Exchange Online",
-      "$AppId = \"" + appId + "\"",
-      "$ObjectId = \"" + objId + "\"  # Enterprise Application Object ID",
-      "New-ServicePrincipal -AppId $AppId -ObjectId $ObjectId -DisplayName \"VergeDocs Scan Relay\"",
+      "New-ServicePrincipal -AppId $AppId -ObjectId $ObjectId -DisplayName 'VergeDocs Scan Relay'",
       "",
       "# 3. Restrict Mail.Send strictly to VergeDocs-Scan-Senders via RBAC Management Scope",
-      "$Group = Get-DistributionGroup -Identity \"VergeDocs-Scan-Senders\"",
-      "New-ManagementScope -Name \"Scope-VergeDocs-Scanners\" -RecipientRestrictionFilter \"MemberOfGroup -eq '$($Group.DistinguishedName)'\"",
-      "New-ManagementRoleAssignment -Name \"VergeDocs-MailSend-Scoped\" -Role \"Application Mail.Send\" -App $AppId -CustomResourceScope \"Scope-VergeDocs-Scanners\"",
+      "$Group = Get-DistributionGroup -Identity 'VergeDocs-Scan-Senders'",
+      "$Filter = \"MemberOfGroup -eq '$($Group.DistinguishedName)'\"",
+      "New-ManagementScope -Name 'Scope-VergeDocs-Scanners' -RecipientRestrictionFilter $Filter",
+      "New-ManagementRoleAssignment -Name 'VergeDocs-MailSend-Scoped' -Role 'Application Mail.Send' -App $AppId -CustomResourceScope 'Scope-VergeDocs-Scanners'",
       "",
-      "# 4. Verify least-privilege authorization (should return Allowed = True ONLY for " + sender + ")",
-      "Test-ServicePrincipalAuthorization -Identity $AppId -Resource \"" + sender + "\" | Format-Table RoleName, Allowed, ScopeName"
+      "# 4. Verify least-privilege authorization (should return Allowed = True ONLY for $SenderMailbox)",
+      "Test-ServicePrincipalAuthorization -Identity $AppId -Resource $SenderMailbox | Format-Table RoleName, Allowed, ScopeName"
     ].join("\n");
   }
 
   function buildRelayLanConfig(brandKey, fleetSize, authMode, cfg) {
     var brand = BRAND_PROFILES[brandKey] || BRAND_PROFILES.ricoh;
-    var bindIp = cfg.bindIp || "127.0.0.1";
-    var sender = cfg.sender || "scans@contoso-ops.example";
-    var appId = cfg.appId || "00000000-0000-0000-0000-000000000000";
-    var subnetComment = fleetSize === "25+"
-      ? '["127.0.0.1", "192.168.10.0/24", "10.20.30.0/24"]  # Multi-VLAN printer subnets'
-      : (fleetSize === "6-25"
-        ? '["127.0.0.1", "192.168.10.50/28"]  # Office copier static IP range'
-        : '["127.0.0.1", "192.168.10.51", "192.168.10.52"]  # Exact copier static IPs');
+    var bindIp = sanitizeSingleLine(cfg.bindIp, "127.0.0.1");
+    var sender = sanitizeSingleLine(cfg.sender, "scans@contoso-ops.example");
+    var appId = sanitizeSingleLine(cfg.appId, "00000000-0000-0000-0000-000000000000");
 
-    return [
-      "# VergeDocs Scan Relay — Local On-Prem Configuration (relay-config.toml)",
-      "# Copier Brand: " + brand.name,
-      "# Copier UI:    " + brand.uiPath,
-      "",
-      "[smtp_listener]",
-      "bind_address = \"" + bindIp + ":" + brand.port + "\"   # Loopback or LAN-only NIC (never public WAN)",
-      "require_tls_inbound = false             # " + brand.tlsMode,
-      "ip_allowlist = " + subnetComment,
-      "max_message_mb = 35                     # Supports large multi-page PDF scans",
-      "",
-      "[microsoft_graph]",
-      "auth_mode = \"" + authMode + "\"",
-      "client_id = \"" + appId + "\"",
-      "default_sender = \"" + sender + "\"",
-      "outbound_tls_min = \"1.3\"                # Direct HTTPS to graph.microsoft.com/v1.0/users/{sender}/sendMail",
-      "retain_attachments = false              # Zero disk persistence after 202 Accepted handoff",
-      "",
-      "# Copier Web UI Settings (" + brand.name + "):",
-      "#   SMTP Server: " + (bindIp === "127.0.0.1" ? "<LAN IP of this Scan Relay host>" : bindIp),
-      "#   SMTP Port:   " + brand.port,
-      "#   Auth:        " + brand.authSetting
-    ].join("\n");
+    var allowedIps;
+    if (fleetSize === "msp" || authMode === "msp_multi") {
+      allowedIps = ["127.0.0.1", "192.168.10.0/24", "10.20.30.0/24"];
+    } else if (fleetSize === "16+") {
+      allowedIps = ["127.0.0.1", "192.168.10.0/24"];
+    } else if (fleetSize === "4-15") {
+      allowedIps = ["127.0.0.1", "192.168.10.48/28"];
+    } else {
+      allowedIps = ["127.0.0.1", "192.168.10.51", "192.168.10.52", "192.168.10.53"];
+    }
+
+    var relayConfig = {
+      smtp: {
+        host: bindIp,
+        port: brand.port,
+        hostname: "vergedocs-scan-relay.local",
+        allowed_ips: allowedIps,
+        max_message_bytes: 36700160
+      },
+      graph: {
+        tenant_id: "<YOUR-ENTRA-TENANT-ID>",
+        client_id: appId,
+        client_secret: "<SET-VIA-VERGEDOCS_CLIENT_SECRET-ENV-VAR>",
+        sender_mailbox: sender,
+        default_sender: sender,
+        force_default_sender: true,
+        save_to_sent_items: false
+      },
+      admin: {
+        enabled: true,
+        host: "127.0.0.1",
+        port: 8090
+      },
+      license_key: ""
+    };
+
+    return JSON.stringify(relayConfig, null, 2);
   }
 
   function initScanRelayGenerator() {
@@ -1085,7 +1453,7 @@
 
     var state = {
       brand: (brandSel && brandSel.value) || "ricoh",
-      fleet: "1-5",
+      fleet: "1-3",
       auth: (authSel && authSel.value) || "app_rbac",
       tab: "powershell"
     };
@@ -1114,7 +1482,7 @@
 
       if (state.tab === "config") {
         activeCodeText = buildRelayLanConfig(state.brand, state.fleet, state.auth, cfg);
-        if (codeTitle) codeTitle.textContent = "LAN Relay & Copier Config (relay-config.toml)";
+        if (codeTitle) codeTitle.textContent = "LAN Relay Configuration (relay.json)";
       } else {
         activeCodeText = buildExchangePowerShell(state.brand, state.fleet, state.auth, cfg);
         if (codeTitle) codeTitle.textContent = "Exchange Online RBAC Application Access Policy (PowerShell)";
@@ -1139,7 +1507,7 @@
 
     fleetBtns.forEach(function (btn) {
       btn.addEventListener("click", function () {
-        state.fleet = btn.getAttribute("data-w1-fleet") || "1-5";
+        state.fleet = btn.getAttribute("data-w1-fleet") || "1-3";
         fleetBtns.forEach(function (x) {
           var on = x === btn;
           x.classList.toggle("is-active", on);

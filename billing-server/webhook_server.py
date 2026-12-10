@@ -22,8 +22,10 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import signal
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -40,8 +42,11 @@ from catalog import (
     resolve_sku_from_gumroad,
 )
 from license_issuer import (
+    IssuedLicense,
+    LicenseIssuanceError,
     LicenseIssuer,
     load_private_key_from_env,
+    verify_token,
 )
 from mailer import LicenseMailer, MailDeliveryError, MailerConfig
 from store import FulfillmentRecord, FulfillmentStore
@@ -49,6 +54,8 @@ from store import FulfillmentRecord, FulfillmentStore
 SERVER_VERSION = "1.0.0"
 DEFAULT_STRIPE_TOLERANCE_SECONDS = 300  # 5 minutes
 MAX_REQUEST_BODY_BYTES = 1 * 1024 * 1024  # 1 MiB
+_QUERY_SCRUB_RE = re.compile(r"(/[^\s?\"']*)\?[^\s\"']*")
+_SECRET_PARAM_SCRUB_RE = re.compile(r"((?:token|secret|key)=)[^\s&\"']+", re.IGNORECASE)
 
 
 class WebhookAuthError(Exception):
@@ -161,6 +168,93 @@ def verify_stripe_signature(
 
 
 # ---------------------------------------------------------------------------
+# Gumroad HMAC-SHA256 Signature Verification
+# ---------------------------------------------------------------------------
+
+
+def build_gumroad_signature_header(
+    payload: bytes,
+    webhook_secret: str,
+    *,
+    timestamp: int | None = None,
+) -> str:
+    """Build an HMAC-SHA256 ``X-Gumroad-Signature`` header.
+
+    If ``timestamp`` is provided, emits ``t=<ts>,v1=<hex>`` over ``<ts>.<payload>``.
+    Otherwise emits a raw hex HMAC-SHA256 digest over ``payload``.
+    """
+    if timestamp is not None:
+        ts = int(timestamp)
+        signed_payload = f"{ts}.".encode("ascii") + payload
+        sig = hmac.new(
+            webhook_secret.encode("utf-8"), signed_payload, hashlib.sha256
+        ).hexdigest()
+        return f"t={ts},v1={sig}"
+    return hmac.new(webhook_secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+
+
+def verify_gumroad_signature(
+    payload: bytes,
+    sig_header: str,
+    webhook_secret: str,
+    *,
+    tolerance_seconds: int = DEFAULT_STRIPE_TOLERANCE_SECONDS,
+    now: int | None = None,
+) -> bool:
+    """Verify ``X-Gumroad-Signature`` supporting both ``t=...,v1=...`` and hex digests."""
+    if not webhook_secret or not sig_header or not sig_header.strip():
+        return False
+
+    header = sig_header.strip()
+    if "t=" in header and "v1=" in header:
+        timestamp_str: str | None = None
+        v1_signatures: list[str] = []
+        for part in header.split(","):
+            piece = part.strip()
+            if "=" not in piece:
+                continue
+            key, val = piece.split("=", 1)
+            key = key.strip()
+            val = val.strip()
+            if key == "t":
+                timestamp_str = val
+            elif key == "v1" and val:
+                v1_signatures.append(val)
+        if timestamp_str is None or not v1_signatures:
+            return False
+        try:
+            ts = int(timestamp_str)
+        except ValueError:
+            return False
+        current_ts = int(time.time()) if now is None else int(now)
+        if abs(current_ts - ts) > tolerance_seconds:
+            return False
+        signed_payload = f"{ts}.".encode("ascii") + payload
+        expected = hmac.new(
+            webhook_secret.encode("utf-8"), signed_payload, hashlib.sha256
+        ).hexdigest()
+        return any(hmac.compare_digest(expected, cand.lower()) for cand in v1_signatures)
+
+    # Support raw hex digest (optionally prefixed with "sha256=")
+    candidate = header
+    if candidate.lower().startswith("sha256="):
+        candidate = candidate.split("=", 1)[1].strip()
+    if not candidate:
+        return False
+    expected_raw = hmac.new(
+        webhook_secret.encode("utf-8"), payload, hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(expected_raw, candidate.lower())
+
+
+def sanitize_log_text(message: str) -> str:
+    """Redact query strings and secret tokens from HTTP log lines."""
+    redacted = _QUERY_SCRUB_RE.sub(r"\1?[REDACTED]", message)
+    redacted = _SECRET_PARAM_SCRUB_RE.sub(r"\1[REDACTED]", redacted)
+    return redacted
+
+
+# ---------------------------------------------------------------------------
 # Billing Application Service (Testable Without Sockets)
 # ---------------------------------------------------------------------------
 
@@ -173,6 +267,7 @@ class BillingConfig:
     stripe_tolerance_seconds: int = DEFAULT_STRIPE_TOLERANCE_SECONDS
     gumroad_seller_id: str = ""
     gumroad_webhook_secret: str = ""
+    admin_token: str = ""
     include_token_in_response: bool = False
     legal_entity: str = BRAND_NAME
 
@@ -193,8 +288,11 @@ class BillingService:
         self.mailer = mailer
         self.config = config
 
-    def health(self) -> dict[str, Any]:
+    def health(self, *, authenticated: bool = False) -> dict[str, Any]:
+        if not authenticated:
+            return {"status": "ok"}
         return {
+            "status": "ok",
             "ok": True,
             "service": "vergedocs-billing",
             "version": SERVER_VERSION,
@@ -251,7 +349,8 @@ class BillingService:
 
         event_id = str(event.get("id", "")).strip()
         event_type = str(event.get("type", "")).strip()
-        data_obj = (event.get("data") or {}).get("object")
+        raw_data = event.get("data")
+        data_obj = raw_data.get("object") if isinstance(raw_data, dict) else None
         if not event_id or not isinstance(data_obj, dict):
             return int(HTTPStatus.BAD_REQUEST), {
                 "ok": False,
@@ -292,6 +391,21 @@ class BillingService:
                 }
             extracted = self._extract_stripe_checkout_order(data_obj)
         else:
+            billing_reason = str(data_obj.get("billing_reason") or "").strip().lower()
+            if billing_reason in ("manual", "subscription_create"):
+                self.store.log_audit(
+                    provider="stripe",
+                    event_id=event_id,
+                    event_type=event_type,
+                    status="ignored",
+                    detail=f"Invoice billing_reason={billing_reason} handled by checkout.session.completed",
+                )
+                return int(HTTPStatus.OK), {
+                    "ok": True,
+                    "ignored": True,
+                    "reason": f"billing_reason={billing_reason}",
+                    "event_id": event_id,
+                }
             extracted = self._extract_stripe_invoice_order(data_obj)
 
         if extracted is None:
@@ -387,8 +501,9 @@ class BillingService:
             or str(cust.get("name") or "").strip()
             or buyer_email
         )
-        sale_id = str(obj.get("id") or obj.get("payment_intent") or "").strip()
-        amount_cents = int(obj.get("amount_total") or spec.unit_amount_cents)
+        sale_id = str(obj.get("payment_intent") or obj.get("id") or "").strip()
+        raw_amount = obj.get("amount_total")
+        amount_cents = int(raw_amount) if raw_amount is not None else spec.unit_amount_cents
         currency = str(obj.get("currency") or "usd").strip().lower()
         return spec, buyer_email, buyer_org, sale_id, amount_cents, currency
 
@@ -440,8 +555,11 @@ class BillingService:
             or str(obj.get("customer_name") or "").strip()
             or buyer_email
         )
-        sale_id = str(obj.get("id") or obj.get("charge") or "").strip()
-        amount_cents = int(obj.get("amount_paid") or obj.get("total") or spec.unit_amount_cents)
+        sale_id = str(obj.get("payment_intent") or obj.get("id") or obj.get("charge") or "").strip()
+        raw_amount = obj.get("amount_paid")
+        if raw_amount is None:
+            raw_amount = obj.get("total")
+        amount_cents = int(raw_amount) if raw_amount is not None else spec.unit_amount_cents
         currency = str(obj.get("currency") or "usd").strip().lower()
         return spec, buyer_email, buyer_org, sale_id, amount_cents, currency
 
@@ -454,6 +572,7 @@ class BillingService:
         content_type: str = "",
         headers: dict[str, str] | None = None,
         query_params: dict[str, list[str]] | None = None,
+        now: int | None = None,
     ) -> tuple[int, dict[str, Any]]:
         """Authenticate and process a Gumroad Ping webhook (form-urlencoded or JSON)."""
         params = self._parse_gumroad_body(raw_body, content_type=content_type)
@@ -465,19 +584,23 @@ class BillingService:
             }
 
         if not self._verify_gumroad_auth(
-            params, headers=headers or {}, query_params=query_params or {}
+            raw_body,
+            params,
+            headers=headers or {},
+            query_params=query_params or {},
+            now=now,
         ):
             self.store.log_audit(
                 provider="gumroad",
                 event_id=str(params.get("sale_id", "")),
                 event_type="gumroad.ping",
                 status="rejected",
-                detail="Invalid Gumroad seller_id or webhook secret.",
+                detail="Invalid Gumroad seller_id, HMAC signature, or webhook secret.",
             )
             return int(HTTPStatus.FORBIDDEN), {
                 "ok": False,
                 "error": "gumroad_auth_failed",
-                "message": "Invalid Gumroad seller_id or webhook secret.",
+                "message": "Invalid Gumroad seller_id, HMAC signature, or webhook secret.",
             }
 
         refunded = str(params.get("refunded", "")).strip().lower() in ("true", "1", "yes")
@@ -505,6 +628,7 @@ class BillingService:
         try:
             spec = resolve_sku_from_gumroad(
                 product_permalink=str(params.get("product_permalink", "")),
+                permalink=str(params.get("permalink", "")),
                 sku=str(params.get("sku", "") or params.get("short_product_id", "")),
                 product_name=str(params.get("product_name", "")),
             )
@@ -522,15 +646,24 @@ class BillingService:
                 "message": str(exc),
             }
 
+        custom_org = str(params.get("custom_fields[Organization]", "")).strip()
+        if not custom_org and isinstance(params.get("custom_fields"), dict):
+            cf = params["custom_fields"]
+            for field_key in ("Organization", "organization", "Company", "company"):
+                val = cf.get(field_key)
+                if val is not None and str(val).strip():
+                    custom_org = str(val).strip()
+                    break
+
         buyer_org = (
-            str(params.get("custom_fields[Organization]", "")).strip()
+            custom_org
             or str(params.get("full_name", "")).strip()
             or str(params.get("purchaser_name", "")).strip()
             or buyer_email
         )
-        price_raw = params.get("price", spec.unit_amount_cents)
+        price_raw = params.get("price")
         try:
-            amount_cents = int(price_raw)
+            amount_cents = int(price_raw) if price_raw is not None and str(price_raw).strip() != "" else spec.unit_amount_cents
         except (TypeError, ValueError):
             amount_cents = spec.unit_amount_cents
         currency = str(params.get("currency", "usd")).strip().lower() or "usd"
@@ -568,15 +701,17 @@ class BillingService:
 
     def _verify_gumroad_auth(
         self,
+        raw_body: bytes,
         params: dict[str, Any],
         *,
         headers: dict[str, str],
         query_params: dict[str, list[str]],
+        now: int | None = None,
     ) -> bool:
         expected_seller = self.config.gumroad_seller_id.strip()
         expected_secret = self.config.gumroad_webhook_secret.strip()
-        # Fail closed if neither credential is configured
-        if not expected_seller and not expected_secret:
+        # Require a cryptographic/shared webhook secret — never accept bare seller_id alone
+        if not expected_secret:
             return False
 
         if expected_seller:
@@ -584,20 +719,96 @@ class BillingService:
             if not actual_seller or not hmac.compare_digest(actual_seller, expected_seller):
                 return False
 
-        if expected_secret:
-            norm_headers = {k.lower(): v for k, v in headers.items()}
-            supplied_secret = (
-                norm_headers.get("x-gumroad-secret", "").strip()
-                or (query_params.get("token") or [""])[0].strip()
-                or (query_params.get("secret") or [""])[0].strip()
-                or str(params.get("secret", "")).strip()
+        norm_headers = {k.lower(): v for k, v in headers.items()}
+        sig_header = norm_headers.get("x-gumroad-signature", "").strip()
+        if sig_header:
+            return verify_gumroad_signature(
+                raw_body,
+                sig_header,
+                expected_secret,
+                tolerance_seconds=self.config.stripe_tolerance_seconds,
+                now=now,
             )
-            if not supplied_secret or not hmac.compare_digest(supplied_secret, expected_secret):
-                return False
+
+        supplied_secret = (
+            norm_headers.get("x-gumroad-secret", "").strip()
+            or (query_params.get("token") or [""])[0].strip()
+            or (query_params.get("secret") or [""])[0].strip()
+            or str(params.get("secret", "")).strip()
+        )
+        if not supplied_secret or not hmac.compare_digest(supplied_secret, expected_secret):
+            return False
 
         return True
 
     # --- Shared Idempotent Issuance & Email Delivery ---
+
+    def _issued_from_record(self, spec: SkuSpec, record: FulfillmentRecord) -> IssuedLicense:
+        """Reconstruct an IssuedLicense view from a persisted FulfillmentRecord for email retry."""
+        payload: dict[str, Any] = {}
+        try:
+            _, payload = verify_token(record.license_token, self.issuer.public_key_pem)
+        except LicenseIssuanceError:
+            payload = {}
+        return IssuedLicense(
+            token=record.license_token,
+            license_id=record.license_id,
+            sku=spec.sku,
+            product_line=spec.product_line,
+            token_prefix=spec.token_prefix,
+            tier=spec.tier,
+            holder=record.buyer_org or record.buyer_email,
+            email=record.buyer_email,
+            issued_at=str(payload.get("issued_at") or record.created_at),
+            expires_at=payload.get("expires_at"),
+            payload=payload,
+            public_key_b64url=self.issuer.public_key_b64url,
+        )
+
+    def _retry_unsent_email(
+        self,
+        *,
+        provider: str,
+        event_id: str,
+        event_type: str,
+        spec: SkuSpec,
+        record: FulfillmentRecord,
+    ) -> tuple[int, dict[str, Any]]:
+        """Re-attempt email delivery for a persisted order whose email_sent flag is still 0."""
+        stored_issued = self._issued_from_record(spec, record)
+        try:
+            delivery = self.mailer.send_license(spec, stored_issued, to_email=record.buyer_email)
+            if delivery.ok:
+                record = self.store.mark_email_sent(
+                    record.id,
+                    email_provider=delivery.provider,
+                    email_message_id=delivery.message_id,
+                )
+        except MailDeliveryError as exc:
+            self.store.log_audit(
+                provider=provider,
+                event_id=event_id,
+                event_type=event_type,
+                status="email_retry_failed",
+                detail=str(exc),
+            )
+            return int(HTTPStatus.INTERNAL_SERVER_ERROR), {
+                "ok": False,
+                "error": "email_delivery_failed",
+                "license_id": record.license_id,
+                "message": "Existing license found, but email retry failed.",
+            }
+
+        self.store.log_audit(
+            provider=provider,
+            event_id=event_id,
+            event_type=event_type,
+            status="email_retry_succeeded",
+            detail=f"Delivered previously unsent license {record.license_id}",
+        )
+        resp = self._fulfillment_response(record, already_fulfilled=True)
+        resp["email_retried"] = True
+        return int(HTTPStatus.OK), resp
 
     def _fulfill_order(
         self,
@@ -615,6 +826,14 @@ class BillingService:
         # Fast-path idempotency check before signing a new key
         existing = self.store.find_existing(provider, event_id, sale_id)
         if existing is not None:
+            if not existing.email_sent:
+                return self._retry_unsent_email(
+                    provider=provider,
+                    event_id=event_id,
+                    event_type=event_type,
+                    spec=spec,
+                    record=existing,
+                )
             self.store.log_audit(
                 provider=provider,
                 event_id=event_id,
@@ -649,6 +868,14 @@ class BillingService:
         )
 
         if not created:
+            if not record.email_sent:
+                return self._retry_unsent_email(
+                    provider=provider,
+                    event_id=event_id,
+                    event_type=event_type,
+                    spec=spec,
+                    record=record,
+                )
             self.store.log_audit(
                 provider=provider,
                 event_id=event_id,
@@ -739,8 +966,19 @@ class BillingRequestHandler(BaseHTTPRequestHandler):
     server: BillingHTTPServer  # type: ignore[assignment]
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-        # Structured minimal stderr log without leaking tokens or buyer PII
-        sys.stderr.write(f"[vergedocs-billing] {self.address_string()} - {format % args}\n")
+        # Structured minimal stderr log — scrub query parameters & tokens so secrets never leak
+        rendered = sanitize_log_text(format % args)
+        sys.stderr.write(f"[vergedocs-billing] {self.address_string()} - {rendered}\n")
+
+    def _is_admin_authorized(self) -> bool:
+        expected = self.server.service.config.admin_token.strip()
+        if not expected:
+            return False
+        auth = (self.headers.get("Authorization") or "").strip()
+        if not auth.lower().startswith("bearer "):
+            return False
+        supplied = auth[7:].strip()
+        return bool(supplied) and hmac.compare_digest(supplied, expected)
 
     def _send_json(self, status: int, body: dict[str, Any]) -> None:
         encoded = json.dumps(body, separators=(",", ":")).encode("utf-8")
@@ -773,7 +1011,10 @@ class BillingRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         if parsed.path in ("/health", "/healthz"):
-            self._send_json(int(HTTPStatus.OK), self.server.service.health())
+            self._send_json(
+                int(HTTPStatus.OK),
+                self.server.service.health(authenticated=self._is_admin_authorized()),
+            )
             return
         self._send_json(
             int(HTTPStatus.NOT_FOUND),
@@ -826,6 +1067,7 @@ def build_service_from_env() -> BillingService:
         ),
         gumroad_seller_id=os.environ.get("GUMROAD_SELLER_ID", "").strip(),
         gumroad_webhook_secret=os.environ.get("GUMROAD_WEBHOOK_SECRET", "").strip(),
+        admin_token=os.environ.get("VERGEDOCS_ADMIN_TOKEN", "").strip(),
         include_token_in_response=os.environ.get(
             "VERGEDOCS_DEBUG_RETURN_TOKEN", ""
         ).strip().lower()
@@ -833,6 +1075,15 @@ def build_service_from_env() -> BillingService:
         legal_entity=get_legal_entity(),
     )
     return BillingService(issuer=issuer, store=store, mailer=mailer, config=config)
+
+
+def make_shutdown_handler(httpd: ThreadingHTTPServer):
+    """Return a signal handler that stops serve_forever() off the main thread (no deadlock)."""
+
+    def _shutdown(_signum: int, _frame: Any) -> None:
+        threading.Thread(target=httpd.shutdown, daemon=True).start()
+
+    return _shutdown
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -856,9 +1107,7 @@ def main(argv: list[str] | None = None) -> int:
     service = build_service_from_env()
     httpd = BillingHTTPServer((args.host, args.port), service)
 
-    def _shutdown(_signum: int, _frame: Any) -> None:
-        httpd.shutdown()
-
+    _shutdown = make_shutdown_handler(httpd)
     signal.signal(signal.SIGTERM, _shutdown)
     signal.signal(signal.SIGINT, _shutdown)
 

@@ -88,7 +88,8 @@ CREATE TABLE IF NOT EXISTS fulfillments (
     email_message_id  TEXT NOT NULL DEFAULT '',
     created_at        TEXT NOT NULL,
     updated_at        TEXT NOT NULL,
-    UNIQUE(provider, event_id)
+    UNIQUE(provider, event_id),
+    UNIQUE(provider, sale_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_fulfillments_sale
@@ -235,33 +236,45 @@ class FulfillmentStore:
                 if existing_sale is not None:
                     return self._row_to_record(existing_sale), False
 
-            cursor = self._conn.execute(
-                """
-                INSERT INTO fulfillments (
-                    provider, event_id, sale_id, sku, product_line, tier,
-                    buyer_email, buyer_org, amount_cents, currency,
-                    license_id, license_token, email_sent, email_provider,
-                    email_message_id, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', '', ?, ?)
-                """,
-                (
-                    provider,
-                    event_id,
-                    sale_id,
-                    sku,
-                    product_line,
-                    tier,
-                    buyer_email,
-                    buyer_org,
-                    int(amount_cents),
-                    (currency or "usd").lower(),
-                    license_id,
-                    license_token,
-                    now,
-                    now,
-                ),
-            )
-            self._conn.commit()
+            effective_sale_id = sale_id or event_id
+            try:
+                cursor = self._conn.execute(
+                    """
+                    INSERT INTO fulfillments (
+                        provider, event_id, sale_id, sku, product_line, tier,
+                        buyer_email, buyer_org, amount_cents, currency,
+                        license_id, license_token, email_sent, email_provider,
+                        email_message_id, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', '', ?, ?)
+                    """,
+                    (
+                        provider,
+                        event_id,
+                        effective_sale_id,
+                        sku,
+                        product_line,
+                        tier,
+                        buyer_email,
+                        buyer_org,
+                        int(amount_cents),
+                        (currency or "usd").lower(),
+                        license_id,
+                        license_token,
+                        now,
+                        now,
+                    ),
+                )
+                self._conn.commit()
+            except sqlite3.IntegrityError:
+                self._conn.rollback()
+                existing_row = self._conn.execute(
+                    "SELECT * FROM fulfillments WHERE provider = ? AND (event_id = ? OR sale_id = ?) LIMIT 1",
+                    (provider, event_id, effective_sale_id),
+                ).fetchone()
+                if existing_row is not None:
+                    return self._row_to_record(existing_row), False
+                raise
+
             row = self._conn.execute(
                 "SELECT * FROM fulfillments WHERE id = ?",
                 (cursor.lastrowid,),

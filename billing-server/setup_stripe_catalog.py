@@ -161,7 +161,7 @@ def build_product_payload(spec: SkuSpec) -> dict[str, Any]:
     }
 
 
-def build_price_payload(spec: SkuSpec, product_id: str) -> dict[str, Any]:
+def build_price_payload(spec: SkuSpec, product_id: str, *, transfer_lookup_key: bool = True) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "product": product_id,
         "currency": "usd",
@@ -169,6 +169,8 @@ def build_price_payload(spec: SkuSpec, product_id: str) -> dict[str, Any]:
         "lookup_key": spec.stripe_lookup_key,
         "metadata": spec.to_stripe_metadata(),
     }
+    if transfer_lookup_key and spec.stripe_lookup_key:
+        payload["transfer_lookup_key"] = True
     if spec.is_recurring:
         payload["recurring"] = {"interval": spec.billing_interval}
     return payload
@@ -192,9 +194,10 @@ def build_payment_link_payload(spec: SkuSpec, price_id: str) -> dict[str, Any]:
             }
         ],
     }
-    # Stripe supports invoice_creation on one-time Payment Links (subscriptions auto-invoice)
-    if not spec.is_recurring:
-        payload["invoice_creation"] = {"enabled": True}
+    # Recurring subscriptions carry SKU metadata forward to renewal invoices;
+    # one-time links intentionally do NOT enable invoice_creation (prevents double-issuing).
+    if spec.is_recurring:
+        payload["subscription_data"] = {"metadata": spec.to_stripe_metadata()}
     return payload
 
 
@@ -339,7 +342,7 @@ def plan_or_apply_stripe_catalog(
                 price_action = "created"
 
             existing_link = link_by_sku.get(spec.sku)
-            if existing_link and existing_link.get("url"):
+            if price_action == "reused" and existing_link and existing_link.get("url"):
                 link = existing_link
                 link_action = "reused"
             else:
@@ -445,11 +448,12 @@ def main(argv: list[str] | None = None) -> int:
         print("Error: Cannot pass both --dry-run and --apply.", file=sys.stderr)
         return 2
 
-    dry_run = bool(args.dry_run) and not bool(args.apply)
+    # Safe default: dry-run unless --apply is explicitly passed (never mutates live Stripe by accident)
+    dry_run = not bool(args.apply)
     secret_key = os.environ.get("STRIPE_SECRET_KEY", "").strip()
     if not dry_run and not secret_key:
         print(
-            "Error: STRIPE_SECRET_KEY environment variable is required (or pass --dry-run).",
+            "Error: STRIPE_SECRET_KEY environment variable is required with --apply (omit --apply or pass --dry-run to preview).",
             file=sys.stderr,
         )
         return 2

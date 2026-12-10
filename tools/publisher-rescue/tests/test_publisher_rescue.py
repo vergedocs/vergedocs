@@ -723,3 +723,104 @@ def test_eol_migration_audit_report_html_and_cli(
     conv_json = json.loads(capsys.readouterr().out)
     assert conv_json["audit_html_path"] == str(cli_conv_html)
     assert cli_conv_html.is_file()
+
+
+# ---------------------------------------------------------------------------
+# 8. Pure-Python Offline Fallback (No LibreOffice), Unified Key & MSIX Store Mode
+# ---------------------------------------------------------------------------
+
+
+def test_pure_python_offline_pub_fallback_pdf_docx_pptx_without_libreoffice(
+    tmp_path: Path,
+    ed25519_keypair: tuple[bytes, bytes],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import zipfile
+    import converter as conv_mod
+    from license_gate import DEFAULT_PUBLIC_KEY_B64, default_license_store_path
+
+    assert DEFAULT_PUBLIC_KEY_B64 == "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM"
+    store_p = default_license_store_path()
+    assert store_p.name == "publisher-rescue.lic"
+    assert store_p.parent.name == "VergeDocs"
+
+    # Simulate clean Microsoft Store certification VM where LibreOffice is NOT installed
+    monkeypatch.setattr(conv_mod, "find_libreoffice", lambda _p=None: None)
+
+    priv_pem, pub_pem = ed25519_keypair
+    token = issue_license(priv_pem, holder="Clean VM Tester", tier="solo")
+    gate = LicenseGate(license_token=token, public_key=pub_pem)
+
+    src = tmp_path / "pub_src"
+    dst = tmp_path / "pub_out"
+    utf16_story = "Quarterly Community Newsletter 2026\r\nAnnual budget town hall on Thursday.".encode("utf-16-le")
+    png_stub = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRfakeIEND\xaeB`\x82"
+    _write_valid_pub(src / "town_hall.pub", body=b"PAGES=2 Quill CONTENTS " + utf16_story + png_stub)
+
+    engine = LibreOfficeEngine()
+    assert engine.resolve_executable() is None
+    assert engine.name == "builtin-offline-extractor"
+
+    result = convert_folder(src, dst, formats=("pdf", "docx", "pptx"), license_gate=gate, engine=engine)
+    assert result.discovered_files == 1
+    assert result.converted_count == 3
+    assert result.failed_count == 0
+    assert result.report_path is not None and result.report_path.is_file()
+
+    # Verify real PDF 1.4 output
+    pdf_bytes = (dst / "town_hall.pdf").read_bytes()
+    assert pdf_bytes.startswith(b"%PDF-1.4")
+    assert b"xref" in pdf_bytes
+    assert b"%%EOF" in pdf_bytes
+    assert b"Quarterly Community Newsletter 2026" in pdf_bytes
+
+    # Verify real OOXML .docx ZIP output
+    docx_path = dst / "town_hall.docx"
+    with zipfile.ZipFile(docx_path, "r") as zf:
+        assert zf.testzip() is None
+        names = set(zf.namelist())
+        assert {"[Content_Types].xml", "_rels/.rels", "word/document.xml"} <= names
+        doc_xml = zf.read("word/document.xml").decode("utf-8")
+        assert "Quarterly Community Newsletter 2026" in doc_xml
+        assert "Annual budget town hall on Thursday." in doc_xml
+
+    # Verify real OOXML .pptx ZIP output
+    pptx_path = dst / "town_hall.pptx"
+    with zipfile.ZipFile(pptx_path, "r") as zf:
+        assert zf.testzip() is None
+        names = set(zf.namelist())
+        assert {"[Content_Types].xml", "_rels/.rels", "ppt/presentation.xml", "ppt/slides/slide1.xml"} <= names
+        slide_xml = zf.read("ppt/slides/slide1.xml").decode("utf-8")
+        assert "Quarterly Community Newsletter 2026" in slide_xml
+
+
+def test_msix_store_unlock_and_zero_arg_plus_file_arg_cli_launch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from license_gate import is_msix_packaged
+
+    # MSIX Store mode unlocks all formats & removes external paywall URLs (Policy 10.8)
+    monkeypatch.setenv("VERGEDOCS_MSIX_STORE", "1")
+    assert is_msix_packaged() is True
+    claims = LicenseGate().get_claims()
+    assert claims.is_licensed is True
+    assert claims.max_files is None
+    assert claims.allowed_formats == ("pdf", "docx", "pptx")
+    banner = app_gui.build_license_banner_text(claims)
+    assert "vergedocs.com" not in banner.lower()
+    assert "Microsoft Store" in banner
+
+    # Zero-arg and 1-file-arg CLI launches invoke launch_gui cleanly (no rc=2)
+    calls: list[Path | None] = []
+
+    def _fake_launch_gui(*, engine=None, public_key=None, initial_path=None) -> None:
+        _ = (engine, public_key)
+        calls.append(initial_path)
+
+    monkeypatch.setattr(app_gui, "launch_gui", _fake_launch_gui)
+    sample_pub = _write_valid_pub(tmp_path / "brochure.pub")
+
+    assert cli.main([]) == cli.EXIT_OK
+    assert cli.main([str(sample_pub)]) == cli.EXIT_OK
+    assert calls == [None, sample_pub]

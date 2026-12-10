@@ -35,7 +35,7 @@
       EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="VergeDocs Publisher Rescue"
-        Description="Offline batch Microsoft Publisher (.pub) folder migration workstation with post-EOL risk auditing, PDF/HTML/DOCX/IDML conversion, and SHA-256 verification."
+        Description="Offline Microsoft Publisher (.pub) folder migration workstation with built-in offline extractor and optional local LibreOffice support for PDF, DOCX, and PPTX conversion plus CSV reporting."
         BackgroundColor="#081B14"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">

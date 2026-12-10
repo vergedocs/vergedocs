@@ -12,13 +12,16 @@
    */
   window.VERGEDOCS_CHECKOUT_URLS = window.VERGEDOCS_CHECKOUT_URLS || {
     "cloud-free": "",
+    "cloud-starter-stripe": "",
     "cloud-pro-stripe": "",
     "cloud-team-stripe": "",
     "airgap-eval-request": "",
     "airgap-standard-invoice": "",
     "airgap-enterprise-invoice": "",
     "suite-solo-stripe": "",
+    "suite-solo-gumroad": "",
     "suite-team-stripe": "",
+    "suite-team-gumroad": "",
     "scan-relay-single-stripe": "",
     "scan-relay-single-gumroad": "",
     "scan-relay-multi-stripe": "",

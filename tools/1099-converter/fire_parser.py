@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
@@ -21,7 +22,8 @@ from typing import Any, Iterable
 RECORD_WIDTH = 750
 RECORD_WIDTH_CRLF_PAYLOAD = 748
 
-# 16 payment amount slots in Payee "B" records (1-based pos 55..246, 12 bytes each)
+# All 18 payment amount slots in Payee "B" records (1-based pos 55..270, 12 bytes each = 216 bytes)
+# Slot H: pos 247..258; Slot J: pos 259..270; Blanks: 271..286; Foreign Ind: 287; Name 1: 288..327; Name 2: 328..367
 B_AMOUNT_CODES: tuple[str, ...] = (
     "1",
     "2",
@@ -39,10 +41,23 @@ B_AMOUNT_CODES: tuple[str, ...] = (
     "E",
     "F",
     "G",
+    "H",
+    "J",
 )
 
 # 18 control total slots in "C" and "K" records (1-based pos 16..339, 18 bytes each)
-C_CONTROL_CODES: tuple[str, ...] = B_AMOUNT_CODES + ("H", "J")
+C_CONTROL_CODES: tuple[str, ...] = B_AMOUNT_CODES
+
+# Per-form (primary reportable amount code, federal tax withheld amount code)
+FORM_PRIMARY_WITHHOLDING_CODES: dict[str, tuple[str, str]] = {
+    "1099-NEC": ("1", "4"),
+    "1099-MISC": ("1", "4"),
+    "1099-INT": ("1", "4"),
+    "1099-DIV": ("1", "A"),
+    "1099-R": ("1", "4"),
+    "1099-K": ("1", "4"),
+    "1099-B": ("2", "4"),
+}
 
 # IRS Pub. 1220 A-Record Type of Return codes (pos 26-27, stripped uppercase)
 RETURN_TYPE_MAP: dict[str, str] = {
@@ -91,12 +106,12 @@ FORM_BOX_DEFINITIONS: dict[str, dict[str, tuple[str, str]]] = {
         "5": ("Box 5 Fishing Boat Proceeds", "Box 5 (Fishing Boat Proceeds)"),
         "6": ("Box 6 Medical and Health Care Payments", "Box 6 (Medical/Health Payments)"),
         "8": ("Box 8 Substitute Payments in Lieu of Dividends or Interest", "Box 8 (Substitute Payments)"),
-        "A": ("Box 9 Crop Insurance Proceeds", "Box 9 (Crop Insurance)"),
-        "B": ("Box 10 Gross Proceeds Paid to an Attorney", "Box 10 (Attorney Proceeds)"),
-        "F": ("Box 11 Fish Purchased for Resale", "Box 11 (Fish Purchased for Resale)"),
+        "9": ("Box 9 Crop Insurance Proceeds", "Box 9 (Crop Insurance)"),
+        "A": ("Box 10 Gross Proceeds Paid to an Attorney", "Box 10 (Attorney Proceeds)"),
+        "E": ("Box 11 Fish Purchased for Resale", "Box 11 (Fish Purchased for Resale)"),
         "C": ("Box 12 Section 409A Deferrals", "Box 12 (Section 409A Deferrals)"),
-        "D": ("Box 14 Excess Golden Parachute Payments", "Box 14 (Golden Parachute)"),
-        "E": ("Box 15 Nonqualified Deferred Compensation", "Box 15 (Nonqualified Deferred Comp)"),
+        "D": ("Box 14 Section 409A Income / Excess Golden Parachute", "Box 14 (Sec 409A Income / Golden Parachute)"),
+        "G": ("Box 15 Nonqualified Deferred Compensation", "Box 15 (Nonqualified Deferred Comp)"),
     },
     "1099-INT": {
         "1": ("Box 1 Interest Income", "Box 1 (Interest Income)"),
@@ -119,10 +134,11 @@ FORM_BOX_DEFINITIONS: dict[str, dict[str, tuple[str, str]]] = {
         "6": ("Box 2b Unrecaptured Sec 1250 Gain", "Box 2b (Sec 1250 Gain)"),
         "7": ("Box 2c Section 1202 Gain", "Box 2c (Sec 1202 Gain)"),
         "8": ("Box 2d Collectibles 28 Pct Gain", "Box 2d (Collectibles Gain)"),
-        "5": ("Box 2f Section 897 Capital Gain", "Box 2f (Sec 897 Capital Gain)"),
+        "H": ("Box 2e Section 897 Ordinary Dividends", "Box 2e (Sec 897 Ordinary Dividends)"),
+        "J": ("Box 2f Section 897 Capital Gain", "Box 2f (Sec 897 Capital Gain)"),
         "9": ("Box 3 Nondividend Distributions", "Box 3 (Nondividend Distributions)"),
-        "4": ("Box 4 Federal Income Tax Withheld", "Box 4 (Federal Tax Withheld)"),
-        "A": ("Box 5 Section 199A Dividends", "Box 5 (Sec 199A Dividends)"),
+        "A": ("Box 4 Federal Income Tax Withheld", "Box 4 (Federal Tax Withheld)"),
+        "5": ("Box 5 Section 199A Dividends", "Box 5 (Sec 199A Dividends)"),
         "B": ("Box 6 Investment Expenses", "Box 6 (Investment Expenses)"),
         "C": ("Box 7 Foreign Tax Paid", "Box 7 (Foreign Tax Paid)"),
         "D": ("Box 9 Cash Liquidation Distributions", "Box 9 (Cash Liquidation)"),
@@ -200,16 +216,166 @@ def format_currency(cents: int) -> str:
 
 
 def mask_tin(tin: str, tin_type: str = "") -> str:
-    """Mask a 9-digit TIN so only the last 4 digits remain visible."""
+    """Mask a TIN so only the last 4 digits remain visible."""
     cleaned = tin.strip()
     if not cleaned:
         return ""
-    last4 = cleaned[-4:] if len(cleaned) >= 4 else cleaned
+    digits_only = re.sub(r"\D", "", cleaned)
+    last4 = digits_only[-4:] if len(digits_only) >= 4 else cleaned[-4:]
     if tin_type == "1":
         return f"**-***{last4}"
     if tin_type == "2":
         return f"***-**-{last4}"
     return f"*****{last4}"
+
+
+_RE_HYPHEN_SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-(\d{4})(?!\d)")
+_RE_HYPHEN_EIN = re.compile(r"(?<!\d)\d{2}-\d{3}(\d{4})(?!\d)")
+_RE_RAW_TIN_8_9 = re.compile(r"(?<!\d)(\d{4,5})(\d{4})(?!\d)")
+
+
+def redact_tins_in_text(
+    text: str,
+    known_tins: Iterable[tuple[str, str]] = (),
+) -> str:
+    """Redact all raw 8/9-digit and hyphenated SSN/EIN/TIN values from diagnostic text."""
+    if not text:
+        return text
+    redacted = text
+    # 1. Replace every known TIN from the parsed records first (exact, hyphenated, and stripped forms).
+    for raw_tin, tin_type in known_tins:
+        cleaned = (raw_tin or "").strip()
+        if len(cleaned) < 5:
+            continue
+        masked = mask_tin(cleaned, tin_type)
+        redacted = redacted.replace(cleaned, masked)
+        digits = re.sub(r"\D", "", cleaned)
+        if len(digits) == 9:
+            redacted = redacted.replace(digits, masked)
+            redacted = redacted.replace(f"{digits[:3]}-{digits[3:5]}-{digits[5:]}", mask_tin(digits, "2"))
+            redacted = redacted.replace(f"{digits[:2]}-{digits[2:]}", mask_tin(digits, "1"))
+        elif len(digits) == 8:
+            redacted = redacted.replace(digits, masked)
+
+    # 2. Catch-all regexes for any remaining hyphenated or bare 8/9-digit TINs inside messages.
+    redacted = _RE_HYPHEN_SSN.sub(r"***-**-\1", redacted)
+    redacted = _RE_HYPHEN_EIN.sub(r"**-***\1", redacted)
+    redacted = _RE_RAW_TIN_8_9.sub(lambda m: ("*" * len(m.group(1))) + m.group(2), redacted)
+    return redacted
+
+
+_NAME_SUFFIXES: frozenset[str] = frozenset(
+    {"JR", "SR", "II", "III", "IV", "V", "PHD", "MD", "ESQ", "CPA"}
+)
+
+_BUSINESS_ENTITY_TOKENS: frozenset[str] = frozenset(
+    {
+        "LLC", "INC", "CORP", "CORPORATION", "LTD", "LP", "LLP", "PLLC", "PC", "PA",
+        "CO", "COMPANY", "HOLDINGS", "GROUP", "SERVICES", "PARTNERS", "TRUST",
+        "BANK", "ASSOCIATION", "ENTERPRISES", "SYSTEMS", "SOLUTIONS", "LABS",
+        "CAPITAL", "PROPERTIES", "MANAGEMENT", "FUND", "FOUNDATION", "INSTITUTE",
+    }
+)
+
+
+def split_person_name(full_name: str) -> tuple[str, str, str, str]:
+    """Split a Pub. 1220 individual name into (first, middle, last, suffix)."""
+    cleaned = " ".join((full_name or "").strip().split())
+    if not cleaned:
+        return "", "", "", ""
+
+    # Handle "LAST, FIRST MIDDLE SUFFIX"
+    if "," in cleaned:
+        last_part, rest = [p.strip() for p in cleaned.split(",", 1)]
+        rest_tokens = rest.split()
+        suffix = ""
+        if len(rest_tokens) >= 2 and rest_tokens[-1].rstrip(".").upper() in _NAME_SUFFIXES:
+            suffix = rest_tokens.pop().rstrip(".")
+        first = rest_tokens[0] if rest_tokens else ""
+        middle = " ".join(rest_tokens[1:]) if len(rest_tokens) > 1 else ""
+        return first, middle, last_part, suffix
+
+    tokens = cleaned.split()
+    suffix = ""
+    if len(tokens) >= 3 and tokens[-1].rstrip(".").upper() in _NAME_SUFFIXES:
+        suffix = tokens.pop().rstrip(".")
+
+    if len(tokens) == 1:
+        return tokens[0], "", "", suffix
+    if len(tokens) == 2:
+        return tokens[0], "", tokens[1], suffix
+    if len(tokens) == 3:
+        return tokens[0], tokens[1], tokens[2], suffix
+    return tokens[0], tokens[1], " ".join(tokens[2:]), suffix
+
+
+def infer_payer_tin_type(payer: PayerRecord) -> str:
+    """Infer Pub. 5717 Payer TIN Type ('EIN' vs 'SSN') from Payer A-record TIN and name."""
+    tin = (payer.payer_tin or "").strip()
+    if len(tin) == 9 and tin.isdigit():
+        ein_ok, _, _ = validate_tin(tin, "1", strict=True)
+        ssn_ok, _, _ = validate_tin(tin, "2", strict=True)
+        if not ein_ok and ssn_ok:
+            name_tokens = {tok.rstrip(".,") for tok in payer.payer_name_1.upper().split()}
+            if not (name_tokens & _BUSINESS_ENTITY_TOKENS):
+                return "SSN"
+    return "EIN"
+
+
+def format_payer_iris_fields(payer: PayerRecord, *, mask_tins: bool = False) -> dict[str, str]:
+    """Build official Pub. 5717 IRIS Payer entity/individual fields."""
+    tin_type = infer_payer_tin_type(payer)
+    tin_code = "2" if tin_type == "SSN" else "1"
+    tin_out = mask_tin(payer.payer_tin, tin_code) if mask_tins else payer.payer_tin
+    if tin_type == "SSN":
+        first, middle, last, suffix = split_person_name(payer.payer_name_1)
+        last_full = f"{last} {suffix}".strip() if suffix else last
+        first_full = f"{first} {middle}".strip() if middle else first
+        return {
+            "tin_type": "SSN",
+            "tin": tin_out,
+            "business_name_1": "",
+            "business_name_2": payer.payer_name_2,
+            "first_name": first_full,
+            "last_name": last_full,
+        }
+    return {
+        "tin_type": "EIN",
+        "tin": tin_out,
+        "business_name_1": payer.payer_name_1,
+        "business_name_2": payer.payer_name_2,
+        "first_name": "",
+        "last_name": "",
+    }
+
+
+def format_recipient_iris_fields(payee: PayeeRecord, *, mask_tins: bool = False) -> dict[str, str]:
+    """Build official Pub. 5717 IRIS Recipient entity/individual fields."""
+    ttype = (payee.tin_type or "").strip()
+    tin_label = TIN_TYPE_LABELS.get(ttype, ttype or "UNKNOWN")
+    tin_out = mask_tin(payee.payee_tin, ttype) if mask_tins else payee.payee_tin
+    if ttype == "2":
+        first, middle, last, suffix = split_person_name(payee.payee_name_1)
+        return {
+            "tin_type": tin_label,
+            "tin": tin_out,
+            "business_name_1": "",
+            "business_name_2": payee.payee_name_2,
+            "first_name": first,
+            "middle_name": middle,
+            "last_name": last,
+            "suffix": suffix,
+        }
+    return {
+        "tin_type": tin_label,
+        "tin": tin_out,
+        "business_name_1": payee.payee_name_1,
+        "business_name_2": payee.payee_name_2,
+        "first_name": "",
+        "middle_name": "",
+        "last_name": "",
+        "suffix": "",
+    }
 
 
 def validate_tin(
@@ -308,6 +474,7 @@ def _parse_int_field(
     field_name: str,
     errors: list[ValidationIssue],
     allow_blank: bool = True,
+    allow_negative: bool = False,
     byte_start: int | None = None,
     byte_end: int | None = None,
 ) -> int:
@@ -327,6 +494,10 @@ def _parse_int_field(
                 )
             )
         return 0
+    if allow_negative and stripped.startswith("-"):
+        rest = stripped[1:].strip()
+        if rest and rest.isdigit():
+            return -int(rest)
     if not stripped.isdigit():
         errors.append(
             ValidationIssue(
@@ -450,6 +621,10 @@ class PayeeRecord:
     state_tax_withheld_cents: int
     local_tax_withheld_cents: int
     combined_fed_state_code: str
+    distribution_code: str = ""
+    taxable_amount_not_determined: str = ""
+    ira_sep_simple_indicator: str = ""
+    total_distribution_indicator: str = ""
 
 
 @dataclass
@@ -545,6 +720,20 @@ class FireParseResult:
     def total_payees(self) -> int:
         return sum(len(g.payees) for g in self.payer_groups)
 
+    def collect_known_tins(self) -> list[tuple[str, str]]:
+        """Collect all (raw_tin, tin_type) pairs across T, A, and B records for redaction."""
+        tins: list[tuple[str, str]] = []
+        if self.transmitter and self.transmitter.transmitter_tin.strip():
+            tins.append((self.transmitter.transmitter_tin.strip(), "1"))
+        for grp in self.payer_groups:
+            if grp.payer.payer_tin.strip():
+                p_type = "2" if infer_payer_tin_type(grp.payer) == "SSN" else "1"
+                tins.append((grp.payer.payer_tin.strip(), p_type))
+            for payee in grp.payees:
+                if payee.payee_tin.strip():
+                    tins.append((payee.payee_tin.strip(), payee.tin_type))
+        return tins
+
     def to_reconciliation_dict(
         self,
         *,
@@ -555,6 +744,7 @@ class FireParseResult:
     ) -> dict[str, Any]:
         total_payees = self.total_payees
         exported = total_payees if payees_exported is None else min(payees_exported, total_payees)
+        known_tins = self.collect_known_tins() if mask_tins else []
 
         transmitter_dict: dict[str, Any] | None = None
         if self.transmitter is not None:
@@ -577,11 +767,22 @@ class FireParseResult:
             }
 
         sanitized_payers: list[dict[str, Any]] = []
-        for p in self.payer_tie_outs:
+        for idx, p in enumerate(self.payer_tie_outs):
             item = dict(p)
             if mask_tins and item.get("payer_tin"):
-                item["payer_tin"] = mask_tin(str(item["payer_tin"]), "1")
+                p_type = (
+                    "2"
+                    if idx < len(self.payer_groups) and infer_payer_tin_type(self.payer_groups[idx].payer) == "SSN"
+                    else "1"
+                )
+                item["payer_tin"] = mask_tin(str(item["payer_tin"]), p_type)
             sanitized_payers.append(item)
+
+        def _issue_dict(issue: ValidationIssue) -> dict[str, Any]:
+            d = issue.to_dict()
+            if mask_tins:
+                d["message"] = redact_tins_in_text(d["message"], known_tins)
+            return d
 
         return {
             "product": "VergeDocs 1099 Converter",
@@ -593,8 +794,8 @@ class FireParseResult:
             "transmitter": transmitter_dict,
             "payers": sanitized_payers,
             "transmission_checks": dict(self.transmission_checks),
-            "errors": [e.to_dict() for e in self.errors],
-            "warnings": [w.to_dict() for w in self.warnings],
+            "errors": [_issue_dict(e) for e in self.errors],
+            "warnings": [_issue_dict(w) for w in self.warnings],
             "export": {
                 "mode": export_mode,
                 "license_tier": license_tier,
@@ -804,7 +1005,8 @@ def parse_fire_text(
             payer_tin = _slice1(line, 12, 20).strip()
             is_test_file = transmitter is not None and transmitter.test_file_indicator == "T"
             enforce_strict_a = strict_tin if strict_tin is not None else (not is_test_file)
-            a_ok, a_code, a_msg = validate_tin(payer_tin, "1", strict=enforce_strict_a)
+            # Payers may file with either an EIN or a sole-proprietor SSN/ITIN.
+            a_ok, a_code, a_msg = validate_tin(payer_tin, "", strict=enforce_strict_a)
             if not a_ok:
                 mapped_a_code = "invalid_payer_tin" if a_code == "invalid_tin_format" else a_code
                 errors.append(
@@ -883,6 +1085,7 @@ def parse_fire_text(
                     )
                 )
 
+            allow_neg_amounts = current_group.payer.form_type == "1099-B"
             amounts_cents: dict[str, int] = {}
             for idx, code in enumerate(B_AMOUNT_CODES):
                 start_pos = 55 + idx * 12
@@ -895,6 +1098,7 @@ def parse_fire_text(
                         record_type="B",
                         field_name=f"Payment Amount {code}",
                         errors=errors,
+                        allow_negative=allow_neg_amounts,
                         byte_start=start_pos,
                         byte_end=end_pos,
                     )
@@ -922,7 +1126,13 @@ def parse_fire_text(
 
             payee_zip = _slice1(line, 490, 498).strip()
             payee_state = _slice1(line, 488, 489).strip()
-            foreign_ind = _slice1(line, 247, 247).strip()
+            # Official IRS Pub. 1220 B-record offsets:
+            # 55-270: 18 Payment Amount slots (1..9, A..G, H, J)
+            # 271-286: Blanks
+            # 287: Foreign Country Indicator
+            # 288-327: First Payee Name Line (40 bytes)
+            # 328-367: Second Payee Name Line (40 bytes)
+            foreign_ind = _slice1(line, 287, 287).strip()
             if not foreign_ind and payee_zip and (not payee_zip.isdigit() or len(payee_zip) not in (5, 9)):
                 warnings.append(
                     ValidationIssue(
@@ -937,6 +1147,21 @@ def parse_fire_text(
                     )
                 )
 
+            if current_group.payer.form_type == "1099-R":
+                direct_sales_ind = ""
+                fatca_ind = ""
+                dist_code = _slice1(line, 545, 546).strip()
+                taxable_not_det = _slice1(line, 547, 547).strip()
+                ira_sep_simple = _slice1(line, 548, 548).strip()
+                total_dist = _slice1(line, 549, 549).strip()
+            else:
+                direct_sales_ind = _slice1(line, 547, 547).strip()
+                fatca_ind = _slice1(line, 548, 548).strip()
+                dist_code = ""
+                taxable_not_det = ""
+                ira_sep_simple = ""
+                total_dist = ""
+
             payee = PayeeRecord(
                 line_number=line_no,
                 payer_index=current_group.payer_index,
@@ -950,19 +1175,23 @@ def parse_fire_text(
                 office_code=_slice1(line, 41, 44).strip(),
                 amounts_cents=amounts_cents,
                 foreign_country_indicator=foreign_ind,
-                payee_name_1=_slice1(line, 248, 287).strip(),
-                payee_name_2=_slice1(line, 288, 327).strip(),
+                payee_name_1=_slice1(line, 288, 327).strip(),
+                payee_name_2=_slice1(line, 328, 367).strip(),
                 payee_address=_slice1(line, 368, 407).strip(),
                 payee_city=_slice1(line, 448, 487).strip(),
                 payee_state=payee_state,
                 payee_zip=payee_zip,
                 sequence_number=_slice1(line, 500, 507).strip(),
                 second_tin_notice=_slice1(line, 544, 544).strip(),
-                direct_sales_indicator=_slice1(line, 547, 547).strip(),
-                fatca_indicator=_slice1(line, 548, 548).strip(),
+                direct_sales_indicator=direct_sales_ind,
+                fatca_indicator=fatca_ind,
                 state_tax_withheld_cents=state_tax,
                 local_tax_withheld_cents=local_tax,
                 combined_fed_state_code=_slice1(line, 747, 748).strip(),
+                distribution_code=dist_code,
+                taxable_amount_not_determined=taxable_not_det,
+                ira_sep_simple_indicator=ira_sep_simple,
+                total_distribution_indicator=total_dist,
             )
             current_group.payees.append(payee)
 
@@ -997,6 +1226,7 @@ def parse_fire_text(
                 byte_start=2,
                 byte_end=9,
             )
+            allow_neg_c = current_group.payer.form_type == "1099-B"
             c_totals: dict[str, int] = {}
             for idx, code in enumerate(C_CONTROL_CODES):
                 start_pos = 16 + idx * 18
@@ -1009,6 +1239,7 @@ def parse_fire_text(
                         record_type="C",
                         field_name=f"Control Total {code}",
                         errors=errors,
+                        allow_negative=allow_neg_c,
                         byte_start=start_pos,
                         byte_end=end_pos,
                     )
@@ -1043,6 +1274,7 @@ def parse_fire_text(
                 byte_start=2,
                 byte_end=9,
             )
+            allow_neg_k = current_group.payer.form_type == "1099-B"
             k_totals: dict[str, int] = {}
             for idx, code in enumerate(C_CONTROL_CODES):
                 start_pos = 16 + idx * 18
@@ -1055,6 +1287,7 @@ def parse_fire_text(
                         record_type="K",
                         field_name=f"State Control Total {code}",
                         errors=errors,
+                        allow_negative=allow_neg_k,
                         byte_start=start_pos,
                         byte_end=end_pos,
                     )
@@ -1216,9 +1449,10 @@ def parse_fire_text(
                 computed_totals[code] += payee.amounts_cents.get(code, 0)
 
         # Determine which codes to report in box_tie_outs:
-        # Always include Box 1 ('1') and Box 4 ('4'), plus any declared amount code or non-zero slot.
+        # Always include form's primary & federal withholding codes, plus any declared or non-zero slot (1..9, A..G, H, J).
         active_codes: list[str] = []
-        for code in ("1", "4"):
+        default_pair = FORM_PRIMARY_WITHHOLDING_CODES.get(payer.form_type, ("1", "4"))
+        for code in default_pair:
             if code not in active_codes:
                 active_codes.append(code)
         for ch in payer.amount_codes:
@@ -1262,25 +1496,50 @@ def parse_fire_text(
                     )
                 )
 
-        # Validate K-record State Totals if present
+        # Validate K-record State Totals across ALL 18 control slots (1..9, A..G, H, J)
         state_tie_outs: list[dict[str, Any]] = []
         for k_rec in group.state_totals:
             matching_payees = [
                 p for p in group.payees if p.combined_fed_state_code == k_rec.combined_fed_state_code
             ]
             k_count_match = len(matching_payees) == k_rec.payee_count
-            k_box1_computed = sum(p.amounts_cents.get("1", 0) for p in matching_payees)
+            k_computed_totals: dict[str, int] = {
+                code: sum(p.amounts_cents.get(code, 0) for p in matching_payees)
+                for code in C_CONTROL_CODES
+            }
+            k_box_tie_outs: dict[str, dict[str, Any]] = {}
+            k_mismatched_boxes: list[str] = []
+            for code in C_CONTROL_CODES:
+                comp_val = k_computed_totals[code]
+                ctrl_val = k_rec.control_totals_cents.get(code, 0)
+                if comp_val != 0 or ctrl_val != 0 or code in active_codes:
+                    box_label = form_boxes.get(code, (f"Amount Code {code}", f"Amount Code {code}"))[1]
+                    k_tie = BoxTieOut(
+                        code=code,
+                        box_label=box_label,
+                        computed_cents=comp_val,
+                        control_total_cents=ctrl_val,
+                    )
+                    k_box_tie_outs[code] = k_tie.to_dict()
+                    if not k_tie.passed:
+                        k_mismatched_boxes.append(
+                            f"{box_label} {format_currency(comp_val)} vs {format_currency(ctrl_val)}"
+                        )
+            k_box1_computed = k_computed_totals["1"]
             k_box1_control = k_rec.control_totals_cents.get("1", 0)
             k_state_tax_computed = sum(p.state_tax_withheld_cents for p in matching_payees)
             k_local_tax_computed = sum(p.local_tax_withheld_cents for p in matching_payees)
             k_passed = (
                 k_count_match
-                and k_box1_computed == k_box1_control
+                and len(k_mismatched_boxes) == 0
                 and k_state_tax_computed == k_rec.state_tax_withheld_cents
                 and k_local_tax_computed == k_rec.local_tax_withheld_cents
             )
             if not k_passed:
                 all_payers_passed = False
+                mismatch_detail = "; ".join(k_mismatched_boxes) if k_mismatched_boxes else (
+                    f"Box 1 {format_currency(k_box1_computed)} vs {format_currency(k_box1_control)}"
+                )
                 errors.append(
                     ValidationIssue(
                         line=k_rec.line_number,
@@ -1289,8 +1548,9 @@ def parse_fire_text(
                         message=(
                             f"K-record state code {k_rec.combined_fed_state_code!r} tie-out failed: "
                             f"payees {len(matching_payees)} vs {k_rec.payee_count}, "
-                            f"Box 1 {format_currency(k_box1_computed)} vs {format_currency(k_box1_control)}, "
-                            f"State Tax {format_currency(k_state_tax_computed)} vs {format_currency(k_rec.state_tax_withheld_cents)}."
+                            f"{mismatch_detail}, "
+                            f"State Tax {format_currency(k_state_tax_computed)} vs {format_currency(k_rec.state_tax_withheld_cents)}, "
+                            f"Local Tax {format_currency(k_local_tax_computed)} vs {format_currency(k_rec.local_tax_withheld_cents)}."
                         ),
                     )
                 )
@@ -1301,6 +1561,7 @@ def parse_fire_text(
                     "k_payee_count": k_rec.payee_count,
                     "box_1_computed_cents": k_box1_computed,
                     "box_1_control_cents": k_box1_control,
+                    "box_tie_outs": k_box_tie_outs,
                     "state_tax_computed_cents": k_state_tax_computed,
                     "state_tax_control_cents": k_rec.state_tax_withheld_cents,
                     "local_tax_computed_cents": k_local_tax_computed,
@@ -1449,96 +1710,128 @@ def _select_box_columns(payer_groups: Iterable[PayerGroup]) -> list[tuple[str, s
     return [(code, f"Payment Amount Code {code}") for code in seen_codes]
 
 
-def render_iris_csv(
-    result: FireParseResult,
+# Official IRS Pub. 5717 IRIS Taxpayer Portal CSV header columns
+IRIS_CSV_BASE_HEADERS: tuple[str, ...] = (
+    "Tax Year",
+    "Form Type",
+    "Corrected",
+    "Payer TIN Type",
+    "Payer TIN",
+    "Payer Business or Entity Name Line 1",
+    "Payer Business or Entity Name Line 2",
+    "Payer First Name",
+    "Payer Last Name",
+    "Payer Address",
+    "Payer City",
+    "Payer State",
+    "Payer ZIP Code",
+    "Payer Phone",
+    "Recipient TIN Type",
+    "Recipient TIN",
+    "Recipient Name Control",
+    "Recipient Business or Entity Name Line 1",
+    "Recipient Business or Entity Name Line 2",
+    "Recipient First Name",
+    "Recipient Middle Name",
+    "Recipient Last Name",
+    "Recipient Suffix",
+    "Recipient Address",
+    "Recipient City",
+    "Recipient State",
+    "Recipient ZIP Code",
+    "Account Number",
+)
+
+IRIS_CSV_EXTRA_HEADERS_DEFAULT: tuple[str, ...] = (
+    "Direct Sales Indicator",
+    "Second TIN Notice",
+    "FATCA Filing Requirement",
+    "State Income Tax Withheld",
+    "Local Income Tax Withheld",
+    "Combined Fed State Code",
+)
+
+IRIS_CSV_EXTRA_HEADERS_1099R: tuple[str, ...] = (
+    "Box 7 Distribution Code",
+    "Box 2b Taxable Amount Not Determined",
+    "Box 7 IRA/SEP/SIMPLE",
+    "Box 2b Total Distribution",
+    "Second TIN Notice",
+    "State Income Tax Withheld",
+    "Local Income Tax Withheld",
+    "Combined Fed State Code",
+)
+
+
+def build_iris_csv_row(
+    payer: PayerRecord,
+    payee: PayeeRecord,
+    box_columns: list[tuple[str, str]],
     *,
-    max_payees: int | None = None,
     mask_tins: bool = False,
-) -> tuple[str, int]:
-    """Render an IRS IRIS-compatible CSV string in memory.
+    default_tax_year: str = "2026",
+    include_1099r_cols: bool = False,
+) -> tuple[list[str], int]:
+    """Build one official IRS Pub. 5717 IRIS CSV row and return (row_values, row_box_sum_cents)."""
+    payer_fields = format_payer_iris_fields(payer, mask_tins=mask_tins)
+    rec_fields = format_recipient_iris_fields(payee, mask_tins=mask_tins)
+    corrected_yn = "Y" if payee.corrected_indicator.strip().upper() in {"G", "C"} else "N"
 
-    Returns (csv_text, exported_payee_count).
-    Preserves all leading zeros on TINs, ZIP codes, and account numbers.
-    """
-    box_columns = _select_box_columns(result.payer_groups)
-
-    base_headers = [
-        "Tax Year",
-        "Form Type",
-        "Corrected Return Indicator",
-        "Payer TIN",
-        "Payer Name",
-        "Payer Name Line 2",
-        "Payer Address",
-        "Payer City",
-        "Payer State",
-        "Payer ZIP Code",
-        "Payer Phone",
-        "Recipient TIN Type",
-        "Recipient TIN",
-        "Recipient Name Control",
-        "Recipient Name",
-        "Recipient Name Line 2",
-        "Recipient Address",
-        "Recipient City",
-        "Recipient State",
-        "Recipient ZIP Code",
-        "Account Number",
+    row: list[str] = [
+        payee.payment_year or payer.payment_year or default_tax_year,
+        payer.form_type,
+        corrected_yn,
+        payer_fields["tin_type"],
+        payer_fields["tin"],
+        payer_fields["business_name_1"],
+        payer_fields["business_name_2"],
+        payer_fields["first_name"],
+        payer_fields["last_name"],
+        payer.payer_address,
+        payer.payer_city,
+        payer.payer_state,
+        payer.payer_zip,
+        payer.payer_phone,
+        rec_fields["tin_type"],
+        rec_fields["tin"],
+        payee.name_control,
+        rec_fields["business_name_1"],
+        rec_fields["business_name_2"],
+        rec_fields["first_name"],
+        rec_fields["middle_name"],
+        rec_fields["last_name"],
+        rec_fields["suffix"],
+        payee.payee_address,
+        payee.payee_city,
+        payee.payee_state,
+        payee.payee_zip,
+        payee.account_number,
     ]
-    extra_headers = [
-        "Direct Sales Indicator",
-        "Second TIN Notice",
-        "FATCA Filing Requirement",
-        "State Income Tax Withheld",
-        "Local Income Tax Withheld",
-        "Combined Fed State Code",
-    ]
-    headers = base_headers + [hdr for _code, hdr in box_columns] + extra_headers
 
-    buf = io.StringIO()
-    writer = csv.writer(buf, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
-    writer.writerow(headers)
+    row_box_cents = 0
+    for code, _hdr in box_columns:
+        val_cents = payee.amounts_cents.get(code, 0)
+        if val_cents != 0:
+            row_box_cents += val_cents
+            row.append(format_cents(val_cents))
+        else:
+            # Pub. 5717: emit blank "" for unused/zero-dollar optional boxes instead of "0.00"
+            row.append("")
 
-    exported = 0
-    for payer, payee in result.all_payees:
-        if max_payees is not None and exported >= max_payees:
-            break
-
-        payer_tin_out = mask_tin(payer.payer_tin, "1") if mask_tins else payer.payer_tin
-        payee_tin_out = mask_tin(payee.payee_tin, payee.tin_type) if mask_tins else payee.payee_tin
-
-        row = [
-            payee.payment_year or payer.payment_year,
-            payer.form_type,
-            payee.corrected_indicator,
-            payer_tin_out,
-            payer.payer_name_1,
-            payer.payer_name_2,
-            payer.payer_address,
-            payer.payer_city,
-            payer.payer_state,
-            payer.payer_zip,
-            payer.payer_phone,
-            TIN_TYPE_LABELS.get(payee.tin_type, payee.tin_type),
-            payee_tin_out,
-            payee.name_control,
-            payee.payee_name_1,
-            payee.payee_name_2,
-            payee.payee_address,
-            payee.payee_city,
-            payee.payee_state,
-            payee.payee_zip,
-            payee.account_number,
-        ]
-
-        active_set = set(payer.amount_codes)
-        for code, _hdr in box_columns:
-            val_cents = payee.amounts_cents.get(code, 0)
-            if val_cents != 0 or code in active_set:
-                row.append(format_cents(val_cents))
-            else:
-                row.append("")
-
+    if include_1099r_cols:
+        row.extend(
+            [
+                payee.distribution_code,
+                "Y" if payee.taxable_amount_not_determined == "1" else "",
+                "Y" if payee.ira_sep_simple_indicator == "1" else "",
+                "Y" if payee.total_distribution_indicator == "1" else "",
+                "X" if payee.second_tin_notice == "2" else "",
+                format_cents(payee.state_tax_withheld_cents) if payee.state_tax_withheld_cents else "",
+                format_cents(payee.local_tax_withheld_cents) if payee.local_tax_withheld_cents else "",
+                payee.combined_fed_state_code,
+            ]
+        )
+    else:
         row.extend(
             [
                 "X" if payee.direct_sales_indicator == "1" else "",
@@ -1548,6 +1841,41 @@ def render_iris_csv(
                 format_cents(payee.local_tax_withheld_cents) if payee.local_tax_withheld_cents else "",
                 payee.combined_fed_state_code,
             ]
+        )
+    return row, row_box_cents
+
+
+def render_iris_csv(
+    result: FireParseResult,
+    *,
+    max_payees: int | None = None,
+    mask_tins: bool = False,
+) -> tuple[str, int]:
+    """Render an IRS IRIS Taxpayer Portal (Pub. 5717) CSV string in memory.
+
+    Returns (csv_text, exported_payee_count).
+    Preserves all leading zeros on TINs, ZIP codes, and account numbers.
+    """
+    box_columns = _select_box_columns(result.payer_groups)
+    form_types = {g.payer.form_type for g in result.payer_groups}
+    is_only_1099r = form_types == {"1099-R"}
+    extra_headers = IRIS_CSV_EXTRA_HEADERS_1099R if is_only_1099r else IRIS_CSV_EXTRA_HEADERS_DEFAULT
+    headers = list(IRIS_CSV_BASE_HEADERS) + [hdr for _code, hdr in box_columns] + list(extra_headers)
+
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
+    writer.writerow(headers)
+
+    exported = 0
+    for payer, payee in result.all_payees:
+        if max_payees is not None and exported >= max_payees:
+            break
+        row, _ = build_iris_csv_row(
+            payer,
+            payee,
+            box_columns,
+            mask_tins=mask_tins,
+            include_1099r_cols=is_only_1099r,
         )
         writer.writerow(row)
         exported += 1

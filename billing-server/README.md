@@ -32,23 +32,20 @@ python setup_stripe_catalog.py --dry-run --out checkout-urls.json
 
 ```bash
 export STRIPE_SECRET_KEY="sk_live_..."
-python setup_stripe_catalog.py --out checkout-urls.json --js-out checkout-urls.js
+python setup_stripe_catalog.py --apply --out checkout-urls.json --js-out checkout-urls.js
 ```
 
 Paste the emitted `window.VERGEDOCS_CHECKOUT_URLS` block into `site/assets/app.js`.
 
-### 3. Generate Production Ed25519 Signing Keypair
+### 3. Configure Unified Production Ed25519 Signing Key
 
-```bash
-python -c "from license_issuer import generate_keypair, export_public_key_b64url; priv, pub = generate_keypair(); open('ed25519_private.pem','wb').write(priv); open('ed25519_public.pem','wb').write(pub); print('PUBLIC_KEY_B64URL=', export_public_key_b64url(pub))"
-```
-
-Keep `ed25519_private.pem` strictly on the billing server (never commit it). Embed only the public key in released products.
+All shipped VergeDocs executables verify against the unified production public key `J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM`. Mount the matching private key from your offline vault and reference it strictly via `VERGEDOCS_SIGNING_KEY_PEM_FILE` (never commit the private key).
 
 ### 4. Run the Webhook Server (Native or Docker)
 
 ```bash
-export VERGEDOCS_SIGNING_PRIVATE_KEY_FILE=/secrets/ed25519_private.pem
+export VERGEDOCS_SIGNING_KEY_PEM_FILE=/secrets/vergedocs_license_signing_ed25519.pem
+export VERGEDOCS_ADMIN_TOKEN="..."
 export STRIPE_WEBHOOK_SECRET="whsec_..."
 export GUMROAD_SELLER_ID="..."
 export GUMROAD_WEBHOOK_SECRET="..."
@@ -64,8 +61,9 @@ docker build -t vergedocs-billing .
 docker run -d --name vergedocs-billing \
   -p 8088:8088 \
   -v vergedocs_billing_data:/data \
-  -v /path/to/ed25519_private.pem:/secrets/ed25519_private.pem:ro \
-  -e VERGEDOCS_SIGNING_PRIVATE_KEY_FILE=/secrets/ed25519_private.pem \
+  -v /path/to/vergedocs_license_signing_ed25519.pem:/secrets/vergedocs_license_signing_ed25519.pem:ro \
+  -e VERGEDOCS_SIGNING_KEY_PEM_FILE=/secrets/vergedocs_license_signing_ed25519.pem \
+  -e VERGEDOCS_ADMIN_TOKEN="..." \
   -e STRIPE_WEBHOOK_SECRET="whsec_..." \
   -e GUMROAD_WEBHOOK_SECRET="..." \
   -e RESEND_API_KEY="re_..." \

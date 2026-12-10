@@ -620,9 +620,9 @@ DASHBOARD_HTML = f"""<!doctype html>
           <tr><th>Tier</th><th>Copier Capacity</th><th>One-Time Price</th></tr>
         </thead>
         <tbody>
-          <tr><td>1-Copier</td><td>1 office copier / MFP</td><td>$99</td></tr>
-          <tr><td>Office 5-Copier</td><td>Up to 5 copiers</td><td>$149</td></tr>
-          <tr><td>Multi-Site 25-Copier</td><td>Up to 25 copiers</td><td>$290</td></tr>
+          <tr><td>Single Site</td><td>Up to 3 copiers / MFPs</td><td>$99</td></tr>
+          <tr><td>Office</td><td>Up to 15 copiers</td><td>$149</td></tr>
+          <tr><td>Multi-Site</td><td>Up to 250 copiers</td><td>$290</td></tr>
           <tr><td>MSP Unlimited</td><td>Unlimited copiers</td><td>$625</td></tr>
         </tbody>
       </table>

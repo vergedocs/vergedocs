@@ -16,9 +16,9 @@
         <div class="vd-brand-group">
           <a href="/" class="vd-brand" id="brand-home" aria-label="VergeDocs Suite Home">
             <img src="/static/vergedocs-mark.svg" alt="" width="24" height="24" />
-            <span class="vd-brand-name">VergeDocs <span class="vd-brand-accent">Suite</span></span>
+            <span class="vd-brand-name" id="brand-name">VergeDocs <span class="vd-brand-accent" id="brand-accent">Suite</span></span>
           </a>
-          <span class="vd-plan-pill" title="Commercial Workbench Licensing">$79/yr Solo · $199/yr 5-Seat Team</span>
+          <span class="vd-plan-pill" id="plan-pill" title="Commercial Workbench Licensing">$29 Solo · $79 5-Seat Team (One-Time)</span>
         </div>
 
         <div class="vd-topbar-actions" role="toolbar" aria-label="Document Export Actions">
@@ -101,7 +101,7 @@
               </svg>
             </div>
             <h1 class="vd-drop-title">Drop a commercial file to inspect locally</h1>
-            <p class="vd-drop-subtitle">
+            <p class="vd-drop-subtitle" id="drop-subtitle">
               Deterministic in-memory extraction for <strong>.xer</strong>, <strong>.vsdx</strong>, <strong>.ods</strong>, <strong>.rtf</strong>, <strong>.eml</strong>, <strong>.xps</strong>, and IRS <strong>1099</strong> — zero cloud upload, zero retention.
             </p>
             <div class="vd-drop-actions">
@@ -231,7 +231,7 @@
     <!-- Subtle Bottom Upgrade Strip -->
     <footer class="vd-upgrade-bar" role="contentinfo">
       <div class="vd-upgrade-inner">
-        <div class="vd-upgrade-cta">
+        <div class="vd-upgrade-cta" id="upgrade-cta">
           <span>Need unattended batch API or air-gapped Docker VPC?</span>
           <a href="https://vergedocs.com/#airgap" target="_blank" rel="noopener noreferrer" class="vd-upgrade-link">
             VergeDocs Airgap &rarr;

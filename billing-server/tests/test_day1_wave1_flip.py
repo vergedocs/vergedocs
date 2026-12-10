@@ -98,10 +98,10 @@ def test_legal_entity_defaults_to_vergedocs_and_flips_via_single_env_var(
     assert "© 2026 Example Holdings LLC (VergeDocs)" in flipped_email.text_body
     assert "Example Holdings LLC" in flipped_email.html_body
 
-    # 3. Full BillingService built from env reflects VERGEDOCS_LEGAL_ENTITY in health + receipts
+    # 3. Full BillingService built from env reflects VERGEDOCS_LEGAL_ENTITY in authenticated health + receipts
     key_file = tmp_path / "signing_key.pem"
     key_file.write_bytes(priv_pem)
-    monkeypatch.setenv("VERGEDOCS_SIGNING_PRIVATE_KEY_FILE", str(key_file))
+    monkeypatch.setenv("VERGEDOCS_SIGNING_KEY_PEM_FILE", str(key_file))
     monkeypatch.setenv("VERGEDOCS_FULFILLMENTS_DB", str(tmp_path / "billing.db"))
     monkeypatch.setenv("VERGEDOCS_MAIL_PROVIDER", "dry_run")
     monkeypatch.setenv("GUMROAD_SELLER_ID", "seller_flip_test")
@@ -109,7 +109,10 @@ def test_legal_entity_defaults_to_vergedocs_and_flips_via_single_env_var(
 
     svc = build_service_from_env()
     try:
-        health = svc.health()
+        pub_health = svc.health(authenticated=False)
+        assert pub_health == {"status": "ok"}
+
+        health = svc.health(authenticated=True)
         assert health["ok"] is True
         assert health["legal_entity"] == "Example Holdings LLC"
 
@@ -189,11 +192,14 @@ def test_gumroad_day1_manifest_schema_pricing_and_opsec(tmp_path: Path) -> None:
         "vergedocs_studio",
     }
 
-    # Exact Wave-1 tier prices
+    # Exact Wave-1 tier prices (all 4 Scan Relay tiers including Office $149)
     assert [t["price_usd"] for t in products["publisher_rescue"]["tiers"]] == [49, 149, 299]
     assert [t["price_usd"] for t in products["fire_1099"]["tiers"]] == [49, 149]
-    assert [t["price_usd"] for t in products["scan_relay"]["tiers"]] == [99, 299, 625]
+    assert [t["price_usd"] for t in products["scan_relay"]["tiers"]] == [99, 149, 290, 625]
     assert [t["price_usd"] for t in products["vergedocs_studio"]["tiers"]] == [29, 79]
+    office_tiers = [t for t in products["scan_relay"]["tiers"] if t["catalog_sku"] == "scan_relay_office"]
+    assert len(office_tiers) == 1
+    assert office_tiers[0]["gumroad_checkout_slot"] == "scan-relay-multi-gumroad"
 
     # Verify every single tier's SKU and Gumroad permalink resolves and fulfills end-to-end
     priv_pem, _ = generate_keypair()
@@ -236,12 +242,14 @@ def test_gumroad_day1_manifest_schema_pricing_and_opsec(tmp_path: Path) -> None:
                 assert resp["ok"] is True
                 assert resp["sku"] == tier["catalog_sku"]
                 assert resp["license_token"].startswith(f"{product['token_prefix']}.")
-        assert svc.store.count_fulfillments() == 10
+        assert svc.store.count_fulfillments() == 11
     finally:
         svc.store.close()
 
-    # Verify Runbook documents all key Wave-1 flip commands & endpoints
+    # Verify Runbook documents all key Wave-1 flip commands, unified public key & endpoints
     assert "VERGEDOCS_LEGAL_ENTITY" in raw_runbook
+    assert "VERGEDOCS_SIGNING_KEY_PEM_FILE" in raw_runbook
+    assert "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM" in raw_runbook
     assert "setup_stripe_catalog.py" in raw_runbook
     assert "--apply" in raw_runbook
     assert "/webhooks/gumroad" in raw_runbook

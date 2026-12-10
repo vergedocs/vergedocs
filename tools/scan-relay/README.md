@@ -33,9 +33,9 @@ Eliminates Exchange Online SMTP Basic Auth failures (`535 5.7.139 Authentication
 | Tier | Copier Capacity | Price (One-Time) | Monthly Fee |
 | --- | --- | --- | --- |
 | **Free Trial** | 1 copier (up to 10 test scans/session) | `$0` | `$0` |
-| **1-Copier** | 1 office copier / MFP | `$99` | `$0` |
-| **Office 5-Copier** | Up to 5 copiers | `$149` | `$0` |
-| **Multi-Site 25-Copier** | Up to 25 copiers | `$290` | `$0` |
+| **Single Site** | Up to 3 office copiers / MFPs | `$99` | `$0` |
+| **Office** | Up to 15 copiers | `$149` | `$0` |
+| **Multi-Site** | Up to 250 copiers | `$290` | `$0` |
 | **MSP Unlimited** | Unlimited copiers | `$625` | `$0` |
 
 Licenses are offline Ed25519 tokens (`vd_relay_v1.<payload>.<sig>`). Purchase or manage keys at **<https://vergedocs.com/tools/scan-relay/>** or contact **<support@vergedocs.com>**.

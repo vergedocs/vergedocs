@@ -151,7 +151,7 @@ def _make_b_record(
         if code in amounts_cents:
             start = 55 + idx * 12
             _put(buf, start, start + 11, str(amounts_cents[code]), right=True, fill="0")
-    _put(buf, 248, 287, payee_name)
+    _put(buf, 288, 327, payee_name)
     _put(buf, 368, 407, address)
     _put(buf, 448, 487, city)
     _put(buf, 488, 489, state)
@@ -294,7 +294,7 @@ def test_250_record_multi_form_auto_grouping_and_splitting(tmp_path: Path) -> No
             ("NE", "14", 125),
             ("A ", "14", 105),
             ("6 ", "14", 5),
-            ("1 ", "14", 5),
+            ("1 ", "1A", 5),
             ("9 ", "14", 5),
             ("MC", "14", 5),
         ],

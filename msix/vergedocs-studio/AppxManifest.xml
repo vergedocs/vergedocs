@@ -35,7 +35,7 @@
       EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="VergeDocs Studio"
-        Description="Unified offline multi-format document workbench and batch exporter for OpenDocument, WordPerfect, XPS, Microsoft Project, Primavera P6, Visio, Access, and RTF files."
+        Description="Offline multi-format document workbench for inspecting OpenDocument, WordPerfect, XPS, Microsoft Project, Primavera P6, Visio, Access, Email, and RTF files with local Markdown and JSON export."
         BackgroundColor="#081B14"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">

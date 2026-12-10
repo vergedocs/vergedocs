@@ -1,4 +1,4 @@
-69dfbef892f83a58891c4f37bd5f91dcca55016450d66d55aa2f53536d961ee  VergeDocs-ScanRelay-1.0.0-win64.exe
-6b61481133226136b67e9f49e2a03c8bbf0af59257671d49be34069986d1cd18  VergeDocs-PublisherRescue-1.0.0-win64.exe
-0dc3f35f694d366c8dbb48d673db6e11eefad4f3070c17955fb9d51a52802236  VergeDocs-1099Converter-1.0.0-win64.exe
-490c53a3d5c614bd15c8ff864c72e91ee6178ce2ff0646bb0a73938ca83ce957  VergeDocs-Suite-1.0.0-win64.exe
+fcb0e2986d57cd88187ab2865c6d0d3ab394c59ccbe074af4af3f314126eca49  VergeDocs-1099Converter-1.0.0-win64.exe
+eb94f7afdb6be9856874d6e72c1fcc5abb74b2ca308ee830b0fea8b56bfd57aa  VergeDocs-PublisherRescue-1.0.0-win64.exe
+dc3bfd5dda4d05aed23f192a857b29d514b7dbc9c2f056cb2506f998bcbc6cde  VergeDocs-ScanRelay-1.0.0-win64.exe
+c7fc0339bf5f5fa7ab401a79155d0245a0b637fa9f860f5a64327bbdc5c150a0  VergeDocs-Suite-1.0.0-win64.exe

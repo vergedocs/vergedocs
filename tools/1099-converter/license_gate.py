@@ -29,8 +29,10 @@ Copyright (c) 2026 VergeDocs (https://vergedocs.com/tools/1099-converter/)
 from __future__ import annotations
 
 import base64
+import ctypes
 import json
 import os
+import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -51,10 +53,11 @@ VALID_TIERS = frozenset({"standard", "firm"})
 
 # Embedded VergeDocs 1099 Converter offline Ed25519 public key (raw 32 bytes, base64url).
 # Never embed a private key in client distributions.
-DEFAULT_PUBLIC_KEY_B64URL = "Iy4UQMprgPhpJGk3dUeEJ-TTEjqSXEVZNM_UZJclhfw"
+DEFAULT_PUBLIC_KEY_B64URL = "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM"
 
 ENV_LICENSE_KEY = "VERGEDOCS_1099_LICENSE"
 ENV_PUBLIC_KEY = "VERGEDOCS_1099_PUBLIC_KEY"
+ENV_MSIX_STORE = "VERGEDOCS_MSIX_STORE"
 
 
 class LicenseError(Exception):
@@ -72,7 +75,7 @@ class LicenseStatus:
 
     licensed: bool
     mode: str  # "preview" or "licensed"
-    tier: str  # "preview", "standard", or "firm"
+    tier: str  # "preview", "standard", "firm", or "store"
     org: str
     seats: int
     max_payees: int | None
@@ -81,6 +84,7 @@ class LicenseStatus:
     issued_at: str | None = None
     expires_at: str | None = None
     algorithm: str = "ed25519"
+    msix_store: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -95,8 +99,49 @@ class LicenseStatus:
             "issued_at": self.issued_at,
             "expires_at": self.expires_at,
             "algorithm": self.algorithm,
+            "msix_store": self.msix_store,
             "offline": True,
         }
+
+
+def is_msix_packaged() -> bool:
+    """Detect whether the app is running as a paid Microsoft Store MSIX package."""
+    if os.environ.get(ENV_MSIX_STORE, "").strip() == "1":
+        return True
+    if os.name != "nt":
+        return False
+    try:
+        fn = ctypes.windll.kernel32.GetCurrentPackageFullName
+        length = ctypes.c_uint32(0)
+        rc = fn(ctypes.byref(length), None)
+        if rc == 0:
+            return True
+        # ERROR_INSUFFICIENT_BUFFER (122) means we ARE in a package and length holds required size.
+        if rc == 122 and length.value > 0:
+            buf = ctypes.create_unicode_buffer(length.value)
+            rc2 = fn(ctypes.byref(length), buf)
+            return rc2 == 0
+    except Exception:
+        return False
+    return False
+
+
+def msix_store_status() -> LicenseStatus:
+    """Return full unlimited unmasked license status for the Microsoft Store MSIX edition."""
+    return LicenseStatus(
+        licensed=True,
+        mode="licensed",
+        tier="store",
+        org="Microsoft Store Edition",
+        seats=1,
+        max_payees=None,
+        mask_tins=False,
+        batch_enabled=True,
+        issued_at=None,
+        expires_at=None,
+        algorithm="msix-store",
+        msix_store=True,
+    )
 
 
 def preview_status() -> LicenseStatus:
@@ -113,6 +158,7 @@ def preview_status() -> LicenseStatus:
         issued_at=None,
         expires_at=None,
         algorithm="none",
+        msix_store=False,
     )
 
 
@@ -350,8 +396,40 @@ def verify_license(
 
 
 def default_license_file_path() -> Path:
-    """Return the user-local default license file path (~/.vergedocs/1099-converter.lic)."""
+    """Return the platform-native user-local default license file path.
+
+    Windows: ``%LOCALAPPDATA%\\VergeDocs\\1099-converter.lic``
+    POSIX:   ``$XDG_DATA_HOME/vergedocs/1099-converter.lic`` (default ``~/.local/share/vergedocs/1099-converter.lic``)
+    """
+    if sys.platform == "win32" or os.name == "nt":
+        local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+        base = Path(local_app_data) if local_app_data else (Path.home() / "AppData" / "Local")
+        return base / "VergeDocs" / "1099-converter.lic"
+    xdg_data = os.environ.get("XDG_DATA_HOME", "").strip()
+    base = Path(xdg_data) if xdg_data else (Path.home() / ".local" / "share")
+    return base / "vergedocs" / "1099-converter.lic"
+
+
+def _legacy_license_file_path() -> Path:
     return Path.home() / ".vergedocs" / "1099-converter.lic"
+
+
+def save_license_key(token: str, path: str | Path | None = None) -> Path:
+    """Persist a verified offline Ed25519 license key to the local license file."""
+    target = Path(path) if path is not None else default_license_file_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(token.strip() + "\n", encoding="utf-8")
+    return target
+
+
+def clear_saved_license(path: str | Path | None = None) -> None:
+    """Remove a persisted local license key file if present."""
+    target = Path(path) if path is not None else default_license_file_path()
+    try:
+        if target.is_file():
+            target.unlink()
+    except OSError:
+        pass
 
 
 def resolve_license_status(
@@ -367,8 +445,11 @@ def resolve_license_status(
     Lookup order when `force_preview` is False:
     1. Explicit `token`
     2. Explicit `license_file`
-    3. `VERGEDOCS_1099_LICENSE` environment variable
-    4. `~/.vergedocs/1099-converter.lic` if present
+    3. Microsoft Store MSIX package auto-unlock (`is_msix_packaged()`)
+    4. `VERGEDOCS_1099_LICENSE` environment variable
+    5. Default local license file (`%LOCALAPPDATA%\\VergeDocs\\1099-converter.lic` on Windows,
+       `~/.local/share/vergedocs/1099-converter.lic` on POSIX), falling back to legacy
+       `~/.vergedocs/1099-converter.lic` if present.
 
     Returns Free Preview status (3 payees, masked TINs) if no key is configured.
     Raises `LicenseError` if a key IS supplied but fails verification.
@@ -384,14 +465,17 @@ def resolve_license_status(
         if not path.is_file():
             raise LicenseError("license_file_missing", f"License file not found: {path}")
         candidate = path.read_text(encoding="utf-8").strip()
+    elif is_msix_packaged():
+        return msix_store_status()
     elif os.environ.get(ENV_LICENSE_KEY, "").strip():
         candidate = os.environ[ENV_LICENSE_KEY].strip()
     else:
-        default_path = default_license_file_path()
-        if default_path.is_file():
-            text = default_path.read_text(encoding="utf-8").strip()
-            if text:
-                candidate = text
+        for candidate_path in (default_license_file_path(), _legacy_license_file_path()):
+            if candidate_path.is_file():
+                text = candidate_path.read_text(encoding="utf-8").strip()
+                if text:
+                    candidate = text
+                    break
 
     if not candidate:
         return preview_status()

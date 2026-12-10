@@ -62,7 +62,7 @@ from license_gate import (  # noqa: E402
     verify_license,
 )
 
-CORPUS_FILE = Path(__file__).resolve().parents[3] / "benchmarks" / "corpus" / "irs_fire_1099.txt"
+CORPUS_FILE = Path(__file__).resolve().parent / "fixtures" / "irs_fire_1099_pub1220.txt"
 
 
 # ---------------------------------------------------------------------------
@@ -134,6 +134,8 @@ def _make_b_record(
     amounts_cents: dict[str, int],
     seq: int,
     *,
+    payee_name_2: str = "",
+    foreign_ind: str = "",
     state_tax_cents: int = 0,
     local_tax_cents: int = 0,
     cfs_code: str = "",
@@ -148,8 +150,14 @@ def _make_b_record(
     for idx, code in enumerate(B_AMOUNT_CODES):
         if code in amounts_cents:
             start = 55 + idx * 12
-            _put(buf, start, start + 11, str(amounts_cents[code]), right=True, fill="0")
-    _put(buf, 248, 287, payee_name)
+            val = amounts_cents[code]
+            formatted = ("-" + str(abs(val)).rjust(11, "0")) if val < 0 else str(val).rjust(12, "0")
+            _put(buf, start, start + 11, formatted)
+    if foreign_ind:
+        _put(buf, 287, 287, foreign_ind)
+    _put(buf, 288, 327, payee_name)
+    if payee_name_2:
+        _put(buf, 328, 367, payee_name_2)
     _put(buf, 368, 407, "50 HARBOR WAY")
     _put(buf, 448, 487, city)
     _put(buf, 488, 489, state)
@@ -269,15 +277,15 @@ def test_corpus_fire_parse_and_tie_out():
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize(
-    ("ret_code", "expected_form", "amount_codes", "expected_col"),
+    ("ret_code", "expected_form", "amount_codes", "wh_code", "expected_col"),
     [
-        ("NE", "1099-NEC", "14", "Box 1 Nonemployee Compensation"),
-        ("A ", "1099-MISC", "134", "Box 1 Rents"),
-        ("6 ", "1099-INT", "14", "Box 1 Interest Income"),
-        ("1 ", "1099-DIV", "124", "Box 1a Total Ordinary Dividends"),
+        ("NE", "1099-NEC", "14", "4", "Box 1 Nonemployee Compensation"),
+        ("A ", "1099-MISC", "134", "4", "Box 1 Rents"),
+        ("6 ", "1099-INT", "14", "4", "Box 1 Interest Income"),
+        ("1 ", "1099-DIV", "12A", "A", "Box 1a Total Ordinary Dividends"),
     ],
 )
-def test_all_four_form_types_and_box4_tie_out(ret_code, expected_form, amount_codes, expected_col):
+def test_all_four_form_types_and_box4_tie_out(ret_code, expected_form, amount_codes, wh_code, expected_col):
     lines = [
         _make_t_record("2026", 2, seq=1),
         _make_a_record("2026", "009998888", ret_code, amount_codes, "MERIDIAN PAYER INC", seq=2, cfs="1"),
@@ -290,7 +298,7 @@ def test_all_four_form_types_and_box4_tie_out(ret_code, expected_form, amount_co
             "BOSTON",
             "MA",
             "02108",
-            {"1": 150050, "4": 36012},
+            {"1": 150050, wh_code: 36012},
             seq=3,
             state_tax_cents=7500,
             cfs_code="25",
@@ -304,13 +312,13 @@ def test_all_four_form_types_and_box4_tie_out(ret_code, expected_form, amount_co
             "HOBOKEN",
             "NJ",
             "07030",
-            {"1": 249950, "4": 60000},
+            {"1": 249950, wh_code: 60000},
             seq=4,
             state_tax_cents=12500,
             cfs_code="25",
         ),
-        _make_c_record(2, {"1": 400000, "4": 96012}, seq=5),
-        _make_k_record(2, {"1": 400000}, state_tax_cents=20000, local_tax_cents=0, cfs_code="25", seq=6),
+        _make_c_record(2, {"1": 400000, wh_code: 96012}, seq=5),
+        _make_k_record(2, {"1": 400000, wh_code: 96012}, state_tax_cents=20000, local_tax_cents=0, cfs_code="25", seq=6),
         _make_f_record(1, 2, seq=7),
     ]
     res = parse_fire_text("\r\n".join(lines) + "\r\n", source_name="multi_form.txt")
@@ -319,7 +327,7 @@ def test_all_four_form_types_and_box4_tie_out(ret_code, expected_form, amount_co
     assert res.record_counts["K"] == 1
     assert res.payer_groups[0].payer.form_type == expected_form
     assert res.payer_tie_outs[0]["box_tie_outs"]["1"]["computed_formatted"] == "$4,000.00"
-    assert res.payer_tie_outs[0]["box_tie_outs"]["4"]["computed_formatted"] == "$960.12"
+    assert res.payer_tie_outs[0]["box_tie_outs"][wh_code]["computed_formatted"] == "$960.12"
     assert res.payer_tie_outs[0]["state_totals"][0]["passed"] is True
 
     csv_text, count = render_iris_csv(res, max_payees=None, mask_tins=False)
@@ -327,10 +335,13 @@ def test_all_four_form_types_and_box4_tie_out(ret_code, expected_form, amount_co
     rows = list(csv.DictReader(io.StringIO(csv_text)))
     assert rows[0]["Form Type"] == expected_form
     assert rows[0]["Recipient TIN"] == "001112222"
+    assert rows[0]["Recipient First Name"] == "ALICE"
+    assert rows[0]["Recipient Last Name"] == "CARTER"
     assert rows[0]["Recipient ZIP Code"] == "02108"
     assert rows[0]["Account Number"] == "00001234"
     assert rows[0][expected_col] == "1500.50"
     assert rows[0]["Box 4 Federal Income Tax Withheld"] == "360.12"
+    assert rows[1]["Recipient Business or Entity Name Line 1"] == "BEACON LABS LLC"
     assert rows[1]["Recipient ZIP Code"] == "07030"
 
 
@@ -715,7 +726,7 @@ def test_zero_leftover_temp_files(tmp_path):
         ("NE", "1099-NEC", "14", {"1": 125000, "4": 30000}, "Box 1 Nonemployee Compensation"),
         ("A ", "1099-MISC", "134", {"1": 240000, "3": 50000, "4": 12000}, "Box 1 Rents"),
         ("6 ", "1099-INT", "14", {"1": 45050, "4": 10000}, "Box 1 Interest Income"),
-        ("1 ", "1099-DIV", "124", {"1": 89000, "2": 45000, "4": 5000}, "Box 1a Total Ordinary Dividends"),
+        ("1 ", "1099-DIV", "12A", {"1": 89000, "2": 45000, "A": 5000}, "Box 1a Total Ordinary Dividends"),
         ("9 ", "1099-R", "124", {"1": 520000, "2": 480000, "4": 96000}, "Box 1 Gross Distribution"),
         ("MC", "1099-K", "1245", {"1": 310050, "2": 210000, "4": 0, "5": 25000}, "Box 1a Gross Amount of Payment Card/Third Party Network Transactions"),
         ("B ", "1099-B", "234", {"2": 185000, "3": 140000, "4": 0}, "Box 1d Proceeds"),
@@ -784,11 +795,15 @@ def test_all_seven_forms_bidirectional_fire_csv_and_xml_roundtrip(
     for rec in fire_from_csv.splitlines():
         assert len(rec) == 750
 
-    # Forward: FIRE -> IRIS XML
+    # Forward: FIRE -> IRIS XML (Pub. 5718)
     xml_text, xml_cnt = render_iris_xml(res1, mask_tins=False)
     assert xml_cnt == 1
     assert expected_form in xml_text
-    assert "<IRSHubTransmission" in xml_text
+    assert "<IRTransmission" in xml_text
+    assert 'xmlns="urn:us:gov:treasury:irs:ir"' in xml_text
+    assert "<IRSubmission" in xml_text
+    assert "<IssuerDetail>" in xml_text
+    assert "<RecipientDetail>" in xml_text
 
     # Reverse: IRIS XML -> FIRE 750-byte
     fire_from_xml, res_xml = iris_xml_to_fire(xml_text, strict_tin=True)
@@ -824,7 +839,8 @@ def test_strict_tin_validation_and_pub1220_byte_position_diagnostics():
     t_rec[27] = " "  # Production mode (not 'T')
     t_rec[6:15] = list("071234567")  # Invalid EIN prefix 07 at pos 7-15
 
-    a_rec = list(_make_a_record("2026", "001112222", "NE", "1", "PROD PAYER", seq=2))
+    # Invalid Payer TIN '000112222' fails both EIN prefix '00' and SSN area '000'
+    a_rec = list(_make_a_record("2026", "000112222", "NE", "1", "PROD PAYER", seq=2))
     b_rec = list(_make_b_record("2026", "2", "666123456", "ACC-1", "BAD SSN", "BOSTON", "MA", "02108", {"1": 10000}, seq=3))
     b_rec[54:66] = list("00000012XY00")  # Non-numeric at pos 55-66
     c_rec = _make_c_record(1, {"1": 20000}, seq=4)
@@ -836,8 +852,8 @@ def test_strict_tin_validation_and_pub1220_byte_position_diagnostics():
     assert by_rec_code[("T", "invalid_ein_prefix")].byte_range == "7-15"
     assert "pos 7-15" in by_rec_code[("T", "invalid_ein_prefix")].message
 
-    assert by_rec_code[("A", "invalid_ein_prefix")].byte_range == "12-20"
-    assert "pos 12-20" in by_rec_code[("A", "invalid_ein_prefix")].message
+    assert by_rec_code[("A", "invalid_tin_digits")].byte_range == "12-20"
+    assert "pos 12-20" in by_rec_code[("A", "invalid_tin_digits")].message
 
     assert by_rec_code[("B", "invalid_ssn_area")].byte_range == "12-20"
     assert "pos 12-20" in by_rec_code[("B", "invalid_ssn_area")].message
@@ -866,10 +882,12 @@ def test_cli_xml_and_to_fire_roundtrip(tmp_path: Path, monkeypatch: pytest.Monke
     )
     assert rc_xml == 0
     assert xml_out.is_file()
-    assert "<IRSHubTransmission" in xml_out.read_text(encoding="utf-8")
+    xml_body = xml_out.read_text(encoding="utf-8")
+    assert "<IRTransmission" in xml_body
+    assert 'xmlns="urn:us:gov:treasury:irs:ir"' in xml_body
 
     fire_rt = tmp_path / "roundtrip_fire.txt"
-    rc_rt = cli.main(["to-fire", str(xml_out), "--out", str(fire_rt)])
+    rc_rt = cli.main(["to-fire", str(xml_out), "--out", str(fire_rt), "--license", std_key])
     assert rc_rt == 0
     assert fire_rt.is_file()
     parsed_rt = parse_fire_file(fire_rt)

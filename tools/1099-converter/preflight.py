@@ -28,12 +28,14 @@ from typing import Any
 from fire_parser import (
     B_AMOUNT_CODES,
     VALID_EIN_PREFIXES,
+    VALID_ITIN_MIDDLE_DIGITS,
     FireParseResult,
     PayeeRecord,
     PayerRecord,
     format_cents,
     format_currency,
     mask_tin,
+    redact_tins_in_text,
 )
 
 VERSION = "1.0.0"
@@ -195,13 +197,20 @@ def _check_tin_preflight(
         area = int(tin[:3])
         group = int(tin[3:5])
         serial = int(tin[5:])
-        if area == 0 or area == 666 or area >= 900:
+        if area == 0 or area == 666:
             return (
                 False,
                 "invalid_ssn_prefix",
-                f"{role_label} SSN ({shown}) has invalid IRS/SSA area prefix (000, 666, or 900-999).",
+                f"{role_label} SSN/ITIN ({shown}) has invalid IRS/SSA area prefix (000 or 666).",
             )
-        if group == 0:
+        if area >= 900:
+            if group not in VALID_ITIN_MIDDLE_DIGITS:
+                return (
+                    False,
+                    "invalid_ssn_prefix",
+                    f"{role_label} ITIN ({shown}) has invalid IRS ITIN group range (must be 50-65, 70-88, 90-92, or 94-99).",
+                )
+        elif group == 0:
             return (
                 False,
                 "invalid_ssn_group",
@@ -211,7 +220,7 @@ def _check_tin_preflight(
             return (
                 False,
                 "invalid_ssn_serial",
-                f"{role_label} SSN ({shown}) cannot have serial '0000'.",
+                f"{role_label} SSN/ITIN ({shown}) cannot have serial '0000'.",
             )
         return True, "", ""
 
@@ -253,7 +262,7 @@ def _validate_payer(
             )
         )
 
-    # 2. Payer TIN
+    # 2. Payer TIN (accepts both EIN and valid sole-proprietor SSN/ITIN)
     if not payer.payer_tin.strip():
         errors.append(
             PreflightIssue(
@@ -268,7 +277,7 @@ def _validate_payer(
         )
     else:
         ok, code, msg = _check_tin_preflight(
-            payer.payer_tin, "1", role_label=f"Payer #{payer_index}", mask_tins=mask_tins
+            payer.payer_tin, "", role_label=f"Payer #{payer_index}", mask_tins=mask_tins
         )
         if not ok:
             errors.append(
@@ -297,7 +306,7 @@ def _validate_payer(
             )
         )
 
-    # 4. Payer Address / State / ZIP (domestic)
+    # 4. Payer Address / City / State / ZIP (domestic)
     if not payer.foreign_entity_indicator.strip():
         if not payer.payer_address.strip():
             errors.append(
@@ -307,6 +316,18 @@ def _validate_payer(
                     code="missing_payer_address",
                     field="Payer Address",
                     message=f"Payer #{payer_index} is missing required street address.",
+                    form_type=payer.form_type,
+                    payer_index=payer_index,
+                )
+            )
+        if not payer.payer_city.strip():
+            errors.append(
+                PreflightIssue(
+                    line=payer.line_number,
+                    record_type="A",
+                    code="missing_payer_city",
+                    field="Payer City",
+                    message=f"Payer #{payer_index} is missing required city.",
                     form_type=payer.form_type,
                     payer_index=payer_index,
                 )
@@ -503,6 +524,7 @@ def _validate_payee(
     # 4. Amounts check: negative/malformed cents and zero-dollar blank returns
     payee_box_sum = 0
     has_non_zero_amount = False
+    allow_negative_losses = payer.form_type == "1099-B"
     for code_key in B_AMOUNT_CODES:
         raw_val = payee.amounts_cents.get(code_key, 0)
         if not isinstance(raw_val, int) or isinstance(raw_val, bool):
@@ -519,6 +541,10 @@ def _validate_payee(
             )
             continue
         if raw_val < 0:
+            if allow_negative_losses:
+                has_non_zero_amount = True
+                payee_box_sum += raw_val
+                continue
             errors.append(
                 PreflightIssue(
                     line=payee.line_number,
@@ -570,7 +596,11 @@ def _validate_payee(
             has_non_zero_amount = True
 
     is_corrected = payee.corrected_indicator.strip().upper() in {"G", "C"}
-    if not has_non_zero_amount:
+    is_direct_sales_return = (
+        payer.form_type in {"1099-NEC", "1099-MISC"}
+        and payee.direct_sales_indicator.strip() == "1"
+    )
+    if not has_non_zero_amount and not is_direct_sales_return:
         if is_corrected:
             warnings.append(
                 PreflightIssue(
@@ -607,23 +637,10 @@ def _validate_payee(
 
 
 def _redact_parser_message(msg: str, result: FireParseResult, *, mask_tins: bool) -> str:
-    """Ensure parser-originated messages never expose raw 9-digit TINs when masking is enabled."""
+    """Ensure parser-originated messages never expose raw 8/9-digit or hyphenated TINs when masking is enabled."""
     if not mask_tins:
         return msg
-    redacted = msg
-    if result.transmitter and result.transmitter.transmitter_tin:
-        t = result.transmitter.transmitter_tin.strip()
-        if len(t) == 9:
-            redacted = redacted.replace(t, mask_tin(t, "1"))
-    for grp in result.payer_groups:
-        p = grp.payer.payer_tin.strip()
-        if len(p) == 9:
-            redacted = redacted.replace(p, mask_tin(p, "1"))
-        for payee in grp.payees:
-            r = payee.payee_tin.strip()
-            if len(r) == 9:
-                redacted = redacted.replace(r, mask_tin(r, payee.tin_type))
-    return redacted
+    return redact_tins_in_text(msg, result.collect_known_tins())
 
 
 def run_preflight_checks(
@@ -716,6 +733,7 @@ def run_preflight_checks(
     total_box_amount_cents = 0
     forms_counts: dict[str, int] = {}
     forms_amounts: dict[str, int] = {}
+    bucket_counts: dict[tuple[str, str, str], int] = {}
 
     for grp in result.payer_groups:
         _validate_payer(
@@ -743,6 +761,9 @@ def run_preflight_checks(
             total_box_amount_cents += payee_sum
             forms_counts[form] += 1
             forms_amounts[form] += payee_sum
+            eff_yr = (payee.payment_year or grp.payer.payment_year or target_tax_year).strip()
+            bkey = (eff_yr, grp.payer.payer_tin.strip(), form)
+            bucket_counts[bkey] = bucket_counts.get(bkey, 0) + 1
 
     if result.total_payees == 0:
         errors.append(
@@ -756,10 +777,15 @@ def run_preflight_checks(
         )
 
     batch_limit = max(1, int(max_per_batch))
+    forms_batches: dict[str, int] = {form: 0 for form in forms_counts}
+    for (_yr, _ptin, form), bcnt in bucket_counts.items():
+        if bcnt > 0:
+            forms_batches[form] = forms_batches.get(form, 0) + math.ceil(bcnt / batch_limit)
+
     forms_summary: dict[str, dict[str, Any]] = {}
     total_batches_required = 0
     for form, cnt in forms_counts.items():
-        batches = math.ceil(cnt / batch_limit) if cnt > 0 else 0
+        batches = forms_batches.get(form, 0)
         total_batches_required += batches
         forms_summary[form] = {
             "return_count": cnt,
@@ -778,11 +804,40 @@ def run_preflight_checks(
                 field="IRIS Portal CSV Limit",
                 message=(
                     f"File requires {total_batches_required} IRIS Taxpayer Portal CSV uploads "
-                    f"(max {batch_limit} returns per CSV per form type). Use --iris-batches to auto-split."
+                    f"(max {batch_limit} returns per CSV per payer/year/form). Use --iris-batches to auto-split."
                 ),
                 severity="warning",
             )
         )
+
+    if mask_tins:
+        known_tins = result.collect_known_tins()
+        errors = [
+            PreflightIssue(
+                line=e.line,
+                record_type=e.record_type,
+                code=e.code,
+                field=e.field,
+                message=redact_tins_in_text(e.message, known_tins),
+                severity=e.severity,
+                form_type=e.form_type,
+                payer_index=e.payer_index,
+            )
+            for e in errors
+        ]
+        warnings = [
+            PreflightIssue(
+                line=w.line,
+                record_type=w.record_type,
+                code=w.code,
+                field=w.field,
+                message=redact_tins_in_text(w.message, known_tins),
+                severity=w.severity,
+                form_type=w.form_type,
+                payer_index=w.payer_index,
+            )
+            for w in warnings
+        ]
 
     ready_to_file = len(errors) == 0 and result.total_payees > 0
 

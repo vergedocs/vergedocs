@@ -35,8 +35,9 @@ from server import SAMPLE_SPECS, create_server  # noqa: E402
 
 
 @pytest.fixture(scope="module")
-def suite_server():
-    server = create_server(host="127.0.0.1", port=0, quiet_logs=True)
+def suite_server(tmp_path_factory: pytest.TempPathFactory):
+    store = tmp_path_factory.mktemp("suite_lic") / "suite.lic"
+    server = create_server(host="127.0.0.1", port=0, quiet_logs=True, store_path=store)
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -95,8 +96,8 @@ def test_root_ui_and_static_assets(suite_server: tuple[str, int]) -> None:
     assert "VergeDocs Suite" in html
     assert "Load Real Enterprise Sample" in html
     assert "VergeDocs Airgap" in html
-    assert "$79/yr Solo" in html
-    assert "$199/yr 5-Seat Team" in html
+    assert "$29 Solo" in html
+    assert "$79 5-Seat Team (One-Time)" in html
 
     for asset, expected_mime in [
         ("/static/suite.css", "text/css"),
@@ -441,8 +442,9 @@ def test_suite_offline_ed25519_license_activation_and_api(tmp_path: Path) -> Non
     assert res_lic.exported_count == 7
     assert res_lic.skipped_count == 0
 
-    # /api/license endpoint activation
-    srv = create_server(host="127.0.0.1", port=0, quiet_logs=True, public_key=pub_pem)
+    # /api/license endpoint activation & restart persistence via use_stored_license=True
+    srv_store = tmp_path / "persisted_suite.lic"
+    srv = create_server(host="127.0.0.1", port=0, quiet_logs=True, public_key=pub_pem, store_path=srv_store)
     port = srv.server_address[1]
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
@@ -455,7 +457,7 @@ def test_suite_offline_ed25519_license_activation_and_api(tmp_path: Path) -> Non
             ("127.0.0.1", port),
             "POST",
             "/api/license",
-            body=json.dumps({"license_key": team_tok}).encode("utf-8"),
+            body=json.dumps({"license_key": team_tok, "persist": True}).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
         assert st1 == 200
@@ -463,10 +465,27 @@ def test_suite_offline_ed25519_license_activation_and_api(tmp_path: Path) -> Non
         assert d1["valid"] is True
         assert d1["license"]["tier"] == "team"
         assert d1["license"]["seats"] == 5
+        assert srv_store.is_file()
     finally:
         srv.shutdown()
         srv.server_close()
         t.join(timeout=3)
+
+    # Restart server pointing at same store_path -> persisted key survives restart
+    srv2 = create_server(host="127.0.0.1", port=0, quiet_logs=True, public_key=pub_pem, store_path=srv_store)
+    port2 = srv2.server_address[1]
+    t2 = threading.Thread(target=srv2.serve_forever, daemon=True)
+    t2.start()
+    try:
+        st2, _, raw2 = _request(("127.0.0.1", port2), "GET", "/api/license")
+        assert st2 == 200
+        d2 = json.loads(raw2)
+        assert d2["license"]["is_licensed"] is True
+        assert d2["license"]["tier"] == "team"
+    finally:
+        srv2.shutdown()
+        srv2.server_close()
+        t2.join(timeout=3)
 
 
 def test_suite_cli_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -496,3 +515,70 @@ def test_suite_cli_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     assert batch_out["summary"]["exported"] == 1
     assert (out_dir / "batch_summary.md").is_file()
     assert (out_dir / "batch_manifest.json").is_file()
+
+
+def test_suite_unified_key_msix_store_mode_and_autoload(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from license_gate import DEFAULT_PUBLIC_KEY_B64, default_license_store_path, is_msix_packaged
+
+    assert DEFAULT_PUBLIC_KEY_B64 == "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM"
+    store_p = default_license_store_path()
+    assert store_p.name == "suite.lic"
+    assert store_p.parent.name == "VergeDocs"
+
+    # Autoload endpoint previews a double-clicked file in memory
+    sample_xer = CORPUS_DIR / "construction_schedule.xer"
+    srv = create_server(
+        host="127.0.0.1",
+        port=0,
+        quiet_logs=True,
+        autoload_file=sample_xer,
+        store_path=tmp_path / "suite.lic",
+    )
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        st_h, _, raw_h = _request(("127.0.0.1", port), "GET", "/api/health")
+        assert st_h == 200
+        hdata = json.loads(raw_h)
+        assert hdata["autoload_available"] is True
+        assert hdata["plans"]["solo"] == "$29 one-time"
+        assert hdata["plans"]["team_5_seat"] == "$79 one-time"
+
+        st_a, _, raw_a = _request(("127.0.0.1", port), "GET", "/api/autoload")
+        assert st_a == 200
+        adata = json.loads(raw_a)
+        assert adata["status"] == "ok"
+        assert adata["filename"] == "construction_schedule.xer"
+        assert adata["format"] == "xer"
+
+        # MSIX Store mode unlocks license + hides .pub and IRS 1099 (Policy 10.1.1 & 10.8)
+        monkeypatch.setenv("VERGEDOCS_MSIX_STORE", "1")
+        assert is_msix_packaged() is True
+
+        st_lic, _, raw_lic = _request(("127.0.0.1", port), "GET", "/api/license")
+        assert st_lic == 200
+        lic_data = json.loads(raw_lic)
+        assert lic_data["license"]["is_licensed"] is True
+        assert lic_data["license"]["msix_store"] is True
+
+        st_fmt, _, raw_fmt = _request(("127.0.0.1", port), "GET", "/api/formats")
+        fmt_ids = {g["id"] for g in json.loads(raw_fmt)["top8_formats"]}
+        assert "pub" not in fmt_ids
+
+        st_smp, _, raw_smp = _request(("127.0.0.1", port), "GET", "/api/samples")
+        smp_ids = {s["id"] for s in json.loads(raw_smp)["samples"]}
+        assert "irs-fire-1099" not in smp_ids
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join(timeout=3)
+
+    # Zero-arg and 1-file-path-arg launch exit cleanly with rc=0 (never rc=2)
+    monkeypatch.setenv("VERGEDOCS_NO_BROWSER", "1")
+    monkeypatch.setenv("VERGEDOCS_AUTO_EXIT_MS", "150")
+    assert suite_server_mod.main([]) == 0
+    assert suite_server_mod.main([str(sample_xer)]) == 0

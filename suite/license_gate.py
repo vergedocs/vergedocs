@@ -7,9 +7,10 @@ Token format:
 
 Supported tiers:
     - trial      : Free Evaluation (workbench preview + up to 5 batch files)
-    - solo       : Solo ($79/yr, 1 seat, unlimited batch directory export)
-    - team       : Team ($199/yr, 5 seats, unlimited batch directory export)
+    - solo       : Solo ($29 one-time, 1 seat, unlimited batch directory export)
+    - team       : 5-Seat Team ($79 one-time, 5 seats, unlimited batch directory export)
     - enterprise : Enterprise (unlimited seats across organization)
+    - store      : Microsoft Store MSIX (automatic full unlock, zero external paywall)
 
 Copyright (c) 2026 VergeDocs — https://vergedocs.com — support@vergedocs.com
 """
@@ -19,6 +20,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -41,33 +43,52 @@ ENV_PUBLIC_KEY = "VERGEDOCS_SUITE_PUBLIC_KEY"
 
 # Embedded production Ed25519 verification key (raw 32 bytes, base64url).
 # Never embed a private signing key in shipped binaries.
-DEFAULT_PUBLIC_KEY_B64 = "32CKzdFqo1wVYcOD-wMBaXcYjfa7hf_YHo4QpUOv4mc"
+DEFAULT_PUBLIC_KEY_B64 = "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM"
 
 TIER_CATALOG: dict[str, dict[str, Any]] = {
     "solo": {
         "label": "Solo",
-        "price_usd": 79,
-        "billing": "yr",
+        "price_usd": 29,
+        "billing": "one-time",
         "default_seats": 1,
-        "description": "1 workstation, all 19 formats, unlimited batch directory export.",
+        "description": "1 workstation, all formats, unlimited batch directory export.",
     },
     "team": {
         "label": "5-Seat Team",
-        "price_usd": 199,
-        "billing": "yr",
+        "price_usd": 79,
+        "billing": "one-time",
         "default_seats": 5,
         "description": "Up to 5 workstations, shared commercial workbench & batch export.",
     },
     "enterprise": {
         "label": "Enterprise",
-        "price_usd": 499,
-        "billing": "yr",
+        "price_usd": 249,
+        "billing": "one-time",
         "default_seats": 0,
         "description": "Organization-wide seats, offline batch export & compliance reports.",
     },
 }
 
 VALID_TIERS: frozenset[str] = frozenset(TIER_CATALOG.keys())
+
+
+def is_msix_packaged() -> bool:
+    """Return True when running inside a Windows MSIX / Microsoft Store package."""
+    if os.environ.get("VERGEDOCS_MSIX_STORE", "").strip() == "1":
+        return True
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+
+        length = ctypes.c_uint32(0)
+        rc = ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), None)
+        if rc == 122 and length.value > 0:  # ERROR_INSUFFICIENT_BUFFER
+            buf = ctypes.create_unicode_buffer(length.value)
+            rc = ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), buf)
+        return rc == 0
+    except Exception:
+        return False
 
 
 class SuiteLicenseError(Exception):
@@ -107,6 +128,8 @@ class SuiteLicenseClaims:
     def tier_label(self) -> str:
         if not self.is_licensed:
             return "Free Evaluation"
+        if self.tier == "store":
+            return "Microsoft Store"
         return str(TIER_CATALOG.get(self.tier, {}).get("label", self.tier.title()))
 
     def to_dict(self) -> dict[str, Any]:
@@ -124,8 +147,21 @@ class SuiteLicenseClaims:
             "perpetual": self.is_perpetual,
             "max_batch_files": self.max_batch_files,
             "algorithm": self.algorithm,
+            "msix_store": self.algorithm == "msix-store",
             "offline": True,
         }
+
+
+def msix_store_claims() -> SuiteLicenseClaims:
+    """Return full unlocked claims for paid Microsoft Store MSIX packages (Policy 10.8)."""
+    return SuiteLicenseClaims(
+        mode="licensed",
+        tier="store",
+        holder="Microsoft Store License",
+        seats=1,
+        max_batch_files=None,
+        algorithm="msix-store",
+    )
 
 
 def trial_claims() -> SuiteLicenseClaims:
@@ -367,7 +403,7 @@ def default_license_store_path() -> Path:
         base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
     else:
         base = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
-    return base / "VergeDocs" / "Suite" / "license.key"
+    return base / "VergeDocs" / "suite.lic"
 
 
 class SuiteLicenseGate:
@@ -404,6 +440,9 @@ class SuiteLicenseGate:
         return stripped
 
     def get_claims(self, *, now: datetime | None = None) -> SuiteLicenseClaims:
+        if is_msix_packaged():
+            return msix_store_claims()
+
         token = self._explicit_token
         if token is None:
             env_tok = os.environ.get(ENV_LICENSE_KEY, "").strip()

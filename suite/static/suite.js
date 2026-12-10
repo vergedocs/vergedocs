@@ -742,12 +742,65 @@
     return idx > 0 ? clean.slice(0, idx) : clean;
   }
 
+  function applyStoreModeUi() {
+    document.title = "VergeDocs Studio — Offline Multi-Format Document Workbench";
+    const accentEl = document.getElementById("brand-accent");
+    if (accentEl) accentEl.textContent = "Studio";
+    const planPill = document.getElementById("plan-pill");
+    if (planPill) planPill.hidden = true;
+    const upgradeCta = document.getElementById("upgrade-cta");
+    if (upgradeCta) upgradeCta.hidden = true;
+
+    // Policy 10.1.1 zero-overlap guard: hide .pub and IRS 1099 references inside VergeDocs Studio
+    const pubPill = els.formatPills.querySelector('[data-format-id="pub"]');
+    if (pubPill) pubPill.hidden = true;
+    const dropSub = document.getElementById("drop-subtitle");
+    if (dropSub) {
+      dropSub.textContent =
+        "Deterministic in-memory extraction for .xer, .vsdx, .ods, .odt, .odp, .rtf, .eml, .xps, .mpp, .mdb, and .wpd — zero cloud upload, zero retention.";
+    }
+    if (els.fileInput) {
+      els.fileInput.setAttribute(
+        "accept",
+        ".xer,.vsdx,.ods,.odt,.odp,.rtf,.eml,.mbox,.xps,.oxps,.docx,.xlsx,.csv,.tsv,.mpp,.mdb,.accdb,.pst,.wpd"
+      );
+    }
+  }
+
+  async function tryAutoloadFile() {
+    try {
+      const resp = await fetch("/api/autoload", {
+        method: "GET",
+        headers: { Accept: "application/json" },
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data && data.status === "ok") {
+        applyPreviewResponse(data);
+        showToast(`Opened ${data.filename} in ${formatLatency(data.elapsed_ms)}`);
+      }
+    } catch {
+      // Ignore autoload errors gracefully
+    }
+  }
+
   async function hydrateFromApi() {
     try {
-      const [samplesResp, formatsResp] = await Promise.all([
+      const [healthResp, samplesResp, formatsResp] = await Promise.all([
+        fetch("/api/health"),
         fetch("/api/samples"),
         fetch("/api/formats"),
       ]);
+      let shouldAutoload = new URLSearchParams(window.location.search).get("autoload") === "1";
+      if (healthResp.ok) {
+        const hData = await healthResp.json();
+        if (hData.msix_packaged) {
+          applyStoreModeUi();
+        }
+        if (hData.autoload_available) {
+          shouldAutoload = true;
+        }
+      }
       if (samplesResp.ok) {
         const sData = await samplesResp.json();
         if (Array.isArray(sData.samples) && sData.samples.length) {
@@ -763,6 +816,9 @@
           });
           selectFormatPill(state.selectedFormatId);
         }
+      }
+      if (shouldAutoload) {
+        await tryAutoloadFile();
       }
     } catch {
       // Fall back gracefully to bundled static metadata

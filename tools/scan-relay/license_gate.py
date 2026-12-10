@@ -5,9 +5,9 @@ Zero phone-home, zero network calls. Validates offline-signed license tokens:
 
 Supported tiers:
     - trial     : Free Trial (up to 10 test scans per session, 1 copier)
-    - single    : 1-Copier ($99 one-time, 1 copier, unlimited scans)
-    - office    : Office 5-Copier ($149 one-time, 5 copiers, unlimited scans)
-    - multisite : Multi-Site 25-Copier ($290 one-time, 25 copiers, unlimited scans)
+    - single    : Single Site ($99 one-time, up to 3 copiers, unlimited scans)
+    - office    : Office ($149 one-time, up to 15 copiers, unlimited scans)
+    - multisite : Multi-Site ($290 one-time, up to 250 copiers, unlimited scans)
     - msp       : MSP Unlimited ($625 one-time, unlimited copiers & scans)
 
 Copyright (c) 2026 VergeDocs. All rights reserved.
@@ -42,7 +42,7 @@ SUPPORT_EMAIL = "support@vergedocs.com"
 
 # Embedded production Ed25519 public key (32 bytes, base64url without padding).
 # Injectable in tests and enterprise deployments via LicenseGate(public_key=...).
-DEFAULT_PUBLIC_KEY_B64 = "32CKzdFqo1wVYcOD-wMBaXcYjfa7hf_YHo4QpUOv4mc"
+DEFAULT_PUBLIC_KEY_B64 = "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM"
 
 
 @dataclass(frozen=True)
@@ -64,23 +64,23 @@ TIERS: dict[str, TierSpec] = {
     ),
     "single": TierSpec(
         code="single",
-        label="1-Copier",
+        label="Single Site (3 Copiers)",
         price_usd=99,
-        max_copiers=1,
+        max_copiers=3,
         max_scans_per_session=None,
     ),
     "office": TierSpec(
         code="office",
-        label="Office 5-Copier",
+        label="Office (15 Copiers)",
         price_usd=149,
-        max_copiers=5,
+        max_copiers=15,
         max_scans_per_session=None,
     ),
     "multisite": TierSpec(
         code="multisite",
-        label="Multi-Site 25-Copier",
+        label="Multi-Site (250 Copiers)",
         price_usd=290,
-        max_copiers=25,
+        max_copiers=250,
         max_scans_per_session=None,
     ),
     "msp": TierSpec(

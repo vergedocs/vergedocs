@@ -35,7 +35,7 @@
       EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="VergeDocs 1099 IRIS Converter"
-        Description="Offline Tax Year 2026 IRS Pub. 1220 FIRE-to-IRIS workstation that converts 750-byte FIRE files into 100-row IRIS CSV batches and IRIS XML locally with zero cloud SSN uploads."
+        Description="Offline Tax Year 2026 IRS Pub. 1220 FIRE-to-IRIS workstation that converts 750-byte FIRE files into 100-row IRIS CSV batches and IRIS XML with tie-out reconciliation and zero cloud SSN uploads."
         BackgroundColor="#081B14"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">

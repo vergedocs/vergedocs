@@ -15,22 +15,28 @@ from __future__ import annotations
 
 import csv
 import os
+import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 import time
+import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Iterable, Protocol, Sequence
+from xml.sax.saxutils import escape as xml_escape
 
 from license_gate import (
     LICENSED_ALLOWED_FORMATS,
     TRIAL_MAX_FILES,
     LicenseClaims,
     LicenseGate,
+    is_msix_packaged,
 )
 
 OLE2_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
@@ -212,6 +218,588 @@ def find_soffice_executable(explicit_path: str | Path | None = None) -> Path | N
     return None
 
 
+def find_libreoffice(explicit_path: str | Path | None = None) -> Path | None:
+    """Alias for find_soffice_executable used by LibreOfficeEngine and tests."""
+    return find_soffice_executable(explicit_path)
+
+
+def _resolve_temp_parent(explicit_temp_root: Path | None) -> str | None:
+    """Resolve a user-accessible temp parent directory (MSIX VFS safe)."""
+    if explicit_temp_root is not None:
+        explicit_temp_root.mkdir(parents=True, exist_ok=True)
+        return str(explicit_temp_root)
+    if sys.platform == "win32" and is_msix_packaged():
+        base = Path(os.environ.get("TEMP") or (Path.home() / "AppData" / "Local" / "Temp"))
+        target = base / "VergeDocs-PubRescue"
+        target.mkdir(parents=True, exist_ok=True)
+        return str(target)
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Pure-Python Offline .PUB (OLE2 CFBF) Extractor & PDF / DOCX / PPTX Fallback
+# ---------------------------------------------------------------------------
+
+_OLE2_FREESECT = 0xFFFFFFFF
+_OLE2_ENDOFCHAIN = 0xFFFFFFFE
+_OLE2_FATSECT = 0xFFFFFFFD
+_OLE2_DIFSECT = 0xFFFFFFFC
+
+_PURE_MEDIA_SIGS: tuple[tuple[str, bytes], ...] = (
+    ("PNG", b"\x89PNG\r\n\x1a\n"),
+    ("JPEG", b"\xff\xd8\xff"),
+    ("GIF", b"GIF87a"),
+    ("GIF", b"GIF89a"),
+)
+
+
+@dataclass(frozen=True)
+class PubExtractedDocument:
+    """Structured text and media summary extracted offline from a .pub OLE2 file."""
+
+    title: str
+    source_name: str
+    file_bytes: int
+    stream_names: tuple[str, ...]
+    paragraphs: tuple[str, ...]
+    media_counts: dict[str, int]
+    estimated_pages: int
+
+
+def _parse_ole2_cfbf_streams(data: bytes) -> dict[str, bytes]:
+    """Parse OLE2 Compound File Binary Format (CFBF) streams natively in pure Python."""
+    if len(data) < 512 or data[:8] != OLE2_MAGIC:
+        return {}
+    try:
+        sector_shift = struct.unpack_from("<H", data, 30)[0]
+        mini_sector_shift = struct.unpack_from("<H", data, 32)[0]
+        sector_size = 1 << sector_shift
+        mini_sector_size = 1 << mini_sector_shift
+        if sector_size not in (512, 4096) or mini_sector_size not in (64, 128):
+            return {}
+        first_dir_sector = struct.unpack_from("<I", data, 48)[0]
+        mini_cutoff = struct.unpack_from("<I", data, 56)[0]
+        first_mini_fat_sector = struct.unpack_from("<I", data, 60)[0]
+        first_difat_sector = struct.unpack_from("<I", data, 68)[0]
+        num_difat_sectors = struct.unpack_from("<I", data, 72)[0]
+
+        def _read_sector(sec_id: int) -> bytes:
+            offset = (sec_id + 1) * sector_size
+            if offset < 0 or offset + sector_size > len(data):
+                return b""
+            return data[offset : offset + sector_size]
+
+        # Build DIFAT -> FAT sector list
+        fat_sectors: list[int] = [
+            s for s in struct.unpack_from("<109I", data, 76) if s < _OLE2_DIFSECT
+        ]
+        difat_sec = first_difat_sector
+        difat_seen: set[int] = set()
+        entries_per_sector = sector_size // 4
+        while (
+            difat_sec < _OLE2_DIFSECT
+            and len(difat_seen) < max(num_difat_sectors, 16)
+            and difat_sec not in difat_seen
+        ):
+            difat_seen.add(difat_sec)
+            sec_bytes = _read_sector(difat_sec)
+            if len(sec_bytes) < sector_size:
+                break
+            ints = struct.unpack(f"<{entries_per_sector}I", sec_bytes)
+            for s in ints[:-1]:
+                if s < _OLE2_DIFSECT:
+                    fat_sectors.append(s)
+            difat_sec = ints[-1]
+
+        fat: list[int] = []
+        for fs in fat_sectors:
+            sec_bytes = _read_sector(fs)
+            if len(sec_bytes) < sector_size:
+                continue
+            fat.extend(struct.unpack(f"<{entries_per_sector}I", sec_bytes))
+        if not fat:
+            return {}
+
+        def _read_chain(start_sec: int, max_len: int | None = None) -> bytes:
+            chunks: list[bytes] = []
+            cur = start_sec
+            visited: set[int] = set()
+            total = 0
+            while cur < len(fat) and cur < _OLE2_DIFSECT and cur not in visited:
+                visited.add(cur)
+                chunk = _read_sector(cur)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+                if max_len is not None and total >= max_len:
+                    break
+                cur = fat[cur]
+            raw = b"".join(chunks)
+            return raw[:max_len] if max_len is not None else raw
+
+        dir_bytes = _read_chain(first_dir_sector)
+        if not dir_bytes:
+            return {}
+
+        # Read MiniFAT & Root mini-stream container if present
+        mini_fat_bytes = _read_chain(first_mini_fat_sector) if first_mini_fat_sector < _OLE2_DIFSECT else b""
+        mini_fat = (
+            list(struct.unpack(f"<{len(mini_fat_bytes) // 4}I", mini_fat_bytes[: (len(mini_fat_bytes) // 4) * 4]))
+            if len(mini_fat_bytes) >= 4
+            else []
+        )
+
+        entries: list[tuple[str, int, int, int]] = []
+        root_mini_stream = b""
+        for off in range(0, len(dir_bytes) - 127, 128):
+            entry = dir_bytes[off : off + 128]
+            name_len = struct.unpack_from("<H", entry, 64)[0]
+            obj_type = entry[66]
+            start_sec = struct.unpack_from("<I", entry, 116)[0]
+            stream_size = struct.unpack_from("<Q", entry, 120)[0]
+            if sector_size == 512:
+                stream_size &= 0xFFFFFFFF
+            if obj_type == 0 or name_len < 2 or name_len > 64:
+                continue
+            name = entry[: name_len - 2].decode("utf-16-le", errors="ignore").strip("\x00")
+            if obj_type == 5:  # Root Entry
+                root_mini_stream = _read_chain(start_sec, int(stream_size))
+            elif obj_type == 2 and name:  # Stream
+                entries.append((name, start_sec, int(stream_size), obj_type))
+
+        def _read_mini_chain(start_sec: int, size: int) -> bytes:
+            if not root_mini_stream or not mini_fat:
+                return b""
+            chunks: list[bytes] = []
+            cur = start_sec
+            visited: set[int] = set()
+            total = 0
+            while cur < len(mini_fat) and cur < _OLE2_DIFSECT and cur not in visited and total < size:
+                visited.add(cur)
+                off = cur * mini_sector_size
+                if off + mini_sector_size > len(root_mini_stream):
+                    break
+                chunks.append(root_mini_stream[off : off + mini_sector_size])
+                total += mini_sector_size
+                cur = mini_fat[cur]
+            return b"".join(chunks)[:size]
+
+        streams: dict[str, bytes] = {}
+        for name, start_sec, stream_size, _ in entries:
+            if stream_size <= 0 or stream_size > 32 * 1024 * 1024:
+                continue
+            if stream_size < mini_cutoff and root_mini_stream and mini_fat:
+                content = _read_mini_chain(start_sec, stream_size)
+            else:
+                content = _read_chain(start_sec, stream_size)
+            if content:
+                streams[name] = content
+        return streams
+    except Exception:
+        return {}
+
+
+def _extract_clean_paragraphs(blobs: Sequence[bytes]) -> list[str]:
+    """Extract clean readable UTF-16LE and ASCII text paragraphs from .pub streams."""
+    raw_lines: list[str] = []
+    skip_tokens = {
+        "root entry",
+        "quill",
+        "quillsub",
+        "contents",
+        "compobj",
+        "summaryinformation",
+        "documentsummaryinformation",
+        "escher",
+        "escherdelaystm",
+        "msodrawing",
+    }
+
+    for blob in blobs:
+        # Prefer UTF-16LE runs (Microsoft Publisher Quill text streams store story text in UTF-16LE)
+        for match in re.finditer(rb"(?:[\x20-\x7e\r\n\t]\x00){4,}", blob):
+            decoded = match.group(0).decode("utf-16-le", errors="ignore")
+            for piece in re.split(r"[\r\n\x0b\x0c]+", decoded):
+                cleaned = re.sub(r"\s+", " ", piece).strip()
+                if len(cleaned) >= 4 and cleaned.lower() not in skip_tokens:
+                    raw_lines.append(cleaned)
+
+        # Supplement with readable ASCII runs
+        for match in re.finditer(rb"[\x20-\x7e]{6,}", blob):
+            decoded = match.group(0).decode("ascii", errors="ignore")
+            cleaned = re.sub(r"\s+", " ", decoded).strip()
+            if len(cleaned) < 6 or cleaned.lower() in skip_tokens:
+                continue
+            # Filter noisy binary gibberish (require at least 55% alphanumeric/space)
+            alnum = sum(1 for ch in cleaned if ch.isalnum() or ch == " ")
+            if alnum / max(1, len(cleaned)) < 0.55:
+                continue
+            raw_lines.append(cleaned)
+
+    # Deduplicate preserving order
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for line in raw_lines:
+        key = line.lower()
+        if key not in seen:
+            seen.add(key)
+            deduped.append(line)
+    return deduped[:250]
+
+
+def extract_pub_document(source_path: Path) -> PubExtractedDocument:
+    """Parse a .pub OLE2 container natively in Python for offline fallback conversion."""
+    data = source_path.read_bytes()
+    streams = _parse_ole2_cfbf_streams(data)
+
+    # Prioritize Quill / Contents text streams, then remaining streams, plus full payload fallback
+    ordered_blobs: list[bytes] = []
+    for name, content in streams.items():
+        if any(tok in name.lower() for tok in ("quill", "text", "content", "summary")):
+            ordered_blobs.append(content)
+    for name, content in streams.items():
+        if content not in ordered_blobs:
+            ordered_blobs.append(content)
+    if not ordered_blobs:
+        ordered_blobs.append(data)
+
+    paragraphs = _extract_clean_paragraphs(ordered_blobs)
+    if not paragraphs:
+        paragraphs = _extract_clean_paragraphs([data])
+
+    media_counts: dict[str, int] = {}
+    for mtype, sig in _PURE_MEDIA_SIGS:
+        count = 0
+        pos = 0
+        while True:
+            idx = data.find(sig, pos)
+            if idx == -1:
+                break
+            count += 1
+            pos = idx + len(sig)
+        if count:
+            media_counts[mtype] = media_counts.get(mtype, 0) + count
+
+    m_pages = re.search(rb"PAGES?\s*[:=]\s*(\d{1,4})", data, re.IGNORECASE)
+    estimated_pages = max(1, int(m_pages.group(1))) if m_pages else max(1, (len(paragraphs) + 18) // 19)
+
+    title = source_path.stem.replace("_", " ").replace("-", " ").strip() or source_path.name
+    if not paragraphs:
+        paragraphs = [
+            f"Document '{source_path.name}' was extracted offline from its Microsoft Publisher OLE2 container.",
+            "No plain-text story blocks were exposed in raw streams; install LibreOffice locally for full vector/DTP layout rendering.",
+        ]
+
+    return PubExtractedDocument(
+        title=title,
+        source_name=source_path.name,
+        file_bytes=len(data),
+        stream_names=tuple(sorted(streams.keys())),
+        paragraphs=tuple(paragraphs),
+        media_counts=media_counts,
+        estimated_pages=estimated_pages,
+    )
+
+
+def _pdf_escape(text: str) -> str:
+    ascii_safe = text.encode("latin-1", errors="replace").decode("latin-1")
+    return ascii_safe.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _write_valid_pdf(doc: PubExtractedDocument, output_path: Path) -> None:
+    """Write a real, standards-compliant pure-Python PDF 1.4 document with valid xref table."""
+    lines_for_pages: list[tuple[str, str, int]] = [
+        ("F2", doc.title, 16),
+        (
+            "F1",
+            f"Source: {doc.source_name} | Size: {doc.file_bytes:,} bytes | Extracted offline by VergeDocs Publisher Rescue",
+            9,
+        ),
+    ]
+    if doc.media_counts:
+        media_str = ", ".join(f"{k}: {v}" for k, v in sorted(doc.media_counts.items()))
+        lines_for_pages.append(("F1", f"Embedded media detected: {media_str}", 9))
+    if doc.stream_names:
+        lines_for_pages.append(("F1", f"OLE2 streams: {', '.join(doc.stream_names[:10])}", 9))
+    lines_for_pages.append(("F1", "-" * 86, 9))
+
+    for para in doc.paragraphs:
+        wrapped = textwrap.wrap(para, width=84) or [para[:84]]
+        for wline in wrapped:
+            lines_for_pages.append(("F1", wline, 11))
+        lines_for_pages.append(("F1", "", 6))
+
+    # Paginate across US Letter (612 x 792 pt)
+    pages_ops: list[bytes] = []
+    cur_ops: list[str] = []
+    y = 740
+    for font_key, text_line, size in lines_for_pages:
+        step = size + 5
+        if y - step < 56 and cur_ops:
+            pages_ops.append("\n".join(cur_ops).encode("latin-1"))
+            cur_ops = []
+            y = 740
+        if text_line:
+            cur_ops.append(f"BT /{font_key} {size} Tf 54 {y} Td ({_pdf_escape(text_line)}) Tj ET")
+        y -= step
+    if cur_ops or not pages_ops:
+        pages_ops.append("\n".join(cur_ops).encode("latin-1"))
+
+    # Object numbering:
+    # 1: Catalog, 2: Pages, 3: Helvetica, 4: Helvetica-Bold,
+    # then pairs of (Content stream, Page dict) starting at 5.
+    objects: dict[int, bytes] = {}
+    objects[3] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+    objects[4] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"
+
+    page_obj_ids: list[int] = []
+    next_id = 5
+    for stream_bytes in pages_ops:
+        content_id = next_id
+        page_id = next_id + 1
+        next_id += 2
+        objects[content_id] = (
+            f"<< /Length {len(stream_bytes)} >>\nstream\n".encode("ascii")
+            + stream_bytes
+            + b"\nendstream"
+        )
+        objects[page_id] = (
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {content_id} 0 R >>"
+        ).encode("ascii")
+        page_obj_ids.append(page_id)
+
+    kids_str = " ".join(f"{pid} 0 R" for pid in page_obj_ids)
+    objects[2] = f"<< /Type /Pages /Kids [{kids_str}] /Count {len(page_obj_ids)} >>".encode("ascii")
+    objects[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+
+    max_id = max(objects.keys())
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets: dict[int, int] = {}
+    for obj_id in range(1, max_id + 1):
+        offsets[obj_id] = len(out)
+        out.extend(f"{obj_id} 0 obj\n".encode("ascii"))
+        out.extend(objects[obj_id])
+        out.extend(b"\nendobj\n")
+
+    xref_pos = len(out)
+    out.extend(f"xref\n0 {max_id + 1}\n".encode("ascii"))
+    out.extend(b"0000000000 65535 f \n")
+    for obj_id in range(1, max_id + 1):
+        out.extend(f"{offsets[obj_id]:010d} 00000 n \n".encode("ascii"))
+
+    out.extend(
+        (
+            f"trailer\n<< /Size {max_id + 1} /Root 1 0 R >>\n"
+            f"startxref\n{xref_pos}\n%%EOF\n"
+        ).encode("ascii")
+    )
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_bytes(bytes(out))
+
+
+def _write_valid_docx(doc: PubExtractedDocument, output_path: Path) -> None:
+    """Write a real, valid OOXML .docx archive containing the extracted .pub paragraphs."""
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/word/document.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+        "</Types>"
+    )
+    root_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
+        'Target="word/document.xml"/>'
+        "</Relationships>"
+    )
+    doc_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>'
+    )
+
+    para_xml_parts: list[str] = [
+        f'<w:p><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t xml:space="preserve">{xml_escape(doc.title)}</w:t></w:r></w:p>',
+        f'<w:p><w:r><w:rPr><w:i/><w:sz w:val="18"/></w:rPr>'
+        f'<w:t xml:space="preserve">{xml_escape(f"Source: {doc.source_name} ({doc.file_bytes:,} bytes) — Extracted offline by VergeDocs Publisher Rescue")}</w:t></w:r></w:p>',
+    ]
+    if doc.media_counts:
+        media_summary = ", ".join(f"{k}: {v}" for k, v in sorted(doc.media_counts.items()))
+        para_xml_parts.append(
+            f'<w:p><w:r><w:t xml:space="preserve">{xml_escape(f"Embedded media assets detected: {media_summary}")}</w:t></w:r></w:p>'
+        )
+    for para in doc.paragraphs:
+        para_xml_parts.append(
+            f'<w:p><w:r><w:t xml:space="preserve">{xml_escape(para)}</w:t></w:r></w:p>'
+        )
+
+    document_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<w:body>"
+        + "".join(para_xml_parts)
+        + '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>'
+        "</w:body></w:document>"
+    )
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", content_types.encode("utf-8"))
+        zf.writestr("_rels/.rels", root_rels.encode("utf-8"))
+        zf.writestr("word/_rels/document.xml.rels", doc_rels.encode("utf-8"))
+        zf.writestr("word/document.xml", document_xml.encode("utf-8"))
+
+
+def _write_valid_pptx(doc: PubExtractedDocument, output_path: Path) -> None:
+    """Write a real, valid OOXML .pptx presentation archive containing extracted slide text."""
+    # Group paragraphs into clean slides (up to 6 paragraphs per slide)
+    slides_content: list[list[str]] = []
+    chunk_size = 6
+    for i in range(0, len(doc.paragraphs), chunk_size):
+        slides_content.append(list(doc.paragraphs[i : i + chunk_size]))
+    if not slides_content:
+        slides_content.append([f"Extracted from {doc.source_name}"])
+
+    slide_overrides = "".join(
+        f'<Override PartName="/ppt/slides/slide{idx}.xml" '
+        f'ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>'
+        for idx in range(1, len(slides_content) + 1)
+    )
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/ppt/presentation.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>'
+        f"{slide_overrides}"
+        "</Types>"
+    )
+    root_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
+        'Target="ppt/presentation.xml"/>'
+        "</Relationships>"
+    )
+    pres_rels_items = "".join(
+        f'<Relationship Id="rId{idx}" '
+        f'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" '
+        f'Target="slides/slide{idx}.xml"/>'
+        for idx in range(1, len(slides_content) + 1)
+    )
+    pres_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f"{pres_rels_items}"
+        "</Relationships>"
+    )
+    sld_id_list = "".join(
+        f'<p:sldId id="{255 + idx}" r:id="rId{idx}"/>'
+        for idx in range(1, len(slides_content) + 1)
+    )
+    presentation_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+        f"<p:sldIdLst>{sld_id_list}</p:sldIdLst>"
+        '<p:sldSz cx="12192000" cy="6858000" type="screen16x9"/>'
+        '<p:notesSz cx="6858000" cy="9144000"/>'
+        "</p:presentation>"
+    )
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", content_types.encode("utf-8"))
+        zf.writestr("_rels/.rels", root_rels.encode("utf-8"))
+        zf.writestr("ppt/_rels/presentation.xml.rels", pres_rels.encode("utf-8"))
+        zf.writestr("ppt/presentation.xml", presentation_xml.encode("utf-8"))
+
+        for idx, lines in enumerate(slides_content, start=1):
+            heading = doc.title if idx == 1 else f"{doc.title} (Slide {idx})"
+            body_paras = "".join(
+                f"<a:p><a:r><a:rPr lang=\"en-US\" sz=\"1600\"/><a:t>{xml_escape(line)}</a:t></a:r></a:p>"
+                for line in lines
+            )
+            slide_xml = (
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+                'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+                'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+                "<p:cSld><p:spTree>"
+                '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+                "<p:grpSpPr/>"
+                "<p:sp>"
+                '<p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+                '<p:spPr><a:xfrm><a:off x="457200" y="365760"/><a:ext cx="11277600" cy="914400"/></a:xfrm></p:spPr>'
+                f'<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2800" b="1"/>'
+                f"<a:t>{xml_escape(heading)}</a:t></a:r></a:p></p:txBody>"
+                "</p:sp>"
+                "<p:sp>"
+                '<p:nvSpPr><p:cNvPr id="3" name="Content"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+                '<p:spPr><a:xfrm><a:off x="457200" y="1371600"/><a:ext cx="11277600" cy="4937760"/></a:xfrm></p:spPr>'
+                f"<p:txBody><a:bodyPr wrap=\"square\"/><a:lstStyle/>{body_paras}</p:txBody>"
+                "</p:sp>"
+                "</p:spTree></p:cSld></p:sld>"
+            )
+            zf.writestr(f"ppt/slides/slide{idx}.xml", slide_xml.encode("utf-8"))
+            zf.writestr(
+                f"ppt/slides/_rels/slide{idx}.xml.rels",
+                (
+                    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>'
+                ).encode("utf-8"),
+            )
+
+
+class PurePythonPubEngine:
+    """Zero-dependency pure-Python offline .pub extractor & PDF/DOCX/PPTX writer."""
+
+    @property
+    def name(self) -> str:
+        return "builtin-offline-extractor"
+
+    def convert(
+        self,
+        source_path: Path,
+        output_path: Path,
+        target_format: str,
+        *,
+        timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    ) -> EngineOutcome:
+        _ = timeout_seconds
+        fmt = target_format.strip().lower()
+        if fmt not in SUPPORTED_FORMATS:
+            return EngineOutcome(False, "failed", f"Unsupported target format: {target_format}")
+        try:
+            doc = extract_pub_document(source_path)
+            if fmt == "pdf":
+                _write_valid_pdf(doc, output_path)
+            elif fmt == "docx":
+                _write_valid_docx(doc, output_path)
+            elif fmt == "pptx":
+                _write_valid_pptx(doc, output_path)
+            return EngineOutcome(
+                True,
+                "converted",
+                (
+                    f"Converted to {fmt.upper()} via built-in offline extractor "
+                    "(install LibreOffice for full DTP layout fidelity)."
+                ),
+                output_path,
+            )
+        except Exception as exc:
+            return EngineOutcome(False, "failed", f"Built-in offline extraction failed: {exc}")
+
+
 def _path_to_file_uri(path: Path) -> str:
     """Convert a local filesystem path to a LibreOffice-compatible file:// URI."""
     return path.resolve().as_uri()
@@ -240,17 +828,22 @@ class LibreOfficeEngine:
         *,
         temp_root: str | Path | None = None,
         runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
+        allow_fallback: bool = True,
     ) -> None:
         self._explicit_path = Path(soffice_path) if soffice_path else None
         self._temp_root = Path(temp_root) if temp_root else None
         self._runner = runner or subprocess.run
+        self._allow_fallback = allow_fallback
+        self._fallback_engine = PurePythonPubEngine()
 
     @property
     def name(self) -> str:
+        if self.resolve_executable() is None and self._allow_fallback:
+            return self._fallback_engine.name
         return "libreoffice"
 
     def resolve_executable(self) -> Path | None:
-        return find_soffice_executable(self._explicit_path)
+        return find_libreoffice(self._explicit_path)
 
     def check_available(self, *, timeout_seconds: int = 15) -> tuple[bool, str]:
         """Verify local LibreOffice soffice installation and return (available, detail)."""
@@ -258,9 +851,9 @@ class LibreOfficeEngine:
         if exe is None:
             return (
                 False,
-                "LibreOffice (soffice) not found. Install LibreOffice locally or set --soffice / VERGEDOCS_SOFFICE_PATH.",
+                "LibreOffice not installed — using Built-in Offline Extractor (install LibreOffice for full DTP layout fidelity).",
             )
-        temp_parent = str(self._temp_root) if self._temp_root else None
+        temp_parent = _resolve_temp_parent(self._temp_root)
         profile_dir = Path(tempfile.mkdtemp(prefix="vd-pub-check-", dir=temp_parent))
         try:
             cmd = [
@@ -360,15 +953,20 @@ class LibreOfficeEngine:
 
         exe = self.resolve_executable()
         if exe is None:
+            if self._allow_fallback:
+                return self._fallback_engine.convert(
+                    source_path,
+                    output_path,
+                    fmt,
+                    timeout_seconds=timeout_seconds,
+                )
             return EngineOutcome(
                 False,
                 "failed",
                 "LibreOffice (soffice) executable not found on this machine.",
             )
 
-        if self._temp_root:
-            self._temp_root.mkdir(parents=True, exist_ok=True)
-        temp_parent = str(self._temp_root) if self._temp_root else None
+        temp_parent = _resolve_temp_parent(self._temp_root)
         work_dir = Path(tempfile.mkdtemp(prefix="vd-pub-job-", dir=temp_parent))
         profile_dir = work_dir / "profile"
         staging_dir = work_dir / "out"
@@ -607,19 +1205,23 @@ def convert_folder(
     on_progress: ProgressCallback | None = None,
     cancel_event: threading.Event | None = None,
 ) -> BatchConversionResult:
-    """Convert all .pub files in input_dir recursively, preserving subfolder structure."""
-    src_root = Path(input_dir).resolve()
+    """Convert all .pub files in input_dir recursively (or a single .pub file), preserving subfolder structure."""
+    raw_input = Path(input_dir).resolve()
     dst_root = Path(output_dir).resolve()
 
-    if not src_root.is_dir():
-        raise FileNotFoundError(f"Input directory does not exist: {input_dir}")
+    if raw_input.is_file():
+        src_root = raw_input.parent
+        discovered = [raw_input]
+    elif raw_input.is_dir():
+        src_root = raw_input
+        exclude_dir = dst_root if dst_root != src_root else None
+        discovered = discover_pub_files(src_root, exclude_dir=exclude_dir)
+    else:
+        raise FileNotFoundError(f"Input directory or file does not exist: {input_dir}")
 
     gate = license_gate or LicenseGate()
     claims, normalized_formats = gate.validate_formats(formats, now=now)
     active_engine: ConversionEngine = engine or LibreOfficeEngine()
-
-    exclude_dir = dst_root if dst_root != src_root else None
-    discovered = discover_pub_files(src_root, exclude_dir=exclude_dir)
 
     items: list[ConversionItemResult] = []
     valid_files_processed = 0

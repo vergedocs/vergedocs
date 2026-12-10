@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "wave": "wave_1_direct_checkout",
   "brand": "VergeDocs",
   "site_url": "https://vergedocs.com",
@@ -8,14 +8,19 @@
   "legal_entity_env_var": "VERGEDOCS_LEGAL_ENTITY",
   "default_legal_entity": "VergeDocs",
   "copyright_notice": "© 2026 VergeDocs",
+  "production_ed25519_public_key_b64url": "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM",
   "gumroad_store_base": "https://vergedocs.gumroad.com/l",
   "webhook": {
     "endpoint_path": "/webhooks/gumroad",
-    "production_url_template": "https://billing.vergedocs.com/webhooks/gumroad?token=<GUMROAD_WEBHOOK_SECRET>",
-    "auth_header_alternative": "X-Gumroad-Secret",
+    "production_url_template": "https://billing.vergedocs.com/webhooks/gumroad",
+    "auth_headers_preferred": [
+      "X-Gumroad-Signature",
+      "X-Gumroad-Secret"
+    ],
+    "auth_query_fallback": "?token=<GUMROAD_WEBHOOK_SECRET>",
     "required_env_vars": [
       "VERGEDOCS_LEGAL_ENTITY",
-      "VERGEDOCS_SIGNING_PRIVATE_KEY_FILE",
+      "VERGEDOCS_SIGNING_KEY_PEM_FILE",
       "GUMROAD_SELLER_ID",
       "GUMROAD_WEBHOOK_SECRET",
       "VERGEDOCS_MAIL_PROVIDER"
@@ -70,15 +75,15 @@
           }
         },
         {
-          "tier_name": "Agency / Organization (Unlimited Seats)",
+          "tier_name": "Agency (Unlimited / 25+ Seats)",
           "price_usd": 299,
           "billing_type": "one_time",
           "catalog_sku": "pub_rescue_agency",
           "gumroad_permalink": "vergedocs-pub-rescue-agency",
           "gumroad_checkout_slot": "publisher-rescue-org-gumroad",
           "stripe_checkout_slot": "publisher-rescue-org-stripe",
-          "gumroad_title": "VergeDocs Publisher Rescue — Agency / Org (Unlimited Seats, Perpetual)",
-          "gumroad_summary": "Organization-wide perpetual offline license for unlimited workstations migrating legacy .pub archives before and after Microsoft Publisher EOL.",
+          "gumroad_title": "VergeDocs Publisher Rescue — Agency (Unlimited / 25+ Seats, Perpetual)",
+          "gumroad_summary": "Organization-wide perpetual offline license for unlimited (25+) workstations migrating legacy .pub archives before and after Microsoft Publisher EOL.",
           "entitlements": {
             "seats": 0,
             "unlimited_seats": true,
@@ -91,23 +96,25 @@
     {
       "product_id": "fire_1099",
       "product_name": "VergeDocs 1099 IRIS Converter",
-      "tagline": "100% offline IRS Pub. 1220 FIRE (750-byte) to Tax Year 2026 IRIS CSV/XML converter with 100-row portal auto-batcher and pre-flight rejection validator.",
+      "tagline": "100% offline IRS Pub. 1220 FIRE (750-byte) to Tax Year 2026 IRIS CSV/XML converter across all 1099 forms with 100-row portal auto-batcher and pre-flight rejection validator.",
       "landing_url": "https://vergedocs.com/tools/1099-converter/",
       "release_binary": "VergeDocs-1099Converter-1.0.0-win64.exe",
       "token_prefix": "vd_1099_v1",
       "tiers": [
         {
-          "tier_name": "Standard (1 Workstation)",
+          "tier_name": "Standard (1 Seat)",
           "price_usd": 49,
           "billing_type": "one_time",
           "catalog_sku": "fire_1099_standard",
           "gumroad_permalink": "vergedocs-1099-standard",
           "gumroad_checkout_slot": "1099-standard-gumroad",
           "stripe_checkout_slot": "1099-standard-stripe",
-          "gumroad_title": "VergeDocs 1099 IRIS Converter — Standard (1 Workstation, Perpetual)",
-          "gumroad_summary": "Convert unlimited IRS FIRE Pub. 1220 payees locally with unmasked 9-digit TINs, exact integer-cent Box 1/Box 4 tie-out, IRS Pre-Flight rejection checks, and automatic 100-return IRS IRIS Taxpayer Portal CSV batch splitting.",
+          "gumroad_title": "VergeDocs 1099 IRIS Converter — Standard (1 Seat, Perpetual)",
+          "gumroad_summary": "Convert unlimited IRS FIRE Pub. 1220 payees across all 1099 forms locally with unmasked 9-digit TINs, exact integer-cent Box 1/Box 4 tie-out, IRS Pre-Flight rejection checks, and automatic 100-return IRIS CSV batch splitting.",
           "entitlements": {
+            "seats": 1,
             "workstations": 1,
+            "all_1099_forms": true,
             "unlimited_payees": true,
             "iris_100_row_batcher": true,
             "preflight_validator": true,
@@ -116,17 +123,20 @@
           }
         },
         {
-          "tier_name": "Practice / Firm (10 Workstations)",
+          "tier_name": "Practice (5 Seats)",
           "price_usd": 149,
           "billing_type": "one_time",
           "catalog_sku": "fire_1099_firm",
           "gumroad_permalink": "vergedocs-1099-firm",
           "gumroad_checkout_slot": "1099-firm-gumroad",
           "stripe_checkout_slot": "1099-firm-stripe",
-          "gumroad_title": "VergeDocs 1099 IRIS Converter — Practice / Firm (10 Workstations, Perpetual)",
-          "gumroad_summary": "CPA and payroll firm license for up to 10 workstations. Includes multi-file batch folder conversion, Tax Year 2026 IRS IRIS 100-row portal auto-batching, and pre-flight rejection reports — zero SSNs ever touch the cloud.",
+          "gumroad_title": "VergeDocs 1099 IRIS Converter — Practice (5 Seats, Perpetual)",
+          "gumroad_summary": "CPA and payroll practice license for up to 5 seats. Includes multi-payer batch folder conversion across all 1099 forms, Tax Year 2026 IRS IRIS 100-row portal auto-batching, and pre-flight rejection reports — zero SSNs ever touch the cloud.",
           "entitlements": {
-            "workstations": 10,
+            "seats": 5,
+            "workstations": 5,
+            "multi_payer": true,
+            "all_1099_forms": true,
             "unlimited_payees": true,
             "batch_folder_mode": true,
             "iris_100_row_batcher": true,
@@ -146,33 +156,49 @@
       "token_prefix": "vd_relay_v1",
       "tiers": [
         {
-          "tier_name": "Single Copier",
+          "tier_name": "Single Site (Up to 3 MFPs)",
           "price_usd": 99,
           "billing_type": "one_time",
           "catalog_sku": "scan_relay_single",
           "gumroad_permalink": "vergedocs-scan-relay-single",
           "gumroad_checkout_slot": "scan-relay-single-gumroad",
           "stripe_checkout_slot": "scan-relay-single-stripe",
-          "gumroad_title": "VergeDocs Scan Relay — Single Copier (Perpetual)",
-          "gumroad_summary": "Fix broken Scan-to-Email on 1 MFP/copier (Ricoh, Canon, Xerox, Konica Minolta, Sharp, Brother, HP) with a local LAN OAuth 2.0 Graph API relay. Zero cloud document proxying.",
+          "gumroad_title": "VergeDocs Scan Relay — Single Site (Up to 3 MFPs, Perpetual)",
+          "gumroad_summary": "Fix broken Scan-to-Email on up to 3 office MFPs/copiers (Ricoh, Canon, Xerox, Konica Minolta, Sharp, Brother, HP) with a local LAN OAuth 2.0 Graph API relay. Zero cloud document proxying.",
           "entitlements": {
-            "max_copiers": 1,
+            "max_copiers": 3,
             "perpetual": true,
             "offline_ed25519": true
           }
         },
         {
-          "tier_name": "Multi-Site (25 Copiers)",
-          "price_usd": 299,
+          "tier_name": "Office (Up to 15 MFPs)",
+          "price_usd": 149,
+          "billing_type": "one_time",
+          "catalog_sku": "scan_relay_office",
+          "gumroad_permalink": "vergedocs-scan-relay-office",
+          "gumroad_checkout_slot": "scan-relay-multi-gumroad",
+          "stripe_checkout_slot": "scan-relay-multi-stripe",
+          "gumroad_title": "VergeDocs Scan Relay — Office (Up to 15 MFPs, Perpetual)",
+          "gumroad_summary": "Perpetual offline OAuth 2.0 Graph API scan relay covering up to 15 MFPs/copiers across one office organization with IP allowlisting and automated token refresh.",
+          "entitlements": {
+            "max_copiers": 15,
+            "perpetual": true,
+            "offline_ed25519": true
+          }
+        },
+        {
+          "tier_name": "Multi-Site (Up to 250 MFPs)",
+          "price_usd": 290,
           "billing_type": "one_time",
           "catalog_sku": "scan_relay_multisite",
           "gumroad_permalink": "vergedocs-scan-relay-multisite",
           "gumroad_checkout_slot": "scan-relay-msp5-gumroad",
           "stripe_checkout_slot": "scan-relay-msp5-stripe",
-          "gumroad_title": "VergeDocs Scan Relay — Multi-Site (25 Copiers, Perpetual)",
-          "gumroad_summary": "Perpetual offline OAuth 2.0 Graph API scan relay covering up to 25 copiers/scanners across branch offices or MSP client LANs, with dead-letter retry queue and copier config templates.",
+          "gumroad_title": "VergeDocs Scan Relay — Multi-Site (Up to 250 MFPs, Perpetual)",
+          "gumroad_summary": "Perpetual offline OAuth 2.0 Graph API scan relay covering up to 250 / Unlimited-class site MFPs across branch offices, with dead-letter retry queue and copier config templates.",
           "entitlements": {
-            "max_copiers": 25,
+            "max_copiers": 250,
             "perpetual": true,
             "offline_ed25519": true
           }
@@ -186,7 +212,7 @@
           "gumroad_checkout_slot": "scan-relay-msp-unlimited-gumroad",
           "stripe_checkout_slot": "scan-relay-msp-unlimited-stripe",
           "gumroad_title": "VergeDocs Scan Relay — MSP Unlimited (Perpetual)",
-          "gumroad_summary": "Unlimited copiers and unlimited client deployments for Managed Service Providers migrating legacy fleet scanners off M365 SMTP Basic Auth.",
+          "gumroad_summary": "Unlimited client sites and MFPs for Managed Service Providers migrating legacy fleet scanners off M365 SMTP Basic Auth.",
           "entitlements": {
             "max_copiers": null,
             "unlimited_copiers": true,
@@ -205,32 +231,34 @@
       "token_prefix": "vd_suite_v1",
       "tiers": [
         {
-          "tier_name": "Solo (1 Seat)",
+          "tier_name": "Solo (1 Seat, Perpetual)",
           "price_usd": 29,
           "billing_type": "one_time",
           "catalog_sku": "suite_solo_annual",
           "gumroad_permalink": "vergedocs-studio-solo",
-          "gumroad_checkout_slot": null,
+          "gumroad_checkout_slot": "suite-solo-gumroad",
           "stripe_checkout_slot": "suite-solo-stripe",
-          "gumroad_title": "VergeDocs Studio — Solo (1 Seat)",
+          "gumroad_title": "VergeDocs Studio — Solo (1 Seat, Perpetual)",
           "gumroad_summary": "Open and batch-export 19+ legacy and proprietary business formats (.mpp, .xer, .vsdx, .pub, .mdb/.accdb, .xps, .wpd, .ods, .pst/.msg) 100% locally on 1 workstation with zero cloud uploads.",
           "entitlements": {
             "seats": 1,
+            "perpetual": true,
             "offline_ed25519": true
           }
         },
         {
-          "tier_name": "Team (5-10 Seats)",
+          "tier_name": "Team (5 Seats, Perpetual)",
           "price_usd": 79,
           "billing_type": "one_time",
           "catalog_sku": "suite_team_annual",
           "gumroad_permalink": "vergedocs-studio-team",
-          "gumroad_checkout_slot": null,
+          "gumroad_checkout_slot": "suite-team-gumroad",
           "stripe_checkout_slot": "suite-team-stripe",
-          "gumroad_title": "VergeDocs Studio — Team",
-          "gumroad_summary": "Multi-seat offline document workbench for engineering, project controls, legal, and operations teams opening and exporting dark binary formats locally.",
+          "gumroad_title": "VergeDocs Studio — Team (5 Seats, Perpetual)",
+          "gumroad_summary": "5-seat perpetual offline document workbench for engineering, project controls, legal, and operations teams opening and exporting dark binary formats locally.",
           "entitlements": {
             "seats": 5,
+            "perpetual": true,
             "offline_ed25519": true
           }
         }

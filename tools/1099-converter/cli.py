@@ -23,6 +23,7 @@ from fire_parser import (
     FireParseResult,
     format_currency,
     parse_fire_file,
+    redact_tins_in_text,
     write_iris_csv,
     write_reconciliation_json,
 )
@@ -32,6 +33,7 @@ from iris_exchange import (
     export_iris_portal_batches,
     iris_csv_to_fire,
     iris_xml_to_fire,
+    normalize_fire_ascii,
     write_iris_xml,
 )
 from license_gate import (
@@ -83,10 +85,13 @@ def _print_reconciliation_summary(
         )
     overall = "PASS" if result.tie_out_passed else "FAIL"
     print(f"Control Tie-Out: [{overall}] ({len(result.errors)} error(s), {len(result.warnings)} warning(s))")
+    known_tins = result.collect_known_tins() if status.mask_tins else []
     for err in result.errors:
-        print(f"  [ERROR] Line {err.line} ({err.code}): {err.message}")
+        msg = redact_tins_in_text(err.message, known_tins) if status.mask_tins else err.message
+        print(f"  [ERROR] Line {err.line} ({err.code}): {msg}")
     for warn in result.warnings:
-        print(f"  [WARN]  Line {warn.line} ({warn.code}): {warn.message}")
+        msg = redact_tins_in_text(warn.message, known_tins) if status.mask_tins else warn.message
+        print(f"  [WARN]  Line {warn.line} ({warn.code}): {msg}")
 
 
 def _cmd_convert(args: argparse.Namespace) -> int:
@@ -116,20 +121,40 @@ def _cmd_convert(args: argparse.Namespace) -> int:
     target_year = getattr(args, "target_tax_year", DEFAULT_TARGET_TAX_YEAR)
     max_per_batch = getattr(args, "max_per_batch", IRIS_PORTAL_DEFAULT_MAX_PER_FILE)
 
+    preflight_obj = None
     preflight_dict: dict | None = None
-    if args.preflight_report:
-        preflight = run_preflight_checks(
+    if args.preflight_report or args.strict:
+        preflight_obj = run_preflight_checks(
             result,
             target_tax_year=target_year,
             mask_tins=status.mask_tins,
             max_per_batch=max_per_batch,
         )
-        write_preflight_report(preflight, args.preflight_report)
-        preflight_dict = preflight.to_dict()
+        preflight_dict = preflight_obj.to_dict()
+        if args.preflight_report:
+            write_preflight_report(preflight_obj, args.preflight_report)
 
-    if args.strict and not result.tie_out_passed:
-        _print_reconciliation_summary(result, status, exported_count=0)
-        print("Aborted (--strict): input file failed reconciliation checks.", file=sys.stderr)
+    if args.strict and (not result.tie_out_passed or (preflight_obj is not None and not preflight_obj.ready_to_file)):
+        if args.json:
+            payload = result.to_reconciliation_dict(
+                mask_tins=status.mask_tins,
+                export_mode=status.mode,
+                license_tier=status.tier,
+                payees_exported=0,
+            )
+            if preflight_dict is not None:
+                payload["preflight"] = preflight_dict
+            payload["aborted_strict"] = True
+            print(json.dumps(payload, indent=2))
+        else:
+            _print_reconciliation_summary(result, status, exported_count=0)
+            if preflight_obj is not None and not preflight_obj.ready_to_file:
+                print(
+                    f"Aborted (--strict): IRS pre-flight validation failed ({len(preflight_obj.errors)} error(s)).",
+                    file=sys.stderr,
+                )
+            else:
+                print("Aborted (--strict): input file failed reconciliation checks.", file=sys.stderr)
         return 1
 
     exported_count = 0
@@ -379,6 +404,30 @@ def _cmd_to_fire(args: argparse.Namespace) -> int:
         print(f"Error: Input file not found: {input_path}", file=sys.stderr)
         return 2
 
+    try:
+        status = resolve_license_status(
+            token=getattr(args, "license", None),
+            license_file=getattr(args, "license_file", None),
+            force_preview=getattr(args, "preview", False),
+        )
+    except LicenseError as exc:
+        if args.json:
+            print(json.dumps({"ok": False, "code": exc.code, "error": exc.message}, indent=2))
+        else:
+            print(f"License Error [{exc.code}]: {exc.message}", file=sys.stderr)
+        return 2
+
+    if not status.licensed:
+        err_msg = (
+            "Reverse IRIS-to-FIRE conversion requires an active offline license (Standard or Practice/Firm) "
+            "or the Microsoft Store edition. Free Preview mode cannot generate unmasked IRS FIRE files."
+        )
+        if args.json:
+            print(json.dumps({"ok": False, "code": "license_required", "error": err_msg}, indent=2))
+        else:
+            print(f"License Required: {err_msg}", file=sys.stderr)
+        return 2
+
     raw_text = input_path.read_text(encoding="utf-8-sig")
     fmt = args.from_format
     if fmt == "auto":
@@ -404,12 +453,17 @@ def _cmd_to_fire(args: argparse.Namespace) -> int:
             print(f"Conversion Error [{exc.code}]: {exc.message}", file=sys.stderr)
         return 2
 
+    safe_fire_text = normalize_fire_ascii(fire_text)
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_bytes(fire_text.encode("latin-1"))
+    out_path.write_bytes(safe_fire_text.encode("latin-1"))
 
     if args.json:
-        rep = result.to_reconciliation_dict(mask_tins=False, export_mode="licensed", license_tier="standard")
+        rep = result.to_reconciliation_dict(
+            mask_tins=status.mask_tins,
+            export_mode=status.mode,
+            license_tier=status.tier,
+        )
         rep["output_fire"] = str(out_path)
         print(json.dumps(rep, indent=2))
     else:
@@ -420,7 +474,8 @@ def _cmd_to_fire(args: argparse.Namespace) -> int:
 def _cmd_gui(args: argparse.Namespace) -> int:
     from app_gui import run_gui
 
-    return run_gui(port=args.port, open_browser=not args.no_browser, use_tk=args.tk)
+    init_file = Path(args.file) if getattr(args, "file", None) else None
+    return run_gui(port=args.port, open_browser=not args.no_browser, use_tk=args.tk, initial_file=init_file)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -465,8 +520,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_to_fire.add_argument("--transmitter-tin", default="000000001", help="9-digit Transmitter TIN (for CSV input).")
     p_to_fire.add_argument("--tcc", default="00001", help="5-character IRS TCC (for CSV input).")
     p_to_fire.add_argument("--transmitter-name", default="VERGEDOCS FILER", help="Transmitter name (for CSV input).")
-    p_to_fire.add_argument("--test-file", action="store_true", default=True, help="Mark T-record as test file.")
+    p_to_fire.add_argument("--test-file", action="store_true", default=False, help="Mark T-record as test transmission (default: production).")
     p_to_fire.add_argument("--strict-tin", action="store_true", help="Enforce strict IRS EIN/SSN/ITIN prefix & digit checks.")
+    p_to_fire.add_argument("--license", help="Offline Ed25519 license key (vd_1099_v1.<payload>.<sig>).")
+    p_to_fire.add_argument("--license-file", help="Path to file containing offline license key.")
+    p_to_fire.add_argument("--preview", action="store_true", help="Force Free Preview mode (blocked for to-fire).")
     p_to_fire.add_argument("--json", action="store_true", help="Print generated FIRE tie-out summary as JSON.")
     p_to_fire.set_defaults(func=_cmd_to_fire)
 
@@ -486,6 +544,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_lic.set_defaults(func=_cmd_license_status)
 
     p_gui = sub.add_parser("gui", help="Launch the local 127.0.0.1 desktop web/Tkinter UI.")
+    p_gui.add_argument("file", nargs="?", default=None, help="Optional FIRE file (.txt/.fire/.1099) to pre-load.")
     p_gui.add_argument("--port", type=int, default=0, help="Local TCP port on 127.0.0.1 (0 = auto).")
     p_gui.add_argument("--no-browser", action="store_true", help="Do not auto-open the web browser.")
     p_gui.add_argument("--tk", action="store_true", help="Show the Tkinter desktop controller window.")
@@ -494,9 +553,30 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+_KNOWN_SUBCOMMANDS = frozenset({"convert", "inspect", "to-fire", "batch", "license-status", "gui"})
+
+
 def main(argv: list[str] | None = None) -> int:
+    effective_argv = sys.argv[1:] if argv is None else list(argv)
+
+    # Double-clicking the executable (0 args) or opening a .fire/.1099/.txt file (1 existing file arg)
+    # launches the local desktop GUI automatically instead of exiting with argparse error code 2.
+    if len(effective_argv) == 0:
+        from app_gui import run_gui
+
+        return run_gui(port=0, open_browser=True)
+    if (
+        len(effective_argv) == 1
+        and not effective_argv[0].startswith("-")
+        and effective_argv[0] not in _KNOWN_SUBCOMMANDS
+        and Path(effective_argv[0]).is_file()
+    ):
+        from app_gui import run_gui
+
+        return run_gui(port=0, open_browser=True, initial_file=Path(effective_argv[0]))
+
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(effective_argv)
     return int(args.func(args))
 
 

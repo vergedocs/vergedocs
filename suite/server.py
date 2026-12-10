@@ -33,6 +33,7 @@ import signal
 import sys
 import threading
 import time
+import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -72,6 +73,7 @@ from extractors import (  # noqa: E402
 from license_gate import (  # noqa: E402
     SuiteLicenseError,
     SuiteLicenseGate,
+    is_msix_packaged,
     verify_license,
 )
 
@@ -326,10 +328,18 @@ def _sanitize_display_name(raw_name: str | None) -> str:
     return cleaned[:180] or "document"
 
 
-def build_samples_catalog(corpus_dir: Path) -> list[dict[str, Any]]:
+def build_samples_catalog(
+    corpus_dir: Path,
+    *,
+    msix_packaged: bool | None = None,
+) -> list[dict[str, Any]]:
     """Build catalog metadata for the bundled synthetic enterprise corpus."""
+    is_store = is_msix_packaged() if msix_packaged is None else bool(msix_packaged)
     items: list[dict[str, Any]] = []
     for spec in SAMPLE_SPECS:
+        # Policy 10.1.1 zero-overlap guard: hide IRS 1099 & .pub inside VergeDocs Studio MSIX
+        if is_store and spec["format"] in {"fire", "pub"}:
+            continue
         path = corpus_dir / spec["filename"]
         available = path.is_file()
         byte_size = path.stat().st_size if available else 0
@@ -343,12 +353,24 @@ def build_samples_catalog(corpus_dir: Path) -> list[dict[str, Any]]:
     return items
 
 
-def build_top8_formats() -> list[dict[str, Any]]:
-    """Merge curated Top-8 format groups with live engine/adapter availability."""
+def build_top8_formats(*, msix_packaged: bool | None = None) -> list[dict[str, Any]]:
+    """Merge curated commercial format groups with live engine/adapter availability."""
+    is_store = is_msix_packaged() if msix_packaged is None else bool(msix_packaged)
     live = {item["format"]: item for item in list_supported_formats()}
     groups: list[dict[str, Any]] = []
     for grp in TOP8_FORMAT_GROUPS:
-        engines = [live[k] for k in grp["engine_keys"] if k in live]
+        # Policy 10.1.1 zero-overlap guard: exclude .pub from VergeDocs Studio MSIX
+        if is_store and grp["id"] == "pub":
+            continue
+        engine_keys = [k for k in grp["engine_keys"] if not (is_store and k in {"pub", "fire"})]
+        extensions = [ext for ext in grp["extensions"] if not (is_store and ext in {".pub", ".txt"})]
+        name = "OpenDocument & XPS" if (is_store and grp["id"] == "ods-xps") else grp["name"]
+        summary = (
+            "OpenDocument spreadsheets, text, presentations, and fixed-page XPS."
+            if (is_store and grp["id"] == "ods-xps")
+            else grp["summary"]
+        )
+        engines = [live[k] for k in engine_keys if k in live]
         native_ready = any(e["mode"] == "native" and e["available"] for e in engines)
         any_ready = any(e["available"] for e in engines)
         mode = "native" if native_ready else ("adapter" if any_ready else "adapter-optional")
@@ -356,9 +378,9 @@ def build_top8_formats() -> list[dict[str, Any]]:
             {
                 "id": grp["id"],
                 "label": grp["label"],
-                "name": grp["name"],
-                "extensions": grp["extensions"],
-                "summary": grp["summary"],
+                "name": name,
+                "extensions": extensions,
+                "summary": summary,
                 "sample_id": grp["sample_id"],
                 "mode": mode,
                 "available": any_ready,
@@ -418,6 +440,9 @@ class VergeDocsSuiteServer(ThreadingHTTPServer):
         max_bytes: int | None = None,
         quiet_logs: bool = False,
         public_key: bytes | str | None = None,
+        use_stored_license: bool = True,
+        store_path: Path | None = None,
+        autoload_file: Path | None = None,
     ) -> None:
         self.static_dir = (static_dir or STATIC_DIR).resolve()
         self.corpus_dir = (corpus_dir or DEFAULT_CORPUS_DIR).resolve()
@@ -427,7 +452,12 @@ class VergeDocsSuiteServer(ThreadingHTTPServer):
             else int(os.environ.get("VERGEDOCS_SUITE_MAX_BYTES", str(DEFAULT_MAX_BYTES)))
         )
         self.quiet_logs = quiet_logs
-        self.license_gate = SuiteLicenseGate(public_key=public_key, use_stored_license=False)
+        self.autoload_file = Path(autoload_file).resolve() if autoload_file is not None else None
+        self.license_gate = SuiteLicenseGate(
+            public_key=public_key,
+            store_path=store_path,
+            use_stored_license=use_stored_license,
+        )
         super().__init__(server_address, VergeDocsSuiteHandler)
 
 
@@ -562,15 +592,18 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
             return
 
         if clean_path == "/api/health":
-            samples = build_samples_catalog(self.server.corpus_dir)
+            msix = is_msix_packaged()
+            samples = build_samples_catalog(self.server.corpus_dir, msix_packaged=msix)
             payload = {
                 "status": "ok",
-                "product": PRODUCT_NAME,
+                "product": "VergeDocs Studio" if msix else PRODUCT_NAME,
                 "version": PRODUCT_VERSION,
                 "support": SUPPORT_EMAIL,
                 "website": WEBSITE_URL,
                 "zero_retention": True,
-                "plans": {"solo": "$79/yr", "team_5_seat": "$199/yr"},
+                "msix_packaged": msix,
+                "autoload_available": bool(self.server.autoload_file and self.server.autoload_file.is_file()),
+                "plans": {"solo": "$29 one-time", "team_5_seat": "$79 one-time"},
                 "formats_count": len(NATIVE_FORMATS) + len(ADAPTER_FORMATS),
                 "native_formats_count": len(NATIVE_FORMATS),
                 "samples_count": sum(1 for s in samples if s["available"]),
@@ -579,11 +612,42 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
             self._audit_log("GET", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
             return
 
+        if clean_path == "/api/autoload":
+            target_file = self.server.autoload_file
+            if target_file is None or not target_file.is_file():
+                self._send_error_json(HTTPStatus.NOT_FOUND, "no_autoload_file", "No file queued for autoload.")
+                self._audit_log("GET", clean_path, HTTPStatus.NOT_FOUND, (time.perf_counter() - t0) * 1000.0)
+                return
+            try:
+                file_bytes = target_file.read_bytes()
+                if len(file_bytes) > self.server.max_bytes:
+                    raise ExtractionError(
+                        "payload_too_large",
+                        f"File exceeds the {self.server.max_bytes // (1024 * 1024)} MB in-memory preview limit.",
+                        status_code=413,
+                    )
+                payload = self._run_preview(file_bytes, filename=target_file.name)
+                self._send_json(HTTPStatus.OK, payload)
+                self._audit_log("GET", clean_path, HTTPStatus.OK, (time.perf_counter() - t0) * 1000.0)
+            except ExtractionError as exc:
+                self._send_error_json(exc.status_code, exc.code, exc.message, details=exc.details)
+                self._audit_log("GET", clean_path, exc.status_code, (time.perf_counter() - t0) * 1000.0)
+            except Exception:
+                self._send_error_json(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    "internal_error",
+                    "Unexpected autoload preview error.",
+                )
+                self._audit_log("GET", clean_path, HTTPStatus.INTERNAL_SERVER_ERROR, (time.perf_counter() - t0) * 1000.0)
+            return
+
         if clean_path == "/api/formats":
+            msix = is_msix_packaged()
             payload = {
                 "status": "ok",
-                "product": PRODUCT_NAME,
-                "top8_formats": build_top8_formats(),
+                "product": "VergeDocs Studio" if msix else PRODUCT_NAME,
+                "msix_packaged": msix,
+                "top8_formats": build_top8_formats(msix_packaged=msix),
                 "engine_formats": list_supported_formats(),
                 "registry_summary": get_19_format_registry_summary(),
             }
@@ -611,10 +675,12 @@ class VergeDocsSuiteHandler(BaseHTTPRequestHandler):
             return
 
         if clean_path == "/api/samples":
-            samples = build_samples_catalog(self.server.corpus_dir)
+            msix = is_msix_packaged()
+            samples = build_samples_catalog(self.server.corpus_dir, msix_packaged=msix)
             payload = {
                 "status": "ok",
-                "product": PRODUCT_NAME,
+                "product": "VergeDocs Studio" if msix else PRODUCT_NAME,
+                "msix_packaged": msix,
                 "zero_retention": True,
                 "samples_count": len(samples),
                 "samples": samples,
@@ -814,6 +880,9 @@ def create_server(
     max_bytes: int | None = None,
     quiet_logs: bool = False,
     public_key: bytes | str | None = None,
+    use_stored_license: bool = True,
+    store_path: Path | None = None,
+    autoload_file: Path | None = None,
 ) -> VergeDocsSuiteServer:
     """Create a configured VergeDocsSuiteServer instance."""
     return VergeDocsSuiteServer(
@@ -823,6 +892,9 @@ def create_server(
         max_bytes=max_bytes,
         quiet_logs=quiet_logs,
         public_key=public_key,
+        use_stored_license=use_stored_license,
+        store_path=store_path,
+        autoload_file=autoload_file,
     )
 
 
@@ -877,9 +949,91 @@ def _normalize_dash_flag_values(raw_argv: list[str]) -> list[str]:
     return out
 
 
+def _launch_desktop_workbench(
+    *,
+    host: str = "127.0.0.1",
+    port: int = 0,
+    autoload_file: Path | None = None,
+    open_browser: bool = True,
+    prefer_gui_window: bool = False,
+) -> int:
+    """Start local workbench on an ephemeral free port and open the UI in the default browser."""
+    server = create_server(
+        host=host,
+        port=port,
+        quiet_logs=(sys.stderr is None),
+        autoload_file=autoload_file,
+    )
+    bound_port = int(server.server_address[1])
+    base_url = f"http://{host}:{bound_port}/"
+    launch_url = f"{base_url}?autoload=1" if autoload_file is not None else base_url
+
+    def _handle_shutdown(_signum: int, _frame: Any) -> None:
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            signal.signal(sig, _handle_shutdown)
+        except (ValueError, OSError):
+            pass
+
+    if sys.stderr is not None:
+        sys.stderr.write(
+            f"[vergedocs-suite] starting product=\"{PRODUCT_NAME}\" version={PRODUCT_VERSION} "
+            f"url={launch_url} zero_retention=true\n"
+        )
+        sys.stderr.flush()
+
+    no_browser = os.environ.get("VERGEDOCS_NO_BROWSER", "").strip().lower() in {"1", "true", "yes"}
+    if open_browser and not no_browser:
+        threading.Timer(0.25, lambda: webbrowser.open(launch_url)).start()
+
+    auto_exit_ms_raw = os.environ.get("VERGEDOCS_AUTO_EXIT_MS", "").strip()
+    auto_exit_ms = int(auto_exit_ms_raw) if auto_exit_ms_raw.isdigit() else 0
+
+    if prefer_gui_window or sys.stdout is None:
+        try:
+            from gui_launcher import run_status_window
+
+            return run_status_window(
+                server,
+                launch_url=launch_url,
+                autoload_file=autoload_file,
+                auto_exit_ms=auto_exit_ms,
+            )
+        except Exception:
+            pass
+
+    if auto_exit_ms > 0:
+        threading.Timer(auto_exit_ms / 1000.0, server.shutdown).start()
+
+    try:
+        server.serve_forever()
+    finally:
+        server.server_close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+
+    # Zero-arg desktop launch OR single file-path double-click association launch (zero rc=2 crashes)
+    if not raw_argv:
+        return _launch_desktop_workbench(host="127.0.0.1", port=0, autoload_file=None, open_browser=True)
+
+    known_commands = {"serve", "formats", "batch-export", "verify-license"}
+    if len(raw_argv) == 1 and not raw_argv[0].startswith("-") and raw_argv[0] not in known_commands:
+        candidate = Path(raw_argv[0])
+        if candidate.is_file():
+            return _launch_desktop_workbench(
+                host="127.0.0.1",
+                port=0,
+                autoload_file=candidate.resolve(),
+                open_browser=True,
+            )
+
     parser = build_parser()
-    norm_argv = _normalize_dash_flag_values(sys.argv[1:] if argv is None else list(argv))
+    norm_argv = _normalize_dash_flag_values(raw_argv)
     args = parser.parse_args(norm_argv)
 
     if args.command == "formats":
@@ -896,7 +1050,11 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     if args.command == "batch-export":
-        gate = SuiteLicenseGate(license_token=args.license, public_key=args.public_key)
+        gate = SuiteLicenseGate(
+            license_token=args.license,
+            public_key=args.public_key,
+            use_stored_license=True,
+        )
         try:
             gate.get_claims()
         except SuiteLicenseError as exc:
@@ -912,28 +1070,7 @@ def main(argv: list[str] | None = None) -> int:
 
     host = getattr(args, "host", os.environ.get("VERGEDOCS_SUITE_HOST", "127.0.0.1"))
     port = int(getattr(args, "port", int(os.environ.get("VERGEDOCS_SUITE_PORT", "8085"))))
-    server = create_server(host=host, port=port)
-
-    def _handle_shutdown(_signum: int, _frame: Any) -> None:
-        threading.Thread(target=server.shutdown, daemon=True).start()
-
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        try:
-            signal.signal(sig, _handle_shutdown)
-        except (ValueError, OSError):
-            pass
-
-    sys.stderr.write(
-        f"[vergedocs-suite] starting product=\"{PRODUCT_NAME}\" version={PRODUCT_VERSION} "
-        f"url=http://{host}:{port} zero_retention=true\n"
-    )
-    sys.stderr.flush()
-
-    try:
-        server.serve_forever()
-    finally:
-        server.server_close()
-    return 0
+    return _launch_desktop_workbench(host=host, port=port, autoload_file=None, open_browser=False)
 
 
 if __name__ == "__main__":

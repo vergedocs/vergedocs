@@ -43,6 +43,7 @@ EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_LICENSE_ERROR = 2
 EXIT_PARTIAL_FAILURE = 3
+PRODUCT_VERSION = "1.0.0"
 
 
 def _parse_formats(raw_formats: Sequence[str] | None) -> tuple[str, ...]:
@@ -71,11 +72,16 @@ def build_parser() -> argparse.ArgumentParser:
         prog="vergedocs-pub-rescue",
         description=(
             "VergeDocs Publisher Rescue — Offline bulk Microsoft Publisher (.pub) converter "
-            "using local LibreOffice (soffice). Zero cloud uploads. Free trial converts the "
-            f"first {TRIAL_MAX_FILES} .pub files to PDF; licensed mode unlocks unlimited bulk "
-            "folders, DOCX/PPTX output, and CLI batch automation."
+            "with built-in offline extractor and local LibreOffice (soffice) support. Zero cloud uploads. "
+            f"Free trial converts the first {TRIAL_MAX_FILES} .pub files to PDF; licensed mode unlocks "
+            "unlimited bulk folders, DOCX/PPTX output, and CLI batch automation."
         ),
         epilog="https://vergedocs.com/tools/publisher-rescue/ | support@vergedocs.com | © 2026 VergeDocs",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"VergeDocs Publisher Rescue {PRODUCT_VERSION}",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -160,9 +166,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Suppress per-file progress lines.",
     )
 
-    # inspect-license subcommand
+    # inspect-license subcommand (with `license` alias)
     p_lic = sub.add_parser(
         "inspect-license",
+        aliases=["license"],
         help="Verify and inspect an offline VergeDocs Publisher Rescue license key.",
     )
     p_lic.add_argument(
@@ -222,9 +229,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     # gui subcommand
-    sub.add_parser(
+    p_gui = sub.add_parser(
         "gui",
         help="Launch the VergeDocs Publisher Rescue desktop interface.",
+    )
+    p_gui.add_argument(
+        "initial_path",
+        nargs="?",
+        type=Path,
+        default=None,
+        help="Optional .pub file or folder to pre-load in the GUI.",
     )
 
     return parser
@@ -433,12 +447,31 @@ def main(
     engine: ConversionEngine | None = None,
     public_key: bytes | str | None = None,
 ) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+
+    # Zero-arg launch -> launch desktop GUI directly (never exit code 2)
+    if not raw_argv:
+        from app_gui import launch_gui
+
+        launch_gui(engine=engine, public_key=public_key)
+        return EXIT_OK
+
+    # Single path argument (double-clicked .pub file or folder) -> pre-load in desktop GUI
+    known_commands = {"convert", "inspect-license", "license", "check-engine", "audit", "gui"}
+    if len(raw_argv) == 1 and not raw_argv[0].startswith("-") and raw_argv[0] not in known_commands:
+        candidate = Path(raw_argv[0])
+        if candidate.exists() or candidate.suffix.lower() == ".pub":
+            from app_gui import launch_gui
+
+            launch_gui(engine=engine, public_key=public_key, initial_path=candidate)
+            return EXIT_OK
+
     parser = build_parser()
-    args = parser.parse_args(list(argv) if argv is not None else None)
+    args = parser.parse_args(raw_argv)
 
     if args.command == "convert":
         return _cmd_convert(args, engine_override=engine, public_key_override=public_key)
-    if args.command == "inspect-license":
+    if args.command in {"inspect-license", "license"}:
         return _cmd_inspect_license(args, public_key_override=public_key)
     if args.command == "check-engine":
         return _cmd_check_engine(args)
@@ -447,7 +480,7 @@ def main(
     if args.command == "gui":
         from app_gui import launch_gui
 
-        launch_gui(engine=engine, public_key=public_key)
+        launch_gui(engine=engine, public_key=public_key, initial_path=getattr(args, "initial_path", None))
         return EXIT_OK
 
     parser.print_help()

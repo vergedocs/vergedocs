@@ -22,25 +22,34 @@ import hashlib
 import io
 import json
 import re
+import unicodedata
 import xml.etree.ElementTree as ET
 import zipfile
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any, Iterable
 from xml.sax.saxutils import escape as _xml_escape
+from xml.sax.saxutils import quoteattr as _xml_quoteattr
 
 from fire_parser import (
     B_AMOUNT_CODES,
     C_CONTROL_CODES,
     FORM_BOX_DEFINITIONS,
     FORM_TO_RETURN_TYPE,
+    IRIS_CSV_BASE_HEADERS,
+    IRIS_CSV_EXTRA_HEADERS_1099R,
+    IRIS_CSV_EXTRA_HEADERS_DEFAULT,
     RECORD_WIDTH,
     TIN_TYPE_LABELS,
     FireParseResult,
     PayeeRecord,
     PayerRecord,
+    build_iris_csv_row,
     format_cents,
     format_currency,
+    format_payer_iris_fields,
+    format_recipient_iris_fields,
+    infer_payer_tin_type,
     mask_tin,
     parse_fire_text,
     validate_tin,
@@ -68,7 +77,43 @@ class IrisExchangeError(ValueError):
         self.message = message
 
 
-def _dollars_to_cents(raw: str, *, field_label: str = "amount") -> int:
+_UNICODE_ASCII_MAP = str.maketrans(
+    {
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201a": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u201e": '"',
+        "\u2013": "-",
+        "\u2014": "-",
+        "\u2015": "-",
+        "\u2212": "-",
+        "\u00a0": " ",
+        "\u2026": "...",
+        "\u2022": "-",
+        "\u00b7": "-",
+    }
+)
+
+
+def normalize_fire_ascii(text: str) -> str:
+    """Transliterate Unicode punctuation and diacritics into clean IRS Pub. 1220 ASCII."""
+    if not text:
+        return ""
+    translated = text.translate(_UNICODE_ASCII_MAP)
+    decomposed = unicodedata.normalize("NFKD", translated)
+    return decomposed.encode("ascii", "ignore").decode("ascii")
+
+
+def _format_fire_amount(val: int, width: int) -> str:
+    """Format an integer cent amount for fixed-width Pub. 1220 slots (leftmost '-' if negative)."""
+    if val < 0:
+        return "-" + str(abs(val)).rjust(width - 1, "0")
+    return str(val).rjust(width, "0")
+
+
+def _dollars_to_cents(raw: str, *, field_label: str = "amount", allow_negative: bool = False) -> int:
     text = (raw or "").strip().replace("$", "").replace(",", "")
     if not text:
         return 0
@@ -77,7 +122,7 @@ def _dollars_to_cents(raw: str, *, field_label: str = "amount") -> int:
     except InvalidOperation as exc:
         raise IrisExchangeError("invalid_amount", f"Invalid decimal amount for {field_label}: {raw!r}") from exc
     cents = int((dec * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
-    if cents < 0:
+    if cents < 0 and not allow_negative:
         raise IrisExchangeError("negative_amount", f"Negative amount not allowed in Pub. 1220 {field_label}: {raw!r}")
     return cents
 
@@ -100,7 +145,8 @@ def _normalize_tin_digits(raw: str, *, field_label: str) -> str:
 
 def _put(buf: list[str], start_1based: int, end_1based: int, value: str, *, right: bool = False, fill: str = " ") -> None:
     width = end_1based - start_1based + 1
-    clipped = (value or "")[:width]
+    ascii_val = normalize_fire_ascii(value or "")
+    clipped = ascii_val[:width]
     formatted = clipped.rjust(width, fill) if right else clipped.ljust(width, fill)
     buf[start_1based - 1 : end_1based] = list(formatted)
 
@@ -110,9 +156,17 @@ def _xml_tag_safe(name: str) -> str:
     return cleaned or "Item"
 
 
+def _xml_attr(val: str) -> str:
+    """Return a double-quoted, properly escaped XML attribute literal (escaping &, <, >, \", ')."""
+    escaped = _xml_escape(val or "", {'"': "&quot;", "'": "&apos;"})
+    return f'"{escaped}"'
+
+
 # ---------------------------------------------------------------------------
-# FIRE -> IRIS XML Renderer
+# FIRE -> IRS Pub. 5718 IRIS XML Renderer
 # ---------------------------------------------------------------------------
+
+IRS_IR_NAMESPACE = "urn:us:gov:treasury:irs:ir"
 
 
 def render_iris_xml(
@@ -121,91 +175,155 @@ def render_iris_xml(
     max_payees: int | None = None,
     mask_tins: bool = False,
 ) -> tuple[str, int]:
-    """Render parsed IRS Pub. 1220 FIRE records into an IRS IRIS-compatible XML transmission."""
+    """Render parsed IRS Pub. 1220 FIRE records into IRS Pub. 5718 IRIS XML."""
     lines: list[str] = ['<?xml version="1.0" encoding="UTF-8"?>']
     tx = result.transmitter
     tax_year = tx.payment_year if tx else (result.payer_groups[0].payer.payment_year if result.payer_groups else "2026")
     t_tin = (
         mask_tin(tx.transmitter_tin, "1") if (tx and mask_tins) else (tx.transmitter_tin if tx else "")
     )
-    t_test = "true" if (tx and tx.test_file_indicator == "T") else "false"
+    is_test = bool(tx and tx.test_file_indicator == "T")
+    t_test = "true" if is_test else "false"
+    test_cd = "T" if is_test else "P"
 
     lines.append(
-        f'<IRSHubTransmission xmlns="urn:us:gov:treasury:irs:iris" '
-        f'schemaVersion="1.0" taxYear="{_xml_escape(tax_year)}" testFile="{t_test}">'
+        f"<IRTransmission xmlns={_xml_quoteattr(IRS_IR_NAMESPACE)} "
+        f'schemaVersion="1.0" taxYear={_xml_attr(tax_year)} testFile={_xml_attr(t_test)}>'
     )
-    lines.append("  <Transmitter>")
-    lines.append(f"    <TransmitterTIN>{_xml_escape(t_tin)}</TransmitterTIN>")
-    lines.append(f"    <TCC>{_xml_escape(tx.tcc if tx else '')}</TCC>")
-    lines.append(f"    <TransmitterName>{_xml_escape(tx.transmitter_name if tx else '')}</TransmitterName>")
-    lines.append(f"    <CompanyName>{_xml_escape(tx.company_name if tx else '')}</CompanyName>")
-    lines.append(f"    <CompanyAddress>{_xml_escape(tx.company_address if tx else '')}</CompanyAddress>")
-    lines.append(f"    <CompanyCity>{_xml_escape(tx.company_city if tx else '')}</CompanyCity>")
-    lines.append(f"    <CompanyState>{_xml_escape(tx.company_state if tx else '')}</CompanyState>")
-    lines.append(f"    <CompanyZIP>{_xml_escape(tx.company_zip if tx else '')}</CompanyZIP>")
-    lines.append("  </Transmitter>")
+    lines.append("  <IRTransmissionManifest>")
+    lines.append(f"    <TaxYr>{_xml_escape(tax_year)}</TaxYr>")
+    lines.append(f"    <TestCd>{test_cd}</TestCd>")
+    lines.append("    <TransmitterDetail>")
+    lines.append(f"      <TIN>{_xml_escape(t_tin)}</TIN>")
+    lines.append(f"      <TCC>{_xml_escape(tx.tcc if tx else '')}</TCC>")
+    lines.append(f"      <TransmitterName>{_xml_escape(tx.transmitter_name if tx else '')}</TransmitterName>")
+    lines.append(f"      <CompanyName>{_xml_escape(tx.company_name if tx else '')}</CompanyName>")
+    lines.append(f"      <Address>{_xml_escape(tx.company_address if tx else '')}</Address>")
+    lines.append(f"      <City>{_xml_escape(tx.company_city if tx else '')}</City>")
+    lines.append(f"      <State>{_xml_escape(tx.company_state if tx else '')}</State>")
+    lines.append(f"      <ZIP>{_xml_escape(tx.company_zip if tx else '')}</ZIP>")
+    lines.append("    </TransmitterDetail>")
+    lines.append("  </IRTransmissionManifest>")
 
     exported = 0
     for group in result.payer_groups:
         if max_payees is not None and exported >= max_payees:
             break
         payer = group.payer
-        p_tin = mask_tin(payer.payer_tin, "1") if mask_tins else payer.payer_tin
+        payer_fields = format_payer_iris_fields(payer, mask_tins=mask_tins)
         form_defs = FORM_BOX_DEFINITIONS.get(payer.form_type, {})
         form_tag = _xml_tag_safe(f"Form{payer.form_type}")
 
         lines.append(
-            f'  <PayerGroup formType="{_xml_escape(payer.form_type)}" '
-            f'returnTypeCode="{_xml_escape(payer.return_type_code)}" '
-            f'taxYear="{_xml_escape(payer.payment_year or tax_year)}" '
-            f'amountCodes="{_xml_escape(payer.amount_codes)}">'
+            f"  <IRSubmission formType={_xml_attr(payer.form_type)} "
+            f"returnTypeCode={_xml_attr(payer.return_type_code)} "
+            f"taxYear={_xml_attr(payer.payment_year or tax_year)} "
+            f"amountCodes={_xml_attr(payer.amount_codes)}>"
         )
-        lines.append("    <Payer>")
-        lines.append(f"      <TIN>{_xml_escape(p_tin)}</TIN>")
+        lines.append("    <IssuerDetail>")
+        lines.append(f"      <TINType>{_xml_escape(payer_fields['tin_type'])}</TINType>")
+        lines.append(f"      <TIN>{_xml_escape(payer_fields['tin'])}</TIN>")
         lines.append(f"      <NameControl>{_xml_escape(payer.payer_name_control)}</NameControl>")
-        lines.append(f"      <Name1>{_xml_escape(payer.payer_name_1)}</Name1>")
+        if payer_fields["business_name_1"]:
+            lines.append(f"      <BusinessNameLine1Txt>{_xml_escape(payer_fields['business_name_1'])}</BusinessNameLine1Txt>")
+        if payer_fields["first_name"]:
+            lines.append(f"      <PersonFirstNm>{_xml_escape(payer_fields['first_name'])}</PersonFirstNm>")
+        if payer_fields["last_name"]:
+            lines.append(f"      <PersonLastNm>{_xml_escape(payer_fields['last_name'])}</PersonLastNm>")
         if payer.payer_name_2:
-            lines.append(f"      <Name2>{_xml_escape(payer.payer_name_2)}</Name2>")
+            lines.append(f"      <BusinessNameLine2Txt>{_xml_escape(payer.payer_name_2)}</BusinessNameLine2Txt>")
         lines.append(f"      <Address>{_xml_escape(payer.payer_address)}</Address>")
         lines.append(f"      <City>{_xml_escape(payer.payer_city)}</City>")
         lines.append(f"      <State>{_xml_escape(payer.payer_state)}</State>")
         lines.append(f"      <ZIP>{_xml_escape(payer.payer_zip)}</ZIP>")
         if payer.payer_phone:
             lines.append(f"      <Phone>{_xml_escape(payer.payer_phone)}</Phone>")
-        lines.append("    </Payer>")
+        lines.append("    </IssuerDetail>")
         lines.append("    <Returns>")
 
-        active_set = set(payer.amount_codes)
         for payee in group.payees:
             if max_payees is not None and exported >= max_payees:
                 break
-            r_tin = mask_tin(payee.payee_tin, payee.tin_type) if mask_tins else payee.payee_tin
-            tin_label = TIN_TYPE_LABELS.get(payee.tin_type, "UNKNOWN")
-            corr = "true" if payee.corrected_indicator.upper() in {"G", "C", "1", "X", "TRUE"} else "false"
-            lines.append(f'      <{form_tag} corrected="{corr}">')
-            lines.append("        <Recipient>")
-            lines.append(f"          <TINType>{_xml_escape(tin_label)}</TINType>")
-            lines.append(f"          <TIN>{_xml_escape(r_tin)}</TIN>")
+            rec_fields = format_recipient_iris_fields(payee, mask_tins=mask_tins)
+            corr = "true" if payee.corrected_indicator.strip().upper() in {"G", "C"} else "false"
+            lines.append(f"      <{form_tag} corrected={_xml_attr(corr)}>")
+            lines.append("        <RecipientDetail>")
+            lines.append(f"          <TINType>{_xml_escape(rec_fields['tin_type'])}</TINType>")
+            lines.append(f"          <TIN>{_xml_escape(rec_fields['tin'])}</TIN>")
             lines.append(f"          <NameControl>{_xml_escape(payee.name_control)}</NameControl>")
-            lines.append(f"          <Name1>{_xml_escape(payee.payee_name_1)}</Name1>")
+            if rec_fields["business_name_1"]:
+                lines.append(
+                    f"          <BusinessNameLine1Txt>{_xml_escape(rec_fields['business_name_1'])}</BusinessNameLine1Txt>"
+                )
+            if rec_fields["first_name"]:
+                lines.append(f"          <PersonFirstNm>{_xml_escape(rec_fields['first_name'])}</PersonFirstNm>")
+            if rec_fields["middle_name"]:
+                lines.append(f"          <PersonMiddleNm>{_xml_escape(rec_fields['middle_name'])}</PersonMiddleNm>")
+            if rec_fields["last_name"]:
+                lines.append(f"          <PersonLastNm>{_xml_escape(rec_fields['last_name'])}</PersonLastNm>")
+            if rec_fields["suffix"]:
+                lines.append(f"          <SuffixNm>{_xml_escape(rec_fields['suffix'])}</SuffixNm>")
             if payee.payee_name_2:
-                lines.append(f"          <Name2>{_xml_escape(payee.payee_name_2)}</Name2>")
+                lines.append(
+                    f"          <BusinessNameLine2Txt>{_xml_escape(payee.payee_name_2)}</BusinessNameLine2Txt>"
+                )
+            if payee.foreign_country_indicator:
+                lines.append(
+                    f"          <ForeignCountryInd>{_xml_escape(payee.foreign_country_indicator)}</ForeignCountryInd>"
+                )
             lines.append(f"          <Address>{_xml_escape(payee.payee_address)}</Address>")
             lines.append(f"          <City>{_xml_escape(payee.payee_city)}</City>")
             lines.append(f"          <State>{_xml_escape(payee.payee_state)}</State>")
             lines.append(f"          <ZIP>{_xml_escape(payee.payee_zip)}</ZIP>")
             lines.append(f"          <AccountNumber>{_xml_escape(payee.account_number)}</AccountNumber>")
-            lines.append("        </Recipient>")
+            lines.append("        </RecipientDetail>")
             lines.append("        <Amounts>")
             for code in B_AMOUNT_CODES:
                 cents = payee.amounts_cents.get(code, 0)
-                if cents != 0 or code in active_set:
+                if cents != 0:
                     header_name = form_defs.get(code, (f"Amount Code {code}", ""))[0]
                     lines.append(
-                        f'          <Amount code="{_xml_escape(code)}" box="{_xml_escape(header_name)}">'
+                        f"          <Amount code={_xml_attr(code)} box={_xml_attr(header_name)}>"
                         f"{format_cents(cents)}</Amount>"
                     )
             lines.append("        </Amounts>")
+            if payer.form_type == "1099-R" and (
+                payee.distribution_code
+                or payee.taxable_amount_not_determined
+                or payee.ira_sep_simple_indicator
+                or payee.total_distribution_indicator
+            ):
+                lines.append("        <Form1099RDetail>")
+                if payee.distribution_code:
+                    lines.append(
+                        f"          <DistributionCode>{_xml_escape(payee.distribution_code)}</DistributionCode>"
+                    )
+                if payee.taxable_amount_not_determined:
+                    lines.append(
+                        f"          <TaxableAmountNotDetermined>{_xml_escape(payee.taxable_amount_not_determined)}</TaxableAmountNotDetermined>"
+                    )
+                if payee.ira_sep_simple_indicator:
+                    lines.append(
+                        f"          <IRASEPSIMPLEInd>{_xml_escape(payee.ira_sep_simple_indicator)}</IRASEPSIMPLEInd>"
+                    )
+                if payee.total_distribution_indicator:
+                    lines.append(
+                        f"          <TotalDistributionInd>{_xml_escape(payee.total_distribution_indicator)}</TotalDistributionInd>"
+                    )
+                lines.append("        </Form1099RDetail>")
+            elif payee.direct_sales_indicator or payee.second_tin_notice or payee.fatca_indicator:
+                lines.append("        <Indicators>")
+                if payee.direct_sales_indicator:
+                    lines.append(
+                        f"          <DirectSalesInd>{_xml_escape(payee.direct_sales_indicator)}</DirectSalesInd>"
+                    )
+                if payee.second_tin_notice:
+                    lines.append(
+                        f"          <SecondTINNotice>{_xml_escape(payee.second_tin_notice)}</SecondTINNotice>"
+                    )
+                if payee.fatca_indicator:
+                    lines.append(f"          <FATCAInd>{_xml_escape(payee.fatca_indicator)}</FATCAInd>")
+                lines.append("        </Indicators>")
             if (
                 payee.state_tax_withheld_cents
                 or payee.local_tax_withheld_cents
@@ -229,9 +347,9 @@ def render_iris_xml(
             exported += 1
 
         lines.append("    </Returns>")
-        lines.append("  </PayerGroup>")
+        lines.append("  </IRSubmission>")
 
-    lines.append("</IRSHubTransmission>")
+    lines.append("</IRTransmission>")
     return "\n".join(lines) + "\n", exported
 
 
@@ -347,9 +465,11 @@ def _build_fire_records_from_groups(
                 c_totals[code] += val
                 if val != 0 or code in used_codes_ordered:
                     start = 55 + idx * 12
-                    _put(b_buf, start, start + 11, str(val), right=True, fill="0")
-            _put(b_buf, 248, 287, p["payee_name"].upper())
-            _put(b_buf, 288, 327, p.get("payee_name_2", "").upper())
+                    _put(b_buf, start, start + 11, _format_fire_amount(val, 12))
+            if p.get("foreign_country_indicator"):
+                _put(b_buf, 287, 287, p["foreign_country_indicator"])
+            _put(b_buf, 288, 327, p["payee_name"].upper())
+            _put(b_buf, 328, 367, p.get("payee_name_2", "").upper())
             _put(b_buf, 368, 407, p.get("payee_address", "").upper())
             _put(b_buf, 448, 487, p.get("payee_city", "").upper())
             _put(b_buf, 488, 489, p.get("payee_state", "").upper())
@@ -357,10 +477,20 @@ def _build_fire_records_from_groups(
             _put(b_buf, 500, 507, str(seq), right=True, fill="0")
             if p.get("second_tin_notice"):
                 _put(b_buf, 544, 544, p["second_tin_notice"])
-            if p.get("direct_sales"):
-                _put(b_buf, 547, 547, p["direct_sales"])
-            if p.get("fatca"):
-                _put(b_buf, 548, 548, p["fatca"])
+            if form_type == "1099-R":
+                if p.get("distribution_code"):
+                    _put(b_buf, 545, 546, p["distribution_code"].upper())
+                if p.get("taxable_amount_not_determined"):
+                    _put(b_buf, 547, 547, p["taxable_amount_not_determined"])
+                if p.get("ira_sep_simple_indicator"):
+                    _put(b_buf, 548, 548, p["ira_sep_simple_indicator"])
+                if p.get("total_distribution_indicator"):
+                    _put(b_buf, 549, 549, p["total_distribution_indicator"])
+            else:
+                if p.get("direct_sales"):
+                    _put(b_buf, 547, 547, p["direct_sales"])
+                if p.get("fatca"):
+                    _put(b_buf, 548, 548, p["fatca"])
             if p.get("state_tax_cents"):
                 _put(b_buf, 723, 734, str(p["state_tax_cents"]), right=True, fill="0")
             if p.get("local_tax_cents"):
@@ -379,7 +509,7 @@ def _build_fire_records_from_groups(
             tot = c_totals.get(code, 0)
             if tot != 0 or code in used_codes_ordered:
                 start = 16 + idx * 18
-                _put(c_buf, start, start + 17, str(tot), right=True, fill="0")
+                _put(c_buf, start, start + 17, _format_fire_amount(tot, 18))
         _put(c_buf, 500, 507, str(seq), right=True, fill="0")
         records.append("".join(c_buf))
         seq += 1
@@ -394,7 +524,7 @@ def _build_fire_records_from_groups(
                 k_tot = sum(sp["amounts_cents"].get(code, 0) for sp in st_payees)
                 if k_tot != 0 or code in used_codes_ordered:
                     start = 16 + idx * 18
-                    _put(k_buf, start, start + 17, str(k_tot), right=True, fill="0")
+                    _put(k_buf, start, start + 17, _format_fire_amount(k_tot, 18))
             _put(k_buf, 500, 507, str(seq), right=True, fill="0")
             st_tax = sum(sp.get("state_tax_cents", 0) for sp in st_payees)
             loc_tax = sum(sp.get("local_tax_cents", 0) for sp in st_payees)
@@ -429,17 +559,49 @@ def _resolve_csv_box_mapping(form_type: str, headers: list[str]) -> dict[str, st
         if low in header_by_code:
             mapping[col] = header_by_code[low]
             continue
-        m_generic = re.match(r"^payment\s+amount\s+code\s+([1-9a-g])$", low, re.IGNORECASE)
+        m_generic = re.match(r"^payment\s+amount\s+code\s+([1-9a-hj])$", low, re.IGNORECASE)
         if m_generic:
             mapping[col] = m_generic.group(1).upper()
             continue
-        # Match prefix like "Box 1a ..." or "Box 4 ..."
+        # Match word-bounded prefix like "Box 1 ..." or "Box 1a ..." so "Box 10 ..." never matches "Box 1".
         for code, (hdr, _lbl) in defs.items():
             box_prefix = hdr.split(" ", 2)[:2]
-            if len(box_prefix) == 2 and low.startswith(" ".join(box_prefix).lower()):
-                mapping[col] = code
-                break
+            if len(box_prefix) == 2:
+                pat = r"^" + re.escape(box_prefix[0].lower()) + r"\s+" + re.escape(box_prefix[1].lower()) + r"\b"
+                if re.match(pat, low):
+                    mapping[col] = code
+                    break
     return mapping
+
+
+def _extract_csv_payer_name(row: dict[str, Any]) -> tuple[str, str]:
+    biz1 = (row.get("Payer Business or Entity Name Line 1") or "").strip()
+    biz2 = (row.get("Payer Business or Entity Name Line 2") or row.get("Payer Name Line 2") or "").strip()
+    if biz1:
+        return biz1, biz2
+    first = (row.get("Payer First Name") or "").strip()
+    last = (row.get("Payer Last Name") or "").strip()
+    person = " ".join(p for p in (first, last) if p).strip()
+    if person:
+        return person, biz2
+    return (row.get("Payer Name") or "").strip(), biz2
+
+
+def _extract_csv_recipient_name(row: dict[str, Any]) -> tuple[str, str]:
+    biz1 = (row.get("Recipient Business or Entity Name Line 1") or "").strip()
+    biz2 = (row.get("Recipient Business or Entity Name Line 2") or row.get("Recipient Name Line 2") or "").strip()
+    if biz1:
+        return biz1, biz2
+    parts = [
+        (row.get("Recipient First Name") or "").strip(),
+        (row.get("Recipient Middle Name") or "").strip(),
+        (row.get("Recipient Last Name") or "").strip(),
+        (row.get("Recipient Suffix") or "").strip(),
+    ]
+    person = " ".join(p for p in parts if p).strip()
+    if person:
+        return person, biz2
+    return (row.get("Recipient Name") or "").strip(), biz2
 
 
 def iris_csv_to_fire(
@@ -448,7 +610,7 @@ def iris_csv_to_fire(
     transmitter_tin: str = "000000001",
     tcc: str = "00001",
     transmitter_name: str = "VERGEDOCS FILER",
-    test_file: bool = True,
+    test_file: bool = False,
     strict_tin: bool | None = None,
 ) -> tuple[str, FireParseResult]:
     """Convert an IRS IRIS CSV back into validated 750-byte IRS Pub. 1220 FIRE records."""
@@ -460,8 +622,19 @@ def iris_csv_to_fire(
     if not rows:
         raise IrisExchangeError("no_payee_rows", "IRIS CSV contains header row only and zero payee rows.")
 
+    # Reject masked preview CSVs immediately before validating transmitter defaults.
+    for idx, row in enumerate(rows, start=2):
+        for col in ("Payer TIN", "Recipient TIN"):
+            val = (row.get(col) or "").strip()
+            if "*" in val:
+                raise IrisExchangeError(
+                    "masked_tin_not_allowed",
+                    f"Row {idx} {col} contains masked characters ({val!r}); a licensed unmasked export is required for IRS FIRE filing.",
+                )
+
     t_tin = _normalize_tin_digits(transmitter_tin, field_label="Transmitter TIN")
-    if strict_tin or (strict_tin is None and not test_file):
+    enforce_strict = bool(strict_tin) if strict_tin is not None else (not test_file)
+    if enforce_strict:
         t_ok, t_code, t_msg = validate_tin(t_tin, "1", strict=True)
         if not t_ok:
             raise IrisExchangeError(t_code, t_msg)
@@ -484,18 +657,18 @@ def iris_csv_to_fire(
         tin_type_raw = (row.get("Recipient TIN Type") or "").strip().upper()
         tin_type_code = _TIN_LABEL_TO_CODE.get(tin_type_raw, " ")
 
-        if strict_tin or (strict_tin is None and not test_file):
-            p_ok, p_code, p_msg = validate_tin(payer_tin, "1", strict=True)
+        if enforce_strict:
+            p_ok, p_code, p_msg = validate_tin(payer_tin, "", strict=True)
             if not p_ok:
                 raise IrisExchangeError(p_code, f"Row {idx} Payer TIN: {p_msg}")
             r_ok, r_code, r_msg = validate_tin(payee_tin, tin_type_code.strip(), strict=True)
             if not r_ok:
                 raise IrisExchangeError(r_code, f"Row {idx} Recipient TIN: {r_msg}")
 
-        payer_name = (row.get("Payer Name") or "").strip()
+        payer_name, payer_name_2 = _extract_csv_payer_name(row)
         if not payer_name:
             raise IrisExchangeError("missing_payer_name", f"Row {idx}: missing Payer Name.")
-        payee_name = (row.get("Recipient Name") or "").strip()
+        payee_name, payee_name_2 = _extract_csv_recipient_name(row)
         if not payee_name:
             raise IrisExchangeError("missing_payee_name", f"Row {idx}: missing Recipient Name.")
 
@@ -503,11 +676,16 @@ def iris_csv_to_fire(
             box_map_cache[form_type] = _resolve_csv_box_mapping(form_type, headers)
         box_map = box_map_cache[form_type]
 
+        allow_neg = form_type == "1099-B"
         amounts_cents: dict[str, int] = {}
         for col_name, amt_code in box_map.items():
             raw_val = row.get(col_name, "")
             if raw_val and raw_val.strip():
-                amounts_cents[amt_code] = _dollars_to_cents(raw_val, field_label=f"Row {idx} {col_name}")
+                amounts_cents[amt_code] = _dollars_to_cents(
+                    raw_val,
+                    field_label=f"Row {idx} {col_name}",
+                    allow_negative=allow_neg,
+                )
 
         gkey = (tax_year, form_type, payer_tin)
         if gkey not in grouped:
@@ -516,7 +694,7 @@ def iris_csv_to_fire(
                 "form_type": form_type,
                 "payer_tin": payer_tin,
                 "payer_name": payer_name,
-                "payer_name_2": (row.get("Payer Name Line 2") or "").strip(),
+                "payer_name_2": payer_name_2,
                 "payer_address": (row.get("Payer Address") or "").strip(),
                 "payer_city": (row.get("Payer City") or "").strip(),
                 "payer_state": (row.get("Payer State") or "").strip(),
@@ -525,8 +703,8 @@ def iris_csv_to_fire(
                 "payees": [],
             }
 
-        corr_raw = (row.get("Corrected Return Indicator") or "").strip().upper()
-        corr_char = "G" if corr_raw in {"G", "C", "1", "X", "TRUE", "YES"} else " "
+        corr_raw = (row.get("Corrected") or row.get("Corrected Return Indicator") or "").strip().upper()
+        corr_char = "G" if corr_raw in {"Y", "YES", "G", "C", "1", "X", "TRUE"} else " "
         grouped[gkey]["payees"].append(
             {
                 "tax_year": tax_year,
@@ -536,15 +714,19 @@ def iris_csv_to_fire(
                 "payee_tin": payee_tin,
                 "account_number": (row.get("Account Number") or "").strip(),
                 "payee_name": payee_name,
-                "payee_name_2": (row.get("Recipient Name Line 2") or "").strip(),
+                "payee_name_2": payee_name_2,
                 "payee_address": (row.get("Recipient Address") or "").strip(),
                 "payee_city": (row.get("Recipient City") or "").strip(),
                 "payee_state": (row.get("Recipient State") or "").strip(),
                 "payee_zip": (row.get("Recipient ZIP Code") or "").strip(),
                 "amounts_cents": amounts_cents,
-                "direct_sales": "1" if (row.get("Direct Sales Indicator") or "").strip().upper() in {"X", "1", "TRUE"} else "",
-                "second_tin_notice": "2" if (row.get("Second TIN Notice") or "").strip().upper() in {"X", "2", "TRUE"} else "",
-                "fatca": "1" if (row.get("FATCA Filing Requirement") or "").strip().upper() in {"X", "1", "TRUE"} else "",
+                "direct_sales": "1" if (row.get("Direct Sales Indicator") or "").strip().upper() in {"X", "1", "Y", "YES", "TRUE"} else "",
+                "second_tin_notice": "2" if (row.get("Second TIN Notice") or "").strip().upper() in {"X", "2", "Y", "YES", "TRUE"} else "",
+                "fatca": "1" if (row.get("FATCA Filing Requirement") or "").strip().upper() in {"X", "1", "Y", "YES", "TRUE"} else "",
+                "distribution_code": (row.get("Box 7 Distribution Code") or "").strip().upper(),
+                "taxable_amount_not_determined": "1" if (row.get("Box 2b Taxable Amount Not Determined") or "").strip().upper() in {"Y", "YES", "1", "X", "TRUE"} else "",
+                "ira_sep_simple_indicator": "1" if (row.get("Box 7 IRA/SEP/SIMPLE") or "").strip().upper() in {"Y", "YES", "1", "X", "TRUE"} else "",
+                "total_distribution_indicator": "1" if (row.get("Box 2b Total Distribution") or "").strip().upper() in {"Y", "YES", "1", "X", "TRUE"} else "",
                 "state_tax_cents": _dollars_to_cents(row.get("State Income Tax Withheld", ""), field_label=f"Row {idx} State Tax"),
                 "local_tax_cents": _dollars_to_cents(row.get("Local Income Tax Withheld", ""), field_label=f"Row {idx} Local Tax"),
                 "combined_fed_state_code": (row.get("Combined Fed State Code") or "").strip(),
@@ -585,12 +767,37 @@ def _xml_child_elem(parent: ET.Element, tag_local: str) -> ET.Element | None:
     return None
 
 
+def _xml_first_elem(parent: ET.Element | None, *tag_locals: str) -> ET.Element | None:
+    if parent is None:
+        return None
+    for tag in tag_locals:
+        found = _xml_child_elem(parent, tag)
+        if found is not None:
+            return found
+    return None
+
+
+def _extract_xml_party_name(el: ET.Element) -> tuple[str, str]:
+    biz1 = _xml_child_text(el, "BusinessNameLine1Txt") or _xml_child_text(el, "Name1")
+    biz2 = _xml_child_text(el, "BusinessNameLine2Txt") or _xml_child_text(el, "Name2")
+    if biz1:
+        return biz1, biz2
+    parts = [
+        _xml_child_text(el, "PersonFirstNm"),
+        _xml_child_text(el, "PersonMiddleNm"),
+        _xml_child_text(el, "PersonLastNm"),
+        _xml_child_text(el, "SuffixNm"),
+    ]
+    person = " ".join(p for p in parts if p).strip()
+    return person, biz2
+
+
 def iris_xml_to_fire(
     xml_text: str,
     *,
     strict_tin: bool | None = None,
 ) -> tuple[str, FireParseResult]:
-    """Convert an IRS IRIS XML transmission back into validated 750-byte Pub. 1220 FIRE records."""
+    """Convert an IRS Pub. 5718 (or legacy) IRIS XML transmission back into validated 750-byte Pub. 1220 FIRE records."""
     if not xml_text or not xml_text.strip():
         raise IrisExchangeError("empty_xml", "IRIS XML input is empty.")
     lowered = xml_text.lower()
@@ -602,46 +809,100 @@ def iris_xml_to_fire(
     except ET.ParseError as exc:
         raise IrisExchangeError("invalid_xml", f"Malformed IRIS XML: {exc}") from exc
 
-    tax_year = (root.attrib.get("taxYear") or "2026").strip()
-    test_file = root.attrib.get("testFile", "true").strip().lower() in {"1", "true", "yes"}
+    manifest_el = _xml_child_elem(root, "IRTransmissionManifest")
+    tax_year = (
+        root.attrib.get("taxYear")
+        or (_xml_child_text(manifest_el, "TaxYr") if manifest_el is not None else "")
+        or "2026"
+    ).strip()
+    test_cd = _xml_child_text(manifest_el, "TestCd").upper() if manifest_el is not None else ""
+    if "testFile" in root.attrib:
+        test_file = root.attrib.get("testFile", "false").strip().lower() in {"1", "true", "yes", "t"}
+    elif test_cd:
+        test_file = test_cd == "T"
+    else:
+        test_file = False
 
-    tx_el = _xml_child_elem(root, "Transmitter")
-    t_tin_raw = _xml_child_text(tx_el, "TransmitterTIN") if tx_el is not None else "000000001"
+    enforce_strict = bool(strict_tin) if strict_tin is not None else (not test_file)
+
+    tx_el = _xml_first_elem(manifest_el, "TransmitterDetail")
+    if tx_el is None:
+        tx_el = _xml_first_elem(root, "TransmitterDetail", "Transmitter")
+    t_tin_raw = (
+        (_xml_child_text(tx_el, "TIN") or _xml_child_text(tx_el, "TransmitterTIN"))
+        if tx_el is not None
+        else "000000001"
+    )
     t_tin = _normalize_tin_digits(t_tin_raw or "000000001", field_label="TransmitterTIN")
+    if enforce_strict:
+        t_ok, t_code, t_msg = validate_tin(t_tin, "1", strict=True)
+        if not t_ok:
+            raise IrisExchangeError(t_code, f"Transmitter TIN: {t_msg}")
+
     tcc = _xml_child_text(tx_el, "TCC") if tx_el is not None else "00001"
     tx_name = _xml_child_text(tx_el, "TransmitterName") if tx_el is not None else "VERGEDOCS FILER"
     comp_name = _xml_child_text(tx_el, "CompanyName") if tx_el is not None else tx_name
-    comp_addr = _xml_child_text(tx_el, "CompanyAddress") if tx_el is not None else ""
-    comp_city = _xml_child_text(tx_el, "CompanyCity") if tx_el is not None else ""
-    comp_state = _xml_child_text(tx_el, "CompanyState") if tx_el is not None else ""
-    comp_zip = _xml_child_text(tx_el, "CompanyZIP") if tx_el is not None else ""
+    comp_addr = (
+        (_xml_child_text(tx_el, "Address") or _xml_child_text(tx_el, "CompanyAddress"))
+        if tx_el is not None
+        else ""
+    )
+    comp_city = (
+        (_xml_child_text(tx_el, "City") or _xml_child_text(tx_el, "CompanyCity"))
+        if tx_el is not None
+        else ""
+    )
+    comp_state = (
+        (_xml_child_text(tx_el, "State") or _xml_child_text(tx_el, "CompanyState"))
+        if tx_el is not None
+        else ""
+    )
+    comp_zip = (
+        (_xml_child_text(tx_el, "ZIP") or _xml_child_text(tx_el, "CompanyZIP"))
+        if tx_el is not None
+        else ""
+    )
 
     groups: list[dict[str, Any]] = []
     for child in root:
-        if child.tag.rsplit("}", 1)[-1] != "PayerGroup":
+        local_tag = child.tag.rsplit("}", 1)[-1]
+        if local_tag not in {"IRSubmission", "PayerGroup"}:
             continue
         form_type = (child.attrib.get("formType") or "").strip().upper()
         if form_type not in FORM_TO_RETURN_TYPE:
-            raise IrisExchangeError("unsupported_form", f"Unsupported PayerGroup formType: {form_type!r}")
+            raise IrisExchangeError("unsupported_form", f"Unsupported IRSubmission formType: {form_type!r}")
         grp_year = (child.attrib.get("taxYear") or tax_year).strip()
 
-        payer_el = _xml_child_elem(child, "Payer")
+        payer_el = _xml_first_elem(child, "IssuerDetail", "Payer")
         if payer_el is None:
-            raise IrisExchangeError("missing_payer", "PayerGroup missing <Payer> element.")
+            raise IrisExchangeError("missing_payer", "IRSubmission missing <IssuerDetail> element.")
         p_tin = _normalize_tin_digits(_xml_child_text(payer_el, "TIN"), field_label="Payer TIN")
+        if enforce_strict:
+            p_ok, p_code, p_msg = validate_tin(p_tin, "", strict=True)
+            if not p_ok:
+                raise IrisExchangeError(p_code, f"Issuer/Payer TIN: {p_msg}")
+
+        payer_name_1, payer_name_2 = _extract_xml_party_name(payer_el)
 
         returns_el = _xml_child_elem(child, "Returns")
         if returns_el is None:
-            raise IrisExchangeError("missing_returns", "PayerGroup missing <Returns> element.")
+            raise IrisExchangeError("missing_returns", "IRSubmission missing <Returns> element.")
 
+        allow_neg = form_type == "1099-B"
         payees: list[dict[str, Any]] = []
         for ret_el in returns_el:
-            rec_el = _xml_child_elem(ret_el, "Recipient")
+            rec_el = _xml_first_elem(ret_el, "RecipientDetail", "Recipient")
             if rec_el is None:
-                raise IrisExchangeError("missing_recipient", "Return element missing <Recipient>.")
+                raise IrisExchangeError("missing_recipient", "Return element missing <RecipientDetail>.")
             r_tin = _normalize_tin_digits(_xml_child_text(rec_el, "TIN"), field_label="Recipient TIN")
             tin_label = _xml_child_text(rec_el, "TINType").upper()
             tin_code = _TIN_LABEL_TO_CODE.get(tin_label, " ")
+            if enforce_strict:
+                r_ok, r_code, r_msg = validate_tin(r_tin, tin_code.strip(), strict=True)
+                if not r_ok:
+                    raise IrisExchangeError(r_code, f"Recipient TIN: {r_msg}")
+
+            rec_name_1, rec_name_2 = _extract_xml_party_name(rec_el)
 
             amounts_cents: dict[str, int] = {}
             amts_el = _xml_child_elem(ret_el, "Amounts")
@@ -649,14 +910,20 @@ def iris_xml_to_fire(
                 for amt_el in amts_el:
                     code = (amt_el.attrib.get("code") or "").strip().upper()
                     if code in B_AMOUNT_CODES and (amt_el.text or "").strip():
-                        amounts_cents[code] = _dollars_to_cents(amt_el.text or "", field_label=f"Amount code {code}")
+                        amounts_cents[code] = _dollars_to_cents(
+                            amt_el.text or "",
+                            field_label=f"Amount code {code}",
+                            allow_negative=allow_neg,
+                        )
 
+            r_el = _xml_child_elem(ret_el, "Form1099RDetail")
+            ind_el = _xml_child_elem(ret_el, "Indicators")
             st_el = _xml_child_elem(ret_el, "StateLocal")
             cfs_code = _xml_child_text(st_el, "CombinedFedStateCode") if st_el is not None else ""
             st_tax = _dollars_to_cents(_xml_child_text(st_el, "StateTaxWithheld"), field_label="StateTaxWithheld") if st_el is not None else 0
             loc_tax = _dollars_to_cents(_xml_child_text(st_el, "LocalTaxWithheld"), field_label="LocalTaxWithheld") if st_el is not None else 0
 
-            corr_flag = ret_el.attrib.get("corrected", "false").strip().lower() in {"1", "true", "yes", "g", "c"}
+            corr_flag = ret_el.attrib.get("corrected", "false").strip().lower() in {"1", "true", "yes", "y", "g", "c"}
             payees.append(
                 {
                     "tax_year": grp_year,
@@ -665,13 +932,21 @@ def iris_xml_to_fire(
                     "tin_type": tin_code,
                     "payee_tin": r_tin,
                     "account_number": _xml_child_text(rec_el, "AccountNumber"),
-                    "payee_name": _xml_child_text(rec_el, "Name1"),
-                    "payee_name_2": _xml_child_text(rec_el, "Name2"),
+                    "foreign_country_indicator": _xml_child_text(rec_el, "ForeignCountryInd"),
+                    "payee_name": rec_name_1,
+                    "payee_name_2": rec_name_2,
                     "payee_address": _xml_child_text(rec_el, "Address"),
                     "payee_city": _xml_child_text(rec_el, "City"),
                     "payee_state": _xml_child_text(rec_el, "State").upper(),
                     "payee_zip": _xml_child_text(rec_el, "ZIP"),
                     "amounts_cents": amounts_cents,
+                    "distribution_code": _xml_child_text(r_el, "DistributionCode").upper() if r_el is not None else "",
+                    "taxable_amount_not_determined": _xml_child_text(r_el, "TaxableAmountNotDetermined") if r_el is not None else "",
+                    "ira_sep_simple_indicator": _xml_child_text(r_el, "IRASEPSIMPLEInd") if r_el is not None else "",
+                    "total_distribution_indicator": _xml_child_text(r_el, "TotalDistributionInd") if r_el is not None else "",
+                    "direct_sales": _xml_child_text(ind_el, "DirectSalesInd") if ind_el is not None else "",
+                    "second_tin_notice": _xml_child_text(ind_el, "SecondTINNotice") if ind_el is not None else "",
+                    "fatca": _xml_child_text(ind_el, "FATCAInd") if ind_el is not None else "",
                     "state_tax_cents": st_tax,
                     "local_tax_cents": loc_tax,
                     "combined_fed_state_code": cfs_code,
@@ -679,7 +954,7 @@ def iris_xml_to_fire(
             )
 
         if not payees:
-            raise IrisExchangeError("empty_returns", "PayerGroup <Returns> contains zero payee returns.")
+            raise IrisExchangeError("empty_returns", "IRSubmission <Returns> contains zero payee returns.")
 
         groups.append(
             {
@@ -687,8 +962,8 @@ def iris_xml_to_fire(
                 "form_type": form_type,
                 "payer_tin": p_tin,
                 "payer_name_control": _xml_child_text(payer_el, "NameControl").upper(),
-                "payer_name": _xml_child_text(payer_el, "Name1"),
-                "payer_name_2": _xml_child_text(payer_el, "Name2"),
+                "payer_name": payer_name_1,
+                "payer_name_2": payer_name_2,
                 "payer_address": _xml_child_text(payer_el, "Address"),
                 "payer_city": _xml_child_text(payer_el, "City"),
                 "payer_state": _xml_child_text(payer_el, "State").upper(),
@@ -699,7 +974,7 @@ def iris_xml_to_fire(
         )
 
     if not groups:
-        raise IrisExchangeError("missing_payer_groups", "IRIS XML contains zero <PayerGroup> elements.")
+        raise IrisExchangeError("missing_payer_groups", "IRIS XML contains zero <IRSubmission> elements.")
 
     fire_text = _build_fire_records_from_groups(
         tax_year=tax_year,
@@ -724,38 +999,8 @@ def iris_xml_to_fire(
 
 IRIS_PORTAL_DEFAULT_MAX_PER_FILE = 100
 
-IRIS_PORTAL_BASE_HEADERS: tuple[str, ...] = (
-    "Tax Year",
-    "Form Type",
-    "Corrected Return Indicator",
-    "Payer TIN",
-    "Payer Name",
-    "Payer Name Line 2",
-    "Payer Address",
-    "Payer City",
-    "Payer State",
-    "Payer ZIP Code",
-    "Payer Phone",
-    "Recipient TIN Type",
-    "Recipient TIN",
-    "Recipient Name Control",
-    "Recipient Name",
-    "Recipient Name Line 2",
-    "Recipient Address",
-    "Recipient City",
-    "Recipient State",
-    "Recipient ZIP Code",
-    "Account Number",
-)
-
-IRIS_PORTAL_EXTRA_HEADERS: tuple[str, ...] = (
-    "Direct Sales Indicator",
-    "Second TIN Notice",
-    "FATCA Filing Requirement",
-    "State Income Tax Withheld",
-    "Local Income Tax Withheld",
-    "Combined Fed State Code",
-)
+IRIS_PORTAL_BASE_HEADERS: tuple[str, ...] = IRIS_CSV_BASE_HEADERS
+IRIS_PORTAL_EXTRA_HEADERS: tuple[str, ...] = IRIS_CSV_EXTRA_HEADERS_DEFAULT
 
 
 def _form_filename_slug(form_type: str) -> str:
@@ -787,67 +1032,31 @@ def _render_single_form_batch_csv(
     mask_tins: bool = False,
     default_tax_year: str = "2026",
 ) -> tuple[str, int]:
-    """Render one <=100-row Tax Year 2026 IRIS CSV for a single 1099 form type."""
+    """Render one <=100-row Pub. 5717 IRIS CSV for a single (tax_year, payer_tin, form_type) batch."""
     defs = FORM_BOX_DEFINITIONS.get(form_type, {})
     if defs:
         box_columns = [(code, header) for code, (header, _lbl) in defs.items()]
     else:
         box_columns = [("1", "Payment Amount Code 1"), ("4", "Payment Amount Code 4")]
 
-    headers = list(IRIS_PORTAL_BASE_HEADERS) + [hdr for _code, hdr in box_columns] + list(IRIS_PORTAL_EXTRA_HEADERS)
+    is_1099r = form_type == "1099-R"
+    extra_headers = IRIS_CSV_EXTRA_HEADERS_1099R if is_1099r else IRIS_CSV_EXTRA_HEADERS_DEFAULT
+    headers = list(IRIS_CSV_BASE_HEADERS) + [hdr for _code, hdr in box_columns] + list(extra_headers)
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
     writer.writerow(headers)
 
     batch_box_cents = 0
     for payer, payee in batch_pairs:
-        payer_tin_out = mask_tin(payer.payer_tin, "1") if mask_tins else payer.payer_tin
-        payee_tin_out = mask_tin(payee.payee_tin, payee.tin_type) if mask_tins else payee.payee_tin
-
-        row = [
-            payee.payment_year or payer.payment_year or default_tax_year,
-            payer.form_type,
-            payee.corrected_indicator,
-            payer_tin_out,
-            payer.payer_name_1,
-            payer.payer_name_2,
-            payer.payer_address,
-            payer.payer_city,
-            payer.payer_state,
-            payer.payer_zip,
-            payer.payer_phone,
-            TIN_TYPE_LABELS.get(payee.tin_type, payee.tin_type),
-            payee_tin_out,
-            payee.name_control,
-            payee.payee_name_1,
-            payee.payee_name_2,
-            payee.payee_address,
-            payee.payee_city,
-            payee.payee_state,
-            payee.payee_zip,
-            payee.account_number,
-        ]
-
-        active_set = set(payer.amount_codes)
-        for code, _hdr in box_columns:
-            val_cents = payee.amounts_cents.get(code, 0)
-            if val_cents > 0:
-                batch_box_cents += val_cents
-            if val_cents != 0 or code in active_set:
-                row.append(format_cents(val_cents))
-            else:
-                row.append("")
-
-        row.extend(
-            [
-                "X" if payee.direct_sales_indicator == "1" else "",
-                "X" if payee.second_tin_notice == "2" else "",
-                "X" if payee.fatca_indicator == "1" else "",
-                format_cents(payee.state_tax_withheld_cents) if payee.state_tax_withheld_cents else "",
-                format_cents(payee.local_tax_withheld_cents) if payee.local_tax_withheld_cents else "",
-                payee.combined_fed_state_code,
-            ]
+        row, row_cents = build_iris_csv_row(
+            payer,
+            payee,
+            box_columns,
+            mask_tins=mask_tins,
+            default_tax_year=default_tax_year,
+            include_1099r_cols=is_1099r,
         )
+        batch_box_cents += row_cents
         writer.writerow(row)
 
     return buf.getvalue(), batch_box_cents
@@ -861,7 +1070,7 @@ def render_iris_portal_batches(
     max_payees: int | None = None,
     target_tax_year: str = "2026",
 ) -> tuple[dict[str, str], dict[str, Any]]:
-    """Group returns by 1099 form type and split into <=100-row IRIS Portal CSVs in memory.
+    """Group returns strictly by (tax_year, payer_tin, form_type) and split into <=100-row IRIS Portal CSVs.
 
     Returns ``(csv_files_by_name, manifest_dict)``. Zero temporary files are created.
     """
@@ -870,24 +1079,54 @@ def render_iris_portal_batches(
 
     source_name, all_pairs = _normalize_batch_records(records, max_payees=max_payees)
 
-    by_form: dict[str, list[tuple[PayerRecord, PayeeRecord]]] = {}
+    # Strictly bucket by (tax_year, payer_tin, form_type) so separate payers or tax years are NEVER mixed.
+    buckets: dict[tuple[str, str, str], list[tuple[PayerRecord, PayeeRecord]]] = {}
+    form_bucket_counts: dict[str, int] = {}
     for payer, payee in all_pairs:
+        eff_year = (payee.payment_year or payer.payment_year or target_tax_year).strip()
+        p_tin = (payer.payer_tin or "").strip()
         form_type = (payer.form_type or payee.form_type or "UNKNOWN").strip().upper()
-        by_form.setdefault(form_type, []).append((payer, payee))
+        key = (eff_year, p_tin, form_type)
+        if key not in buckets:
+            buckets[key] = []
+            form_bucket_counts[form_type] = form_bucket_counts.get(form_type, 0) + 1
+        buckets[key].append((payer, payee))
 
     csv_files: dict[str, str] = {}
     batch_entries: list[dict[str, Any]] = []
     forms_summary: dict[str, dict[str, Any]] = {}
     grand_total_cents = 0
+    form_group_seq: dict[str, int] = {}
 
-    for form_type, pairs in by_form.items():
+    for (eff_year, p_tin, form_type), pairs in buckets.items():
         slug = _form_filename_slug(form_type)
         chunks = [pairs[i : i + max_per_file] for i in range(0, len(pairs), max_per_file)]
-        form_filenames: list[str] = []
-        form_total_cents = 0
+        form_group_seq[form_type] = form_group_seq.get(form_type, 0) + 1
+        grp_seq = form_group_seq[form_type]
+        multi_bucket_for_form = form_bucket_counts.get(form_type, 1) > 1
+
+        payer_sample = pairs[0][0]
+        p_tin_code = "2" if infer_payer_tin_type(payer_sample) == "SSN" else "1"
+        p_tin_display = mask_tin(p_tin, p_tin_code) if mask_tins else p_tin
+
+        form_entry = forms_summary.setdefault(
+            form_type,
+            {
+                "return_count": 0,
+                "batch_count": 0,
+                "files": [],
+                "total_box_amount_cents": 0,
+                "total_box_amount_usd": "0.00",
+                "total_box_amount_formatted": "$0.00",
+            },
+        )
 
         for idx, chunk in enumerate(chunks, start=1):
-            filename = f"iris_{slug}_batch_{idx:03d}.csv"
+            if multi_bucket_for_form:
+                safe_year = re.sub(r"[^0-9A-Za-z]", "", eff_year) or "yr"
+                filename = f"iris_{slug}_{safe_year}_p{grp_seq:02d}_batch_{idx:03d}.csv"
+            else:
+                filename = f"iris_{slug}_batch_{idx:03d}.csv"
             csv_text, batch_cents = _render_single_form_batch_csv(
                 form_type,
                 chunk,
@@ -895,22 +1134,24 @@ def render_iris_portal_batches(
                 default_tax_year=target_tax_year,
             )
             csv_files[filename] = csv_text
-            form_filenames.append(filename)
-            form_total_cents += batch_cents
+            form_entry["files"].append(filename)
+            form_entry["return_count"] += len(chunk)
+            form_entry["batch_count"] += 1
+            form_entry["total_box_amount_cents"] += batch_cents
             grand_total_cents += batch_cents
 
             digest = hashlib.sha256(csv_text.encode("utf-8")).hexdigest()
-            chunk_years = sorted(
-                {(payee.payment_year or payer.payment_year or target_tax_year) for payer, payee in chunk}
-            )
             batch_entries.append(
                 {
                     "filename": filename,
                     "form_type": form_type,
+                    "tax_year": eff_year,
+                    "tax_years": [eff_year],
+                    "payer_tin": p_tin_display,
+                    "payer_name": payer_sample.payer_name_1,
                     "batch_index": idx,
                     "batch_count_for_form": len(chunks),
                     "row_count": len(chunk),
-                    "tax_years": chunk_years,
                     "total_box_amount_cents": batch_cents,
                     "total_box_amount_usd": format_cents(batch_cents),
                     "total_box_amount_formatted": format_currency(batch_cents),
@@ -918,14 +1159,10 @@ def render_iris_portal_batches(
                 }
             )
 
-        forms_summary[form_type] = {
-            "return_count": len(pairs),
-            "batch_count": len(chunks),
-            "files": form_filenames,
-            "total_box_amount_cents": form_total_cents,
-            "total_box_amount_usd": format_cents(form_total_cents),
-            "total_box_amount_formatted": format_currency(form_total_cents),
-        }
+    for form_entry in forms_summary.values():
+        tot_cents = form_entry["total_box_amount_cents"]
+        form_entry["total_box_amount_usd"] = format_cents(tot_cents)
+        form_entry["total_box_amount_formatted"] = format_currency(tot_cents)
 
     manifest: dict[str, Any] = {
         "product": "VergeDocs 1099 Converter",
@@ -943,6 +1180,16 @@ def render_iris_portal_batches(
         "batches": batch_entries,
     }
     return csv_files, manifest
+
+
+def package_iris_batches_zip(csv_files: dict[str, str], manifest: dict[str, Any]) -> bytes:
+    """Package already-rendered IRIS batch CSVs + batch_manifest.json into an in-memory ZIP."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for filename, csv_text in csv_files.items():
+            zf.writestr(filename, csv_text.encode("utf-8"))
+        zf.writestr("batch_manifest.json", (json.dumps(manifest, indent=2) + "\n").encode("utf-8"))
+    return buf.getvalue()
 
 
 def export_iris_portal_batches(
@@ -990,9 +1237,4 @@ def render_iris_portal_batches_zip(
         max_payees=max_payees,
         target_tax_year=target_tax_year,
     )
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for filename, csv_text in csv_files.items():
-            zf.writestr(filename, csv_text.encode("utf-8"))
-        zf.writestr("batch_manifest.json", (json.dumps(manifest, indent=2) + "\n").encode("utf-8"))
-    return buf.getvalue(), manifest
+    return package_iris_batches_zip(csv_files, manifest), manifest

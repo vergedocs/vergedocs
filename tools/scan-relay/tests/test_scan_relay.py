@@ -527,9 +527,9 @@ def test_graph_large_attachment_uses_chunked_upload_session():
 @pytest.mark.parametrize(
     ("tier", "expected_price", "expected_cap"),
     [
-        ("single", 99, 1),
-        ("office", 149, 5),
-        ("multisite", 290, 25),
+        ("single", 99, 3),
+        ("office", 149, 15),
+        ("multisite", 290, 250),
         ("msp", 625, None),
     ],
 )
@@ -599,30 +599,35 @@ def test_ed25519_expired_license_falls_back_to_trial():
 
 
 def test_license_gate_copier_limits_and_free_trial_10_scan_cap():
+    from license_gate import DEFAULT_PUBLIC_KEY_B64
+
+    assert DEFAULT_PUBLIC_KEY_B64 == "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM"
     priv_bytes, pub_bytes = _generate_ed25519_keypair()
 
-    # 1-Copier ($99): 1st IP allowed repeatedly, 2nd distinct IP rejected
+    # Single Site ($99): up to 3 distinct IPs allowed, 4th distinct IP rejected
     tok_1 = sign_license_payload({"tier": "single", "license_id": "VD-1"}, priv_bytes)
     gate_1 = LicenseGate(tok_1, public_key=pub_bytes)
     assert gate_1.check_and_record_scan("192.168.1.10").allowed is True
     assert gate_1.check_and_record_scan("192.168.1.10").allowed is True
-    res_2nd = gate_1.check_and_record_scan("192.168.1.11")
-    assert res_2nd.allowed is False
-    assert "1/1" in res_2nd.reason
+    assert gate_1.check_and_record_scan("192.168.1.11").allowed is True
+    assert gate_1.check_and_record_scan("192.168.1.12").allowed is True
+    res_4th = gate_1.check_and_record_scan("192.168.1.13")
+    assert res_4th.allowed is False
+    assert "3/3" in res_4th.reason
 
-    # Office 5-Copier ($149): 5 IPs allowed, 6th rejected
-    tok_5 = sign_license_payload({"tier": "office", "license_id": "VD-5"}, priv_bytes)
-    gate_5 = LicenseGate(tok_5, public_key=pub_bytes)
-    for i in range(1, 6):
-        assert gate_5.check_and_record_scan(f"192.168.1.{i}").allowed is True
-    assert gate_5.check_and_record_scan("192.168.1.6").allowed is False
+    # Office ($149): 15 IPs allowed, 16th rejected
+    tok_15 = sign_license_payload({"tier": "office", "license_id": "VD-15"}, priv_bytes)
+    gate_15 = LicenseGate(tok_15, public_key=pub_bytes)
+    for i in range(1, 16):
+        assert gate_15.check_and_record_scan(f"192.168.1.{i}").allowed is True
+    assert gate_15.check_and_record_scan("192.168.1.16").allowed is False
 
-    # Multi-Site 25-Copier ($290): 25 IPs allowed, 26th rejected
-    tok_25 = sign_license_payload({"tier": "multisite", "license_id": "VD-25"}, priv_bytes)
-    gate_25 = LicenseGate(tok_25, public_key=pub_bytes)
-    for i in range(1, 26):
-        assert gate_25.check_and_record_scan(f"10.0.0.{i}").allowed is True
-    assert gate_25.check_and_record_scan("10.0.0.26").allowed is False
+    # Multi-Site ($290): 250 IPs allowed, 251st rejected
+    tok_250 = sign_license_payload({"tier": "multisite", "license_id": "VD-250"}, priv_bytes)
+    gate_250 = LicenseGate(tok_250, public_key=pub_bytes)
+    for i in range(1, 251):
+        assert gate_250.check_and_record_scan(f"10.0.{i // 250}.{i % 250 + 1}").allowed is True
+    assert gate_250.check_and_record_scan("10.0.9.9").allowed is False
 
     # MSP Unlimited ($625): 40 distinct IPs all allowed
     tok_msp = sign_license_payload({"tier": "msp", "license_id": "VD-MSP"}, priv_bytes)
@@ -834,7 +839,7 @@ def test_cli_init_config_and_verify_license(tmp_path: Path, capsys: pytest.Captu
     out = json.loads(capsys.readouterr().out.split("\n", 1)[1])
     assert out["valid"] is True
     assert out["tier_code"] == "multisite"
-    assert out["max_copiers"] == 25
+    assert out["max_copiers"] == 250
 
 
 # ---------------------------------------------------------------------------

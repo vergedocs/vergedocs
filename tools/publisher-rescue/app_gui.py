@@ -35,6 +35,7 @@ from license_gate import (
     LicenseClaims,
     LicenseError,
     LicenseGate,
+    is_msix_packaged,
 )
 
 THEME: dict[str, str] = {
@@ -51,7 +52,7 @@ THEME: dict[str, str] = {
 }
 
 HONEST_FIDELITY_NOTICE = (
-    "100% Offline via local LibreOffice (soffice) — zero files uploaded. "
+    "100% Offline via built-in extractor or local LibreOffice (soffice) — zero files uploaded. "
     "PDF preserves fixed page layout best; DOCX and PPTX layout fidelity depends on "
     "source .pub file complexity."
 )
@@ -65,6 +66,11 @@ TRIAL_BANNER_TEXT = (
 
 def build_license_banner_text(claims: LicenseClaims) -> str:
     """Return a clear, honest status banner string for the active license state."""
+    if claims.algorithm == "msix-store":
+        return (
+            "Microsoft Store Edition — Full offline bulk conversion to PDF, DOCX, and PPTX unlocked "
+            "with zero cloud uploads."
+        )
     if claims.is_licensed:
         expiry = "Perpetual" if claims.is_perpetual else f"Valid until {claims.expires_at}"
         return (
@@ -94,6 +100,7 @@ class PublisherRescueApp:
         *,
         license_gate: LicenseGate | None = None,
         engine: ConversionEngine | None = None,
+        initial_path: str | Path | None = None,
     ) -> None:
         import tkinter as tk
         from tkinter import filedialog, messagebox, ttk
@@ -103,6 +110,7 @@ class PublisherRescueApp:
         self._filedialog = filedialog
         self._messagebox = messagebox
         self.root = root
+        self._msix_mode = is_msix_packaged()
 
         self.gate = license_gate or LicenseGate(use_stored_license=True)
         self.engine: ConversionEngine = engine or LibreOfficeEngine()
@@ -117,11 +125,26 @@ class PublisherRescueApp:
         self.output_var = tk.StringVar()
         self.format_var = tk.StringVar(value="pdf")
         self.dry_run_var = tk.BooleanVar(value=False)
-        self.status_var = tk.StringVar(value="Ready · Select a folder of .pub files to begin.")
+        self.status_var = tk.StringVar(value="Ready · Select a .pub file or folder to begin.")
 
         self._build_layout()
         self._refresh_license_ui()
+        if initial_path is not None:
+            self._preload_initial_path(Path(initial_path))
         self._check_engine_async()
+
+    def _preload_initial_path(self, target: Path) -> None:
+        resolved = target.resolve()
+        if resolved.is_file():
+            self.input_var.set(str(resolved))
+            self.output_var.set(str(resolved.parent / f"{resolved.stem}-migrated"))
+            self.status_var.set(f"Loaded {resolved.name} · Ready to convert.")
+            self._append_log(f"[INPUT] Pre-loaded Publisher file: {resolved}")
+        elif resolved.is_dir():
+            self.input_var.set(str(resolved))
+            self.output_var.set(str(resolved.parent / f"{resolved.name}-migrated"))
+            self.status_var.set(f"Loaded folder {resolved.name} · Ready to convert.")
+            self._append_log(f"[INPUT] Pre-loaded archive folder: {resolved}")
 
     def _configure_window(self) -> None:
         self.root.title("VergeDocs Publisher Rescue — Offline Bulk .pub Converter")
@@ -320,7 +343,8 @@ class PublisherRescueApp:
             pady=8,
             cursor="hand2",
         )
-        self.license_btn.pack(side="left", padx=(10, 0))
+        if not self._msix_mode:
+            self.license_btn.pack(side="left", padx=(10, 0))
 
         self.cancel_btn = tk.Button(
             actions,
@@ -420,9 +444,14 @@ class PublisherRescueApp:
         # Footer
         footer = tk.Frame(container, bg=THEME["bg_primary"])
         footer.pack(fill="x", pady=(12, 0))
+        footer_text = (
+            "© 2026 VergeDocs  ·  support@vergedocs.com"
+            if self._msix_mode
+            else "© 2026 VergeDocs  ·  https://vergedocs.com/tools/publisher-rescue/  ·  support@vergedocs.com"
+        )
         tk.Label(
             footer,
-            text="© 2026 VergeDocs  ·  https://vergedocs.com/tools/publisher-rescue/  ·  support@vergedocs.com",
+            text=footer_text,
             font=("Segoe UI", 8),
             fg=THEME["text_secondary"],
             bg=THEME["bg_primary"],
@@ -509,7 +538,9 @@ class PublisherRescueApp:
             claims = self.gate.get_claims()
 
         self.license_banner_label.configure(text=build_license_banner_text(claims))
-        if claims.is_licensed:
+        if claims.algorithm == "msix-store":
+            self.badge_label.configure(text="MICROSOFT STORE · FULL", fg=THEME["accent"])
+        elif claims.is_licensed:
             self.badge_label.configure(text=f"LICENSED · {claims.tier_label.upper()}", fg=THEME["accent"])
             self.license_btn.configure(text="Manage License")
         else:
@@ -528,14 +559,24 @@ class PublisherRescueApp:
 
         def _worker() -> None:
             available, detail = self.engine.check_available()
-            text = "LibreOffice: Ready (Offline)" if available else "LibreOffice: Not Found"
-            color = THEME["accent"] if available else THEME["warning"]
+            text = (
+                "Engine: LibreOffice (Full DTP Layout)"
+                if available
+                else "Engine: Built-in Offline Extractor (Install LibreOffice for full DTP layout fidelity)"
+            )
+            color = THEME["accent"]
 
             def _apply() -> None:
-                self.engine_status_label.configure(text=text, fg=color)
-                self._append_log(f"[ENGINE] {detail}")
+                try:
+                    self.engine_status_label.configure(text=text, fg=color)
+                    self._append_log(f"[ENGINE] {detail}")
+                except Exception:
+                    pass
 
-            self.root.after(0, _apply)
+            try:
+                self.root.after(0, _apply)
+            except RuntimeError:
+                pass
 
         threading.Thread(target=_worker, daemon=True).start()
 
@@ -638,8 +679,12 @@ class PublisherRescueApp:
     def _start_conversion(self) -> None:
         src = self.input_var.get().strip()
         dst = self.output_var.get().strip()
-        if not src or not Path(src).is_dir():
-            self._messagebox.showwarning("Source Folder Required", "Select an existing folder containing .pub files.")
+        src_path = Path(src) if src else None
+        if not src_path or (not src_path.is_dir() and not src_path.is_file()):
+            self._messagebox.showwarning(
+                "Source Required",
+                "Select an existing .pub file or folder containing .pub files.",
+            )
             return
         if not dst:
             self._messagebox.showwarning("Output Folder Required", "Select a destination output folder.")
@@ -664,11 +709,17 @@ class PublisherRescueApp:
             )
 
             def _ui_step() -> None:
-                self.progress.configure(value=pct)
-                self.status_var.set(f"Processing {done} of {total}...")
-                self._append_log(line)
+                try:
+                    self.progress.configure(value=pct)
+                    self.status_var.set(f"Processing {done} of {total}...")
+                    self._append_log(line)
+                except Exception:
+                    pass
 
-            self.root.after(0, _ui_step)
+            try:
+                self.root.after(0, _ui_step)
+            except RuntimeError:
+                pass
 
         def _worker() -> None:
             try:
@@ -682,11 +733,20 @@ class PublisherRescueApp:
                     on_progress=_on_progress,
                     cancel_event=self._cancel_event,
                 )
-                self.root.after(0, lambda: self._finish_conversion(result))
+                try:
+                    self.root.after(0, lambda: self._finish_conversion(result))
+                except RuntimeError:
+                    pass
             except LicenseError as exc:
-                self.root.after(0, lambda: self._handle_worker_error(f"License required: {exc.message}"))
+                try:
+                    self.root.after(0, lambda: self._handle_worker_error(f"License required: {exc.message}"))
+                except RuntimeError:
+                    pass
             except Exception as exc:
-                self.root.after(0, lambda: self._handle_worker_error(f"Conversion error: {exc}"))
+                try:
+                    self.root.after(0, lambda: self._handle_worker_error(f"Conversion error: {exc}"))
+                except RuntimeError:
+                    pass
 
         self._worker_thread = threading.Thread(target=_worker, daemon=True)
         self._worker_thread.start()
@@ -734,13 +794,19 @@ def launch_gui(
     *,
     engine: ConversionEngine | None = None,
     public_key: bytes | str | None = None,
+    initial_path: str | Path | None = None,
 ) -> None:
     """Launch the VergeDocs Publisher Rescue Tkinter desktop application."""
     import tkinter as tk
 
     root = tk.Tk()
     gate = LicenseGate(public_key=public_key, use_stored_license=True)
-    PublisherRescueApp(root, license_gate=gate, engine=engine)
+    PublisherRescueApp(root, license_gate=gate, engine=engine, initial_path=initial_path)
+
+    auto_exit_ms_raw = os.environ.get("VERGEDOCS_AUTO_EXIT_MS", "").strip()
+    if auto_exit_ms_raw.isdigit() and int(auto_exit_ms_raw) > 0:
+        root.after(int(auto_exit_ms_raw), root.destroy)
+
     root.mainloop()
 
 

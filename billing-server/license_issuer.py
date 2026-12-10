@@ -36,6 +36,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 
 from catalog import SkuSpec, get_sku
 
+# Unified production Ed25519 public verification key (raw 32 bytes, base64url).
+# Matching private key is stored offline and loaded strictly via VERGEDOCS_SIGNING_KEY_PEM_FILE.
+PRODUCTION_PUBLIC_KEY_B64URL = "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM"
+
 # Enterprise Airgap "unlimited cores" is encoded as a high positive integer because
 # airgap-engine/license_manager.py enforces `max_cores > 0` strictly.
 AIRGAP_UNLIMITED_CORES_SENTINEL = 100_000
@@ -189,7 +193,8 @@ def export_public_key_pem(key: Ed25519PrivateKey | Ed25519PublicKey) -> bytes:
 def load_private_key_from_env(
     *,
     env_key: str = "VERGEDOCS_SIGNING_PRIVATE_KEY",
-    env_file: str = "VERGEDOCS_SIGNING_PRIVATE_KEY_FILE",
+    env_file: str = "VERGEDOCS_SIGNING_KEY_PEM_FILE",
+    legacy_env_file: str = "VERGEDOCS_SIGNING_PRIVATE_KEY_FILE",
 ) -> Ed25519PrivateKey:
     """Load the VergeDocs Ed25519 signing private key from environment variables."""
     inline = os.environ.get(env_key, "").strip()
@@ -197,14 +202,17 @@ def load_private_key_from_env(
         # Support literal \n in single-line env vars for PEM keys
         normalized = inline.replace("\\n", "\n")
         return load_private_key(normalized)
-    file_path = os.environ.get(env_file, "").strip()
+    file_path = (
+        os.environ.get(env_file, "").strip()
+        or os.environ.get(legacy_env_file, "").strip()
+    )
     if file_path:
         path = Path(file_path)
         if not path.is_file():
             raise LicenseIssuanceError(f"Signing private key file not found: {path}")
         return load_private_key(path.read_bytes())
     raise LicenseIssuanceError(
-        f"No Ed25519 signing key configured. Set {env_key} or {env_file}."
+        f"No Ed25519 signing key configured. Set {env_file} (or {env_key})."
     )
 
 

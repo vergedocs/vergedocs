@@ -160,19 +160,19 @@ basic authentication is disabled.
 
               <div class="vd-field">
                 <label>Fleet Size (MFPs)</label>
-                <div class="vd-w1-fleet-group" role="group" aria-label="Copier fleet size">
-                  <button type="button" class="vd-w1-fleet-btn is-active" aria-pressed="true" data-w1-fleet="1-5">1–5</button>
-                  <button type="button" class="vd-w1-fleet-btn" aria-pressed="false" data-w1-fleet="6-25">6–25</button>
-                  <button type="button" class="vd-w1-fleet-btn" aria-pressed="false" data-w1-fleet="25+">25+</button>
+                <div class="vd-w1-fleet-group" role="group" aria-label="Copier fleet size" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
+                  <button type="button" class="vd-w1-fleet-btn is-active" aria-pressed="true" data-w1-fleet="1-3">1–3</button>
+                  <button type="button" class="vd-w1-fleet-btn" aria-pressed="false" data-w1-fleet="4-15">4–15</button>
+                  <button type="button" class="vd-w1-fleet-btn" aria-pressed="false" data-w1-fleet="16+">16+</button>
+                  <button type="button" class="vd-w1-fleet-btn" aria-pressed="false" data-w1-fleet="msp">MSP</button>
                 </div>
               </div>
 
               <div class="vd-field">
                 <label for="vd-scan-auth">M365 Authentication Mode</label>
                 <select id="vd-scan-auth" class="vd-w1-select" data-w1-auth>
-                  <option value="app_rbac">Entra App-Only (Mail.Send + RBAC)</option>
-                  <option value="delegated_shared">Delegated Shared Mailbox OAuth 2.0</option>
-                  <option value="msp_multi">Multi-Tenant MSP App Registration</option>
+                  <option value="app_rbac">Entra App-Only (Graph Client Credentials + RBAC)</option>
+                  <option value="msp_multi">Multi-Tenant MSP App Registration (Client Credentials + RBAC)</option>
                 </select>
               </div>
             </div>
@@ -247,7 +247,7 @@ basic authentication is disabled.
 
         <div class="vd-grid-4">
           <article id="tier-single-site" class="vd-card">
-            <span class="vd-card-tag">1 Office</span>
+            <span class="vd-card-tag">1 Office · Up to 3 MFPs</span>
             <h3 class="vd-h3">Single Site</h3>
             <div class="vd-price">
               <span class="vd-price-num">$99</span>
@@ -260,46 +260,46 @@ basic authentication is disabled.
               <li>OAuth 2.0 / Graph setup guide</li>
             </ul>
             <div class="vd-btn-stack">
-              <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="scan-relay-single-stripe" data-product-name="VergeDocs Scan Relay — Single Site" data-product-price="$99 one-time">Buy with Card ($99)</button>
+              <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="scan-relay-single-stripe" data-product-name="VergeDocs Scan Relay — Single Site (Up to 3 MFPs)" data-product-price="$99 one-time">Buy with Card ($99)</button>
               <button type="button" class="vd-btn vd-btn--outline" data-checkout-slot="scan-relay-single-gumroad" data-product-name="VergeDocs Scan Relay — Single Site (PayPal / Gumroad)" data-product-price="$99 one-time">PayPal / Gumroad</button>
             </div>
           </article>
 
           <article id="tier-multi-device" class="vd-card vd-card--featured">
-            <span class="vd-card-tag">Best for Offices</span>
-            <h3 class="vd-h3">Multi-Device</h3>
+            <span class="vd-card-tag">Best for Offices · Up to 15 MFPs</span>
+            <h3 class="vd-h3">Office</h3>
             <div class="vd-price">
               <span class="vd-price-num">$149</span>
               <span class="vd-price-unit">one-time</span>
             </div>
-            <p>For a single organization with an unlimited fleet of copiers and scanners.</p>
+            <p>For a single office organization with up to 15 copiers and scanners.</p>
             <ul class="vd-list">
-              <li>1 organization · unlimited MFPs</li>
+              <li>1 organization · up to 15 MFPs</li>
               <li>Multiple sender mailboxes supported</li>
               <li>IP allowlist &amp; automated token refresh</li>
             </ul>
             <div class="vd-btn-stack">
-              <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="scan-relay-multi-stripe" data-product-name="VergeDocs Scan Relay — Multi-Device" data-product-price="$149 one-time">Buy with Card ($149)</button>
-              <button type="button" class="vd-btn vd-btn--outline" data-checkout-slot="scan-relay-multi-gumroad" data-product-name="VergeDocs Scan Relay — Multi-Device (PayPal / Gumroad)" data-product-price="$149 one-time">PayPal / Gumroad</button>
+              <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="scan-relay-multi-stripe" data-product-name="VergeDocs Scan Relay — Office (Up to 15 MFPs)" data-product-price="$149 one-time">Buy with Card ($149)</button>
+              <button type="button" class="vd-btn vd-btn--outline" data-checkout-slot="scan-relay-multi-gumroad" data-product-name="VergeDocs Scan Relay — Office (PayPal / Gumroad)" data-product-price="$149 one-time">PayPal / Gumroad</button>
             </div>
           </article>
 
           <article id="tier-msp-5site" class="vd-card">
-            <span class="vd-card-tag">MSP Pack</span>
-            <h3 class="vd-h3">MSP 5-Site</h3>
+            <span class="vd-card-tag">Multi-Site · Up to 250 MFPs</span>
+            <h3 class="vd-h3">Multi-Site</h3>
             <div class="vd-price">
               <span class="vd-price-num">$290</span>
               <span class="vd-price-unit">one-time</span>
             </div>
-            <p>Deploy across up to 5 distinct client tenants or branch offices.</p>
+            <p>Deploy across branch offices with up to 250 / Unlimited-class site MFPs.</p>
             <ul class="vd-list">
-              <li>Up to 5 client tenants / sites</li>
-              <li>Unlimited copiers per site</li>
+              <li>Up to 250 / Unlimited-class site MFPs</li>
+              <li>Multiple branch LANs &amp; sender mailboxes</li>
               <li>Silent MSI / scripted deployment config</li>
             </ul>
             <div class="vd-btn-stack">
-              <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="scan-relay-msp5-stripe" data-product-name="VergeDocs Scan Relay — MSP 5-Site" data-product-price="$290 one-time">Buy with Card ($290)</button>
-              <button type="button" class="vd-btn vd-btn--outline" data-checkout-slot="scan-relay-msp5-gumroad" data-product-name="VergeDocs Scan Relay — MSP 5-Site (PayPal / Gumroad)" data-product-price="$290 one-time">PayPal / Gumroad</button>
+              <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="scan-relay-msp5-stripe" data-product-name="VergeDocs Scan Relay — Multi-Site (Up to 250 MFPs)" data-product-price="$290 one-time">Buy with Card ($290)</button>
+              <button type="button" class="vd-btn vd-btn--outline" data-checkout-slot="scan-relay-msp5-gumroad" data-product-name="VergeDocs Scan Relay — Multi-Site (PayPal / Gumroad)" data-product-price="$290 one-time">PayPal / Gumroad</button>
             </div>
           </article>
 
@@ -310,9 +310,9 @@ basic authentication is disabled.
               <span class="vd-price-num">$625</span>
               <span class="vd-price-unit">one-time</span>
             </div>
-            <p>Unlimited client deployments across your entire managed services portfolio.</p>
+            <p>Unlimited client sites and MFPs across your entire managed services portfolio.</p>
             <ul class="vd-list">
-              <li>Unlimited client tenants &amp; devices</li>
+              <li>Unlimited client sites &amp; MFPs</li>
               <li>Priority engineering setup support</li>
               <li>W-9 / PO invoice available on request</li>
             </ul>

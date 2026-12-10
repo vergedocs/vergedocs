@@ -1,11 +1,22 @@
 #!/usr/bin/env python3
-"""Build all 3 policy-safe VergeDocs Microsoft Store .msix packages via Windows SDK makeappx.exe."""
+"""Build all 3 policy-safe VergeDocs Microsoft Store .msix packages via PyInstaller --onedir --windowed + makeappx.exe.
+
+Key Store Certification guarantees:
+  - GUI-subsystem (--windowed) --onedir layout inside app/ (zero runtime %TEMP%\\_MEI* unpacking;
+    Microsoft Store signing covers every .exe, .dll, and .pyd in the package).
+  - Clean-room build environment (C:\\work\\_build_venv + PYTHONNOUSERSITE=1 + C:\\work\\_build_tmp)
+    so zero local user profile paths leak into compiled bytecode.
+  - Includes unplated Square44x44Logo.targetsize-48_altform-unplated.png (48x48) for Windows 11 taskbar.
+  - Excludes unused StoreIcon300x300.png from inside the .msix archive (kept on disk for Partner Center upload).
+"""
 from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +25,8 @@ MSIX_ROOT = Path(__file__).resolve().parent
 REPO_ROOT = MSIX_ROOT.parent
 RELEASES_DIR = REPO_ROOT / "releases"
 DIST_DIR = MSIX_ROOT / "dist"
+BUILD_VENV_PYTHON = Path(r"C:\work\_build_venv\Scripts\python.exe")
+BUILD_TMP_ROOT = Path(r"C:\work\_build_tmp")
 
 DEFAULT_MAKEAPPX_PATHS = [
     Path(r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.19041.0\x64\makeappx.exe"),
@@ -23,41 +36,98 @@ DEFAULT_MAKEAPPX_PATHS = [
 @dataclass(frozen=True)
 class AppSpec:
     key: str
+    identity_suffix: str
     identity_name: str
     exe_name: str
     msix_name: str
+    entrypoint_rel: str
+    fallback_entrypoint_rel: str
+    extra_paths: tuple[str, ...]
+    add_data: tuple[tuple[str, str], ...]
+    hidden_imports: tuple[str, ...]
 
 
 APPS: tuple[AppSpec, ...] = (
     AppSpec(
         key="vergedocs-studio",
+        identity_suffix="VergeDocsStudio",
         identity_name="VergeDocs.VergeDocsStudio",
         exe_name="VergeDocs-Suite-1.0.0-win64.exe",
         msix_name="VergeDocs-Studio-1.0.0-x64.msix",
+        entrypoint_rel="suite/gui_launcher.py",
+        fallback_entrypoint_rel="suite/server.py",
+        extra_paths=("suite", "airgap-engine"),
+        add_data=(
+            ("suite/static", "static"),
+            ("airgap-engine", "airgap-engine"),
+            ("benchmarks/corpus", "benchmarks/corpus"),
+        ),
+        hidden_imports=(
+            "server",
+            "batch_export",
+            "license_gate",
+            "extractors",
+            "chunker",
+            "tkinter",
+            "cryptography.hazmat.primitives.asymmetric.ed25519",
+        ),
     ),
     AppSpec(
         key="publisher-rescue",
+        identity_suffix="PublisherRescue",
         identity_name="VergeDocs.PublisherRescue",
         exe_name="VergeDocs-PublisherRescue-1.0.0-win64.exe",
         msix_name="VergeDocs-PublisherRescue-1.0.0-x64.msix",
+        entrypoint_rel="tools/publisher-rescue/gui_launcher.py",
+        fallback_entrypoint_rel="tools/publisher-rescue/cli.py",
+        extra_paths=("tools/publisher-rescue",),
+        add_data=(),
+        hidden_imports=(
+            "app_gui",
+            "audit_report",
+            "cli",
+            "converter",
+            "license_gate",
+            "tkinter",
+            "cryptography.hazmat.primitives.asymmetric.ed25519",
+        ),
     ),
     AppSpec(
         key="1099-iris-converter",
+        identity_suffix="1099IRISConverter",
         identity_name="VergeDocs.1099IRISConverter",
         exe_name="VergeDocs-1099Converter-1.0.0-win64.exe",
         msix_name="VergeDocs-1099IRISConverter-1.0.0-x64.msix",
+        entrypoint_rel="tools/1099-converter/gui_main.py",
+        fallback_entrypoint_rel="tools/1099-converter/app_gui.py",
+        extra_paths=("tools/1099-converter",),
+        add_data=(),
+        hidden_imports=(
+            "app_gui",
+            "cli",
+            "fire_parser",
+            "iris_exchange",
+            "license_gate",
+            "preflight",
+            "tkinter",
+            "cryptography.hazmat.primitives.asymmetric.ed25519",
+        ),
     ),
 )
 
-REQUIRED_ASSETS: tuple[str, ...] = (
+# Packaged inside .msix Assets/ (excludes unused StoreIcon300x300.png; includes unplated taskbar icon)
+PACKAGED_ASSETS: tuple[str, ...] = (
     "Square44x44Logo.png",
+    "Square44x44Logo.targetsize-48_altform-unplated.png",
     "Square71x71Logo.png",
     "Square150x150Logo.png",
     "Wide310x150Logo.png",
     "StoreLogo.png",
-    "StoreIcon300x300.png",
     "SplashScreen.png",
 )
+
+# Required on disk for Partner Center portal upload (includes StoreIcon300x300.png)
+REQUIRED_ASSETS: tuple[str, ...] = PACKAGED_ASSETS + ("StoreIcon300x300.png",)
 
 
 def find_makeappx(explicit: str | None = None) -> Path:
@@ -86,6 +156,17 @@ def find_makeappx(explicit: str | None = None) -> Path:
     )
 
 
+def resolve_build_python(explicit: str | None = None) -> Path:
+    if explicit:
+        p = Path(explicit)
+        if not p.is_file():
+            raise FileNotFoundError(f"Build Python not found: {p}")
+        return p
+    if BUILD_VENV_PYTHON.is_file():
+        return BUILD_VENV_PYTHON
+    return Path(sys.executable)
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as fh:
@@ -94,16 +175,106 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def build_one(app: AppSpec, makeappx: Path, dist_dir: Path = DIST_DIR) -> Path:
+def build_onedir_bundle(
+    app: AppSpec,
+    stage_app_dir: Path,
+    *,
+    build_python: Path,
+    tmp_root: Path,
+) -> Path:
+    """Compile a clean-room GUI-subsystem (--windowed) PyInstaller --onedir layout into stage_app_dir."""
+    entry = REPO_ROOT / app.entrypoint_rel
+    if not entry.is_file():
+        entry = REPO_ROOT / app.fallback_entrypoint_rel
+    if not entry.is_file():
+        raise FileNotFoundError(f"Missing entrypoint for {app.key}: {entry}")
+
+    exe_stem = Path(app.exe_name).stem
+    work_dir = tmp_root / f"msix-pyi-work-{app.key}"
+    dist_parent = tmp_root / f"msix-pyi-dist-{app.key}"
+    spec_dir = tmp_root / f"msix-pyi-spec-{app.key}"
+
+    for d in (work_dir, dist_parent, spec_dir):
+        if d.exists():
+            shutil.rmtree(d, ignore_errors=True)
+        d.mkdir(parents=True, exist_ok=True)
+
+    cmd: list[str] = [
+        str(build_python),
+        "-m",
+        "PyInstaller",
+        "--noconfirm",
+        "--clean",
+        "--onedir",
+        "--windowed",
+        "--name",
+        exe_stem,
+        "--distpath",
+        str(dist_parent),
+        "--workpath",
+        str(work_dir),
+        "--specpath",
+        str(spec_dir),
+    ]
+
+    for rel_p in app.extra_paths:
+        abs_p = REPO_ROOT / rel_p
+        if abs_p.is_dir():
+            cmd.extend(["--paths", str(abs_p)])
+
+    sep = ";" if os.name == "nt" else ":"
+    for src_rel, dst_rel in app.add_data:
+        abs_src = REPO_ROOT / src_rel
+        if abs_src.exists():
+            cmd.extend(["--add-data", f"{abs_src}{sep}{dst_rel}"])
+
+    for mod in app.hidden_imports:
+        cmd.extend(["--hidden-import", mod])
+
+    cmd.append(str(entry))
+
+    env = os.environ.copy()
+    env["PYTHONNOUSERSITE"] = "1"
+    env["TMP"] = str(tmp_root)
+    env["TEMP"] = str(tmp_root)
+    env["PYINSTALLER_CONFIG_DIR"] = str(tmp_root / "pyi-cache")
+
+    proc = subprocess.run(cmd, capture_output=True, text=True, env=env, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"PyInstaller --onedir --windowed failed for {app.key} (exit {proc.returncode}):\n"
+            f"STDOUT:\n{proc.stdout[-2000:]}\nSTDERR:\n{proc.stderr[-2000:]}"
+        )
+
+    built_dir = dist_parent / exe_stem
+    built_exe = built_dir / app.exe_name
+    if not built_exe.is_file():
+        raise FileNotFoundError(f"Expected compiled binary not found: {built_exe}")
+
+    if stage_app_dir.exists():
+        shutil.rmtree(stage_app_dir)
+    shutil.copytree(built_dir, stage_app_dir)
+
+    # Clean up temporary build dirs after copying into stage
+    for d in (work_dir, dist_parent, spec_dir):
+        shutil.rmtree(d, ignore_errors=True)
+
+    return stage_app_dir / app.exe_name
+
+
+def build_one(
+    app: AppSpec,
+    makeappx: Path,
+    dist_dir: Path = DIST_DIR,
+    *,
+    build_python: Path | None = None,
+) -> Path:
     app_dir = MSIX_ROOT / app.key
     manifest_src = app_dir / "AppxManifest.xml"
     assets_src = app_dir / "assets"
-    exe_src = RELEASES_DIR / app.exe_name
 
     if not manifest_src.is_file():
         raise FileNotFoundError(f"Missing AppxManifest.xml: {manifest_src}")
-    if not exe_src.is_file():
-        raise FileNotFoundError(f"Missing Win64 binary: {exe_src}")
     for asset_name in REQUIRED_ASSETS:
         asset_path = assets_src / asset_name
         if not asset_path.is_file():
@@ -113,16 +284,21 @@ def build_one(app: AppSpec, makeappx: Path, dist_dir: Path = DIST_DIR) -> Path:
 
     dist_dir.mkdir(parents=True, exist_ok=True)
     out_msix = dist_dir / app.msix_name
+    py = resolve_build_python(str(build_python) if build_python else None)
 
-    with tempfile.TemporaryDirectory(prefix=f"vd-msix-{app.key}-") as tmp:
-        stage = Path(tmp)
+    tmp_base = BUILD_TMP_ROOT
+    tmp_base.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix=f"vd-msix-{app.key}-", dir=str(tmp_base)) as tmp:
+        stage = Path(tmp) / "stage"
         (stage / "Assets").mkdir(parents=True, exist_ok=True)
         (stage / "app").mkdir(parents=True, exist_ok=True)
 
         shutil.copy2(manifest_src, stage / "AppxManifest.xml")
-        for asset_name in REQUIRED_ASSETS:
+        for asset_name in PACKAGED_ASSETS:
             shutil.copy2(assets_src / asset_name, stage / "Assets" / asset_name)
-        shutil.copy2(exe_src, stage / "app" / app.exe_name)
+
+        build_onedir_bundle(app, stage / "app", build_python=py, tmp_root=tmp_base)
 
         cmd = [str(makeappx), "pack", "/d", str(stage), "/p", str(out_msix), "/o"]
         proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
@@ -145,12 +321,14 @@ def write_checksums(built_files: list[Path]) -> None:
 def build_all(
     selected_keys: list[str] | None = None,
     makeappx_path: str | None = None,
+    build_python: str | None = None,
 ) -> list[Path]:
     makeappx = find_makeappx(makeappx_path)
+    py = resolve_build_python(build_python)
     targets = [a for a in APPS if not selected_keys or a.key in selected_keys]
     built: list[Path] = []
     for app in targets:
-        out = build_one(app, makeappx)
+        out = build_one(app, makeappx, build_python=py)
         built.append(out)
         print(f"[OK] {app.identity_name:32s} -> {out.name} ({out.stat().st_size:,} B)")
 
@@ -165,7 +343,9 @@ def build_all(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Compile VergeDocs MSIX packages via makeappx.exe")
+    parser = argparse.ArgumentParser(
+        description="Compile VergeDocs GUI --onedir MSIX packages via PyInstaller + makeappx.exe"
+    )
     parser.add_argument(
         "--app",
         action="append",
@@ -173,9 +353,14 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional subset of app keys to build (default: all 3).",
     )
     parser.add_argument("--makeappx", help="Optional explicit path to makeappx.exe.")
+    parser.add_argument("--python", dest="build_python", help="Optional clean-room Python executable.")
     args = parser.parse_args(argv)
 
-    built = build_all(selected_keys=args.app, makeappx_path=args.makeappx)
+    built = build_all(
+        selected_keys=args.app,
+        makeappx_path=args.makeappx,
+        build_python=args.build_python,
+    )
     print(f"Built {len(built)} MSIX package(s) in {DIST_DIR}")
     return 0
 
