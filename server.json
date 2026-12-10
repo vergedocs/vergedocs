@@ -3,7 +3,7 @@
   "name": "io.github.vergedocs/vergedocs",
   "title": "VergeDocs",
   "description": "Deterministic offline document extraction for legacy enterprise files (.xer, .vsdx, 1099, .rtf).",
-  "version": "0.1.1",
+  "version": "0.1.0",
   "websiteUrl": "https://vergedocs.com",
   "repository": {
     "url": "https://github.com/vergedocs/vergedocs",
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "vergedocs",
-      "version": "0.1.1",
+      "version": "0.1.0",
       "runtimeHint": "npx",
       "packageArguments": [
         {

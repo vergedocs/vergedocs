@@ -1654,10 +1654,16 @@ def main() -> None:
     for g1099 in GUIDES_1099:
         generated.append(write_page(f"1099/{g1099['slug']}/index.html", build_1099_page(g1099)))
 
-    # 7. Update sitemap.xml
+    # 7. Update sitemap.xml and preserve IndexNow verification key file
     sitemap_xml, url_count = build_sitemap_xml()
     sitemap_path = SITE_DIR / "sitemap.xml"
     sitemap_path.write_text(sitemap_xml, encoding="utf-8", newline="\n")
+
+    indexnow_key_src = REPO_ROOT / "scripts" / "indexnow_key.txt"
+    if indexnow_key_src.is_file():
+        key_val = indexnow_key_src.read_text(encoding="utf-8").strip()
+        if key_val:
+            (SITE_DIR / f"{key_val}.txt").write_text(key_val, encoding="utf-8", newline="\n")
 
     print(f"Generated {len(generated)} HTML pages inside {SITE_DIR}")
     print(f"  - Formats:     1 hub + {len(FORMATS)} format pages ({1 + len(FORMATS)})")
