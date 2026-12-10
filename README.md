@@ -122,6 +122,13 @@ Both the Python and Node packages ship a zero-dependency **stdio JSON-RPC 2.0 MC
 }
 ```
 
+#### MCP Directories
+
+[![vergedocs MCP server](https://glama.ai/mcp/servers/@vergedocs/vergedocs/badges/score.svg)](https://glama.ai/mcp/servers/@vergedocs/vergedocs)
+
+- **Official MCP Registry (`io.github.vergedocs/vergedocs`):** [Live Registry Entry](https://registry.modelcontextprotocol.io/v0/servers?search=vergedocs)
+- **Glama MCP Directory:** [vergedocs on Glama](https://glama.ai/mcp/servers/@vergedocs/vergedocs)
+
 ### 4. Self-Hosted Airgap Docker (`vergedocs/airgap`)
 
 Run a hardened, zero-egress HTTP extraction engine inside your VPC (`GET /v1/health`, `GET /v1/formats`, `POST /v1/extract`).

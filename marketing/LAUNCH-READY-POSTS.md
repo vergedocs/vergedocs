@@ -1,7 +1,7 @@
 # VergeDocs — Ready-to-Post Phase B Organic Distribution Kit
 
 > **Zero Paid Ads · Zero Cold Emailing · Zero Pre-LLC Claims (`© 2026 VergeDocs`)**  
-> Purpose: Drive initial real developer & IT admin traffic to **`https://vergedocs.com`**, **`https://pypi.org/project/vergedocs/`**, and **`https://www.npmjs.com/package/vergedocs`** right now to pass Gate 1 (`>= 10` real leads or installs).
+> Purpose: Drive organic developer and IT admin traffic to **`https://vergedocs.com`**, **`https://pypi.org/project/vergedocs/`**, and **`https://registry.npmjs.org/vergedocs`** (`npx vergedocs`).
 
 ---
 
@@ -21,31 +21,35 @@ Two things we refused to ship:
 
 What's live right now to inspect directly:
 - Zero-upload browser Playground (`https://vergedocs.com/playground/`): Open Chrome DevTools -> Network tab and drop in a real .xer / .vsdx / .ods / .rtf / .eml / 1099 file (or click the built-in samples). Pure-JS DEFLATE + OLE2 sector/stream parsing extracts Markdown, table-preserving RAG JSON chunks (live token slider), Gantt schedules (.xer), auto-generated SVG/Mermaid flowcharts (.vsdx), and client-side PII/TIN redaction with zero bytes leaving the tab.
-- 19-format Airgap Docker engine (`docker run --network none`) & MIT-open Python/Node SDKs + MCP server: `pip install vergedocs` / `npx vergedocs` (`https://github.com/vergedocs/vergedocs`).
-- 60-fixture clean + adversarial benchmark (`https://vergedocs.com/benchmarks/`): 42/42 clean accuracy, 18/18 malformed/zip-bomb/path-traversal fixtures handled with 0 crashes.
+- 19-format Airgap Docker engine (`docker run --network none`) & MIT-open Python/Node SDKs + MCP server (`io.github.vergedocs/vergedocs` on the Official MCP Registry): `pip install vergedocs` / `npx vergedocs` (`https://github.com/vergedocs/vergedocs`) plus GitHub Action (`https://github.com/vergedocs/vergedocs-action`).
+- 60-fixture clean + adversarial benchmark (`https://vergedocs.com/benchmarks/`): 42/42 clean accuracy, 18/18 malformed/zip-bomb/path-traversal fixtures handled with 0 crashes (aggregate p50 0.499 ms, 2.148 MB peak RSS delta).
 
 Would genuinely love feedback on edge cases in OLE2/.mpp/Primavera XER exports or which legacy formats still ruin your ingestion pipelines.
 ```
 
 ---
 
-## 2. Official MCP Registry, Smithery & Glama Submissions
+## 2. MCP Registry, Glama, GitHub Action & Directory Submissions
 
-All manifests in `C:\work\vergedocs\` are already Draft-07 schema verified (`io.github.vergedocs/vergedocs`):
+All manifests in `C:\work\vergedocs\` are schema-verified for **`io.github.vergedocs/vergedocs`** (`0.1.0`):
 
-1. **Official MCP Registry (`modelcontextprotocol/registry`):**
-   - Repo manifest: `C:\work\vergedocs\server.json`
-   - Run via `mcp-publisher` (`https://github.com/modelcontextprotocol/registry`):
-     ```bash
-     mcp-publisher login github
-     mcp-publisher publish
-     ```
-2. **Smithery (`https://smithery.ai/new`):**
-   - Connect `https://github.com/vergedocs/vergedocs` — root `smithery.yaml` is already live and validated.
-3. **Glama (`https://glama.ai/mcp/servers`):**
-   - Submit `https://github.com/vergedocs/vergedocs` — root `glama.json` is already live and validated.
-4. **`awesome-mcp-servers` PR:**
-   - Entry: `- [vergedocs](https://github.com/vergedocs/vergedocs) - Zero-egress local MCP server & parser for 19 enterprise formats (.mpp, .xer, .vsdx, .pst, .wpd, .pub, .mdb, 1099 FIRE).`
+1. **Official MCP Registry (`io.github.vergedocs/vergedocs` `0.1.0`) — LIVE:**
+   - Verified endpoint: `https://registry.modelcontextprotocol.io/v0/servers?search=vergedocs`
+   - Repo manifest & CI workflow: `server.json` and `.github/workflows/publish-mcp-registry.yml`
+2. **Glama MCP Directory (`@vergedocs/vergedocs`) — LIVE:**
+   - Live listing: `https://glama.ai/mcp/servers/@vergedocs/vergedocs` (score badge rated **B**)
+   - Badge URL: `https://glama.ai/mcp/servers/@vergedocs/vergedocs/badges/score.svg` (embedded in `README.md` for `punkpeye/awesome-mcp-servers` PR compliance)
+3. **GitHub Action (`vergedocs/vergedocs-action` `v1.0.0`) — LIVE:**
+   - Repository: `https://github.com/vergedocs/vergedocs-action`
+   - Release `v1.0.0`: `https://github.com/vergedocs/vergedocs-action/releases/tag/v1.0.0`
+4. **Smithery (`smithery.yaml`):**
+   - Self-serve submissions on Smithery retired October 31, 2026 (`https://www.smithery.ai/future`). Keep `smithery.yaml` in repo root only as reference metadata.
+5. **Additional MCP Directories (Submission Queue):**
+   - **MCPServers.org (`wong2/awesome-mcp-servers`):** `https://mcpservers.org/submit`
+   - **PulseMCP:** `https://www.pulsemcp.com/submit`
+   - **MCP.so:** `https://mcp.so/submit`
+   - **`punkpeye/awesome-mcp-servers` PR entry:**
+     `- [vergedocs](https://github.com/vergedocs/vergedocs) - Zero-egress local MCP server & parser for 19 enterprise formats (.mpp, .xer, .vsdx, .pst, .wpd, .pub, .mdb, 1099 FIRE).`
 
 ---
 
@@ -58,35 +62,39 @@ All manifests in `C:\work\vergedocs\` are already Draft-07 schema verified (`io.
 Seeing dozens of tickets this quarter as tenants lose SMTP AUTH (535 5.7.139 Authentication unsuccessful) on older MFPs that will never get OAuth 2.0 firmware updates (Ricoh MP series, older Canon imageRUNNER, Xerox WorkCentre, etc.).
 
 Before ripping out working copiers, your clean remediation paths are:
-1. Direct Send (port 25, MX endpoint, static IP + SPF update) — fine for internal-only scan-to-email when port 25 outbound isn't blocked and SPF allows the office WAN IP.
-2. Microsoft Entra High Volume Email (HVE) / Exchange connector — good if you have dedicated licensing/IP hygiene, though M365 SMTP AUTH Basic removal timelines still break older device auth.
-3. On-LAN OAuth 2.0 Relay (`127.0.0.1` / local VM/Windows box): Device talks unauthenticated or local-creds SMTP inside the LAN subnet only; relay authenticates outbound via Microsoft Graph `Mail.Send` using an Entra App Registration scoped strictly to the scanner service mailbox (Zero inbound internet exposure).
+1. Direct Send (port 25, MX endpoint, static IP + SPF update) — works for internal-only scan-to-email when ISP outbound port 25 isn't blocked and SPF includes the office WAN IP, though anti-spoofing enforcement continues to tighten.
+2. Microsoft Entra High Volume Email (HVE) / Exchange connector — viable for bulk internal/app mail, though legacy MFP TLS 1.0/1.1 stacks and SMTP AUTH constraints still trip older hardware.
+3. On-LAN OAuth 2.0 Graph Relay: Copier talks local LAN SMTP (:2525, strict IP/CIDR allowlist) to an internal host; the relay authenticates outbound via Microsoft Graph `Mail.Send` using an Entra App Registration scoped via Exchange RBAC strictly to the dedicated scanner mailbox (zero inbound internet exposure, zero disk retention).
 
-We put together 30 model-by-model menu click paths and error code checks for Ricoh, Canon, Brother, HP, Xerox, Konica Minolta, and Kyocera (`https://vergedocs.com/copiers/`) + an open-checkable local relay (`https://vergedocs.com/tools/scan-relay/`) if you're troubleshooting an older fleet. Happy to help debug specific firmware rev errors in comments.
+We documented 30 model-by-model menu click paths and error code checks for Ricoh, Canon, Brother, HP, Xerox, Konica Minolta, and Kyocera (`https://vergedocs.com/copiers/`) + a local LAN Graph relay (`https://vergedocs.com/tools/scan-relay/`) if you're remediating an older fleet. Happy to help debug specific firmware rev errors in comments.
 ```
 
 ### B. `r/LocalLLaMA` & `r/LangChain` — Why Standard PDF/Doc Loaders Fail on Engineering & Legal Archives
 - **Title:** `We benchmarked parsing .xer, .vsdx, .mpp, .wpd, and IRS 1099 FIRE files for local RAG without cloud APIs or LibreOffice crashes`
 - **Body:**
 ```text
-Standard Markdown converters handle PDF/HTML well, then blow up or silently truncate the moment an enterprise dataset contains Primavera P6 schedules (.xer), Visio diagrams (.vsdx), MS Project (.mpp), WordPerfect (.wpd), or fixed-width tax files.
+Standard Markdown converters handle PDF/HTML well, then fail or silently flatten structure when an enterprise corpus includes Primavera P6 schedules (.xer), Visio diagrams (.vsdx), MS Project (.mpp), WordPerfect (.wpd), or fixed-width 750-byte tax files.
 
-Built an air-gapped Python/Node/MCP extraction engine (`pip install vergedocs`, zero telemetry, `--network none` Docker container) + tested it against 60 clean & adversarial malformed files (corrupt OLE2 headers, zip bombs, path traversal ZIP entries, truncated XML):
+We built an air-gapped Python/Node/MCP extraction engine (`pip install vergedocs`, zero runtime dependencies, `--network none` Docker container) and benchmarked it across 60 clean & adversarial malformed files (corrupt OLE2 headers, zip bombs, path traversal ZIP entries, truncated archives):
+- 42/42 clean accuracy and 18/18 adversarial fixtures handled with 0 crashes (aggregate p50 0.499 ms, 2.148 MB peak RSS delta, 0 leftover temp files)
 - Auto-synthesizes Mermaid `flowchart TD` diagrams directly from Visio .vsdx shapes/connectors
-- Table-preserving chunker (never splits Markdown tables mid-row; repeats headers across chunks)
-- Built-in SSN/EIN/HIPAA PII redaction profiles before embeddings leave your VPC
+- Table-preserving chunker (never splits Markdown tables mid-row; repeats headers across continuation chunks)
+- Built-in SSN/EIN/HIPAA/1099 TIN redaction profiles before embeddings leave your VPC
 
-Zero-upload browser playground (you can verify 0 outgoing network requests in DevTools): https://vergedocs.com/playground/
-GitHub + 60-fixture benchmark methodology: https://github.com/vergedocs/vergedocs
+Zero-upload browser playground (verify 0 outgoing network requests in DevTools): https://vergedocs.com/playground/
+Benchmark methodology & results: https://vergedocs.com/benchmarks/
+GitHub (MIT open-core SDKs + MCP): https://github.com/vergedocs/vergedocs
 
-Built adapters for LangChain, LlamaIndex, CrewAI, AutoGen, Haystack v2, Vercel AI SDK, OpenAI Agents SDK, n8n, Dify/Flowise, and MCP. Curious what cursed internal file formats your teams are still stuck trying to index.
+Curious which internal legacy file formats are still breaking your ingestion pipelines.
 ```
 
 ---
 
-## 4. Google Search Console, Bing Webmaster & IndexNow Instant Ping
+## 4. Search Indexing, Bing Webmaster & IndexNow Instant Ping
 
-1. **Google Search Console (`https://search.google.com/search-console`):**
-   - Add Domain Property `vergedocs.com` (Cloudflare auto-DNS verification) -> Submit `https://vergedocs.com/sitemap.xml` (`138` URLs).
-2. **Bing Webmaster Tools (`https://www.bing.com/webmasters`):**
-   - Import directly from Google Search Console in 1 click (auto-indexes Bing + DuckDuckGo + Copilot Search!).
+1. **IndexNow (`scripts/ping_indexnow.py`) — LIVE:**
+   - Verified key file and submitted all **`138`** canonical URLs from `https://vergedocs.com/sitemap.xml` to `https://api.indexnow.org/indexnow` (feeds Bing, DuckDuckGo, Yandex, and ecosystem search indexes).
+2. **Google Search Console (`https://search.google.com/search-console`):**
+   - Verify Domain Property `vergedocs.com` -> submit `https://vergedocs.com/sitemap.xml` (`138` URLs).
+3. **Bing Webmaster Tools (`https://www.bing.com/webmasters`):**
+   - Import from Google Search Console to confirm sitemap coverage alongside live IndexNow pings.
