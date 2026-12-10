@@ -376,22 +376,25 @@
       resultEl.hidden = false;
       var href = buildMailtoHref(currentSlotState, email, company);
       resultMailto.setAttribute("href", href);
+      var doneBtn = resultEl.querySelector("[data-modal-close]");
       if (mode === "recorded") {
-        resultBadge.textContent = "Request Recorded";
+        resultBadge.textContent = "Priority List Confirmed";
         resultMsg.textContent =
-          "Confirmed for " + email + " (" + company + "). Our team has logged your request for " +
-          currentSlotState.product + " and will respond within 1 business day.";
-        resultMailto.textContent = "Send Urgent PO Email";
-        resultMailto.className = "vd-btn vd-btn--outline";
+          "You're on the Day-1 priority list — we'll email you the moment direct checkout opens! (" +
+          email + (company ? " · " + company : "") + " · " + currentSlotState.product + ")";
+        resultMailto.hidden = true;
         resultCopy.hidden = true;
+        if (doneBtn) doneBtn.className = "vd-btn vd-btn--pine";
       } else {
         resultBadge.textContent = "Direct Request Ready";
         resultMsg.textContent =
           "Your request for " + currentSlotState.product + " (" + email + " · " + company +
           ") is prepared. Click below to send it directly to billing@vergedocs.com for immediate provisioning.";
+        resultMailto.hidden = false;
         resultMailto.textContent = "Email billing@vergedocs.com";
         resultMailto.className = "vd-btn vd-btn--pine";
         resultCopy.hidden = false;
+        if (doneBtn) doneBtn.className = "vd-btn vd-btn--outline";
       }
     }
 
@@ -450,7 +453,7 @@
         .then(function (data) {
           submitBtn.disabled = false;
           submitBtn.textContent = prevLabel;
-          if (data && data.ok) {
+          if (data && data.ok && data.stored !== false) {
             showResult("recorded", email, company);
           } else {
             showResult("fallback", email, company);

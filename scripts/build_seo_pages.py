@@ -43,6 +43,10 @@ EXISTING_SITEMAP_URLS: list[tuple[str, str, str]] = [
     ("/tools/scan-relay/", "monthly", "0.85"),
     ("/tools/publisher-rescue/", "monthly", "0.85"),
     ("/tools/1099-converter/", "monthly", "0.85"),
+    ("/blog/", "weekly", "0.9"),
+    ("/blog/irs-fire-to-iris-2026-750-byte-migration-guide/", "monthly", "0.85"),
+    ("/blog/m365-smtp-535-5-7-139-copier-scan-relay-guide/", "monthly", "0.85"),
+    ("/blog/deterministic-legacy-document-extraction-benchmarks/", "monthly", "0.85"),
     ("/privacy/", "yearly", "0.4"),
     ("/terms/", "yearly", "0.4"),
 ]
@@ -172,6 +176,7 @@ def render_footer() -> str:
         <div class="vd-footer-col">
           <h4>Solutions &amp; Directories</h4>
           <ul>
+            <li><a href="/blog/">Engineering Blog</a></li>
             <li><a href="/formats/">Format Directory</a></li>
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>

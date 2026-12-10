@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IRS FIRE to IRIS 2026 Migration Guide: 750-Byte Pub. 1220 Offsets &amp; Batch Rules — VergeDocs</title>
+  <meta name="description" content="Complete technical reference for Tax Year 2026 IRS FIRE Publication 1220 to IRIS migration: exact 750-byte B-record positions (amounts 55-270, Foreign 287, Names 288-367), per-form FATCA positions, and 100-row IRIS Portal batching.">
+  <link rel="canonical" href="https://vergedocs.com/blog/irs-fire-to-iris-2026-750-byte-migration-guide/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="IRS FIRE to IRIS 2026 Migration Guide: Exact 750-Byte Pub. 1220 Offsets &amp; Batch Rules">
+  <meta property="og:description" content="Exact Pub. 1220 B-record byte offsets, per-form FATCA positions (548/587/600/619), and 100-row (tax_year, payer_tin, form_type) IRIS CSV batching rules.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://vergedocs.com/blog/irs-fire-to-iris-2026-750-byte-migration-guide/">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "IRS FIRE to IRIS 2026 Migration Guide: Exact 750-Byte Pub. 1220 Offsets & Batch Rules",
+  "description": "Deep technical reference covering Tax Year 2026 IRS FIRE-to-IRIS migration, exact Publication 1220 B-record byte positions, per-form FATCA positions, and 100-row IRIS Portal CSV batch splitting.",
+  "datePublished": "2026-12-10",
+  "dateModified": "2026-12-10",
+  "author": {
+    "@type": "Organization",
+    "name": "VergeDocs Engineering",
+    "url": "https://vergedocs.com"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  },
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/blog/irs-fire-to-iris-2026-750-byte-migration-guide/"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://vergedocs.com/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Blog",
+      "item": "https://vergedocs.com/blog/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "IRS FIRE to IRIS 2026 Migration Guide",
+      "item": "https://vergedocs.com/blog/irs-fire-to-iris-2026-750-byte-migration-guide/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/playground/">Playground</a></li>
+          <li><a href="/formats/">Formats</a></li>
+          <li><a href="/solutions/">Solutions</a></li>
+          <li><a href="/docs/">Docs</a></li>
+          <li><a href="/security/">Security</a></li>
+          <li><a href="/roi/">ROI</a></li>
+          <li><a href="/benchmarks/">Benchmarks</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/playground/">Playground</a></li>
+        <li><a href="/formats/">Formats</a></li>
+        <li><a href="/solutions/">Solutions</a></li>
+        <li><a href="/docs/">Docs</a></li>
+        <li><a href="/security/">Security</a></li>
+        <li><a href="/roi/">ROI</a></li>
+        <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/blog/">Engineering Blog</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+      </ul>
+      <div class="vd-btn-row" style="margin-top:0;">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+        <nav class="vd-breadcrumb" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span class="vd-breadcrumb-sep">/</span>
+          <a href="/blog/">Blog</a>
+          <span class="vd-breadcrumb-sep">/</span>
+          <span aria-current="page">IRS FIRE to IRIS 2026 Migration Guide</span>
+        </nav>
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Tax Year 2026 Compliance &middot; IRS Pub. 1220</span>
+        <h1 class="vd-h1">IRS FIRE to IRIS 2026 Migration Guide: Exact 750-Byte Pub. 1220 Offsets &amp; Batch Rules</h1>
+        <p class="vd-lead">
+          Accounting ERPs, legacy payroll suites, and municipal financial platforms still emit fixed-width 750-byte IRS Publication 1220 FIRE files even as Tax Year 2026 filing shifts to the IRS Information Returns Intake System (IRIS). This reference documents the exact byte positions, per-form FATCA indicators, control tie-out math, and 100-row IRIS CSV batch partitioning rules needed to migrate without manual re-keying or cloud PII exposure.
+        </p>
+        <div class="vd-blog-meta">
+          <span>Published: 2026-12-10</span>
+          <span>&middot;</span>
+          <span>Scope: 1099-NEC, MISC, INT, DIV, R, K, B</span>
+          <span>&middot;</span>
+          <span>VergeDocs Engineering</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container vd-article-layout">
+        <article class="vd-article-body">
+          <h2 id="overview">1. Why Tax Year 2026 FIRE Exports Break in Manual Conversions</h2>
+          <p>
+            The IRS FIRE (Filing Information Returns Electronically) specification defined in <strong>Publication 1220</strong> encodes every transmitter (<code class="vd-inline-code">T</code>), payer (<code class="vd-inline-code">A</code>), payee (<code class="vd-inline-code">B</code>), end-of-payer (<code class="vd-inline-code">C</code>), state total (<code class="vd-inline-code">K</code>), and end-of-transmission (<code class="vd-inline-code">F</code>) record as an exact <strong>750-byte fixed-width ASCII line</strong> (748 payload bytes plus 2-byte CRLF terminator).
+          </p>
+          <p>
+            When payroll teams or CPA firms attempt to convert FIRE <code class="vd-inline-code">.txt</code> exports into IRIS Taxpayer Portal CSV templates using Excel or ad-hoc scripts, four failure modes account for the majority of rejections:
+          </p>
+          <ul>
+            <li><strong>Off-by-one byte slicing in Payee B-records:</strong> Confusing 1-based Pub. 1220 positions with 0-based string indices shifts dollar slots, corrupts the Foreign Entity indicator, or slices payee legal names mid-character.</li>
+            <li><strong>Hardcoded FATCA byte offsets:</strong> The FATCA Filing Requirement Indicator does <em>not</em> sit at a single fixed offset across all 1099 forms &mdash; it varies by return type (<code class="vd-inline-code">1099-MISC</code>, <code class="vd-inline-code">1099-DIV</code>, <code class="vd-inline-code">1099-INT</code>, and <code class="vd-inline-code">1099-B</code> each place it in a different form-specific section).</li>
+            <li><strong>Excel leading-zero truncation:</strong> Opening IRIS CSV output in Excel silently strips leading zeros from Northeast ZIP codes (<code class="vd-inline-code">02108</code>, <code class="vd-inline-code">07030</code>) and 9-digit TINs beginning with <code class="vd-inline-code">0</code>.</li>
+            <li><strong>Violating IRIS Portal batch boundaries:</strong> The IRIS Taxpayer Portal CSV uploader enforces a hard ceiling of <strong>100 return rows per CSV upload</strong> and requires every file to belong to a single <code class="vd-inline-code">(tax_year, payer_tin, form_type)</code> group.</li>
+          </ul>
+
+          <h2 id="b-record-map">2. Exact Publication 1220 Payee &ldquo;B&rdquo; Record Byte Map (1-Based)</h2>
+          <p>
+            Every 750-byte Payee <code class="vd-inline-code">B</code> record shares a common header and payment-amount block (positions 1&ndash;543), followed by form-specific special data entries (positions 544&ndash;750). All byte ranges below are <strong>1-based inclusive</strong> per IRS Publication 1220; in Python or JavaScript 0-based slicing, use <code class="vd-inline-code">rec[start - 1 : end]</code>.
+          </p>
+
+          <div class="vd-table-wrap">
+            <table class="vd-table">
+              <thead>
+                <tr>
+                  <th>1-Based Positions</th>
+                  <th>Length</th>
+                  <th>Pub. 1220 Field</th>
+                  <th>Parsing &amp; IRIS Mapping Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="vd-pill-mono">1</span></td>
+                  <td>1</td>
+                  <td>Record Type</td>
+                  <td>Literal <code class="vd-inline-code">B</code> (Payee Record).</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">2&ndash;5</span></td>
+                  <td>4</td>
+                  <td>Payment Year</td>
+                  <td>4-digit tax year (e.g., <code class="vd-inline-code">2026</code>); must match target IRIS filing year.</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">6</span></td>
+                  <td>1</td>
+                  <td>Corrected Return Indicator</td>
+                  <td>Blank for original; <code class="vd-inline-code">G</code> / <code class="vd-inline-code">C</code> for 1- or 2-step corrections.</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">7&ndash;10</span></td>
+                  <td>4</td>
+                  <td>Name Control</td>
+                  <td>4-char IRS payee name control (preserved verbatim for TIN match).</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">11</span></td>
+                  <td>1</td>
+                  <td>Type of TIN</td>
+                  <td><code class="vd-inline-code">1</code> = EIN, <code class="vd-inline-code">2</code> = SSN/ITIN/ATIN, blank = unknown.</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">12&ndash;20</span></td>
+                  <td>9</td>
+                  <td>Payee&rsquo;s TIN</td>
+                  <td>9 numeric digits only, no hyphens; keep as text string so leading zeros survive.</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">21&ndash;40</span></td>
+                  <td>20</td>
+                  <td>Payer&rsquo;s Account Number</td>
+                  <td>Left-justified string; required when filing multiple returns for one payee.</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">55&ndash;270</span></td>
+                  <td>216</td>
+                  <td>18 Payment Amount Fields</td>
+                  <td>18 contiguous 12-byte slots (<code class="vd-inline-code">1..9, A..H, J</code>) stored in integer cents, right-justified, zero-filled.</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">271&ndash;286</span></td>
+                  <td>16</td>
+                  <td>Reserved / Blanks</td>
+                  <td>ASCII spaces; never overlap with amount slot <code class="vd-inline-code">J</code> (259&ndash;270).</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">287</span></td>
+                  <td>1</td>
+                  <td>Foreign Country Indicator</td>
+                  <td><code class="vd-inline-code">1</code> if payee address is foreign; blank for domestic US / territory addresses.</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">288&ndash;327</span></td>
+                  <td>40</td>
+                  <td>First Payee Name Line</td>
+                  <td>Primary legal name; split into business name vs. individual first/last for IRIS.</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">328&ndash;367</span></td>
+                  <td>40</td>
+                  <td>Second Payee Name Line</td>
+                  <td>DBA, care-of, or continuation line (40 bytes).</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">368&ndash;407</span></td>
+                  <td>40</td>
+                  <td>Payee Mailing Address</td>
+                  <td>Street address; strip non-ASCII punctuation before IRIS XML/CSV emission.</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">448&ndash;487</span></td>
+                  <td>40</td>
+                  <td>Payee City</td>
+                  <td>Domestic city name (40 bytes).</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">488&ndash;489</span></td>
+                  <td>2</td>
+                  <td>Payee State</td>
+                  <td>Valid 2-letter USPS state, DC, territory (<code class="vd-inline-code">PR</code>, <code class="vd-inline-code">VI</code>, <code class="vd-inline-code">GU</code>), or APO/FPO code.</td>
+                </tr>
+                <tr>
+                  <td><span class="vd-pill-mono">490&ndash;498</span></td>
+                  <td>9</td>
+                  <td>Payee ZIP Code</td>
+                  <td>5- or 9-digit string; strictly preserve leading zeros (<code class="vd-inline-code">01851</code>, <code class="vd-inline-code">02108</code>).</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Payment Amount Slot Arithmetic (Positions 55&ndash;270)</h3>
+          <p>
+            The 18 payment amount fields occupy exactly <strong>216 bytes</strong> from position 55 through position 270 inclusive, mapped in order to Pub. 1220 amount codes <code class="vd-inline-code">("1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F", "G", "H", "J")</code> &mdash; notice that letter <code class="vd-inline-code">I</code> is intentionally omitted by the IRS to avoid confusion with digit <code class="vd-inline-code">1</code>. Slot <code class="vd-inline-code">H</code> runs 247&ndash;258 and slot <code class="vd-inline-code">J</code> runs 259&ndash;270.
+          </p>
+
+          <div class="vd-code-box">
+            <div class="vd-code-head">
+              <span>Deterministic Integer-Cent B-Record Amount Slicing (Python)</span>
+              <button type="button" class="vd-copy-btn" data-copy-target="#code-fire-slice">Copy</button>
+            </div>
+            <pre><code id="code-fire-slice">B_AMOUNT_CODES = (
+    "1", "2", "3", "4", "5", "6", "7", "8", "9",
+    "A", "B", "C", "D", "E", "F", "G", "H", "J",
+)
+
+def parse_b_amounts_cents(rec: str) -> dict[str, int]:
+    """Slice all 18 12-byte amount slots (1-based pos 55..270) as integer cents."""
+    amounts = {}
+    for idx, code in enumerate(B_AMOUNT_CODES):
+        start = 54 + (idx * 12)          # 0-based index for 1-based pos 55 + idx*12
+        raw = rec[start : start + 12].strip()
+        if raw:
+            amounts[code] = int(raw)     # Exact integer cents — zero float drift
+    return amounts
+
+foreign_ind = rec[286:287].strip()       # 1-based pos 287
+payee_name_1 = rec[287:327].strip()      # 1-based pos 288..327
+payee_name_2 = rec[327:367].strip()      # 1-based pos 328..367</code></pre>
+          </div>
+
+          <h2 id="fatca-positions">3. Per-Form FATCA Filing Requirement Byte Positions</h2>
+          <p>
+            A subtle bug in generic FIRE parsers is reading the FATCA indicator from a single hardcoded byte offset. In Publication 1220, positions 544&ndash;750 are form-dependent, so the 1-byte FATCA Filing Requirement Indicator sits at a distinct offset for each return type:
+          </p>
+
+          <div class="vd-table-wrap">
+            <table class="vd-table">
+              <thead>
+                <tr>
+                  <th>Form Type</th>
+                  <th>A-Record Return Code (Pos 26&ndash;27)</th>
+                  <th>FATCA 1-Based Byte Position</th>
+                  <th>0-Based Slice</th>
+                  <th>Primary / Fed Withheld Codes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>1099-MISC</strong></td>
+                  <td><span class="vd-pill-mono">A</span></td>
+                  <td><span class="vd-pill-mono">548</span></td>
+                  <td><code class="vd-inline-code">rec[547:548]</code></td>
+                  <td>Slot <code class="vd-inline-code">1</code> / Slot <code class="vd-inline-code">4</code></td>
+                </tr>
+                <tr>
+                  <td><strong>1099-DIV</strong></td>
+                  <td><span class="vd-pill-mono">1</span></td>
+                  <td><span class="vd-pill-mono">587</span></td>
+                  <td><code class="vd-inline-code">rec[586:587]</code></td>
+                  <td>Slot <code class="vd-inline-code">1</code> / Slot <code class="vd-inline-code">A</code></td>
+                </tr>
+                <tr>
+                  <td><strong>1099-INT</strong></td>
+                  <td><span class="vd-pill-mono">6</span></td>
+                  <td><span class="vd-pill-mono">600</span></td>
+                  <td><code class="vd-inline-code">rec[599:600]</code></td>
+                  <td>Slot <code class="vd-inline-code">1</code> / Slot <code class="vd-inline-code">4</code></td>
+                </tr>
+                <tr>
+                  <td><strong>1099-B</strong></td>
+                  <td><span class="vd-pill-mono">B</span></td>
+                  <td><span class="vd-pill-mono">619</span></td>
+                  <td><code class="vd-inline-code">rec[618:619]</code></td>
+                  <td>Slot <code class="vd-inline-code">2</code> / Slot <code class="vd-inline-code">4</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="vd-callout">
+            <strong>Watch 1099-DIV Federal Tax Withheld:</strong> Unlike 1099-NEC, 1099-MISC, 1099-INT, 1099-R, 1099-K, and 1099-B (which all map Box 4 Federal Income Tax Withheld to amount code <code class="vd-inline-code">4</code>), <strong>1099-DIV</strong> places Box 4 Federal Income Tax Withheld in amount code <code class="vd-inline-code">A</code> (positions 163&ndash;174).
+          </div>
+
+          <h2 id="iris-batching">4. IRS IRIS Portal 100-Row Batch Partitioning Rules</h2>
+          <p>
+            Unlike FIRE &mdash; where a single <code class="vd-inline-code">.txt</code> transmission can bundle multiple payers, multiple 1099 return types, and tens of thousands of <code class="vd-inline-code">B</code> records &mdash; the <strong>IRS IRIS Taxpayer Portal CSV upload</strong> enforces two strict partitioning invariants:
+          </p>
+          <ol>
+            <li><strong>Homogeneous group key:</strong> Every uploaded CSV must contain returns belonging to a single composite key: <code class="vd-inline-code">(tax_year, payer_tin, form_type)</code>. Mixing two client EINs or combining 1099-NEC and 1099-MISC in one CSV causes an immediate portal schema rejection.</li>
+            <li><strong>Hard 100-row ceiling per CSV file:</strong> Each <code class="vd-inline-code">(tax_year, payer_tin, form_type)</code> group must be chunked into files of at most <strong>100 payee rows</strong> (plus 1 header row). A 245-payee 1099-NEC filing for one payer produces three sequential files: <code class="vd-inline-code">batch_001</code> (100 rows), <code class="vd-inline-code">batch_002</code> (100 rows), and <code class="vd-inline-code">batch_003</code> (45 rows).</li>
+          </ol>
+
+          <div class="vd-code-box">
+            <div class="vd-code-head">
+              <span>Deterministic IRIS Portal Batch Grouping Key &amp; 100-Row Chunking</span>
+              <button type="button" class="vd-copy-btn" data-copy-target="#code-iris-batch">Copy</button>
+            </div>
+            <pre><code id="code-iris-batch">IRIS_PORTAL_MAX_RETURNS_PER_CSV = 100
+
+# Group all parsed Payee B-records strictly by (tax_year, payer_tin, form_type)
+groups = {}
+for payer, payee in parsed_payees:
+    key = (payer.payment_year, payer.payer_tin, payer.form_type)
+    groups.setdefault(key, []).append((payer, payee))
+
+# Emit deterministic 100-row CSV chunks per group + JSON manifest tie-out
+for (tax_year, payer_tin, form_type), rows in sorted(groups.items()):
+    for batch_num, offset in enumerate(range(0, len(rows), IRIS_PORTAL_MAX_RETURNS_PER_CSV), start=1):
+        chunk = rows[offset : offset + IRIS_PORTAL_MAX_RETURNS_PER_CSV]
+        # Write UTF-8 CSV without Excel numeric coercion; verify Sum(chunk cents) == C-record total</code></pre>
+          </div>
+
+          <h2 id="control-tieout">5. Pre-Flight Control Tie-Out &amp; TIN Validation Checklist</h2>
+          <p>
+            Before uploading any IRIS CSV batch or A2A XML transmission to the IRS, run these deterministic checks strictly offline on your workstation:
+          </p>
+          <ul>
+            <li><strong>Exact <code class="vd-inline-code">Sum(B) == C</code> reconciliation in integer cents:</strong> Every active amount slot in the Payer <code class="vd-inline-code">A</code> record must tie to the penny against the corresponding 18-byte total in the End-of-Payer <code class="vd-inline-code">C</code> record (positions 16&ndash;339).</li>
+            <li><strong><code class="vd-inline-code">F</code>-record counts:</strong> Confirm total <code class="vd-inline-code">A</code> records and total <code class="vd-inline-code">B</code> records match the End-of-Transmission <code class="vd-inline-code">F</code> record declarations.</li>
+            <li><strong>TIN structure checks:</strong> Reject all-zero or placeholder TINs, unassigned 2-digit EIN campus prefixes, invalid SSN area numbers (<code class="vd-inline-code">000</code>, <code class="vd-inline-code">666</code>, <code class="vd-inline-code">900&ndash;999</code> unless valid ITIN middle digits), and zero group/serial segments.</li>
+            <li><strong>Zero cloud SSN exposure:</strong> Never upload raw FIRE files containing taxpayer SSNs and EINs to browser-hosted conversion SaaS sites. Run conversion strictly offline on local hardware.</li>
+          </ul>
+
+          <div class="vd-cta-band">
+            <h2>Convert Legacy FIRE Files to IRIS CSV/XML 100% Offline</h2>
+            <p>
+              <strong>VergeDocs 1099 Converter</strong> handles all 7 1099 forms (NEC, MISC, INT, DIV, R, K, B) with exact integer-cent tie-outs, per-form FATCA mapping, automatic 100-row IRIS Portal batching, and zero SSN cloud uploads. Free Windows trial converts up to 3 payees locally (100% offline, zero telemetry).
+            </p>
+            <div class="vd-btn-row">
+              <a class="vd-btn vd-btn--primary" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
+              <a class="vd-btn vd-btn--outline-light" href="/tools/1099-converter/">Explore 1099 Converter &amp; Live Validator</a>
+            </div>
+          </div>
+        </article>
+
+        <aside class="vd-article-aside">
+          <div class="vd-toc-card">
+            <h3>On This Page</h3>
+            <ul class="vd-toc-list">
+              <li><a href="#overview">1. Why Manual Conversions Break</a></li>
+              <li><a href="#b-record-map">2. Exact B-Record Byte Map</a></li>
+              <li><a href="#fatca-positions">3. Per-Form FATCA Positions</a></li>
+              <li><a href="#iris-batching">4. 100-Row IRIS Batch Rules</a></li>
+              <li><a href="#control-tieout">5. Pre-Flight Tie-Out Checklist</a></li>
+            </ul>
+          </div>
+
+          <div class="vd-card">
+            <span class="vd-card-tag">100% Offline Desktop</span>
+            <h3 class="vd-h3">VergeDocs 1099 Converter</h3>
+            <p>One-time license ($49 Standard / $149 Practice). Free trial converts up to 3 payees with zero telemetry.</p>
+            <div class="vd-btn-stack">
+              <a class="vd-btn vd-btn--pine vd-btn--sm" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Trial (.exe)</a>
+              <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/1099-converter/">View Features &amp; Licenses</a>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <div class="vd-footer-grid">
+        <div>
+          <a class="vd-brand" href="/">
+            <img src="/assets/vergedocs-mark-dark.svg" alt="" width="24" height="24">
+            <span>VergeDocs</span>
+          </a>
+          <p class="vd-footer-note">
+            Precision document parsing, zero-egress Airgap VPC containers, and local migration tools for legacy enterprise file formats.
+          </p>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Platform &amp; Portals</h4>
+          <ul>
+            <li><a href="/playground/">Live Playground</a></li>
+            <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/security/">Security &amp; Trust</a></li>
+            <li><a href="/docs/">Documentation</a></li>
+            <li><a href="/roi/">ROI Calculator</a></li>
+            <li><a href="/benchmarks/">Benchmarks</a></li>
+            <li><a href="/pricing/">All Pricing</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Solutions &amp; Directories</h4>
+          <ul>
+            <li><a href="/blog/">Engineering Blog</a></li>
+            <li><a href="/formats/">Format Directory</a></li>
+            <li><a href="/solutions/">Industry Solutions</a></li>
+            <li><a href="/guides/">Technical Guides</a></li>
+            <li><a href="/compare/">Parser Comparisons</a></li>
+            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Migration Tools &amp; Legal</h4>
+          <ul>
+            <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+            <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+            <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="mailto:support@vergedocs.com">support@vergedocs.com</a></li>
+            <li><a href="mailto:billing@vergedocs.com">billing@vergedocs.com</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="vd-footer-bottom">
+        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>vergedocs.com &middot; support@vergedocs.com</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

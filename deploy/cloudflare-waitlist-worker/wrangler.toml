@@ -1,0 +1,21 @@
+# VergeDocs Waitlist & Early Access Cloudflare Worker
+# Setup:
+#   1. npx wrangler kv namespace create VERGEDOCS_WAITLIST
+#   2. Replace REPLACE_WITH_VERGEDOCS_WAITLIST_KV_ID below with the generated KV namespace ID
+#   3. npx wrangler secret put ADMIN_EXPORT_TOKEN
+#   4. npx wrangler deploy
+#
+# © 2026 VergeDocs — https://vergedocs.com
+
+name = "vergedocs-waitlist"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+routes = [
+  { pattern = "vergedocs.com/api/waitlist*", zone_name = "vergedocs.com" }
+]
+
+[[kv_namespaces]]
+binding = "VERGEDOCS_WAITLIST"
+id = "REPLACE_WITH_VERGEDOCS_WAITLIST_KV_ID"
