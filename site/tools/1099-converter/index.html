@@ -3,12 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VergeDocs 1099 Converter — Offline IRS FIRE to IRIS Desktop Converter</title>
-  <meta name="description" content="Convert legacy IRS FIRE Publication 1220 750-byte 1099 files to IRS IRIS CSV/XML 100% locally on your desktop. Zero SSN or TIN cloud uploads. One-time licenses ($49 / $149).">
+  <title>VergeDocs 1099 Converter — Offline IRS FIRE to IRIS Converter (Post-Nov 19, 2026 FIRE Retirement)</title>
+  <meta name="description" content="IRS FIRE closed Nov 19, 2026. Convert legacy Pub 1220 750-byte 1099 files to IRS IRIS CSV/XML 100% locally. Fixes Excel ZIP leading-zero rejections. Paid once ($49 / $149) — no $7.79/form fees.">
   <link rel="canonical" href="https://vergedocs.com/tools/1099-converter/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Why did my IRS IRIS CSV get rejected with 'Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits'?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Opening or saving a CSV in Excel automatically strips leading zeros from Northeast ZIP codes (turning 02138 into 2138) and 9-digit TINs, triggering the IRS IRIS rejection 'Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits.' VergeDocs writes raw UTF-8, spec-locked IRIS CSVs and 100-row portal batches directly without Excel formatting corruption."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does VergeDocs upload my vendor SSNs, EINs, or payment amounts to any cloud server?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Never. VergeDocs 1099 Converter runs 100% locally on your Windows machine with offline cryptographic license verification. Zero bytes of tax data leave your workstation until you upload directly to irs.gov/iris."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Our legacy ERP only exports IRS Publication 1220 FIRE .txt files. Can we file TY 2026 without paying $669+/yr or $7.79/form?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Even though IRS FIRE closed on November 19, 2026 and FIRE TCCs do not carry over, you can pair your free IRS IRIS Taxpayer Portal TCC with VergeDocs ($49 Standard or $149 Practice one-time) to convert legacy Pub 1220 files into validated, chunk-split IRIS CSV/XML batches with zero per-form fees."
+        }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header class="vd-header">
@@ -53,10 +85,10 @@
     <section class="vd-hero vd-hero--compact">
       <div class="vd-container vd-hero-grid">
         <div>
-          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>IRS FIRE Pub 1220 &rarr; IRIS · Zero SSN Cloud Uploads</span>
-          <h1 class="vd-h1">Convert legacy 750-byte IRS FIRE files to IRIS locally on your desktop.</h1>
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>IRS FIRE Closed Nov 19, 2026 &middot; TY 2026 1099-NEC Due Feb 1, 2027</span>
+          <h1 class="vd-h1">IRS FIRE closed Nov 19, 2026. Convert Pub 1220 files to IRS IRIS offline.</h1>
           <p class="vd-lead">
-            Legacy ERPs and payroll systems still export fixed-width Publication 1220 FIRE text files while the IRS transitions to the IRIS portal. <strong>VergeDocs 1099 Converter</strong> translates T/A/B/C/F records into validated IRIS CSV/XML strictly on your workstation — taxpayer SSNs and EINs never touch the cloud.
+            Turn legacy 750-byte IRS FIRE exports into validated, 100-row chunk-split IRS IRIS CSV &amp; XML batches with leading zeros preserved — eliminating Excel's <code>"Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits"</code> rejection locally on Windows for <strong>$49 once</strong>, not $7.79/form every January.
           </p>
           <div class="vd-btn-row">
             <a class="vd-btn vd-btn--primary" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
@@ -197,6 +229,105 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
             </div>
           </div>
         </div>
+
+        <div class="vd-error-callout">
+          <strong>Fixes Exact IRS IRIS Portal Rejection:</strong> Opening a CSV in Excel strips leading zeros from Northeast ZIP codes (<code>02138</code> &rarr; <code>2138</code>) and TINs, triggering <code>"Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits"</code>. VergeDocs writes raw spec-locked UTF-8 CSVs directly and auto-splits batches past IRS IRIS CSV row limits.
+        </div>
+      </div>
+    </section>
+
+    <section id="demo-walkthrough" class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head vd-section-head--center">
+          <span class="vd-eyebrow">32-Second Desktop Walkthrough &middot; Click to Play</span>
+          <h2 class="vd-h2">See Pub 1220 FIRE &rarr; IRIS Pre-Flight &amp; XML Export locally.</h2>
+          <p class="vd-lead">
+            Recorded directly from the live 127.0.0.1 desktop app: built-in sample load, exact <code>PASS</code> control tie-out, Tax Year 2026 <code>READY TO FILE</code> pre-flight check, IRIS XML preview, and 100-row portal batching.
+          </p>
+        </div>
+
+        <div class="vd-video-card">
+          <div class="vd-video-bar">
+            <span class="vd-video-bar-title"><span class="vd-eyebrow-dot"></span>VergeDocs 1099 Converter &middot; Live Localhost Walkthrough</span>
+            <span>1280&times;720 HD &middot; 0:32 &middot; Captions (CC) Included</span>
+          </div>
+          <div class="vd-video-frame">
+            <video class="vd-video-el" controls preload="none" playsinline poster="/assets/demos/vergedocs-1099-demo-poster.png">
+              <source src="/assets/demos/vergedocs-1099-demo.mp4" type="video/mp4">
+              <track kind="captions" src="/assets/demos/vergedocs-1099-demo.vtt" srclang="en" label="English" default>
+            </video>
+          </div>
+          <div class="vd-video-foot">
+            <span><strong>Zero SSNs Uploaded:</strong> Runs strictly on <code>127.0.0.1</code> with Ed25519 offline license verification.</span>
+            <a class="vd-btn vd-btn--primary vd-btn--sm" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="cost-comparison" class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Compare Cost vs. Cloud Filing Portals</span>
+          <h2 class="vd-h2">Filing 250 Forms (1099-NEC / MISC) — 1-Year vs. 3-Year Cost.</h2>
+          <p class="vd-lead">
+            Third-party e-file portals charge per form every January and force vendor SSNs onto cloud servers. Pair VergeDocs with the free IRS IRIS Taxpayer Portal and pay once.
+          </p>
+        </div>
+
+        <div class="vd-table-wrap">
+          <table class="vd-table vd-compare-table">
+            <thead>
+              <tr>
+                <th>Filing Path</th>
+                <th>Published Rate Structure</th>
+                <th>Year 1 (250 Forms)</th>
+                <th>3-Year Total</th>
+                <th>Vendor SSN / PII Privacy</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="vd-compare-row--vergedocs">
+                <td>VergeDocs 1099 Converter + Free IRS IRIS Portal <span class="vd-compare-badge">One-Time</span></td>
+                <td>$49 Standard (1 seat) or $149 Practice (5 seats), unlimited forms</td>
+                <td class="vd-compare-price">$49 – $149</td>
+                <td class="vd-compare-price">$49 – $149</td>
+                <td><span class="vd-pill-ok">100% Local Offline</span></td>
+              </tr>
+              <tr>
+                <td><strong>Yearli Core</strong></td>
+                <td>$6.49/form standard &middot; spikes to <strong>$7.79/form</strong> peak late Jan/Mar</td>
+                <td>$1,622 – $1,947</td>
+                <td>$4,867 – $5,842</td>
+                <td><span class="vd-pill-muted">Third-Party Cloud SaaS</span></td>
+              </tr>
+              <tr>
+                <td><strong>Track1099 (Avalara)</strong></td>
+                <td>$3.10 (1–15), $2.30 (16–165), $1.30 (166–500) + ~$1.49/form state</td>
+                <td>~$870 / yr</td>
+                <td>~$2,610</td>
+                <td><span class="vd-pill-muted">Third-Party Cloud SaaS</span></td>
+              </tr>
+              <tr>
+                <td><strong>Tax1099</strong></td>
+                <td>$2.99/form (tiered) + $249/yr eFile Plus or $349/yr Enterprise</td>
+                <td>~$650+ / yr</td>
+                <td>~$1,950+</td>
+                <td><span class="vd-pill-muted">Third-Party Cloud SaaS</span></td>
+              </tr>
+              <tr>
+                <td><strong>Sovos / 1099Pro Cloud</strong></td>
+                <td>$669–$714+/yr annual baseline software bundles</td>
+                <td>$669+ / yr</td>
+                <td>$2,007+</td>
+                <td><span class="vd-pill-muted">Annual Subscription</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="vd-compare-note">
+          Competitor rates reflect published 2026 pricing benchmarks before optional print/mail or TIN-matching add-ons. IRS IRIS Taxpayer Portal uploads are free directly from irs.gov/iris with an IRIS TCC.
+        </p>
       </div>
     </section>
 
@@ -263,6 +394,38 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
               <button type="button" class="vd-btn vd-btn--outline" data-checkout-slot="1099-firm-gumroad" data-product-name="VergeDocs 1099 IRIS Converter — Practice (PayPal / Gumroad)" data-product-price="$149 one-time">PayPal / Gumroad</button>
             </div>
           </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Common Filing Questions</span>
+          <h2 class="vd-h2">Answers before Tax Year 2026 deadlines hit.</h2>
+        </div>
+
+        <div class="vd-faq-list">
+          <details class="vd-faq-item" open>
+            <summary>Why did my IRS IRIS CSV get rejected for ZIP code or TIN errors after editing in Excel?</summary>
+            <div class="vd-faq-body">
+              <p>Excel automatically strips leading zeros from Northeast ZIP codes (turning <code>02138</code> into <code>2138</code>) and 9-digit TINs upon opening or saving a CSV, triggering the exact IRS IRIS rejection <em>"Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits."</em> VergeDocs writes raw, spec-validated UTF-8 CSVs directly — no Excel corruption and automatic 100-row portal batch splitting.</p>
+            </div>
+          </details>
+
+          <details class="vd-faq-item">
+            <summary>Does VergeDocs upload vendor SSNs, EINs, or payment totals to any cloud server?</summary>
+            <div class="vd-faq-body">
+              <p>Never. VergeDocs 1099 Converter runs 100% locally on your Windows workstation with offline Ed25519 cryptographic license verification. Zero bytes of taxpayer data ever leave your network until you upload directly to <code>irs.gov/iris</code>.</p>
+            </div>
+          </details>
+
+          <details class="vd-faq-item">
+            <summary>Our legacy ERP only exports Pub 1220 FIRE .txt files. Do I still need an IRS IRIS TCC?</summary>
+            <div class="vd-faq-body">
+              <p>Yes — FIRE TCCs did not carry over when IRS FIRE retired on November 19, 2026. Pair your free IRS IRIS Taxpayer Portal TCC with our one-time $49 or $149 converter to turn legacy Pub 1220 exports straight into validated IRIS CSV/XML batches without paying $669+/yr or $2.99–$7.79 per form every January.</p>
+            </div>
+          </details>
         </div>
       </div>
     </section>

@@ -3,12 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VergeDocs Scan Relay — Fix M365 SMTP 535 5.7.139 for Legacy Scanners</title>
-  <meta name="description" content="Keep legacy copiers and MFPs scanning to Microsoft 365 after SMTP Basic Auth retirement (535 5.7.139). Local on-prem LAN relay with OAuth 2.0 / Graph forwarding. One-time licenses from $99.">
+  <title>VergeDocs Scan Relay — Fix M365 SMTP 535 5.7.139 &amp; 550 5.7.68 RejectDirectSend on Legacy Copiers</title>
+  <meta name="description" content="Fix Microsoft 365 535 5.7.139 Basic Auth disablement and 550 5.7.68 RejectDirectSend on Ricoh, Canon, Xerox, Brother, Konica Minolta, and HP copiers. Local LAN SMTP-to-Graph OAuth 2.0 relay ($99–$625 once).">
   <link rel="canonical" href="https://vergedocs.com/tools/scan-relay/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Does Scan Relay require disabling Microsoft 365 Security Defaults, MFA, or RejectDirectSend?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. Keep Security Defaults, Conditional Access, MFA, and Set-OrganizationConfig -RejectDirectSend $true fully enabled. Scan Relay accepts local LAN SMTP from your copiers on port 2525 and submits mail to Exchange Online strictly through Microsoft Graph OAuth 2.0 (Mail.Send) over HTTPS 443 — zero port 25 and works on dynamic ISP IPs."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Why do Microsoft Direct Send and High Volume Email (HVE) fail for office scan-to-email?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Direct Send breaks with 550 5.7.68 TenantInboundAttribution once RejectDirectSend is enabled and cannot email external recipients. Microsoft HVE is internal-only, requires Azure billing, and enforces a hard 10 MB maximum message limit that multi-page color scans regularly exceed. Scan Relay delivers to internal and external recipients and handles large PDF attachments via Microsoft Graph upload sessions."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Will Scan Relay work with our 8-year-old Ricoh, Canon, Xerox, Brother, or Konica Minolta MFP?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. If your copier supports plain local SMTP on your LAN, point its SMTP server IP to Scan Relay in under 5 minutes — zero firmware upgrades, zero $5,000–$15,000 copier replacement, and zero third-party cloud relays touching scanned documents."
+        }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header class="vd-header">
@@ -53,10 +85,10 @@
     <section class="vd-hero vd-hero--compact">
       <div class="vd-container vd-hero-grid">
         <div>
-          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>M365 SMTP Basic Auth Fix · Local On-Prem Relay</span>
-          <h1 class="vd-h1">Fix <code>535 5.7.139</code> on legacy copiers and scanners in 10 minutes.</h1>
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>M365 Basic Auth (Dec 2026) &amp; RejectDirectSend (Nov 2026) Fix</span>
+          <h1 class="vd-h1">Fix M365 <code>535 5.7.139</code> &amp; <code>550 5.7.68</code> on any legacy copier in 5 minutes.</h1>
           <p class="vd-lead">
-            Microsoft 365 Basic Auth retirement breaks Scan-to-Email on Ricoh, Konica Minolta, HP, Xerox, Canon, and Kyocera MFPs. <strong>VergeDocs Scan Relay</strong> runs locally on your LAN, accepts legacy SMTP from your devices, and forwards directly to Microsoft 365 over OAuth 2.0 / Graph.
+            A lightweight LAN SMTP-to-Microsoft Graph OAuth 2.0 relay for <strong>Ricoh, Canon, Xerox, Brother, Konica Minolta, and HP</strong> MFPs. Keep Security Defaults ON, leave <code>RejectDirectSend</code> enabled, skip Microsoft HVE's 10 MB internal-only limit, and avoid a $5,000–$15,000 copier replacement — paid once ($99–$625).
           </p>
           <div class="vd-btn-row">
             <a class="vd-btn vd-btn--primary" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
@@ -76,16 +108,16 @@
           <div class="vd-code-head">
             <span>Why scanners break &rarr; How Scan Relay resolves it</span>
           </div>
-          <pre><code># Common Exchange Online rejection after Basic Auth block:
-535 5.7.139 Authentication unsuccessful,
-basic authentication is disabled.
+          <pre><code># M365 Nov-Dec 2026 Double Pincer bouncing legacy MFPs:
+535 5.7.139 Authentication unsuccessful (Basic Auth disabled)
+550 5.7.68 TenantInboundAttribution; Direct Send not allowed
 
 # Local Scan Relay Flow (Zero Third-Party Cloud Relay):
-[Copier / MFP on LAN]
-   --&gt; Local SMTP :2525 (IP allowlist enforced)
+[Copier / MFP on LAN (Ricoh, Canon, Xerox, Brother, HP)]
+   --&gt; Local SMTP :2525 (IP allowlist enforced, no Port 25)
 [VergeDocs Scan Relay on Local Server / VM]
-   --&gt; Modern OAuth 2.0 / Microsoft Graph API (TLS 1.3)
-[Your Microsoft 365 Tenant Mailbox]</code></pre>
+   --&gt; Modern OAuth 2.0 / Microsoft Graph API (HTTPS :443)
+[Your Microsoft 365 Tenant (Internal &amp; External Delivery)]</code></pre>
         </div>
       </div>
     </section>
@@ -235,6 +267,105 @@ basic authentication is disabled.
             </div>
           </div>
         </div>
+
+        <div class="vd-error-callout">
+          <strong>Solves Both Nov–Dec 2026 M365 Cutoffs:</strong> Resolves <code>535 5.7.139 Authentication unsuccessful</code> (SMTP Basic Auth disabled by default Dec 2026) and <code>550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code> (<code>RejectDirectSend</code> GA Nov 2026) without triggering Microsoft HVE's internal-only and 10 MB attachment ceiling.
+        </div>
+      </div>
+    </section>
+
+    <section id="demo-walkthrough" class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head vd-section-head--center">
+          <span class="vd-eyebrow">31-Second Walkthrough &middot; Click to Play</span>
+          <h2 class="vd-h2">See LAN SMTP-to-Microsoft Graph OAuth 2.0 in action.</h2>
+          <p class="vd-lead">
+            Walk through fixing <code>535 5.7.139</code> and <code>550 5.7.68</code> on Ricoh, Canon, Xerox, Brother, Konica Minolta, and HP copiers without replacing working hardware or routing scans through a third-party cloud.
+          </p>
+        </div>
+
+        <div class="vd-video-card">
+          <div class="vd-video-bar">
+            <span class="vd-video-bar-title"><span class="vd-eyebrow-dot"></span>VergeDocs Scan Relay &middot; Copier Rescue Walkthrough</span>
+            <span>1280&times;720 HD &middot; 0:31 &middot; Captions (CC) Included</span>
+          </div>
+          <div class="vd-video-frame">
+            <video class="vd-video-el" controls preload="none" playsinline poster="/assets/demos/vergedocs-scan-relay-demo-poster.png">
+              <source src="/assets/demos/vergedocs-scan-relay-demo.mp4" type="video/mp4">
+              <track kind="captions" src="/assets/demos/vergedocs-scan-relay-demo.vtt" srclang="en" label="English" default>
+            </video>
+          </div>
+          <div class="vd-video-foot">
+            <span><strong>Zero Cloud Hops:</strong> Accepts local LAN SMTP and submits directly to Microsoft Graph API over HTTPS 443.</span>
+            <a class="vd-btn vd-btn--primary vd-btn--sm" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="cost-comparison" class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Compare Cost vs. Cloud Relays &amp; Hardware Replacement</span>
+          <h2 class="vd-h2">3-Year Cost to Restore Scan-to-Email on Legacy Copiers.</h2>
+          <p class="vd-lead">
+            Keep paid-off A3 copiers running securely on Microsoft 365 without monthly third-party SMTP invoices or routing sensitive HR, legal, and medical scans through external mail servers.
+          </p>
+        </div>
+
+        <div class="vd-table-wrap">
+          <table class="vd-table vd-compare-table">
+            <thead>
+              <tr>
+                <th>Approach</th>
+                <th>Cost &amp; Limits (Live 2026)</th>
+                <th>3-Year Cost (1 Site)</th>
+                <th>External Recipients &amp; &gt;10 MB</th>
+                <th>Scan Data Residency</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="vd-compare-row--vergedocs">
+                <td>VergeDocs Scan Relay <span class="vd-compare-badge">One-Time</span></td>
+                <td>$99 Single Site (3 MFPs) &middot; $149 Office &middot; $290 Multi-Site &middot; $625 MSP Unlimited</td>
+                <td class="vd-compare-price">$99 – $625</td>
+                <td><span class="vd-pill-ok">Internal + External &middot; Upload Sessions</span></td>
+                <td><span class="vd-pill-ok">100% LAN &rarr; Your M365</span></td>
+              </tr>
+              <tr>
+                <td><strong>Replace Mid-Range A3 Copier</strong></td>
+                <td>$5,000–$15,000 upfront (or $100–$450/mo 36–60 mo lease + return fees)</td>
+                <td>$3,600 – $15,000</td>
+                <td><span class="vd-pill-ok">Native OAuth 2.0</span></td>
+                <td><span class="vd-pill-ok">Direct to Tenant</span></td>
+              </tr>
+              <tr>
+                <td><strong>SMTP2GO (Cloud Relay)</strong></td>
+                <td>$15/mo ($150/yr, 10k) to $75/mo ($750/yr, 100k); free capped at 200/day</td>
+                <td>$450 – $2,250 / site</td>
+                <td><span class="vd-pill-ok">Yes</span></td>
+                <td><span class="vd-pill-muted">3rd-Party Cloud Relay</span></td>
+              </tr>
+              <tr>
+                <td><strong>Mailgun (Cloud Relay)</strong></td>
+                <td>$15/mo Basic to $35–$75/mo Foundation; free capped at 100/day</td>
+                <td>$540 – $2,700 / site</td>
+                <td><span class="vd-pill-ok">Yes</span></td>
+                <td><span class="vd-pill-muted">3rd-Party Cloud Relay</span></td>
+              </tr>
+              <tr>
+                <td><strong>Microsoft HVE / Direct Send</strong></td>
+                <td>HVE $42/1M + Azure billing; Direct Send blocked by <code>RejectDirectSend</code></td>
+                <td>Azure / Ops Overhead</td>
+                <td><span class="vd-pill-muted">Internal-Only &middot; 10 MB HVE Cap</span></td>
+                <td><span class="vd-pill-ok">M365 Tenant</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="vd-compare-note">
+          MSP Unlimited ($625 one-time) covers unlimited client sites and MFPs with isolated per-tenant Entra ID app registrations and zero per-message fees.
+        </p>
       </div>
     </section>
 
@@ -337,6 +468,38 @@ basic authentication is disabled.
               <button type="button" class="vd-btn vd-btn--outline-light" data-checkout-slot="scan-relay-msp-unlimited-gumroad" data-product-name="VergeDocs Scan Relay — MSP Unlimited (PayPal / Gumroad)" data-product-price="$625 one-time">PayPal / Gumroad</button>
             </div>
           </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">IT &amp; MSP Deployment Questions</span>
+          <h2 class="vd-h2">Common Microsoft 365 copier relay objections answered.</h2>
+        </div>
+
+        <div class="vd-faq-list">
+          <details class="vd-faq-item" open>
+            <summary>Does Scan Relay require disabling Microsoft 365 Security Defaults or re-enabling SMTP Basic Auth?</summary>
+            <div class="vd-faq-body">
+              <p>No. Keep Security Defaults, Conditional Access, MFA, and <code>RejectDirectSend</code> fully enabled. Scan Relay receives local LAN SMTP from your copiers on port 2525 and submits mail to Exchange Online strictly through Microsoft Graph OAuth 2.0 (<code>Mail.Send</code>) over HTTPS port 443 — zero port 25 and works on dynamic ISP IPs.</p>
+            </div>
+          </details>
+
+          <details class="vd-faq-item">
+            <summary>Why do Microsoft Direct Send and High Volume Email (HVE) fail for office scan-to-email?</summary>
+            <div class="vd-faq-body">
+              <p>Direct Send is internal-only and breaks with <code>550 5.7.68 TenantInboundAttribution</code> the moment you enable <code>RejectDirectSend</code> to stop internal spoofing. Microsoft HVE is also internal-only, requires Azure billing, and enforces a hard <strong>10 MB maximum message limit</strong> that multi-page color PDF scans routinely exceed. Scan Relay sends internal and external and handles large scans via Microsoft Graph upload sessions.</p>
+            </div>
+          </details>
+
+          <details class="vd-faq-item">
+            <summary>Will this work with our 8-year-old Ricoh, Canon, Xerox, Brother, or Konica Minolta copier?</summary>
+            <div class="vd-faq-body">
+              <p>Yes. If your copier can send plain local SMTP on your LAN, point its SMTP server IP to Scan Relay in under 5 minutes — zero firmware upgrades, zero vendor service calls, and zero third-party cloud relays touching your scanned PDFs. MSPs can cover unlimited client sites with one $625 perpetual license.</p>
+            </div>
+          </details>
         </div>
       </div>
     </section>

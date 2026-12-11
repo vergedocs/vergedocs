@@ -1,0 +1,16 @@
+WEBVTT
+
+00:00.000 --> 00:06.500
+Microsoft 365 SMTP Basic Auth disablement and RejectDirectSend break legacy Ricoh, Canon, Xerox, and Konica Minolta scan-to-email.
+
+00:06.500 --> 00:13.000
+Direct SMTP fails with 535 5.7.139 and Exchange Online Direct Send fails with 550 5.7.68 or cannot reach external recipients.
+
+00:13.000 --> 00:19.000
+VergeDocs Scan Relay runs locally on your LAN, accepts legacy SMTP on port 2525, and forwards to Microsoft Graph over OAuth 2.0.
+
+00:19.000 --> 00:25.500
+Keep Microsoft 365 Security Defaults and RejectDirectSend enabled with zero third-party cloud relays and no copier replacement.
+
+00:25.500 --> 00:30.840
+One-time perpetual licenses from $99 Single Site to $625 MSP Unlimited — try free offline on Windows.
