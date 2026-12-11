@@ -572,9 +572,21 @@ class BillingService:
             if isinstance(obj.get("subscription_details"), dict)
             else {}
         )
+        # Stripe API 2025-03-31.basil+ moved invoice.subscription_details -> invoice.parent.subscription_details
+        parent_obj = obj.get("parent") if isinstance(obj.get("parent"), dict) else {}
+        parent_sub_details = (
+            parent_obj.get("subscription_details")
+            if isinstance(parent_obj.get("subscription_details"), dict)
+            else {}
+        )
         sub_meta = (
             sub_details.get("metadata")
             if isinstance(sub_details.get("metadata"), dict)
+            else {}
+        )
+        parent_sub_meta = (
+            parent_sub_details.get("metadata")
+            if isinstance(parent_sub_details.get("metadata"), dict)
             else {}
         )
         candidates: list[str] = [
@@ -582,6 +594,8 @@ class BillingService:
             str(meta.get("checkout_slot", "")).strip(),
             str(sub_meta.get("sku", "")).strip(),
             str(sub_meta.get("checkout_slot", "")).strip(),
+            str(parent_sub_meta.get("sku", "")).strip(),
+            str(parent_sub_meta.get("checkout_slot", "")).strip(),
         ]
         lines = obj.get("lines")
         if isinstance(lines, dict) and isinstance(lines.get("data"), list):
@@ -591,11 +605,31 @@ class BillingService:
                 lmeta = line.get("metadata") if isinstance(line.get("metadata"), dict) else {}
                 price = line.get("price") if isinstance(line.get("price"), dict) else {}
                 pmeta = price.get("metadata") if isinstance(price.get("metadata"), dict) else {}
+                # Stripe API 2025-03-31.basil+ pricing.price_details.price
+                pricing = line.get("pricing") if isinstance(line.get("pricing"), dict) else {}
+                price_details = (
+                    pricing.get("price_details")
+                    if isinstance(pricing.get("price_details"), dict)
+                    else {}
+                )
+                pd_price = (
+                    price_details.get("price")
+                    if isinstance(price_details.get("price"), dict)
+                    else {}
+                )
+                pd_meta = (
+                    pd_price.get("metadata")
+                    if isinstance(pd_price.get("metadata"), dict)
+                    else {}
+                )
                 candidates.extend(
                     [
                         str(lmeta.get("sku", "")).strip(),
+                        str(lmeta.get("checkout_slot", "")).strip(),
                         str(pmeta.get("sku", "")).strip(),
                         str(price.get("lookup_key", "") or "").strip(),
+                        str(pd_meta.get("sku", "")).strip(),
+                        str(pd_price.get("lookup_key", "") or "").strip(),
                     ]
                 )
 
@@ -607,7 +641,12 @@ class BillingService:
         if not buyer_email:
             return None
         buyer_org = (
-            str(meta.get("org") or sub_meta.get("org") or "").strip()
+            str(
+                meta.get("org")
+                or sub_meta.get("org")
+                or parent_sub_meta.get("org")
+                or ""
+            ).strip()
             or str(obj.get("customer_name") or "").strip()
             or buyer_email
         )
@@ -719,14 +758,30 @@ class BillingService:
                 "message": str(exc),
             }
 
-        custom_org = str(params.get("custom_fields[Organization]", "")).strip()
+        custom_org = ""
+        for form_key, form_val in params.items():
+            low_k = str(form_key).strip().lower()
+            if low_k in (
+                "custom_fields[organization]",
+                "custom_fields[company]",
+                "custom_fields[org]",
+                "custom_fields[company / organization]",
+            ):
+                if form_val is not None and str(form_val).strip():
+                    custom_org = str(form_val).strip()
+                    break
         if not custom_org and isinstance(params.get("custom_fields"), dict):
             cf = params["custom_fields"]
-            for field_key in ("Organization", "organization", "Company", "company"):
-                val = cf.get(field_key)
-                if val is not None and str(val).strip():
-                    custom_org = str(val).strip()
-                    break
+            for field_key, val in cf.items():
+                if str(field_key).strip().lower() in (
+                    "organization",
+                    "company",
+                    "org",
+                    "company / organization",
+                ):
+                    if val is not None and str(val).strip():
+                        custom_org = str(val).strip()
+                        break
 
         buyer_org = (
             custom_org

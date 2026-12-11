@@ -27,7 +27,7 @@
         </ul>
       </nav>
       <div class="vd-nav-actions">
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/pricing/#tools">Free Tools &amp; Pricing</a>
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/playground/">Live Playground</a>
         <a class="vd-btn vd-btn--primary vd-btn--sm" href="mailto:billing@vergedocs.com?subject=VergeDocs%20PO%20%2F%20Billing%20Inquiry">Request PO</a>
       </div>
       <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
@@ -51,22 +51,22 @@
   </header>
 
   <main>
-    <section class="vd-hero vd-hero--compact">
+    <section class="vd-hero vd-hero--compact" style="padding:36px 0 30px;">
       <div class="vd-container">
         <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
-          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Transparent Pricing · VergeDocs</span>
-          <h1 class="vd-h1">Choose the deployment model that matches your security boundary.</h1>
-          <p class="vd-lead">
-            Select a category below to compare plans cleanly. Ephemeral zero-retention Cloud API, 100% offline Airgap VPC Docker, and perpetual one-time desktop tools.
+          <span class="vd-eyebrow" style="margin-bottom:8px;"><span class="vd-eyebrow-dot"></span>Transparent Pricing &middot; VergeDocs</span>
+          <h1 class="vd-h1" style="font-size:clamp(1.75rem,3vw,2.4rem);">One-time offline licenses &amp; zero-egress enterprise plans.</h1>
+          <p class="vd-lead" style="margin-top:8px;font-size:0.98rem;">
+            Perpetual desktop &amp; browser tools ($29&ndash;$625 once), ephemeral Cloud API, and 100% offline Airgap VPC Docker.
           </p>
         </div>
       </div>
     </section>
 
-    <section class="vd-section" data-tabs>
+    <section class="vd-section" data-tabs style="padding-top:26px;">
       <div class="vd-container">
         <!-- Segmented Tab Control -->
-        <div class="vd-segment-wrap">
+        <div class="vd-segment-wrap" style="margin-bottom:20px;">
           <div class="vd-segments" role="tablist" aria-label="Product categories">
             <button type="button" class="vd-segment-btn is-active" role="tab" aria-selected="true" data-tab-target="tools">Migration Tools</button>
             <button type="button" class="vd-segment-btn" role="tab" aria-selected="false" data-tab-target="suite">Viewer Suite</button>
@@ -76,9 +76,9 @@
         </div>
 
         <!-- Panel 1: Migration Tools (Default Active — Wave 1) -->
-        <div class="vd-tab-panel is-active" role="tabpanel" data-tab-panel="tools">
-          <div class="vd-callout" style="margin-bottom:28px;">
-            <strong>100% Local Desktop &amp; Browser Utilities &middot; 30-Day Money-Back Guarantee:</strong> One-time perpetual licenses with zero recurring subscriptions and zero cloud uploads of your files. Every paid license is backed by our no-hassle <strong>30-day money-back guarantee</strong> (email <code>billing@vergedocs.com</code> for a full refund). Free trials run 100% offline with zero telemetry &middot; <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener" style="text-decoration:underline;font-weight:600;">Verify v1.0.0 SHA-256 checksums on GitHub</a>.
+        <div id="tools" class="vd-tab-panel is-active" role="tabpanel" data-tab-panel="tools">
+          <div class="vd-callout" style="margin-bottom:20px;padding:12px 16px;font-size:0.88rem;">
+            <strong>100% Local &middot; 30-Day Money-Back Guarantee:</strong> Perpetual one-time licenses with zero subscriptions and zero cloud uploads. Free trials run offline &middot; <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener" style="text-decoration:underline;font-weight:600;">Verify v1.0.0 SHA-256 on GitHub</a>.
           </div>
 
           <div class="vd-grid-3">
@@ -142,7 +142,7 @@
         </div>
 
         <!-- Panel 2: Viewer Suite -->
-        <div class="vd-tab-panel" role="tabpanel" data-tab-panel="suite" hidden>
+        <div id="suite" class="vd-tab-panel" role="tabpanel" data-tab-panel="suite" hidden>
           <div class="vd-callout" style="margin-bottom:28px;">
             <strong>Offline Multi-Format Inspection &middot; 30-Day Money-Back Guarantee:</strong> Open, search, and export proprietary enterprise files locally without installing Microsoft Project, Visio, Access, Publisher, or Primavera P6. Backed by our no-hassle <strong>30-day money-back guarantee</strong>.
           </div>
@@ -202,7 +202,7 @@
         </div>
 
         <!-- Panel 3: Cloud API & MCP -->
-        <div class="vd-tab-panel" role="tabpanel" data-tab-panel="cloud" hidden>
+        <div id="cloud" class="vd-tab-panel" role="tabpanel" data-tab-panel="cloud" hidden>
           <div class="vd-callout" style="margin-bottom:28px;">
             <strong>Ephemeral Zero-Retention Architecture:</strong> Requests to <code>api.vergedocs.com</code> are parsed strictly in RAM and discarded immediately upon response. Need zero-egress execution inside your own network? Switch to the <strong>Airgap VPC</strong> tab.
           </div>
@@ -287,7 +287,7 @@
         </div>
 
         <!-- Panel 4: Airgap VPC -->
-        <div class="vd-tab-panel" role="tabpanel" data-tab-panel="airgap" hidden>
+        <div id="airgap" class="vd-tab-panel" role="tabpanel" data-tab-panel="airgap" hidden>
           <div class="vd-callout" style="margin-bottom:28px;">
             <strong>100% Offline, Zero Egress:</strong> Deploy <code>docker run -p 8080:8080 vergedocs/airgap</code> inside your private VPC or disconnected enclave. Licenses verify locally via Ed25519 public key with zero outbound phone-home.
           </div>

@@ -321,8 +321,13 @@ def verify_license(
         )
 
     prefix, payload_b64, sig_b64 = parts
-    signing_input = f"{prefix}.{payload_b64}".encode("ascii")
+    try:
+        signing_input = f"{prefix}.{payload_b64}".encode("ascii")
+    except UnicodeEncodeError as exc:
+        raise LicenseError("license_malformed", "License token contains non-ASCII characters.") from exc
     signature = _b64url_decode(sig_b64)
+    if len(signature) != 64:
+        raise LicenseError("license_invalid_signature", "Invalid Ed25519 signature length.")
 
     resolved_pub_input = (
         public_key_input

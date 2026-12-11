@@ -237,6 +237,16 @@
     if (initialHash) {
       activateTab(initialHash, false);
     }
+
+    window.addEventListener("hashchange", function () {
+      var nextHash = (window.location.hash || "").replace(/^#/, "");
+      if (nextHash) {
+        activateTab(nextHash, false);
+        if (tabRoot && typeof tabRoot.scrollIntoView === "function") {
+          tabRoot.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+    });
   }
 
   /* 4. Copy-to-Clipboard Code Buttons */
@@ -304,31 +314,31 @@
       '<div class="vd-modal">',
       '  <div class="vd-modal-head">',
       '    <div>',
-      '      <span class="vd-eyebrow" data-modal-eyebrow style="margin-bottom:6px;color:#2E5A44;">VergeDocs · Early Access</span>',
-      '      <h3 id="vd-modal-title" class="vd-h3">Request Provisioning</h3>',
+      '      <span class="vd-eyebrow" data-modal-eyebrow style="margin-bottom:6px;color:#2E5A44;">VergeDocs &middot; Priority Launch Access</span>',
+      '      <h3 id="vd-modal-title" class="vd-h3">Reserve Launch Pricing</h3>',
       '    </div>',
       '    <button type="button" class="vd-modal-close" data-modal-close aria-label="Close">&times;</button>',
       '  </div>',
-      '  <p data-modal-desc style="margin:0;color:#42544D;font-size:0.92rem;">Enter your work email and organization to receive onboarding details, evaluation credentials, or invoice provisioning.</p>',
+      '  <p data-modal-desc style="margin:0;color:#42544D;font-size:0.92rem;line-height:1.55;">Direct Stripe &amp; Gumroad card checkout opens early January 2027. Leave your email for an instant launch-hour alert, priority license key delivery, and locked founding-buyer pricing.</p>',
       '  <div class="vd-modal-meta" data-modal-meta></div>',
       '  <form class="vd-modal-form" data-modal-form novalidate>',
       '    <div class="vd-field">',
-      '      <label for="vd-lead-email">Work Email</label>',
-      '      <input id="vd-lead-email" name="email" type="email" class="vd-input" required autocomplete="email" placeholder="name@company.com">',
+      '      <label for="vd-lead-email">Email Address</label>',
+      '      <input id="vd-lead-email" name="email" type="email" class="vd-input" required autocomplete="email" placeholder="you@company.com">',
       '    </div>',
       '    <div class="vd-field">',
-      '      <label for="vd-lead-company">Company / Organization</label>',
-      '      <input id="vd-lead-company" name="company" type="text" class="vd-input" required autocomplete="organization" placeholder="Acme Engineering">',
+      '      <label for="vd-lead-company">Company / Organization <span style="font-weight:400;color:#62756E;">(optional)</span></label>',
+      '      <input id="vd-lead-company" name="company" type="text" class="vd-input" autocomplete="organization" placeholder="Optional — for invoice / team seats">',
       '    </div>',
       '    <p class="vd-modal-error" data-modal-error role="alert" hidden></p>',
       '    <div class="vd-btn-row" style="margin-top:4px;">',
-      '      <button type="submit" class="vd-btn vd-btn--pine" data-modal-submit>Request Access</button>',
+      '      <button type="submit" class="vd-btn vd-btn--pine" data-modal-submit>Notify Me &amp; Lock Launch Price</button>',
       '      <button type="button" class="vd-btn vd-btn--outline" data-modal-close>Cancel</button>',
       '    </div>',
-      '    <p class="vd-modal-sublink">Prefer direct email? <a data-modal-mailto href="mailto:billing@vergedocs.com">Send prefilled request to billing@vergedocs.com</a></p>',
+      '    <p class="vd-modal-sublink">No spam &mdash; 1 email when checkout opens. Need a W-9 or PO today? <a data-modal-mailto href="mailto:billing@vergedocs.com">Email billing@vergedocs.com</a></p>',
       '  </form>',
       '  <div class="vd-modal-result" data-modal-result hidden>',
-      '    <span class="vd-modal-badge" data-result-badge>Request Recorded</span>',
+      '    <span class="vd-modal-badge" data-result-badge>Priority Launch Rate Locked</span>',
       '    <p data-result-msg></p>',
       '    <div class="vd-btn-row" style="margin-top:0;">',
       '      <a class="vd-btn vd-btn--pine" data-result-mailto href="mailto:billing@vergedocs.com">Email billing@vergedocs.com</a>',
@@ -377,18 +387,21 @@
       var href = buildMailtoHref(currentSlotState, email, company);
       resultMailto.setAttribute("href", href);
       var doneBtn = resultEl.querySelector("[data-modal-close]");
+      var orgSuffix = company ? " · " + company : "";
+      var priceSuffix = currentSlotState.price ? " (" + currentSlotState.price + ")" : "";
       if (mode === "recorded") {
-        resultBadge.textContent = "Priority List Confirmed";
+        resultBadge.textContent = "Priority Launch Rate Locked";
         resultMsg.textContent =
-          "You're on the Day-1 priority list — we'll email you the moment direct checkout opens! (" +
-          email + (company ? " · " + company : "") + " · " + currentSlotState.product + ")";
+          "You're on the Day-1 priority list — we'll email " + email + orgSuffix +
+          " the hour direct checkout opens for " + currentSlotState.product + priceSuffix +
+          " with your instant offline license delivery link.";
         resultMailto.hidden = true;
         resultCopy.hidden = true;
         if (doneBtn) doneBtn.className = "vd-btn vd-btn--pine";
       } else {
         resultBadge.textContent = "Direct Request Ready";
         resultMsg.textContent =
-          "Your request for " + currentSlotState.product + " (" + email + " · " + company +
+          "Your request for " + currentSlotState.product + " (" + email + orgSuffix +
           ") is prepared. Click below to send it directly to billing@vergedocs.com for immediate provisioning.";
         resultMailto.hidden = false;
         resultMailto.textContent = "Email billing@vergedocs.com";
@@ -406,21 +419,15 @@
       errorEl.textContent = "";
 
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-        errorEl.textContent = "Please enter a valid work email address.";
+        errorEl.textContent = "Please enter a valid email address so we can send your launch link.";
         errorEl.hidden = false;
         emailInput.focus();
-        return;
-      }
-      if (!company) {
-        errorEl.textContent = "Please enter your company or organization name.";
-        errorEl.hidden = false;
-        companyInput.focus();
         return;
       }
 
       var prevLabel = submitBtn.textContent;
       submitBtn.disabled = true;
-      submitBtn.textContent = "Submitting...";
+      submitBtn.textContent = "Locking in...";
 
       var payload = {
         email: email,
@@ -479,54 +486,77 @@
     return modalEl;
   }
 
-  document.querySelectorAll("[data-checkout-slot]").forEach(function (el) {
-    el.addEventListener("click", function (e) {
-      var slot = el.getAttribute("data-checkout-slot");
-      var liveUrl = (window.VERGEDOCS_CHECKOUT_URLS && window.VERGEDOCS_CHECKOUT_URLS[slot]) || "";
-      if (liveUrl) {
-        if (el.tagName === "A") {
-          el.setAttribute("href", liveUrl);
-          return;
-        }
-        window.location.href = liveUrl;
+  function openWaitlistModal(opts) {
+    var slot = (opts && opts.slot) || "vergedocs-early-access";
+    var product = (opts && opts.product) || slot;
+    var price = (opts && opts.price) || "";
+    var contextNote = (opts && opts.contextNote) || "";
+    var isAirgap = slot.indexOf("airgap") === 0;
+
+    currentSlotState = { slot: slot, product: product, price: price };
+    var modal = ensureModal();
+    modal.querySelector("[data-modal-eyebrow]").textContent = isAirgap
+      ? "VergeDocs · Airgap VPC Evaluation"
+      : "VergeDocs · Priority Launch Access (Early Jan 2027)";
+    modal.querySelector("#vd-modal-title").textContent = product;
+    modal.querySelector("[data-modal-desc]").textContent = isAirgap
+      ? "Request an offline Ed25519 Airgap evaluation license or direct PO / W-9 invoice for your private VPC."
+      : "Self-serve Stripe & Gumroad card checkout opens early January 2027. Leave your email to receive an instant launch-hour alert, priority license key delivery, and locked founding-buyer pricing.";
+
+    var metaLines = [
+      "Selected Plan: " + product + (price ? " · " + price : ""),
+      isAirgap
+        ? "Included: Offline Ed25519 key · Zero telemetry · Direct PO / ACH"
+        : "Included: Launch-hour alert · Locked founding-buyer rate · 30-day money-back guarantee"
+    ];
+    if (contextNote) {
+      metaLines.push("Context: " + contextNote);
+    }
+    modal.querySelector("[data-modal-meta]").textContent = metaLines.join("\n");
+
+    var form = modal.querySelector("[data-modal-form]");
+    var resultEl = modal.querySelector("[data-modal-result]");
+    var errorEl = modal.querySelector("[data-modal-error]");
+    var submitBtn = modal.querySelector("[data-modal-submit]");
+    var emailInput = modal.querySelector("#vd-lead-email");
+    var companyInput = modal.querySelector("#vd-lead-company");
+
+    form.hidden = false;
+    resultEl.hidden = true;
+    errorEl.hidden = true;
+    errorEl.textContent = "";
+    submitBtn.disabled = false;
+    submitBtn.textContent = isAirgap ? "Request Airgap Evaluation" : "Notify Me & Lock Launch Price";
+
+    var href = buildMailtoHref(currentSlotState, emailInput.value.trim(), companyInput.value.trim());
+    modal.querySelector("[data-modal-mailto]").setAttribute("href", href);
+
+    modal.classList.add("is-open");
+    emailInput.focus();
+  }
+
+  window.VergeDocsOpenWaitlist = openWaitlistModal;
+
+  /* Delegated click handler so both static and dynamically rendered post-tool CTAs open cleanly */
+  document.addEventListener("click", function (e) {
+    var el = e.target && e.target.closest ? e.target.closest("[data-checkout-slot], [data-waitlist-slot]") : null;
+    if (!el) return;
+    var slot = el.getAttribute("data-checkout-slot") || el.getAttribute("data-waitlist-slot");
+    var liveUrl = (window.VERGEDOCS_CHECKOUT_URLS && window.VERGEDOCS_CHECKOUT_URLS[slot]) || "";
+    if (liveUrl) {
+      if (el.tagName === "A") {
+        el.setAttribute("href", liveUrl);
         return;
       }
-      e.preventDefault();
-      var product = el.getAttribute("data-product-name") || slot;
-      var price = el.getAttribute("data-product-price") || "";
-      var isAirgap = slot.indexOf("airgap") === 0;
-
-      currentSlotState = { slot: slot, product: product, price: price };
-      var modal = ensureModal();
-      modal.querySelector("[data-modal-eyebrow]").textContent = isAirgap
-        ? "VergeDocs · Airgap VPC Evaluation"
-        : "VergeDocs · Early Access & Licensing";
-      modal.querySelector("#vd-modal-title").textContent = product;
-      modal.querySelector("[data-modal-desc]").textContent = isAirgap
-        ? "Request an offline Ed25519 Airgap evaluation license or direct PO invoice for your private VPC."
-        : "Enter your work email and organization to receive onboarding access or invoice provisioning.";
-      modal.querySelector("[data-modal-meta]").textContent =
-        "Selected Tier: " + product + (price ? " · " + price : "") + "\nSlot: " + slot;
-
-      var form = modal.querySelector("[data-modal-form]");
-      var resultEl = modal.querySelector("[data-modal-result]");
-      var errorEl = modal.querySelector("[data-modal-error]");
-      var submitBtn = modal.querySelector("[data-modal-submit]");
-      var emailInput = modal.querySelector("#vd-lead-email");
-      var companyInput = modal.querySelector("#vd-lead-company");
-
-      form.hidden = false;
-      resultEl.hidden = true;
-      errorEl.hidden = true;
-      errorEl.textContent = "";
-      submitBtn.disabled = false;
-      submitBtn.textContent = isAirgap ? "Request Airgap Evaluation" : "Request Early Access";
-
-      var href = buildMailtoHref(currentSlotState, emailInput.value.trim(), companyInput.value.trim());
-      modal.querySelector("[data-modal-mailto]").setAttribute("href", href);
-
-      modal.classList.add("is-open");
-      emailInput.focus();
+      window.location.href = liveUrl;
+      return;
+    }
+    e.preventDefault();
+    openWaitlistModal({
+      slot: slot,
+      product: el.getAttribute("data-product-name") || slot,
+      price: el.getAttribute("data-product-price") || "",
+      contextNote: el.getAttribute("data-context-note") || ""
     });
   });
 })();

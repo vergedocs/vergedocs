@@ -249,9 +249,12 @@
     .vd-sb-footer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .vd-sb-pricing-cta { font-size: 0.84rem; font-weight: 600; color: var(--vd-steel); text-decoration: underline; }
     @media (max-width: 760px) {
-      .vd-pg-hero { padding: 32px 0 36px; }
-      .vd-pg-workspace { padding: 24px 0 48px; }
-      .vd-pg-input-card { padding: 16px; }
+      .vd-pg-hero { padding: 24px 0 28px; }
+      .vd-pg-workspace { padding: 20px 0 48px; }
+      .vd-pg-input-card { padding: 14px; }
+      .vd-pg-samples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+      .vd-pg-sample-btn { padding: 6px 8px; font-size: 0.75rem; justify-content: flex-start; min-width: 0; overflow: hidden; }
+      .vd-pg-sample-btn span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .vd-pg-toolbar, .vd-pg-controls, .vd-pg-redact-bar { padding: 12px 14px; }
       .vd-pg-tabs { width: 100%; }
       .vd-pg-tab { flex: 1 1 auto; padding: 7px 8px; font-size: 0.78rem; }
@@ -554,6 +557,7 @@
               <div class="vd-sb-footer-actions">
                 <button type="button" class="vd-btn vd-btn--primary vd-btn--sm" data-sb-export-zip disabled>Export Batch ZIP</button>
                 <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-sb-clear disabled>Clear Batch</button>
+                <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-checkout-slot="suite-solo-stripe" data-product-name="VergeDocs Studio Solo" data-product-price="$29 one-time" data-context-note="Unlocking unlimited multi-file browser batch ZIP export">Lock $29 Launch Price</button>
               </div>
               <a class="vd-sb-pricing-cta" href="/pricing/#suite" data-sb-pricing-link>$29 Solo / $79 Team one-time &mdash; zero .exe required &rarr;</a>
             </div>

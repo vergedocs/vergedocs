@@ -487,7 +487,10 @@ def verify_token(
         if isinstance(public_key, Ed25519PublicKey)
         else load_public_key(public_key)
     )
-    signing_input = f"{prefix}.{payload_b64}".encode("ascii")
+    try:
+        signing_input = f"{prefix}.{payload_b64}".encode("ascii")
+    except UnicodeEncodeError as exc:
+        raise LicenseIssuanceError("License token contains non-ASCII characters.") from exc
     try:
         pub.verify(signature, signing_input)
     except InvalidSignature as exc:

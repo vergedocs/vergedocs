@@ -103,7 +103,7 @@ python3 setup_stripe_catalog.py \
    - **Endpoint URL:** `https://billing.vergedocs.com/webhooks/stripe`
    - **Events to listen to:**
      - `checkout.session.completed` (handles all one-time purchases & initial subscription checkout)
-     - `invoice.paid` (handles `subscription_cycle` renewals; `manual` and `subscription_create` invoices are safely ignored to prevent double-issuing)
+     - `invoice.paid` (handles `subscription_cycle` renewals and `manual` Airgap PO/ACH/Wire invoices; `subscription_create` invoices are safely ignored to prevent double-issuing)
    - Copy the signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET` and restart `webhook_server.py`.
 
 ---
@@ -118,7 +118,7 @@ python3 setup_stripe_catalog.py \
    - **Preferred (Proxy / Header Auth):** Point to `https://billing.vergedocs.com/webhooks/gumroad` with HMAC-SHA256 header `X-Gumroad-Signature: t=<ts>,v1=<hmac>` (or `X-Gumroad-Secret: <GUMROAD_WEBHOOK_SECRET>`).
    - **Direct Gumroad Ping Fallback:** `https://billing.vergedocs.com/webhooks/gumroad?token=<GUMROAD_WEBHOOK_SECRET>` (query parameters are automatically scrubbed as `?[REDACTED]` in server access logs).
    - Copy your Gumroad `seller_id` into `GUMROAD_SELLER_ID`.
-3. Send a test Gumroad Ping from the Gumroad dashboard and verify HTTP `200`, `email_sent: true`, and `fulfillments_count` increment on authenticated `GET /health`.
+3. Send a test Gumroad Ping from the Gumroad dashboard and verify HTTP `200` (note: by default `test=true` pings return `"ignored": true` to keep the production fulfillments ledger clean; temporarily set `VERGEDOCS_ALLOW_GUMROAD_TEST=1` only if you want a test ping to emit an email and increment `fulfillments_count`).
 
 ---
 

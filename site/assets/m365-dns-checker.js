@@ -831,6 +831,14 @@
     dlLink.href = TRIAL_DOWNLOAD_URL;
     ctaBar.appendChild(dlLink);
 
+    var waitlistBtn = makeEl("button", "vd-btn vd-btn--outline vd-btn--sm", "Lock $99 Launch Price");
+    waitlistBtn.type = "button";
+    waitlistBtn.setAttribute("data-waitlist-slot", "scan-relay-single-stripe");
+    waitlistBtn.setAttribute("data-product-name", "VergeDocs Scan Relay — Single Site (Up to 3 MFPs)");
+    waitlistBtn.setAttribute("data-product-price", "$99 one-time");
+    waitlistBtn.setAttribute("data-context-note", "M365 DNS audit for " + report.domain);
+    ctaBar.appendChild(waitlistBtn);
+
     remWrap.appendChild(ctaBar);
     mount.appendChild(remWrap);
 
