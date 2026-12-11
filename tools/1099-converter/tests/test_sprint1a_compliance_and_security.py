@@ -882,7 +882,9 @@ def test_gui_host_origin_dns_rebinding_dynamic_columns_single_batch_and_persiste
         thread.join(timeout=3)
 
 
-def test_msix_store_auto_unlock_and_policy_10_8_compliance(monkeypatch: pytest.MonkeyPatch):
+def test_msix_store_auto_unlock_and_policy_10_8_compliance(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
     # Codex HIGH #10: Packaging alone (ENV_MSIX_STORE=1 or GetCurrentPackageFullName()==0)
     # MUST NEVER grant paid entitlement; unpurchased MSIX retains Free Preview masking & 3-row limits!
     monkeypatch.setenv(ENV_MSIX_STORE, "1")
@@ -923,6 +925,8 @@ def test_msix_store_auto_unlock_and_policy_10_8_compliance(monkeypatch: pytest.M
 
     # (b) Win32 GetCurrentPackageFullName returning 0 detects packaging ONLY (still NOT licensed!)
     monkeypatch.delenv(ENV_MSIX_STORE, raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     fake_kernel32 = mock.MagicMock()
     fake_kernel32.GetCurrentPackageFullName.return_value = 0
     fake_windll = mock.MagicMock()
