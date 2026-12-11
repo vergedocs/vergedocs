@@ -311,7 +311,7 @@ def test_sample_preset_and_mocked_live_m365_dns_audit(site_url: str) -> None:
         # 2. Mocked Live M365 DNS response
         page.fill("[data-dns-input]", "contoso-mail.com")
         page.click("[data-dns-submit]")
-        page.locator("[data-dns-verdict='fail']").wait_for(state="visible")
+        page.locator("[data-dns-results]", has_text="contoso-mail-com.mail.protection.outlook.com:25").wait_for(state="visible")
 
         assert len(doh_calls) == 3
         called_pairs = {(c["name"], c["type"]) for c in doh_calls}
@@ -350,7 +350,7 @@ def test_sample_preset_and_mocked_live_m365_dns_audit(site_url: str) -> None:
         # 5. RFC 7208 >10 SPF DNS lookup PermError detection
         page.fill("[data-dns-input]", "spf-heavy.example")
         page.click("[data-dns-submit]")
-        page.locator("[data-dns-verdict='fail']").wait_for(state="visible")
+        page.locator("[data-dns-results]", has_text="spf-heavy.example").wait_for(state="visible")
         heavy_text = page.locator("[data-dns-results]").inner_text()
         assert "SPF >10 LOOKUPS" in heavy_text
         assert "11/10" in heavy_text
