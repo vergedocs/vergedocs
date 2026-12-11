@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -224,6 +225,7 @@ const exp = sandbox.__EXP__;
         ["node", "-e", harness],
         input=json.dumps(payload_with_path),
         text=True,
+        encoding="utf-8",
         capture_output=True,
         timeout=30,
         check=False,
@@ -528,6 +530,30 @@ def test_codex_18_atomic_batch_staging_and_recursive_collision_freedom(tmp_path:
     assert (batch_dir / "batch_manifest.json").read_text(encoding="utf-8") == manifest_orig
     assert user_note.read_text(encoding="utf-8") == "KEEP ME"
     assert [p for p in batch_dir.iterdir() if p.name.startswith(".vergedocs_batch_stage_")] == []
+
+    # 2b. Simulate an I/O failure on the SECOND final os.replace (after batch 001 already swapped!)
+    #     Rollback MUST restore Generation 1 across batch 001, batch 002, and batch_manifest.json!
+    real_replace = os.replace
+    csv_replace_calls = {"n": 0}
+
+    def _failing_second_final_replace(src, dst):
+        if Path(dst).name.endswith(".csv"):
+            csv_replace_calls["n"] += 1
+            if csv_replace_calls["n"] == 2:
+                raise OSError("Simulated I/O failure during second final replacement")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(iris_exchange.os, "replace", _failing_second_final_replace)
+    with pytest.raises(OSError, match="Simulated I/O failure during second final replacement"):
+        export_iris_portal_batches(parse_fire_text(_build_n(120, 44400), strict_tin=True), batch_dir, max_per_file=100)
+    monkeypatch.setattr(iris_exchange.os, "replace", real_replace)
+
+    assert (batch_dir / "iris_1099_nec_batch_001.csv").read_text(encoding="utf-8") == b1_orig
+    assert (batch_dir / "iris_1099_nec_batch_002.csv").read_text(encoding="utf-8") == b2_orig
+    assert (batch_dir / "batch_manifest.json").read_text(encoding="utf-8") == manifest_orig
+    assert user_note.read_text(encoding="utf-8") == "KEEP ME"
+    assert not (batch_dir / ".vergedocs_batch_commit.json").exists()
+    assert [p for p in batch_dir.iterdir() if p.name.startswith(".vergedocs_batch_")] == []
 
     # 3. Successful shrinking rerun removes ONLY stale file owned by previous manifest (keeps unrelated file!)
     export_iris_portal_batches(parse_fire_text(_build_n(50, 30000), strict_tin=True), batch_dir, max_per_file=100)

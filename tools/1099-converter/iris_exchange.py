@@ -2224,6 +2224,37 @@ def _extract_previous_manifest_owned_files(target_dir: Path) -> set[str]:
     return safe
 
 
+_COMMIT_JOURNAL_FILENAME = ".vergedocs_batch_commit.json"
+
+
+def _recover_interrupted_batch_commit(target_dir: Path) -> None:
+    """Recover from a previously interrupted multi-file batch swap using the commit journal."""
+    journal_path = target_dir / _COMMIT_JOURNAL_FILENAME
+    if not journal_path.is_file():
+        return
+    try:
+        journal = json.loads(journal_path.read_text(encoding="utf-8"))
+    except Exception:
+        journal = None
+    if isinstance(journal, dict):
+        backup_dir_name = str(journal.get("backup_dir") or "").strip()
+        backup_dir = (target_dir / backup_dir_name) if backup_dir_name else None
+        if journal.get("state") == "swapping" and backup_dir is not None and backup_dir.is_dir():
+            # Roll back any partially swapped files back to Generation 1
+            for name in journal.get("targets", []):
+                if not isinstance(name, str) or "/" in name or "\\" in name or name in {".", ".."}:
+                    continue
+                bak = backup_dir / name
+                dst = target_dir / name
+                if bak.is_file():
+                    os.replace(bak, dst)
+                elif dst.is_file() and name not in set(journal.get("preexisting", [])):
+                    dst.unlink(missing_ok=True)
+        if backup_dir is not None and backup_dir.is_dir():
+            shutil.rmtree(backup_dir, ignore_errors=True)
+    journal_path.unlink(missing_ok=True)
+
+
 def export_iris_portal_batches(
     records: FireParseResult | Iterable[tuple[PayerRecord, PayeeRecord]],
     out_dir: str | Path,
@@ -2238,12 +2269,13 @@ def export_iris_portal_batches(
     strict_ambiguity: bool = False,
     confirm_inferred_fields: bool = False,
 ) -> dict[str, Any]:
-    """Atomically stage and swap IRS IRIS Taxpayer Portal <=100-row CSV batches + batch_manifest.json.
+    """Atomically stage, journal, and swap IRS IRIS Taxpayer Portal <=100-row CSV batches + batch_manifest.json.
 
-    Stages the ENTIRE replacement batch set (all CSVs, quarantine CSV, and ``batch_manifest.json``)
-    in a sibling staging directory FIRST. Only after ALL staged writes succeed are files atomically
-    swapped into ``out_dir`` via ``os.replace``, and only leftover files owned by the PREVIOUS
-    ``batch_manifest.json`` are removed. Any write failure leaves the previous export 100% intact.
+    Stages the ENTIRE replacement batch set in a sibling staging directory, snapshots any preexisting
+    destination files into a sibling rollback directory with a durable commit journal, then swaps all
+    CSVs and ``batch_manifest.json``. If ANY write or ``os.replace`` fails mid-commit (e.g. during the
+    second file replacement), every already-swapped file is rolled back immediately so readers never
+    observe mixed generations; an interrupted hard kill is likewise recovered on the next invocation.
     """
     csv_files, manifest = render_iris_portal_batches(
         records,
@@ -2260,34 +2292,70 @@ def export_iris_portal_batches(
 
     target_dir = Path(out_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
+    _recover_interrupted_batch_commit(target_dir)
 
     prev_owned = _extract_previous_manifest_owned_files(target_dir)
     new_owned = set(csv_files.keys()) | {"batch_manifest.json"}
+    journal_path = target_dir / _COMMIT_JOURNAL_FILENAME
 
     stage_dir = Path(tempfile.mkdtemp(prefix=".vergedocs_batch_stage_", dir=str(target_dir)))
+    backup_dir = Path(tempfile.mkdtemp(prefix=".vergedocs_batch_backup_", dir=str(target_dir)))
     try:
         # Phase 1: Stage ALL replacement files completely before mutating target_dir.
-        staged_csv_paths: list[tuple[Path, Path]] = []
+        staged_items: list[tuple[str, Path, Path]] = []
         for filename, csv_text in csv_files.items():
             staged_path = stage_dir / filename
             staged_path.write_text(csv_text, encoding="utf-8", newline="")
-            staged_csv_paths.append((staged_path, target_dir / filename))
+            staged_items.append((filename, staged_path, target_dir / filename))
 
         staged_manifest = stage_dir / "batch_manifest.json"
         staged_manifest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        staged_items.append(("batch_manifest.json", staged_manifest, target_dir / "batch_manifest.json"))
 
-        # Phase 2: All writes succeeded — atomically swap CSVs first, then manifest last.
-        for staged_path, final_path in staged_csv_paths:
-            os.replace(staged_path, final_path)
-        os.replace(staged_manifest, target_dir / "batch_manifest.json")
+        # Phase 1b: Snapshot all existing target files into backup_dir & persist commit journal.
+        preexisting: list[str] = []
+        for filename, _, final_path in staged_items:
+            if final_path.is_file():
+                shutil.copy2(final_path, backup_dir / filename)
+                preexisting.append(filename)
 
-        # Phase 3: Remove ONLY stale leftover files that were owned by the previous manifest.
+        journal_payload = {
+            "state": "swapping",
+            "backup_dir": backup_dir.name,
+            "targets": [filename for filename, _, _ in staged_items],
+            "preexisting": preexisting,
+        }
+        journal_tmp = stage_dir / _COMMIT_JOURNAL_FILENAME
+        journal_tmp.write_text(json.dumps(journal_payload, indent=2) + "\n", encoding="utf-8")
+        os.replace(journal_tmp, journal_path)
+
+        # Phase 2: Swap all CSVs and manifest; roll back ALL prior swaps on any failure!
+        swapped_names: list[str] = []
+        try:
+            for filename, staged_path, final_path in staged_items:
+                os.replace(staged_path, final_path)
+                swapped_names.append(filename)
+        except Exception:
+            preexisting_set = set(preexisting)
+            for filename in reversed(swapped_names):
+                dst = target_dir / filename
+                bak = backup_dir / filename
+                if filename in preexisting_set and bak.is_file():
+                    shutil.copy2(bak, dst)
+                elif filename not in preexisting_set:
+                    dst.unlink(missing_ok=True)
+            journal_path.unlink(missing_ok=True)
+            raise
+
+        # Phase 3: Commit succeeded — remove journal, backup, and ONLY stale previous-manifest files.
+        journal_path.unlink(missing_ok=True)
         for stale_name in sorted(prev_owned - new_owned):
             stale_path = target_dir / stale_name
             if stale_path.is_file():
                 stale_path.unlink()
     finally:
         shutil.rmtree(stage_dir, ignore_errors=True)
+        shutil.rmtree(backup_dir, ignore_errors=True)
 
     return manifest
 
