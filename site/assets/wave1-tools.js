@@ -462,18 +462,11 @@
         "1099-B Form Type",
         "CUSIP Number",
         "Box 1a - Description of property",
-        "Box 1b - Date acquired",
-        "Box 1c - Date sold or disposed",
-        "Box 1d - Proceeds",
-        "Box 1e - Cost or other basis",
-        "Box 1f - Accrued market discount",
-        "Box 1g - Wash sale loss disallowed",
         "Box 4 - Federal income tax withheld",
         "Box 8 - Profit or (loss) realized in 2025 on closed contracts",
         "Box 9 - Unrealized profit or (loss) on open contracts\u201412/31/2024",
         "Box 10 - Unrealized profit or (loss) on open contracts\u201412/31/2025",
-        "Box 11 - Aggregate profit or (loss) on contracts",
-        "Box 13 - Bartering"
+        "Box 11 - Aggregate profit or (loss) on contracts"
       ],
       IRIS_PORTAL_STATE_HEADERS
     )
@@ -1108,26 +1101,82 @@
     });
   }
 
+  /* RFC 8032 Section 7.1 TEST 2 known-answer Ed25519 verification vector (public, zero secrets) */
+  var ED25519_KAT_PK_HEX = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
+  var ED25519_KAT_MSG_HEX = "72";
+  var ED25519_KAT_SIG_HEX = "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00";
+
+  function hexToBytes(hexStr) {
+    var out = new Uint8Array(hexStr.length / 2);
+    for (var i = 0; i < out.length; i++) {
+      out[i] = parseInt(hexStr.slice(i * 2, i * 2 + 2), 16);
+    }
+    return out;
+  }
+
+  var lastEd25519ProbeResult = null;
+
   function probeEd25519Support() {
-    if (typeof crypto === "undefined" || !crypto.subtle || typeof crypto.subtle.importKey !== "function") {
-      return Promise.resolve({
+    var unsupportedMsg =
+      "This browser does not support WebCrypto Ed25519 signature verification (< Chrome/Edge 137). " +
+      "Use the offline Windows Desktop App (.exe) for fulfillment, or upgrade to Chrome 137+, Edge 137+, Firefox 129+, or Safari 17+ before purchasing browser unlock.";
+    if (
+      typeof crypto === "undefined" ||
+      !crypto.subtle ||
+      typeof crypto.subtle.importKey !== "function" ||
+      typeof crypto.subtle.verify !== "function"
+    ) {
+      var noApi = {
         supported: false,
-        reason: "Browser WebCrypto API requires HTTPS or localhost. Open on https://vergedocs.com or use the offline desktop app."
-      });
+        verified: false,
+        reason: "Browser WebCrypto Ed25519 API requires HTTPS or localhost on Chrome 137+, Edge 137+, Firefox 129+, or Safari 17+. Use the offline Windows Desktop App (.exe) instead."
+      };
+      lastEd25519ProbeResult = noApi;
+      return Promise.resolve(noApi);
     }
     var pubKeyBytes;
+    var katPk;
+    var katMsg;
+    var katSig;
+    var katBadSig;
     try {
       pubKeyBytes = b64urlToBytes(LICENSE_1099_PUBLIC_KEY_B64URL);
+      katPk = hexToBytes(ED25519_KAT_PK_HEX);
+      katMsg = hexToBytes(ED25519_KAT_MSG_HEX);
+      katSig = hexToBytes(ED25519_KAT_SIG_HEX);
+      katBadSig = new Uint8Array(katSig);
+      katBadSig[0] = katBadSig[0] ^ 0xFF;
     } catch (_) {
-      return Promise.resolve({ supported: false, reason: "WebCrypto Ed25519 key probe failed." });
+      var badInit = { supported: false, verified: false, reason: "WebCrypto Ed25519 probe initialization failed." };
+      lastEd25519ProbeResult = badInit;
+      return Promise.resolve(badInit);
     }
     return crypto.subtle.importKey("raw", pubKeyBytes, { name: "Ed25519" }, false, ["verify"])
-      .then(function () { return { supported: true, reason: "" }; })
+      .then(function () {
+        return crypto.subtle.importKey("raw", katPk, { name: "Ed25519" }, false, ["verify"]);
+      })
+      .then(function (katKey) {
+        return Promise.all([
+          crypto.subtle.verify("Ed25519", katKey, katSig, katMsg),
+          crypto.subtle.verify("Ed25519", katKey, katBadSig, katMsg)
+        ]);
+      })
+      .then(function (checks) {
+        var validPass = checks[0] === true;
+        var tamperReject = checks[1] === false;
+        if (validPass && tamperReject) {
+          var okRes = { supported: true, verified: true, reason: "" };
+          lastEd25519ProbeResult = okRes;
+          return okRes;
+        }
+        var failRes = { supported: false, verified: false, reason: unsupportedMsg };
+        lastEd25519ProbeResult = failRes;
+        return failRes;
+      })
       .catch(function () {
-        return {
-          supported: false,
-          reason: "This browser does not support WebCrypto Ed25519 offline unlock. Upgrade to Chrome 137+, Edge 137+, Firefox 129+, Safari 17+, or use the VergeDocs Desktop App."
-        };
+        var errRes = { supported: false, verified: false, reason: unsupportedMsg };
+        lastEd25519ProbeResult = errRes;
+        return errRes;
       });
   }
 
@@ -1271,7 +1320,7 @@
   /* =========================================================================
    * Pub. 5717 Entity vs. Individual Name Splitting & IRIS CSV Formatting
    * ========================================================================= */
-  function splitPersonName(fullName) {
+  function splitPersonName(fullName, nameOrder) {
     var cleaned = String(fullName || "").trim().replace(/\s+/g, " ");
     if (!cleaned) return { first: "", middle: "", last: "", suffix: "" };
 
@@ -1304,12 +1353,57 @@
       }
     }
     if (tokens.length === 1) return { first: tokens[0], middle: "", last: "", suffix: suf };
+    var order = String(nameOrder || "first_last").trim().toLowerCase().replace(/-/g, "_");
+    if (order === "last_first") {
+      if (tokens.length === 2) return { first: tokens[1], middle: "", last: tokens[0], suffix: suf };
+      if (tokens.length === 3) return { first: tokens[1], middle: tokens[2], last: tokens[0], suffix: suf };
+      return { first: tokens[1], middle: tokens.slice(2).join(" "), last: tokens[0], suffix: suf };
+    }
     if (tokens.length === 2) return { first: tokens[0], middle: "", last: tokens[1], suffix: suf };
     if (tokens.length === 3) return { first: tokens[0], middle: tokens[1], last: tokens[2], suffix: suf };
     return { first: tokens[0], middle: tokens[1], last: tokens.slice(2).join(" "), suffix: suf };
   }
 
-  function inferPayerTinType(payerTin, payerName) {
+  function isIndividualNameOrderAmbiguous(fullName) {
+    var cleaned = String(fullName || "").trim().replace(/\s+/g, " ");
+    if (!cleaned || cleaned.indexOf(",") !== -1) return false;
+    var tokens = cleaned.split(" ");
+    if (tokens.length >= 3) {
+      var tail = tokens[tokens.length - 1].replace(/\.+$/, "").toUpperCase();
+      if (NAME_SUFFIXES[tail]) tokens = tokens.slice(0, -1);
+    }
+    return tokens.length >= 2;
+  }
+
+  function isPayerTinTypeAmbiguous(payerTin) {
+    var tin = String(payerTin || "").trim();
+    if (!/^\d{9}$/.test(tin)) return false;
+    return !!(validateTin(tin, "1").valid && validateTin(tin, "2").valid);
+  }
+
+  function resolvePayerTinOverride(payerTin, override) {
+    if (!override) return null;
+    if (typeof override === "string") {
+      var norm = override.trim().toUpperCase();
+      return (norm === "EIN" || norm === "SSN") ? norm : null;
+    }
+    if (typeof override === "object") {
+      var tin = String(payerTin || "").trim();
+      var candidates = [tin, tin.slice(0, 2) + "-" + tin.slice(2), tin.slice(0, 3) + "-" + tin.slice(3, 5) + "-" + tin.slice(5), "*"];
+      for (var i = 0; i < candidates.length; i++) {
+        var val = override[candidates[i]];
+        if (typeof val === "string") {
+          var up = val.trim().toUpperCase();
+          if (up === "EIN" || up === "SSN") return up;
+        }
+      }
+    }
+    return null;
+  }
+
+  function inferPayerTinType(payerTin, payerName, override) {
+    var explicit = resolvePayerTinOverride(payerTin, override);
+    if (explicit) return explicit;
     var tin = String(payerTin || "").trim();
     if (/^\d{9}$/.test(tin)) {
       var einOk = validateTin(tin, "1").valid;
@@ -1323,6 +1417,63 @@
       }
     }
     return "EIN";
+  }
+
+  function detectFieldAmbiguities(parsed, overrides) {
+    var ov = overrides || {};
+    if (ov.confirmed === true) return [];
+    var payerTinOverride = ov.payerTinType || null;
+    var nameOrderOverride = ov.nameOrder ? String(ov.nameOrder).trim().toLowerCase().replace(/-/g, "_") : "";
+    var holds = [];
+    var seenPayers = {};
+
+    (parsed.payerGroups || []).forEach(function (grp, idx) {
+      var pTin = String(grp.payerTin || "").trim();
+      var key = idx + "|" + pTin;
+      if (seenPayers[key]) return;
+      seenPayers[key] = true;
+      var explicitType = resolvePayerTinOverride(pTin, payerTinOverride);
+      if (isPayerTinTypeAmbiguous(pTin) && !explicitType) {
+        var inferred = inferPayerTinType(pTin, grp.payerName);
+        holds.push({
+          code: "ambiguous_payer_tin_type",
+          recordType: "A",
+          line: grp.lineNumber || (idx + 1),
+          payerIndex: idx + 1,
+          field: "Payer TIN Type",
+          rawSource: grp.payerName || "",
+          rawTinMasked: maskTin(pTin, ""),
+          inferredValue: inferred,
+          alternatives: ["EIN", "SSN"],
+          message:
+            "Payer #" + (idx + 1) + " (" + (grp.payerName || "Payer") + ") has a 9-digit TIN (" + maskTin(pTin, "") +
+            ") valid as both EIN and SSN (heuristic defaulted to " + inferred + "). Confirm or override Payer TIN Type before IRS Portal export."
+        });
+      }
+    });
+
+    (parsed.payees || []).forEach(function (p) {
+      var rawRecNm = p.rawName !== undefined ? p.rawName : (p.name || "");
+      if (String(p.tinType || "").trim() === "2" && isIndividualNameOrderAmbiguous(rawRecNm) && !nameOrderOverride) {
+        var fl = splitPersonName(rawRecNm, "first_last");
+        var lf = splitPersonName(rawRecNm, "last_first");
+        holds.push({
+          code: "ambiguous_recipient_name_order",
+          recordType: "B",
+          line: p.lineNumber || p.rowNum,
+          rowNum: p.rowNum,
+          field: "Recipient Name",
+          rawSource: rawRecNm,
+          inferredValue: fl,
+          alternatives: { first_last: fl, last_first: lf },
+          message:
+            "Row #" + p.rowNum + " individual name '" + rawRecNm + "' has no comma (ambiguous between First-Last '" +
+            fl.first + " / " + fl.last + "' and Last-First '" + lf.first + " / " + lf.last + "'). Confirm name order before IRS Portal export."
+        });
+      }
+    });
+
+    return holds;
   }
 
   function formatIrisTin(rawTin, tinTypeLabel, maskTins) {
@@ -1351,9 +1502,10 @@
     return code === "G" || code === "C";
   }
 
-  function formatPayerIrisFields(payee, maskTins, hyphenateTin) {
+  function formatPayerIrisFields(payee, maskTins, hyphenateTin, fieldOpts) {
+    var fOpts = fieldOpts || {};
     var rawPayerNm = payee.rawPayerName !== undefined ? payee.rawPayerName : (payee.payerName || "");
-    var tinType = inferPayerTinType(payee.payerTinRaw, rawPayerNm);
+    var tinType = inferPayerTinType(payee.payerTinRaw, rawPayerNm, fOpts.payerTinType);
     var tinCode = tinType === "SSN" ? "2" : "1";
     var tinOut;
     if (maskTins) {
@@ -1364,7 +1516,7 @@
       tinOut = payee.payerTinRaw || "";
     }
     if (tinType === "SSN") {
-      var nm = splitPersonName(rawPayerNm);
+      var nm = splitPersonName(rawPayerNm, fOpts.nameOrder || "first_last");
       return {
         tinType: "SSN",
         nameType: "I",
@@ -1374,7 +1526,8 @@
         first: nm.first,
         middle: nm.middle,
         last: nm.last,
-        suffix: nm.suffix
+        suffix: nm.suffix,
+        rawSourceName: rawPayerNm
       };
     }
     return {
@@ -1386,11 +1539,13 @@
       first: "",
       middle: "",
       last: "",
-      suffix: ""
+      suffix: "",
+      rawSourceName: rawPayerNm
     };
   }
 
-  function formatRecipientIrisFields(payee, maskTins, hyphenateTin) {
+  function formatRecipientIrisFields(payee, maskTins, hyphenateTin, fieldOpts) {
+    var fOpts = fieldOpts || {};
     var rawRecNm = payee.rawName !== undefined ? payee.rawName : (payee.name || "");
     var ttype = String(payee.tinType || "").trim();
     var tinDigits = String(payee.rawTin || "").trim();
@@ -1416,7 +1571,7 @@
       tinOut = payee.rawTin || "";
     }
     if (ttype === "2") {
-      var nm = splitPersonName(rawRecNm);
+      var nm = splitPersonName(rawRecNm, fOpts.nameOrder || "first_last");
       return {
         tinType: tinLabel,
         nameType: "I",
@@ -1426,7 +1581,8 @@
         first: nm.first,
         middle: nm.middle,
         last: nm.last,
-        suffix: nm.suffix
+        suffix: nm.suffix,
+        rawSourceName: rawRecNm
       };
     }
     return {
@@ -1438,7 +1594,8 @@
       first: "",
       middle: "",
       last: "",
-      suffix: ""
+      suffix: "",
+      rawSourceName: rawRecNm
     };
   }
 
@@ -1496,13 +1653,22 @@
     return cols;
   }
 
-  function getIrisPortalHeaders(formTypes) {
+  function getIrisPortalHeaders(formTypes, allowDiagnosticMixed) {
     var unique = [];
     (formTypes || []).forEach(function (ft) {
       if (ft && unique.indexOf(ft) === -1) unique.push(ft);
     });
     if (unique.length === 1 && IRIS_PORTAL_TEMPLATE_HEADERS[unique[0]]) {
       return IRIS_PORTAL_TEMPLATE_HEADERS[unique[0]].slice();
+    }
+    if (!allowDiagnosticMixed) {
+      if (unique.length > 1) {
+        throw new Error(
+          "Mixed form types (" + unique.join(", ") + ") cannot be exported as a single IRS IRIS Taxpayer Portal CSV. " +
+          "Use the Per-Form Portal Batch ZIP to emit separate official per-form CSVs, or request a non-portal diagnostic CSV."
+        );
+      }
+      throw new Error("Form type '" + (unique[0] || "unknown") + "' has no verified IRS IRIS Taxpayer Portal CSV template.");
     }
     var seenCodes = [];
     unique.forEach(function (ft) {
@@ -1585,9 +1751,9 @@
     return ["", ""];
   }
 
-  function buildIrisPortalCsvRow(payee, headers, maskTins, defaultTaxYear) {
-    var payerF = formatPayerIrisFields(payee, maskTins, true);
-    var recF = formatRecipientIrisFields(payee, maskTins, true);
+  function buildIrisPortalCsvRow(payee, headers, maskTins, defaultTaxYear, fieldOpts) {
+    var payerF = formatPayerIrisFields(payee, maskTins, true, fieldOpts);
+    var recF = formatRecipientIrisFields(payee, maskTins, true, fieldOpts);
     var ft = payee.formType;
     var taxYear = payee.taxYear || defaultTaxYear || "2026";
     var payerIsForeign = !!String(payee.payerForeignInd || "").trim();
@@ -2494,7 +2660,7 @@
       batchCount += Math.ceil(irisBuckets[k] / IRIS_PORTAL_MAX_PER_FILE);
     });
 
-    return {
+    var parsedResult = {
       filename: filename,
       taxYear: taxYear || "2026",
       payerName: primaryPayerName || (isInvalidFile ? "Unrecognized File" : "Uploaded FIRE Payer"),
@@ -2534,6 +2700,8 @@
       invalidReasons: invalidReasons,
       parseMs: performance.now() - t0
     };
+    parsedResult.ambiguityHolds = detectFieldAmbiguities(parsedResult);
+    return parsedResult;
   }
 
   function buildIrisCsv(parsed, opts) {
@@ -2542,6 +2710,23 @@
     var maxPayees = typeof options.maxPayees === "number" ? options.maxPayees : null;
     var csvFormat = options.csvFormat || "iris";
     var excludeCorrected = options.excludeCorrected === true;
+    var fieldOpts = {
+      payerTinType: options.payerTinType || null,
+      nameOrder: options.nameOrder || "first_last"
+    };
+    if (options.strictAmbiguity === true) {
+      var unresolved = detectFieldAmbiguities(parsed, {
+        payerTinType: options.payerTinType || null,
+        nameOrder: options.nameOrder || "",
+        confirmed: options.confirmed === true
+      });
+      if (unresolved.length > 0) {
+        throw new Error(
+          "Strict portal export held due to " + unresolved.length + " unresolved field ambiguity issue(s). " +
+          unresolved[0].message
+        );
+      }
+    }
     var sourcePayees = excludeCorrected
       ? (parsed.payees || []).filter(function (p) { return !isCorrectedPayee(p); })
       : (parsed.payees || []);
@@ -2566,18 +2751,30 @@
       return legacyLines.join("\n") + "\n";
     }
 
-    var headers = getIrisPortalHeaders(formTypes);
+    var allowDiag = csvFormat === "diagnostic";
+    var headers = getIrisPortalHeaders(formTypes, allowDiag);
     var lines = [headers.map(csvCell).join(",")];
     for (var i = 0; i < slice.length; i++) {
-      var built = buildIrisPortalCsvRow(slice[i], headers, maskTins, parsed.taxYear);
+      var built = buildIrisPortalCsvRow(slice[i], headers, maskTins, parsed.taxYear, fieldOpts);
       lines.push(built.row.map(csvCell).join(","));
     }
     return lines.join("\n") + "\n";
   }
 
-  function buildMaskedIrisCsv(parsed) {
-    /* Free Preview export: strictly capped at 3 payees with masked TINs (exact desktop trial parity) */
-    return buildIrisCsv(parsed, { maskTins: true, maxPayees: FREE_PREVIEW_PAYEE_LIMIT, csvFormat: "iris", excludeCorrected: false });
+  function buildMaskedIrisCsv(parsed, fieldOpts) {
+    /* Free Preview export: strictly capped at 3 payees with masked TINs (exact desktop trial parity).
+     * Mixed-form or unsupported-form inputs emit an explicitly non-portal diagnostic preview CSV. */
+    var fTypes = parsed && parsed.formTypes ? parsed.formTypes : [];
+    var singleSupported = fTypes.length === 1 && !!IRIS_PORTAL_TEMPLATE_HEADERS[fTypes[0]];
+    var fOpts = fieldOpts || {};
+    return buildIrisCsv(parsed, {
+      maskTins: true,
+      maxPayees: FREE_PREVIEW_PAYEE_LIMIT,
+      csvFormat: singleSupported ? "iris" : "diagnostic",
+      excludeCorrected: false,
+      payerTinType: fOpts.payerTinType || null,
+      nameOrder: fOpts.nameOrder || "first_last"
+    });
   }
 
   function formSlug(formType) {
@@ -2590,10 +2787,15 @@
     return s;
   }
 
-  function buildIrisPortalBatchesZip(parsed) {
+  function buildIrisPortalBatchesZip(parsed, opts) {
     /* Strictly quarantine Corrected ('G'/'C') B-records and bucket original returns by
      * (tax_year, payer_tin, form_type) into <=100-row official IRS Pub. 5717 IRIS Portal CSVs.
      */
+    var options = opts || {};
+    var fieldOpts = {
+      payerTinType: options.payerTinType || null,
+      nameOrder: options.nameOrder || "first_last"
+    };
     var bucketOrder = [];
     var buckets = {};
     var formBucketCounts = {};
@@ -2658,7 +2860,7 @@
         var csvLines = [headers.map(csvCell).join(",")];
         var batchBoxCents = 0;
         for (var r = 0; r < chunk.length; r++) {
-          var built = buildIrisPortalCsvRow(chunk[r], headers, false, bucket.taxYear);
+          var built = buildIrisPortalCsvRow(chunk[r], headers, false, bucket.taxYear, fieldOpts);
           batchBoxCents += built.boxCents;
           csvLines.push(built.row.map(csvCell).join(","));
         }
@@ -2766,6 +2968,28 @@
     var currentParsed = null;
     var activeLicense = null;
     var activeFileReqId = 0;
+    var operatorOverrides = { payerTinType: "", nameOrder: "", confirmed: false };
+    var purchaseNoticeEl = document.querySelector("[data-w1-ed25519-purchase-notice]");
+    var pricingSectionEl = document.getElementById("converter-pricing");
+
+    function applyEd25519ProbeToPurchaseUi(probe) {
+      if (pricingSectionEl) {
+        pricingSectionEl.setAttribute("data-ed25519-supported", probe.supported ? "true" : "false");
+      }
+      if (purchaseNoticeEl) {
+        if (probe.supported) {
+          purchaseNoticeEl.hidden = true;
+          purchaseNoticeEl.setAttribute("data-probe-state", "supported");
+        } else {
+          purchaseNoticeEl.hidden = false;
+          purchaseNoticeEl.setAttribute("data-probe-state", "unsupported");
+          var detailEl = purchaseNoticeEl.querySelector("[data-w1-ed25519-purchase-detail]");
+          if (detailEl) {
+            detailEl.textContent = probe.reason;
+          }
+        }
+      }
+    }
 
     function setLicenseMessage(tone, text) {
       if (!licMsg) return;
@@ -2776,6 +3000,7 @@
     function clearBeforeLoad(pendingName) {
       activeFileReqId += 1;
       currentParsed = null;
+      operatorOverrides = { payerTinType: "", nameOrder: "", confirmed: false };
       if (downloadBtn) downloadBtn.disabled = true;
       if (downloadZipBtn) {
         downloadZipBtn.disabled = true;
@@ -2938,14 +3163,21 @@
               ? parsed.missingCRecordPayers + " payer group(s) missing a C-Record control trailer; verify total " + formatMoneyCents(parsed.sumBox1Cents) + " against ERP ledger."
               : "Per-payer Sum(B-Record) " + formatMoneyCents(parsed.sumBox1Cents) + " matches C/K-Record control totals across " + parsed.payerGroups.length + " payer(s) / " + parsed.cTotals.count + " payees.");
 
+          var isMixedForms = (parsed.formTypes || []).length > 1;
+          var allAmbiguities = parsed.ambiguityHolds || [];
+          var unresolvedAmbiguities = detectFieldAmbiguities(parsed, operatorOverrides);
+          var hasUnresolvedAmbiguity = unresolvedAmbiguities.length > 0;
+
           var totalErrors = typeof parsed.totalErrors === "number"
             ? parsed.totalErrors
             : (parsed.tinErrors.length + parsed.stateErrors.length + parsed.payerMismatches.length + parsed.orphanBCount + (parsed.amountErrors ? parsed.amountErrors.length : 0) + (parsed.transmissionErrors ? parsed.transmissionErrors.length : 0));
-          var deadlineTone = totalErrors > 0 ? "fail" : "pass";
-          var deadlinePill = totalErrors > 0 ? "BLOCKED" : "READY";
+          var deadlineTone = totalErrors > 0 ? "fail" : (hasUnresolvedAmbiguity ? "warn" : "pass");
+          var deadlinePill = totalErrors > 0 ? "BLOCKED" : (hasUnresolvedAmbiguity ? "HOLD" : "READY");
           var deadlineDetail = totalErrors > 0
             ? "Filing export gated: resolve " + totalErrors + " pre-flight rejection issue" + (totalErrors > 1 ? "s" : "") + " before IRS IRIS upload (Feb 1, 2027 1099-NEC deadline)."
-            : "Ready for official IRS Pub. 5717 IRIS CSV upload (" + origCount + " original return" + (origCount === 1 ? "" : "s") + ") ahead of Feb 1, 2027.";
+            : (hasUnresolvedAmbiguity
+              ? "Filing export held: confirm " + unresolvedAmbiguities.length + " ambiguous Payer TIN type / individual name-order field(s) below before IRS IRIS upload."
+              : "Ready for official IRS Pub. 5717 IRIS CSV upload (" + origCount + " original return" + (origCount === 1 ? "" : "s") + ") ahead of Feb 1, 2027.");
 
           var cards = [
             renderAuditCard(tinTone, tinPill, "TIN Format & Leading-Zero Check", tinDetail),
@@ -2953,6 +3185,68 @@
             renderAuditCard(tieTone, tiePill, "Per-Payer C/K-Record Control Tie-Out", tieDetail),
             renderAuditCard(deadlineTone, deadlinePill, "IRS Pub. 5717 IRIS Export Gate", deadlineDetail)
           ];
+
+          if (allAmbiguities.length > 0) {
+            var payerAmbigs = allAmbiguities.filter(function (h) { return h.code === "ambiguous_payer_tin_type"; });
+            var nameAmbigs = allAmbiguities.filter(function (h) { return h.code === "ambiguous_recipient_name_order"; });
+            var ambigSummaryParts = [];
+            if (payerAmbigs.length) {
+              ambigSummaryParts.push(payerAmbigs.length + " payer TIN(s) valid as both EIN & SSN (e.g. " + payerAmbigs[0].rawSource + ")");
+            }
+            if (nameAmbigs.length) {
+              ambigSummaryParts.push(nameAmbigs.length + " comma-free individual name(s) (e.g. '" + nameAmbigs[0].rawSource + "')");
+            }
+            var controlsHtml = [
+              '<div style="display:flex;flex-wrap:wrap;gap:0.55rem;align-items:center;margin-top:0.5rem;">',
+                payerAmbigs.length ? (
+                  '<label style="font-size:0.78rem;display:inline-flex;align-items:center;gap:0.35rem;">' +
+                    '<span>Payer TIN Type:</span>' +
+                    '<select data-w1-override-payer-tin style="font-size:0.78rem;padding:0.2rem 0.4rem;border:1px solid var(--vd-border);border-radius:6px;background:#fff;">' +
+                      '<option value=""' + (!operatorOverrides.payerTinType ? ' selected' : '') + '>Unconfirmed (default EIN)</option>' +
+                      '<option value="EIN"' + (operatorOverrides.payerTinType === "EIN" ? ' selected' : '') + '>Confirm EIN (Business)</option>' +
+                      '<option value="SSN"' + (operatorOverrides.payerTinType === "SSN" ? ' selected' : '') + '>Override SSN (Individual)</option>' +
+                    '</select>' +
+                  '</label>'
+                ) : '',
+                nameAmbigs.length ? (
+                  '<label style="font-size:0.78rem;display:inline-flex;align-items:center;gap:0.35rem;">' +
+                    '<span>Comma-Free Name Order:</span>' +
+                    '<select data-w1-override-name-order style="font-size:0.78rem;padding:0.2rem 0.4rem;border:1px solid var(--vd-border);border-radius:6px;background:#fff;">' +
+                      '<option value=""' + (!operatorOverrides.nameOrder ? ' selected' : '') + '>Unconfirmed (First Last)</option>' +
+                      '<option value="first_last"' + (operatorOverrides.nameOrder === "first_last" ? ' selected' : '') + '>First Last (GIVEN FAMILY)</option>' +
+                      '<option value="last_first"' + (operatorOverrides.nameOrder === "last_first" ? ' selected' : '') + '>Last First (FAMILY GIVEN)</option>' +
+                    '</select>' +
+                  '</label>'
+                ) : '',
+                '<label style="font-size:0.78rem;display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;">' +
+                  '<input type="checkbox" data-w1-confirm-ambiguity' + (operatorOverrides.confirmed ? ' checked' : '') + '>' +
+                  '<span>Confirm inferred fields for IRS Portal export</span>' +
+                '</label>',
+              '</div>'
+            ].join("");
+            cards.push(
+              renderAuditCard(
+                hasUnresolvedAmbiguity ? "warn" : "pass",
+                hasUnresolvedAmbiguity ? "CONFIRM" : "CONFIRMED",
+                "Ambiguous Payer TIN Type / Name Order Hold (" + allAmbiguities.length + ")",
+                (hasUnresolvedAmbiguity
+                  ? "Raw source strings preserved for reconciliation. Confirm explicit mapping before filing export: "
+                  : "Operator confirmation recorded for ") + ambigSummaryParts.join(" · ") + ".",
+                controlsHtml
+              )
+            );
+          }
+
+          if (isMixedForms) {
+            cards.push(
+              renderAuditCard(
+                "warn",
+                "PER-FORM ZIP",
+                "Mixed Form Types Detected (" + parsed.formTypes.join(" + ") + ")",
+                "IRS IRIS Taxpayer Portal requires one official CSV template per form type and rejects combined multi-form CSVs. Use Download Per-Form Portal Batch ZIP to emit separate validated CSVs per form type."
+              )
+            );
+          }
 
           if (corrCount > 0) {
             var gCount = parsed.correctedPayees.filter(function (p) { return String(p.correctedInd || "").toUpperCase() === "G"; }).length;
@@ -3055,13 +3349,16 @@
         }
       }
 
+      var isMixedFormsExport = (parsed.formTypes || []).length > 1;
+      var unresolvedHoldsExport = detectFieldAmbiguities(parsed, operatorOverrides);
       var canExportPreview = !parsed.isInvalidFile && parsed.payees.length > 0;
       var canExportFiling = (
         !parsed.isInvalidFile &&
         parsed.tieOutPass &&
         parsed.totalErrors === 0 &&
         !parsed.hasUnsupportedForms &&
-        origCount > 0
+        origCount > 0 &&
+        unresolvedHoldsExport.length === 0
       );
 
       if (previewNote) {
@@ -3069,8 +3366,12 @@
         var shown = Math.min(cap, parsed.payees.length);
         if (parsed.isInvalidFile) {
           previewNote.textContent = "Validation failed (" + parsed.non750Count + " non-750-byte line(s), " + parsed.payees.length + " B-record(s))";
-        } else if (unlocked && !canExportFiling) {
+        } else if (unlocked && parsed.totalErrors > 0) {
           previewNote.textContent = "Showing " + shown + " of " + parsed.payees.length + " payees — filing export blocked until " + parsed.totalErrors + " pre-flight error(s) are fixed (or upload a clean FIRE file)";
+        } else if (unlocked && unresolvedHoldsExport.length > 0) {
+          previewNote.textContent = "Showing " + shown + " of " + parsed.payees.length + " payees — confirm " + unresolvedHoldsExport.length + " ambiguous Payer TIN / name-order field(s) above to unlock filing export";
+        } else if (unlocked && isMixedFormsExport) {
+          previewNote.textContent = "Showing " + shown + " of " + parsed.payees.length + " payees (unmasked — mixed forms route into separate official per-form CSVs inside the Portal Batch ZIP)";
         } else if (unlocked) {
           previewNote.textContent = "Showing " + shown + " of " + parsed.payees.length + " payees (unmasked — " + origCount + " original returns ready for official IRS Portal CSV & ZIP" + (corrCount ? "; " + corrCount + " corrected quarantined" : "") + ")";
         } else {
@@ -3080,13 +3381,22 @@
 
       if (downloadBtn) {
         if (unlocked) {
-          downloadBtn.disabled = !canExportFiling;
-          downloadBtn.textContent = canExportFiling
-            ? ("Download Official IRIS CSV (" + origCount + " Payees)")
-            : ("Filing CSV Blocked (" + (parsed.totalErrors || 1) + " Error" + ((parsed.totalErrors || 1) === 1 ? "" : "s") + ")");
+          var singleCsvAllowed = canExportFiling && !isMixedFormsExport;
+          downloadBtn.disabled = !singleCsvAllowed;
+          if (parsed.totalErrors > 0 || !parsed.tieOutPass || parsed.hasUnsupportedForms) {
+            downloadBtn.textContent = "Filing CSV Blocked (" + (parsed.totalErrors || 1) + " Error" + ((parsed.totalErrors || 1) === 1 ? "" : "s") + ")";
+          } else if (unresolvedHoldsExport.length > 0) {
+            downloadBtn.textContent = "Confirm Ambiguous Fields First";
+          } else if (isMixedFormsExport) {
+            downloadBtn.textContent = "Mixed Forms — Use Per-Form Portal ZIP";
+          } else {
+            downloadBtn.textContent = "Download Official IRIS CSV (" + origCount + " Payees)";
+          }
         } else {
           downloadBtn.disabled = !canExportPreview;
-          downloadBtn.textContent = "Download Diagnostic Preview CSV (3 Masked)";
+          downloadBtn.textContent = isMixedFormsExport
+            ? "Download Non-Portal Diagnostic Preview CSV (3 Masked)"
+            : "Download Diagnostic Preview CSV (3 Masked)";
         }
       }
 
@@ -3098,8 +3408,12 @@
         downloadZipBtn.classList.toggle("vd-btn--outline", !zipEnabled);
         if (!unlocked) {
           downloadZipBtn.textContent = "100-Row Portal ZIP (License Key Required)";
-        } else if (!canExportFiling) {
+        } else if (parsed.totalErrors > 0 || !parsed.tieOutPass || parsed.hasUnsupportedForms) {
           downloadZipBtn.textContent = "100-Row Portal ZIP (Fix Audit Errors First)";
+        } else if (unresolvedHoldsExport.length > 0) {
+          downloadZipBtn.textContent = "100-Row Portal ZIP (Confirm Ambiguities First)";
+        } else if (isMixedFormsExport) {
+          downloadZipBtn.textContent = "Download Per-Form Portal Batch ZIP (" + parsed.batchCount + (parsed.batchCount === 1 ? " Batch)" : " Batches)");
         } else {
           downloadZipBtn.textContent = "Download 100-Row Portal ZIP (" + parsed.batchCount + (parsed.batchCount === 1 ? " Batch)" : " Batches)");
         }
@@ -3211,6 +3525,21 @@
         var qOut = renderCorrectedQuarantineCsv(currentParsed, maskQ);
         triggerLocalDownload(CORRECTED_QUARANTINE_FILENAME, qOut.csvText, "text/csv;charset=utf-8");
       });
+      auditMount.addEventListener("change", function (e) {
+        if (!currentParsed || currentParsed.requestId !== activeFileReqId) return;
+        var el = e.target;
+        if (!el || !el.matches) return;
+        if (el.matches("[data-w1-override-payer-tin]")) {
+          operatorOverrides.payerTinType = el.value || "";
+          renderParsed(currentParsed);
+        } else if (el.matches("[data-w1-override-name-order]")) {
+          operatorOverrides.nameOrder = el.value || "";
+          renderParsed(currentParsed);
+        } else if (el.matches("[data-w1-confirm-ambiguity]")) {
+          operatorOverrides.confirmed = !!el.checked;
+          renderParsed(currentParsed);
+        }
+      });
     }
 
     if (downloadBtn) {
@@ -3219,14 +3548,32 @@
         if (currentParsed.isInvalidFile || !currentParsed.payees.length) return;
         if (activeLicense && activeLicense.valid) {
           if (!currentParsed.tieOutPass || currentParsed.totalErrors > 0 || currentParsed.hasUnsupportedForms) return;
+          if ((currentParsed.formTypes || []).length > 1) return;
+          if (detectFieldAmbiguities(currentParsed, operatorOverrides).length > 0) return;
           var origLen = currentParsed.originalPayees ? currentParsed.originalPayees.length : 0;
           if (!origLen) return;
-          var fullCsv = buildIrisCsv(currentParsed, { maskTins: false, maxPayees: null, csvFormat: "iris", excludeCorrected: true });
+          var fullCsv = buildIrisCsv(currentParsed, {
+            maskTins: false,
+            maxPayees: null,
+            csvFormat: "iris",
+            excludeCorrected: true,
+            payerTinType: operatorOverrides.payerTinType || null,
+            nameOrder: operatorOverrides.nameOrder || "first_last",
+            strictAmbiguity: true,
+            confirmed: operatorOverrides.confirmed
+          });
           var stem = String(currentParsed.filename || "vergedocs_iris").replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_-]+/g, "_");
           triggerLocalDownload((stem || "vergedocs_iris") + "_iris_portal.csv", fullCsv, "text/csv;charset=utf-8");
         } else {
-          var csv = buildMaskedIrisCsv(currentParsed);
-          triggerLocalDownload("vergedocs_iris_preview_masked.csv", csv, "text/csv;charset=utf-8");
+          var isMixedPreview = (currentParsed.formTypes || []).length > 1;
+          var csv = buildMaskedIrisCsv(currentParsed, {
+            payerTinType: operatorOverrides.payerTinType || null,
+            nameOrder: operatorOverrides.nameOrder || "first_last"
+          });
+          var previewName = isMixedPreview
+            ? "vergedocs_non_portal_diagnostic_preview_masked.csv"
+            : "vergedocs_iris_preview_masked.csv";
+          triggerLocalDownload(previewName, csv, "text/csv;charset=utf-8");
         }
       });
     }
@@ -3236,19 +3583,32 @@
         if (!activeLicense || !activeLicense.valid) return;
         if (!currentParsed || currentParsed.requestId !== activeFileReqId) return;
         if (currentParsed.isInvalidFile || !currentParsed.tieOutPass || currentParsed.totalErrors > 0 || currentParsed.hasUnsupportedForms) return;
+        if (detectFieldAmbiguities(currentParsed, operatorOverrides).length > 0) return;
         var origLen = currentParsed.originalPayees ? currentParsed.originalPayees.length : 0;
         if (!origLen) return;
-        var builtZip = buildIrisPortalBatchesZip(currentParsed);
+        var builtZip = buildIrisPortalBatchesZip(currentParsed, {
+          payerTinType: operatorOverrides.payerTinType || null,
+          nameOrder: operatorOverrides.nameOrder || "first_last"
+        });
         triggerLocalDownload(builtZip.filename, builtZip.zipBytes, "application/zip");
       });
     }
 
-    // Proactively verify browser WebCrypto Ed25519 support on load (Chrome 137+ / Edge 137+ / Firefox 129+ / Safari 17+)
+    // Proactively verify BOTH WebCrypto Ed25519 importKey AND verify() with known-answer vector on load
+    // (Chrome 137+ / Edge 137+ / Firefox 129+ / Safari 17+) and reflect result beside purchase controls.
     probeEd25519Support().then(function (probe) {
+      applyEd25519ProbeToPurchaseUi(probe);
       if (!probe.supported && (!activeLicense || !activeLicense.valid)) {
         setLicenseMessage("fail", probe.reason);
       }
     });
+
+    if (typeof window !== "undefined") {
+      window.VergeDocs1099 = {
+        probeEd25519Support: probeEd25519Support,
+        getEd25519ProbeResult: function () { return lastEd25519ProbeResult; }
+      };
+    }
 
     // Hydrate immediately with realistic TY2026 sample so buyers see live audit on arrival
     loadSample();

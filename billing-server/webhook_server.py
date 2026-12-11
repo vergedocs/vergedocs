@@ -27,12 +27,14 @@ import signal
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
-from urllib.parse import parse_qs, urlparse
+from typing import Any, Callable
+from urllib.parse import parse_qs, quote, urlparse
 
 from catalog import (
     BRAND_NAME,
@@ -64,8 +66,88 @@ DEFAULT_STRIPE_TOLERANCE_SECONDS = 300  # 5 minutes
 MAX_REQUEST_BODY_BYTES = 1 * 1024 * 1024  # 1 MiB
 MAX_CHUNKED_TRAILER_LINES = 64
 MAX_SALE_LOCKS = 1024
+STRIPE_API_BASE_URL = "https://api.stripe.com/v1"
+_STRIPE_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{3,128}$")
 _QUERY_SCRUB_RE = re.compile(r"(/[^\s?\"']*)\?[^\s\"']*")
 _SECRET_PARAM_SCRUB_RE = re.compile(r"((?:token|secret|key)=)[^\s&\"']+", re.IGNORECASE)
+
+
+class StripeLookupError(Exception):
+    """Raised when authoritative Stripe line-item lookup fails."""
+
+
+def fetch_stripe_checkout_line_items(
+    session_id: str,
+    secret_key: str,
+    *,
+    timeout_seconds: float = 10.0,
+) -> list[dict[str, Any]]:
+    """Fetch authoritative provider-owned line items from Stripe Checkout Sessions API.
+
+    Calls ``GET https://api.stripe.com/v1/checkout/sessions/{session_id}/line_items``
+    with ``expand[]=data.price.product`` over HTTPS only.
+    """
+    sid = (session_id or "").strip()
+    if not sid or not _STRIPE_SESSION_ID_RE.fullmatch(sid):
+        raise StripeLookupError(f"Invalid Stripe checkout session_id for lookup: {session_id!r}")
+    key = (secret_key or "").strip()
+    if not key:
+        raise StripeLookupError("STRIPE_SECRET_KEY is not configured for Stripe line_items lookup.")
+
+    url = (
+        f"{STRIPE_API_BASE_URL}/checkout/sessions/{quote(sid, safe='')}/line_items"
+        "?limit=100&expand[]=data.price.product"
+    )
+    parsed = urlparse(url)
+    if parsed.scheme.lower() != "https" or parsed.netloc.lower() != "api.stripe.com":
+        raise StripeLookupError(f"Refusing non-Stripe HTTPS lookup URL: {url!r}")
+
+    req = urllib.request.Request(
+        url,
+        method="GET",
+        headers={
+            "Authorization": f"Bearer {key}",
+            "Accept": "application/json",
+            "User-Agent": f"VergeDocs-Billing/{SERVER_VERSION}",
+        },
+    )
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.HTTPSHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        urllib.request.HTTPErrorProcessor(),
+    ):
+        opener.add_handler(handler)
+
+    try:
+        with opener.open(req, timeout=float(timeout_seconds)) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        err_body = ""
+        try:
+            err_body = exc.read().decode("utf-8", errors="replace")[:200]
+        except Exception:
+            pass
+        raise StripeLookupError(
+            f"Stripe line_items lookup HTTP {exc.code} for session {sid}: {err_body}"
+        ) from exc
+    except (urllib.error.URLError, OSError) as exc:
+        raise StripeLookupError(
+            f"Stripe line_items network error for session {sid}: {exc}"
+        ) from exc
+
+    try:
+        payload = json.loads(raw)
+    except ValueError as exc:
+        raise StripeLookupError(
+            f"Stripe line_items response was not valid JSON for session {sid}."
+        ) from exc
+
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+        raise StripeLookupError(
+            f"Stripe line_items response missing 'data' list for session {sid}."
+        )
+    return [item for item in payload["data"] if isinstance(item, dict)]
 
 
 class WebhookAuthError(Exception):
@@ -286,6 +368,11 @@ class BillingConfig:
     allow_dry_run: bool = True
     require_production_key_match: bool = False
     accepted_public_keys: tuple[str, ...] = (PRODUCTION_PUBLIC_KEY_B64URL,)
+    # Stripe API secret for authoritative line-item retrieval when webhook lacks expanded line_items
+    stripe_secret_key: str = ""
+    stripe_api_timeout_seconds: float = 10.0
+    # Strict provider-owned line-item enforcement (None => True in production/staging or when API/maps set)
+    require_provider_line_items: bool | None = None
     # Optional strict provider-owned price/product ID -> canonical SKU maps
     stripe_price_id_to_sku: dict[str, str] = field(default_factory=dict)
     stripe_product_id_to_sku: dict[str, str] = field(default_factory=dict)
@@ -331,6 +418,7 @@ class BillingService:
         store: FulfillmentStore,
         mailer: LicenseMailer,
         config: BillingConfig,
+        stripe_line_items_fetcher: Callable[[str], list[dict[str, Any]] | dict[str, Any]] | None = None,
     ) -> None:
         env_norm = (config.environment or "production").strip().lower()
         validate_mailer_for_environment(
@@ -347,6 +435,7 @@ class BillingService:
         self.store = store
         self.mailer = mailer
         self.config = config
+        self._stripe_line_items_fetcher = stripe_line_items_fetcher
         self._sale_locks_guard = threading.Lock()
         self._sale_locks: dict[str, threading.Lock] = {}
         self._sale_lock_refs: dict[str, int] = {}
@@ -464,6 +553,7 @@ class BillingService:
             currency=err.currency,
             reason=err.reason,
             detail=err.detail,
+            status="needs_review",
         )
         self.store.log_audit(
             provider=provider,
@@ -475,6 +565,7 @@ class BillingService:
         return int(HTTPStatus.UNPROCESSABLE_ENTITY), {
             "ok": False,
             "quarantined": True,
+            "status": anomaly.status,
             "anomaly_id": anomaly.id,
             "error": err.reason,
             "message": err.detail,
@@ -494,6 +585,7 @@ class BillingService:
             "invoice.paid",
             "charge.refunded",
             "charge.dispute.created",
+            "charge.dispute.closed",
         }
     )
 
@@ -571,6 +663,9 @@ class BillingService:
 
         if event_type == "charge.dispute.created":
             return self._handle_stripe_dispute(event_id, data_obj)
+
+        if event_type == "charge.dispute.closed":
+            return self._handle_stripe_dispute_closed(event_id, data_obj)
 
         # --- Delayed Async Payment Failure ---
         if event_type == "checkout.session.async_payment_failed":
@@ -773,7 +868,9 @@ class BillingService:
         charge_id = str(data_obj.get("id") or "").strip()
         pi_id = str(data_obj.get("payment_intent") or "").strip()
         invoice_id = str(data_obj.get("invoice") or "").strip()
-        amount_refunded = data_obj.get("amount_refunded")
+        amount_refunded = self._parse_non_negative_int(data_obj.get("amount_refunded"))
+        refund_delta = self._parse_non_negative_int(data_obj.get("refund_delta_cents"))
+        refunded_flag = bool(data_obj.get("refunded") is True)
 
         existing = self.store.find_for_entitlement_update(
             "stripe",
@@ -784,37 +881,68 @@ class BillingService:
         if existing is None and invoice_id:
             existing = self.store.find_for_entitlement_update("stripe", sale_id=invoice_id)
 
-        note = f"stripe charge.refunded charge={charge_id} amount_refunded={amount_refunded}"
+        note = (
+            f"stripe charge.refunded charge={charge_id} "
+            f"amount_refunded={amount_refunded} refunded={refunded_flag}"
+        )
         if existing is not None:
-            updated = self.store.update_entitlement_status(
-                existing.id, entitlement_status="refunded", note=note
+            updated = self.store.apply_refund(
+                existing.id,
+                cumulative_refunded_cents=amount_refunded if refund_delta is None else None,
+                refund_delta_cents=refund_delta,
+                full_refund_flag=refunded_flag,
+                provider="stripe",
+                event_id=event_id,
+                charge_id=charge_id,
+                note=note,
             )
             self.store.log_audit(
                 provider="stripe",
                 event_id=event_id,
                 event_type="charge.refunded",
-                status="entitlement_refunded",
-                detail=f"license_id={updated.license_id} {note}",
+                status=f"entitlement_{updated.entitlement_status}",
+                detail=(
+                    f"license_id={updated.license_id} "
+                    f"refunded={updated.refunded_amount_cents}/{updated.amount_total_cents} {note}"
+                ),
             )
             return int(HTTPStatus.OK), {
                 "ok": True,
                 "event_id": event_id,
                 "entitlement_status": updated.entitlement_status,
+                "refunded_amount_cents": updated.refunded_amount_cents,
+                "amount_total_cents": updated.amount_total_cents,
                 "license_id": updated.license_id,
                 "updated": True,
             }
 
+        queued = self.store.record_pending_reversal(
+            provider="stripe",
+            event_id=event_id,
+            event_type="charge.refunded",
+            reversal_kind="refund",
+            sale_id=pi_id or invoice_id or charge_id,
+            payment_intent_id=pi_id,
+            charge_id=charge_id,
+            refund_amount_cents=refund_delta if refund_delta is not None else amount_refunded,
+            is_cumulative_amount=(refund_delta is None),
+            full_refund_flag=refunded_flag,
+            note=note,
+        )
         self.store.log_audit(
             provider="stripe",
             event_id=event_id,
             event_type="charge.refunded",
-            status="refund_unmatched",
-            detail=note,
+            status="queued_for_reconciliation",
+            detail=f"reversal_id={queued.id} {note}",
         )
         return int(HTTPStatus.OK), {
             "ok": True,
             "event_id": event_id,
-            "entitlement_status": "refunded",
+            "entitlement_status": "pending_reconciliation",
+            "refunded_amount_cents": amount_refunded if refund_delta is None else refund_delta,
+            "queued_for_reconciliation": True,
+            "reversal_id": queued.id,
             "updated": False,
         }
 
@@ -834,8 +962,14 @@ class BillingService:
         )
         note = f"stripe charge.dispute.created dispute={dispute_id} charge={charge_id} reason={reason}"
         if existing is not None:
-            updated = self.store.update_entitlement_status(
-                existing.id, entitlement_status="disputed", note=note
+            updated = self.store.apply_dispute_update(
+                existing.id,
+                reversal_kind="dispute_created",
+                dispute_status=str(data_obj.get("status") or "needs_response").strip(),
+                provider="stripe",
+                event_id=event_id,
+                charge_id=charge_id,
+                note=note,
             )
             self.store.log_audit(
                 provider="stripe",
@@ -848,21 +982,110 @@ class BillingService:
                 "ok": True,
                 "event_id": event_id,
                 "entitlement_status": updated.entitlement_status,
+                "refunded_amount_cents": updated.refunded_amount_cents,
+                "amount_total_cents": updated.amount_total_cents,
                 "license_id": updated.license_id,
                 "updated": True,
             }
 
+        queued = self.store.record_pending_reversal(
+            provider="stripe",
+            event_id=event_id,
+            event_type="charge.dispute.created",
+            reversal_kind="dispute_created",
+            sale_id=pi_id or charge_id,
+            payment_intent_id=pi_id,
+            charge_id=charge_id,
+            dispute_status=str(data_obj.get("status") or "needs_response").strip(),
+            note=note,
+        )
         self.store.log_audit(
             provider="stripe",
             event_id=event_id,
             event_type="charge.dispute.created",
-            status="dispute_unmatched",
-            detail=note,
+            status="queued_for_reconciliation",
+            detail=f"reversal_id={queued.id} {note}",
         )
         return int(HTTPStatus.OK), {
             "ok": True,
             "event_id": event_id,
-            "entitlement_status": "disputed",
+            "entitlement_status": "pending_reconciliation",
+            "queued_for_reconciliation": True,
+            "reversal_id": queued.id,
+            "updated": False,
+        }
+
+    def _handle_stripe_dispute_closed(
+        self, event_id: str, data_obj: dict[str, Any]
+    ) -> tuple[int, dict[str, Any]]:
+        dispute_id = str(data_obj.get("id") or "").strip()
+        charge_id = str(data_obj.get("charge") or "").strip()
+        pi_id = str(data_obj.get("payment_intent") or "").strip()
+        dispute_status = str(data_obj.get("status") or "lost").strip().lower()
+
+        existing = self.store.find_for_entitlement_update(
+            "stripe",
+            sale_id=pi_id or charge_id,
+            payment_intent_id=pi_id,
+            charge_id=charge_id,
+        )
+        note = (
+            f"stripe charge.dispute.closed dispute={dispute_id} "
+            f"charge={charge_id} status={dispute_status}"
+        )
+        if existing is not None:
+            updated = self.store.apply_dispute_update(
+                existing.id,
+                reversal_kind="dispute_closed",
+                dispute_status=dispute_status,
+                provider="stripe",
+                event_id=event_id,
+                charge_id=charge_id,
+                note=note,
+            )
+            self.store.log_audit(
+                provider="stripe",
+                event_id=event_id,
+                event_type="charge.dispute.closed",
+                status=f"entitlement_{updated.entitlement_status}",
+                detail=f"license_id={updated.license_id} {note}",
+            )
+            return int(HTTPStatus.OK), {
+                "ok": True,
+                "event_id": event_id,
+                "entitlement_status": updated.entitlement_status,
+                "dispute_status": dispute_status,
+                "refunded_amount_cents": updated.refunded_amount_cents,
+                "amount_total_cents": updated.amount_total_cents,
+                "license_id": updated.license_id,
+                "updated": True,
+            }
+
+        queued = self.store.record_pending_reversal(
+            provider="stripe",
+            event_id=event_id,
+            event_type="charge.dispute.closed",
+            reversal_kind="dispute_closed",
+            sale_id=pi_id or charge_id,
+            payment_intent_id=pi_id,
+            charge_id=charge_id,
+            dispute_status=dispute_status,
+            note=note,
+        )
+        self.store.log_audit(
+            provider="stripe",
+            event_id=event_id,
+            event_type="charge.dispute.closed",
+            status="queued_for_reconciliation",
+            detail=f"reversal_id={queued.id} {note}",
+        )
+        return int(HTTPStatus.OK), {
+            "ok": True,
+            "event_id": event_id,
+            "entitlement_status": "pending_reconciliation",
+            "dispute_status": dispute_status,
+            "queued_for_reconciliation": True,
+            "reversal_id": queued.id,
             "updated": False,
         }
 
@@ -892,6 +1115,106 @@ class BillingService:
             return None
         return None
 
+    def _is_strict_provider_reconciliation(self) -> bool:
+        """Return True when authoritative provider-owned line items are strictly required."""
+        env_norm = (self.config.environment or "production").strip().lower()
+        if env_norm in ("production", "staging"):
+            return True
+        if self.config.require_provider_line_items is True:
+            return True
+        if self.config.require_provider_line_items is False:
+            return False
+        return bool(
+            self.config.stripe_secret_key
+            or self._stripe_line_items_fetcher is not None
+            or self.config.stripe_price_id_to_sku
+            or self.config.stripe_product_id_to_sku
+        )
+
+    def _resolve_checkout_line_items(
+        self,
+        obj: dict[str, Any],
+        *,
+        session_id: str,
+        buyer_email: str,
+        sale_id: str,
+        raw_amount: Any,
+        raw_currency: str,
+    ) -> tuple[list[dict[str, Any]] | None, bool, _ReconciliationError | None]:
+        """Return authoritative Stripe Checkout line_items from event or Stripe API lookup."""
+        has_inline_field = "line_items" in obj and obj.get("line_items") is not None
+        inline_items: list[dict[str, Any]] = []
+        raw_line_items = obj.get("line_items")
+        if isinstance(raw_line_items, dict) and isinstance(raw_line_items.get("data"), list):
+            inline_items = [item for item in raw_line_items["data"] if isinstance(item, dict)]
+
+        if inline_items:
+            return inline_items, True, None
+
+        # Webhook lacks expanded line_items -> retrieve authoritatively from Stripe API if configured
+        if self._stripe_line_items_fetcher is not None or self.config.stripe_secret_key:
+            if not session_id:
+                return (
+                    None,
+                    True,
+                    _ReconciliationError(
+                        reason="missing_provider_line_items",
+                        detail="Stripe Checkout webhook missing session_id required for authoritative line_items lookup.",
+                        buyer_email=buyer_email,
+                        sale_id=sale_id,
+                        actual_amount_cents=self._parse_non_negative_int(raw_amount),
+                        raw_amount="" if raw_amount is None else str(raw_amount),
+                        currency=raw_currency,
+                    ),
+                )
+            try:
+                if self._stripe_line_items_fetcher is not None:
+                    fetched = self._stripe_line_items_fetcher(session_id)
+                else:
+                    fetched = fetch_stripe_checkout_line_items(
+                        session_id,
+                        self.config.stripe_secret_key,
+                        timeout_seconds=self.config.stripe_api_timeout_seconds,
+                    )
+            except Exception as exc:
+                return (
+                    None,
+                    True,
+                    _ReconciliationError(
+                        reason="provider_line_items_lookup_failed",
+                        detail=f"Unable to fetch authoritative Stripe line_items for session {session_id}: {exc}",
+                        buyer_email=buyer_email,
+                        sale_id=sale_id,
+                        actual_amount_cents=self._parse_non_negative_int(raw_amount),
+                        raw_amount="" if raw_amount is None else str(raw_amount),
+                        currency=raw_currency,
+                    ),
+                )
+
+            if isinstance(fetched, dict) and isinstance(fetched.get("data"), list):
+                fetched_items = [item for item in fetched["data"] if isinstance(item, dict)]
+            elif isinstance(fetched, list):
+                fetched_items = [item for item in fetched if isinstance(item, dict)]
+            else:
+                return (
+                    None,
+                    True,
+                    _ReconciliationError(
+                        reason="provider_line_items_lookup_failed",
+                        detail=f"Unexpected Stripe line_items response shape for session {session_id}.",
+                        buyer_email=buyer_email,
+                        sale_id=sale_id,
+                        actual_amount_cents=self._parse_non_negative_int(raw_amount),
+                        raw_amount="" if raw_amount is None else str(raw_amount),
+                        currency=raw_currency,
+                    ),
+                )
+            return fetched_items, True, None
+
+        if has_inline_field:
+            return [], True, None
+        return None, False, None
+
     def _reconcile_provider_ids_and_metadata(
         self,
         *,
@@ -904,8 +1227,19 @@ class BillingService:
         line_currencies: list[str],
         buyer_email: str,
         sale_id: str,
+        meta_price_id: str = "",
+        line_quantities: list[Any] | None = None,
+        require_provider_resolution: bool = False,
+        require_quantity_one: bool = False,
+        raw_amount: Any = None,
+        raw_currency: str = "",
     ) -> SkuSpec | _ReconciliationError | None:
-        """Resolve SKU with strict provider-owned Price/Product ID reconciliation."""
+        """Resolve SKU with strict provider-owned Price/Product ID reconciliation.
+
+        Order/session metadata is treated strictly as a cross-check whenever authoritative
+        provider line-item reconciliation is active; metadata alone can never authorize a SKU
+        or override provider-owned line items.
+        """
         resolved_by_provider_id: list[SkuSpec] = []
 
         # 1. Explicit configured Stripe Price ID / Product ID maps (highest authority)
@@ -920,6 +1254,9 @@ class BillingService:
                         detail=f"Stripe price_id {pid!r} is not in configured accepted price map.",
                         buyer_email=buyer_email,
                         sale_id=sale_id,
+                        actual_amount_cents=self._parse_non_negative_int(raw_amount),
+                        raw_amount="" if raw_amount is None else str(raw_amount),
+                        currency=raw_currency,
                     )
                 resolved_by_provider_id.append(get_sku(mapped))
 
@@ -934,6 +1271,9 @@ class BillingService:
                         detail=f"Stripe product_id {prod_id!r} is not in configured accepted product map.",
                         buyer_email=buyer_email,
                         sale_id=sale_id,
+                        actual_amount_cents=self._parse_non_negative_int(raw_amount),
+                        raw_amount="" if raw_amount is None else str(raw_amount),
+                        currency=raw_currency,
                     )
                 resolved_by_provider_id.append(get_sku(mapped))
 
@@ -962,10 +1302,30 @@ class BillingService:
                 sku=sorted(distinct_provider_skus)[0],
                 buyer_email=buyer_email,
                 sale_id=sale_id,
+                actual_amount_cents=self._parse_non_negative_int(raw_amount),
+                raw_amount="" if raw_amount is None else str(raw_amount),
+                currency=raw_currency,
             )
 
         provider_spec = resolved_by_provider_id[0] if resolved_by_provider_id else None
         meta_spec = self._resolve_sku_from_stripe_candidates(order_meta_candidates)
+
+        # Cross-check metadata price_id against authoritative provider line item price_id
+        if meta_price_id and provider_price_ids and meta_price_id not in provider_price_ids:
+            return _ReconciliationError(
+                reason="price_entitlement_mismatch",
+                detail=(
+                    f"Session metadata price_id {meta_price_id!r} disagrees with "
+                    f"authoritative provider line item price_id {provider_price_ids!r}."
+                ),
+                sku=provider_spec.sku if provider_spec is not None else (meta_spec.sku if meta_spec else ""),
+                buyer_email=buyer_email,
+                sale_id=sale_id,
+                actual_amount_cents=self._parse_non_negative_int(raw_amount),
+                raw_amount="" if raw_amount is None else str(raw_amount),
+                expected_amount_cents=provider_spec.unit_amount_cents if provider_spec is not None else 0,
+                currency=raw_currency,
+            )
 
         if provider_spec is not None and meta_spec is not None and provider_spec.sku != meta_spec.sku:
             return _ReconciliationError(
@@ -977,10 +1337,43 @@ class BillingService:
                 sku=provider_spec.sku,
                 buyer_email=buyer_email,
                 sale_id=sale_id,
+                actual_amount_cents=self._parse_non_negative_int(raw_amount),
+                raw_amount="" if raw_amount is None else str(raw_amount),
                 expected_amount_cents=provider_spec.unit_amount_cents,
+                currency=raw_currency,
             )
 
-        spec = provider_spec or meta_spec
+        if provider_spec is None:
+            if require_provider_resolution:
+                shared_price_skus = []
+                parsed_amt = self._parse_non_negative_int(raw_amount)
+                check_amt = line_unit_amounts[0] if line_unit_amounts else parsed_amt
+                if check_amt is not None:
+                    shared_price_skus = [s.sku for s in SKUS if s.unit_amount_cents == check_amt]
+                ambiguity_note = (
+                    f" Price {check_amt} cents is shared by {shared_price_skus}."
+                    if len(shared_price_skus) > 1
+                    else ""
+                )
+                return _ReconciliationError(
+                    reason="unverified_or_ambiguous_provider_item",
+                    detail=(
+                        "Authoritative provider line items did not uniquely map to an approved "
+                        f"catalog SKU (price_ids={provider_price_ids}, product_ids={provider_product_ids}); "
+                        f"refusing to auto-issue from order metadata alone.{ambiguity_note}"
+                    ),
+                    sku=meta_spec.sku if meta_spec is not None else "",
+                    buyer_email=buyer_email,
+                    sale_id=sale_id,
+                    actual_amount_cents=parsed_amt,
+                    raw_amount="" if raw_amount is None else str(raw_amount),
+                    expected_amount_cents=meta_spec.unit_amount_cents if meta_spec is not None else 0,
+                    currency=raw_currency or (line_currencies[0] if line_currencies else ""),
+                )
+            spec = meta_spec
+        else:
+            spec = provider_spec
+
         if spec is None:
             return None
 
@@ -993,6 +1386,8 @@ class BillingService:
                     sku=spec.sku,
                     buyer_email=buyer_email,
                     sale_id=sale_id,
+                    actual_amount_cents=self._parse_non_negative_int(raw_amount),
+                    raw_amount="" if raw_amount is None else str(raw_amount),
                     expected_amount_cents=spec.unit_amount_cents,
                     currency=lc,
                 )
@@ -1012,6 +1407,37 @@ class BillingService:
                     expected_amount_cents=spec.unit_amount_cents,
                     currency="usd",
                 )
+
+        # 4. Validate line-item quantity (single-key automatic issuance requires quantity == 1)
+        if line_quantities is not None:
+            if require_quantity_one and not line_quantities:
+                return _ReconciliationError(
+                    reason="unexpected_line_item_quantity",
+                    detail=f"Missing line item quantity for {spec.sku}; holding order for review.",
+                    sku=spec.sku,
+                    buyer_email=buyer_email,
+                    sale_id=sale_id,
+                    actual_amount_cents=self._parse_non_negative_int(raw_amount),
+                    raw_amount="" if raw_amount is None else str(raw_amount),
+                    expected_amount_cents=spec.unit_amount_cents,
+                    currency=raw_currency or "usd",
+                )
+            for qty in line_quantities:
+                if isinstance(qty, bool) or not isinstance(qty, int) or qty != 1:
+                    return _ReconciliationError(
+                        reason="unexpected_line_item_quantity",
+                        detail=(
+                            f"Line item quantity={qty!r} for {spec.sku} does not equal 1; "
+                            "holding order for manual review."
+                        ),
+                        sku=spec.sku,
+                        buyer_email=buyer_email,
+                        sale_id=sale_id,
+                        actual_amount_cents=self._parse_non_negative_int(raw_amount),
+                        raw_amount="" if raw_amount is None else str(raw_amount),
+                        expected_amount_cents=spec.unit_amount_cents,
+                        currency=raw_currency or "usd",
+                    )
 
         return spec
 
@@ -1145,22 +1571,96 @@ class BillingService:
         if pending_fallback is not None and getattr(pending_fallback, "sku", ""):
             order_meta_candidates.append(str(pending_fallback.sku).strip())
 
+        # Session metadata price_id is NEVER treated as an authoritative provider line item;
+        # it is retained strictly as a cross-check against authoritative line_items.
+        meta_price_id = str(meta.get("price_id", "")).strip()
+
+        cust = obj.get("customer_details") if isinstance(obj.get("customer_details"), dict) else {}
+        buyer_email = str(
+            cust.get("email")
+            or obj.get("customer_email")
+            or meta.get("email")
+            or (getattr(pending_fallback, "buyer_email", "") if pending_fallback else "")
+            or ""
+        ).strip()
+        session_id = str(obj.get("id") or "").strip()
+        payment_intent_id = str(obj.get("payment_intent") or "").strip()
+        sale_id = payment_intent_id or session_id
+
+        raw_amount = obj.get("amount_total")
+        if raw_amount is None and pending_fallback is not None and getattr(pending_fallback, "amount_cents", 0) > 0:
+            raw_amount = pending_fallback.amount_cents
+        raw_currency = str(
+            obj.get("currency")
+            or (getattr(pending_fallback, "currency", "") if pending_fallback else "")
+            or ""
+        ).strip().lower()
+
+        resolved_items, has_line_items_context, lookup_err = self._resolve_checkout_line_items(
+            obj,
+            session_id=session_id,
+            buyer_email=buyer_email,
+            sale_id=sale_id,
+            raw_amount=raw_amount,
+            raw_currency=raw_currency,
+        )
+        if lookup_err is not None:
+            return lookup_err
+
+        # Require authoritative provider line items in production/staging, whenever Stripe API
+        # or price/product maps are configured, whenever line_items are present on the event,
+        # or whenever session.metadata.price_id is present (never trust metadata.price_id alone).
+        strict_provider = (
+            self._is_strict_provider_reconciliation()
+            or has_line_items_context
+            or bool(meta_price_id)
+        )
+
         provider_price_ids: list[str] = []
         provider_product_ids: list[str] = []
         provider_lookup_keys: list[str] = []
         provider_meta_skus: list[str] = []
         line_unit_amounts: list[int] = []
         line_currencies: list[str] = []
+        line_quantities: list[Any] | None = None
 
-        meta_price_id = str(meta.get("price_id", "")).strip()
-        if meta_price_id:
-            provider_price_ids.append(meta_price_id)
+        if strict_provider and not resolved_items:
+            meta_spec = self._resolve_sku_from_stripe_candidates(order_meta_candidates)
+            return _ReconciliationError(
+                reason="missing_provider_line_items",
+                detail=(
+                    f"Stripe Checkout session {session_id or sale_id!r} lacks authoritative "
+                    "provider line_items; holding order for review instead of trusting session metadata."
+                ),
+                sku=meta_spec.sku if meta_spec is not None else "",
+                buyer_email=buyer_email,
+                sale_id=sale_id,
+                actual_amount_cents=self._parse_non_negative_int(raw_amount),
+                raw_amount="" if raw_amount is None else str(raw_amount),
+                expected_amount_cents=meta_spec.unit_amount_cents if meta_spec is not None else 0,
+                currency=raw_currency,
+            )
 
-        line_items = obj.get("line_items")
-        if isinstance(line_items, dict) and isinstance(line_items.get("data"), list):
-            for item in line_items["data"]:
-                if not isinstance(item, dict):
-                    continue
+        if resolved_items:
+            if len(resolved_items) > 1:
+                return _ReconciliationError(
+                    reason="multiple_line_items_needs_review",
+                    detail=(
+                        f"Stripe Checkout session {session_id or sale_id!r} contains "
+                        f"{len(resolved_items)} line items; holding order for manual review."
+                    ),
+                    buyer_email=buyer_email,
+                    sale_id=sale_id,
+                    actual_amount_cents=self._parse_non_negative_int(raw_amount),
+                    raw_amount="" if raw_amount is None else str(raw_amount),
+                    currency=raw_currency,
+                )
+            line_quantities = []
+            for item in resolved_items:
+                if "quantity" in item:
+                    line_quantities.append(item.get("quantity"))
+                else:
+                    line_quantities.append(None)
                 price = item.get("price") if isinstance(item.get("price"), dict) else {}
                 pid = str(price.get("id", "") or "").strip()
                 if pid:
@@ -1192,18 +1692,6 @@ class BillingService:
                         if prod_sku:
                             provider_meta_skus.append(prod_sku)
 
-        cust = obj.get("customer_details") if isinstance(obj.get("customer_details"), dict) else {}
-        buyer_email = str(
-            cust.get("email")
-            or obj.get("customer_email")
-            or meta.get("email")
-            or (getattr(pending_fallback, "buyer_email", "") if pending_fallback else "")
-            or ""
-        ).strip()
-        session_id = str(obj.get("id") or "").strip()
-        payment_intent_id = str(obj.get("payment_intent") or "").strip()
-        sale_id = payment_intent_id or session_id
-
         spec_or_err = self._reconcile_provider_ids_and_metadata(
             provider_price_ids=provider_price_ids,
             provider_product_ids=provider_product_ids,
@@ -1214,6 +1702,12 @@ class BillingService:
             line_currencies=line_currencies,
             buyer_email=buyer_email,
             sale_id=sale_id,
+            meta_price_id=meta_price_id,
+            line_quantities=line_quantities,
+            require_provider_resolution=strict_provider,
+            require_quantity_one=bool(resolved_items),
+            raw_amount=raw_amount,
+            raw_currency=raw_currency,
         )
         if isinstance(spec_or_err, _ReconciliationError):
             return spec_or_err
@@ -1243,15 +1737,6 @@ class BillingService:
         amount_discount = self._parse_non_negative_int(total_details.get("amount_discount")) or 0 if total_details else 0
         amount_tax = self._parse_non_negative_int(total_details.get("amount_tax")) or 0 if total_details else 0
         amount_shipping = self._parse_non_negative_int(total_details.get("amount_shipping")) or 0 if total_details else 0
-
-        raw_amount = obj.get("amount_total")
-        if raw_amount is None and pending_fallback is not None and getattr(pending_fallback, "amount_cents", 0) > 0:
-            raw_amount = pending_fallback.amount_cents
-        raw_currency = str(
-            obj.get("currency")
-            or (getattr(pending_fallback, "currency", "") if pending_fallback else "")
-            or ""
-        ).strip().lower()
 
         reconciled = self._reconcile_charged_amount(
             spec=spec,
@@ -1405,6 +1890,9 @@ class BillingService:
             line_currencies=line_currencies,
             buyer_email=buyer_email,
             sale_id=sale_id,
+            require_provider_resolution=self._is_strict_provider_reconciliation(),
+            raw_amount=obj.get("amount_paid") if obj.get("amount_paid") is not None else obj.get("total"),
+            raw_currency=str(obj.get("currency") or "").strip().lower(),
         )
         if isinstance(spec_or_err, _ReconciliationError):
             return spec_or_err
@@ -1501,46 +1989,91 @@ class BillingService:
 
         refunded = str(params.get("refunded", "")).strip().lower() in ("true", "1", "yes")
         disputed = str(params.get("disputed", "")).strip().lower() in ("true", "1", "yes")
-        if refunded or disputed:
+        gumroad_refunded_cents = self._parse_non_negative_int(
+            params.get("refunded_amount")
+            if params.get("refunded_amount") is not None
+            else params.get("amount_refunded")
+        )
+        has_partial_refund = gumroad_refunded_cents is not None and gumroad_refunded_cents > 0
+        if refunded or disputed or has_partial_refund:
             sale_id = str(params.get("sale_id", "")).strip()
-            new_status = "disputed" if disputed else "refunded"
             existing = (
                 self.store.find_for_entitlement_update("gumroad", sale_id=sale_id)
                 if sale_id
                 else None
             )
-            note = f"gumroad ping refunded={refunded} disputed={disputed}"
+            note = (
+                f"gumroad ping refunded={refunded} disputed={disputed} "
+                f"refunded_amount={gumroad_refunded_cents}"
+            )
+            rev_event_id = (
+                f"gumroad:dispute:{sale_id}"
+                if disputed
+                else f"gumroad:refund:{sale_id}:{gumroad_refunded_cents if gumroad_refunded_cents is not None else 'full'}"
+            )
             if existing is not None:
-                updated = self.store.update_entitlement_status(
-                    existing.id, entitlement_status=new_status, note=note
-                )
+                if disputed:
+                    updated = self.store.apply_dispute_update(
+                        existing.id,
+                        reversal_kind="dispute_created",
+                        provider="gumroad",
+                        event_id=rev_event_id,
+                        note=note,
+                    )
+                else:
+                    updated = self.store.apply_refund(
+                        existing.id,
+                        cumulative_refunded_cents=gumroad_refunded_cents,
+                        full_refund_flag=refunded,
+                        provider="gumroad",
+                        event_id=rev_event_id,
+                        note=note,
+                    )
                 self.store.log_audit(
                     provider="gumroad",
                     event_id=sale_id,
                     event_type="gumroad.refund_or_dispute",
-                    status=f"entitlement_{new_status}",
-                    detail=f"license_id={updated.license_id} {note}",
+                    status=f"entitlement_{updated.entitlement_status}",
+                    detail=(
+                        f"license_id={updated.license_id} "
+                        f"refunded={updated.refunded_amount_cents}/{updated.amount_total_cents} {note}"
+                    ),
                 )
                 return int(HTTPStatus.OK), {
                     "ok": True,
                     "ignored": True,
                     "sale_id": sale_id,
                     "entitlement_status": updated.entitlement_status,
+                    "refunded_amount_cents": updated.refunded_amount_cents,
+                    "amount_total_cents": updated.amount_total_cents,
                     "license_id": updated.license_id,
                     "updated": True,
                 }
+            queued = self.store.record_pending_reversal(
+                provider="gumroad",
+                event_id=rev_event_id,
+                event_type="gumroad.refund_or_dispute",
+                reversal_kind="dispute_created" if disputed else "refund",
+                sale_id=sale_id,
+                refund_amount_cents=None if disputed else gumroad_refunded_cents,
+                is_cumulative_amount=True,
+                full_refund_flag=refunded,
+                note=note,
+            )
             self.store.log_audit(
                 provider="gumroad",
                 event_id=sale_id,
                 event_type="gumroad.refund_or_dispute",
-                status="ignored",
-                detail="Refunded or disputed ping ignored (no matching fulfillment).",
+                status="queued_for_reconciliation",
+                detail=f"reversal_id={queued.id} {note}",
             )
             return int(HTTPStatus.OK), {
                 "ok": True,
                 "ignored": True,
                 "sale_id": sale_id,
-                "entitlement_status": new_status,
+                "entitlement_status": "pending_reconciliation",
+                "queued_for_reconciliation": True,
+                "reversal_id": queued.id,
                 "updated": False,
             }
 
@@ -1984,6 +2517,24 @@ class BillingService:
                     record, already_fulfilled=True
                 )
 
+            # If an out-of-order full refund or dispute arrived before this sale and was
+            # automatically reconciled on insert, DO NOT email a license key!
+            if record.entitlement_status in ("refunded", "disputed"):
+                self.store.log_audit(
+                    provider=provider,
+                    event_id=event_id,
+                    event_type=event_type,
+                    status="delivery_blocked_reconciled_reversal",
+                    detail=(
+                        f"Reconciled out-of-order {record.entitlement_status} reversal for "
+                        f"{record.license_id}; license delivery blocked."
+                    ),
+                )
+                revoked_resp = self._revoked_resend_response(record)
+                revoked_resp["already_fulfilled"] = False
+                revoked_resp["reconciled_reversals"] = True
+                return int(HTTPStatus.OK), revoked_resp
+
             try:
                 delivery = self.mailer.send_license(spec, issued, to_email=buyer_email)
             except MailDeliveryError as exc:
@@ -2062,6 +2613,8 @@ class BillingService:
             "email_sent": record.email_sent,
             "delivery_status": record.delivery_status,
             "entitlement_status": record.entitlement_status,
+            "amount_total_cents": record.amount_total_cents,
+            "refunded_amount_cents": record.refunded_amount_cents,
         }
 
     def _fulfillment_response(
@@ -2080,8 +2633,13 @@ class BillingService:
             "email_sent": record.email_sent,
             "delivery_status": record.delivery_status,
             "entitlement_status": record.entitlement_status,
+            "amount_total_cents": record.amount_total_cents,
+            "refunded_amount_cents": record.refunded_amount_cents,
         }
-        if self.config.include_token_in_response and record.entitlement_status == "active":
+        if self.config.include_token_in_response and record.entitlement_status in (
+            "active",
+            "partially_refunded",
+        ):
             resp["license_token"] = record.license_token
         return resp
 
@@ -2333,6 +2891,8 @@ def build_service_from_env() -> BillingService:
         allow_dry_run=(allow_dry_run and billing_env != "production"),
         require_production_key_match=require_key_match,
         accepted_public_keys=accepted_keys,
+        stripe_secret_key=os.environ.get("STRIPE_SECRET_KEY", "").strip(),
+        require_provider_line_items=True if billing_env in ("production", "staging") else None,
         stripe_price_id_to_sku=_parse_json_str_map_env("VERGEDOCS_STRIPE_PRICE_MAP_JSON"),
         stripe_product_id_to_sku=_parse_json_str_map_env("VERGEDOCS_STRIPE_PRODUCT_MAP_JSON"),
     )

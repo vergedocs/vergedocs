@@ -78,6 +78,8 @@ jobs:
           python -m pytest -v tests/test_hypothesis_fuzz.py
           python -m pytest -v tests/test_concurrency_chaos.py
           python -m pytest -v tests/test_wcag_cwv_audit.py
+          python -m pytest -v tests/test_publisher_browser_hardening.py
+          python -m pytest -v tests/test_scan_relay_and_pricing_contracts.py
 
       - name: Run 60-fixture adversarial corpus & 138-page site/GTM integrity suite
         working-directory: benchmarks

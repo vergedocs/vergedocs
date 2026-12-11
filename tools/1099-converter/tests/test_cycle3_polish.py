@@ -265,8 +265,10 @@ def test_1099k_filer_and_payment_type_indicators_roundtrip_csv_and_batches():
     res_mixed = parse_fire_text("\r\n".join(lines) + "\r\n", strict_tin=True)
     assert res_mixed.tie_out_passed is True
 
-    # (a) Multi-form render_iris_csv preserves 1099-K indicators cleanly (official IRIS P/E & P/T values)
-    csv_mixed, _ = render_iris_csv(res_mixed, mask_tins=False)
+    # (a) Mixed-form single-file IRS Portal CSV MUST be refused (Codex #3); diagnostic CSV preserves 1099-K indicators
+    with pytest.raises(ValueError, match="Mixed form types"):
+        render_iris_csv(res_mixed, mask_tins=False)
+    csv_mixed, _ = render_iris_csv(res_mixed, mask_tins=False, csv_format="diagnostic")
     rows_mixed = list(csv.DictReader(io.StringIO(csv_mixed)))
     assert rows_mixed[0]["Check to indicate if FILER is a (an)"] == "E"
     assert rows_mixed[0]["Check to indicate transactions reported are"] == "P"
@@ -401,8 +403,8 @@ vm.runInNewContext(instrumented + "\nif (typeof globalThis.__parseFireText !== '
 
 // Extract parseFireText directly by exposing it from the IIFE cleanly
 const exposed = src.replace(
-  "function buildMaskedIrisCsv(parsed)",
-  "globalThis.__parseFireText = parseFireText; globalThis.__buildSampleFire2026 = buildSampleFire2026;\n  function buildMaskedIrisCsv(parsed)"
+  /function buildMaskedIrisCsv\([^)]*\)/,
+  "globalThis.__parseFireText = parseFireText; globalThis.__buildSampleFire2026 = buildSampleFire2026;\n  $&"
 );
 const ctx = {
   console,

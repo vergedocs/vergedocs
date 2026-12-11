@@ -1670,12 +1670,41 @@ def create_server(
                     return
 
                 parsed = parse_fire_text(content, source_name=Path(filename).name)
-                csv_text, exported_count = render_iris_csv(
-                    parsed,
-                    max_payees=status.max_payees,
-                    mask_tins=status.mask_tins,
-                    exclude_corrected=True,
-                )
+                req_csv_fmt = str(body.get("csv_format") or "iris").strip().lower()
+                if req_csv_fmt not in {"iris", "diagnostic", "legacy"}:
+                    req_csv_fmt = "iris"
+                distinct_forms = list(dict.fromkeys(g.payer.form_type for g in parsed.payer_groups if g.payer.form_type))
+                if req_csv_fmt == "iris" and len(distinct_forms) > 1:
+                    if not status.licensed:
+                        req_csv_fmt = "diagnostic"
+                    else:
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {
+                                "error": (
+                                    f"Mixed form types ({', '.join(distinct_forms)}) cannot be exported as a single "
+                                    f"IRS IRIS Portal CSV. Use 100-Row IRIS Portal Batch ZIP export to generate "
+                                    f"separate official per-form CSVs."
+                                ),
+                                "code": "mixed_forms_require_batches",
+                                "form_types": distinct_forms,
+                            },
+                        )
+                        return
+                try:
+                    csv_text, exported_count = render_iris_csv(
+                        parsed,
+                        max_payees=status.max_payees,
+                        mask_tins=status.mask_tins,
+                        csv_format=req_csv_fmt,
+                        exclude_corrected=True,
+                    )
+                except ValueError as exc:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": str(exc), "code": "invalid_export_request"},
+                    )
+                    return
                 q_csv, q_count = render_corrected_quarantine_csv(parsed, mask_tins=status.mask_tins)
                 report = parsed.to_reconciliation_dict(
                     mask_tins=status.mask_tins,

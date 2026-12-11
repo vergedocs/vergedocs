@@ -15,6 +15,7 @@ Copyright (c) 2026 VergeDocs (https://vergedocs.com/tools/1099-converter/)
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -39,6 +40,7 @@ from iris_exchange import (
     iris_csv_to_fire,
     iris_xml_to_fire,
     normalize_fire_ascii,
+    plan_iris_portal_batch_filenames,
     write_iris_xml,
 )
 from license_gate import (
@@ -112,20 +114,50 @@ def _same_fs_path(a: Path, b: Path) -> bool:
 
 
 def _validate_output_paths(
-    input_path: Path,
+    input_paths: Path | list[Path],
     outputs: list[tuple[str, Path | None]],
 ) -> str | None:
-    """Reject any output path that collides with the input file or another output target."""
+    """Reject any planned output path that collides with any input file or another planned output target."""
+    sources = [input_paths] if isinstance(input_paths, Path) else list(input_paths)
     active = [(lbl, p) for lbl, p in outputs if p is not None]
     for lbl, out_p in active:
-        if _same_fs_path(input_path, out_p):
-            return f"Refusing to overwrite input file with {lbl}: {out_p}"
+        for src_p in sources:
+            if _same_fs_path(src_p, out_p):
+                return f"Refusing to overwrite input file with {lbl}: {out_p}"
     for i in range(len(active)):
         lbl_a, path_a = active[i]
         for j in range(i + 1, len(active)):
             lbl_b, path_b = active[j]
             if _same_fs_path(path_a, path_b):
                 return f"Output path collision between {lbl_a} and {lbl_b}: {path_a}"
+    return None
+
+
+def _parse_payer_tin_override(args: argparse.Namespace) -> str | dict[str, str] | None:
+    """Parse --payer-tin-type and/or --payer-tin-map CLI arguments into an override map or scalar."""
+    raw_map = getattr(args, "payer_tin_map", None)
+    raw_type = getattr(args, "payer_tin_type", None)
+    if raw_map:
+        mapping: dict[str, str] = {}
+        entries = raw_map if isinstance(raw_map, list) else [raw_map]
+        for entry in entries:
+            for item in str(entry).split(","):
+                item = item.strip()
+                if not item:
+                    continue
+                if "=" not in item:
+                    raise ValueError(f"Invalid --payer-tin-map entry {item!r}; expected TIN=EIN or TIN=SSN.")
+                k, v = item.split("=", 1)
+                k_clean = k.strip().replace("-", "")
+                v_clean = v.strip().upper()
+                if v_clean not in {"EIN", "SSN"}:
+                    raise ValueError(f"Invalid TIN type {v!r} in --payer-tin-map; expected EIN or SSN.")
+                mapping[k_clean] = v_clean
+        if raw_type:
+            mapping["*"] = str(raw_type).strip().upper()
+        return mapping
+    if raw_type:
+        return str(raw_type).strip().upper()
     return None
 
 
@@ -151,6 +183,16 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         )
         return 2
 
+    try:
+        payer_tin_override = _parse_payer_tin_override(args)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+    name_order_arg = getattr(args, "name_order", None)
+    individual_name_order = name_order_arg.replace("-", "_") if name_order_arg else None
+    confirm_inferred = bool(getattr(args, "confirm_inferred_fields", False))
+
+    # Early check on explicit targets before reading/parsing
     path_err = _validate_output_paths(
         input_path,
         [
@@ -176,16 +218,70 @@ def _cmd_convert(args: argparse.Namespace) -> int:
 
     result = parse_fire_file(input_path, strict_tin=True if getattr(args, "strict_tin", False) else None)
     target_year = getattr(args, "target_tax_year", DEFAULT_TARGET_TAX_YEAR)
-    csv_format = "legacy" if getattr(args, "legacy_summary_csv", False) else "iris"
+    if getattr(args, "legacy_summary_csv", False):
+        csv_format = "legacy"
+    elif getattr(args, "diagnostic_csv", False):
+        csv_format = "diagnostic"
+    else:
+        csv_format = "iris"
+    to_fmt = getattr(args, "to", "iris-csv")
+
+    # Refuse single-file mixed-form "portal CSV" before touching disk (Finding #3)
+    if args.out and to_fmt == "iris-csv" and csv_format == "iris":
+        distinct_forms = list(dict.fromkeys(g.payer.form_type for g in result.payer_groups if g.payer.form_type))
+        if len(distinct_forms) > 1:
+            print(
+                f"Error: Input contains mixed form types ({', '.join(distinct_forms)}). "
+                f"IRS IRIS Taxpayer Portal forbids multi-form CSVs — use --iris-batches <dir> to emit "
+                f"separate official per-form portal CSVs, or pass --diagnostic-csv / --legacy-summary-csv "
+                f"for a non-portal combined summary.",
+                file=sys.stderr,
+            )
+            return 2
+
+    quarantined_corrected_count = sum(1 for _p, b in result.all_payees if is_corrected_payee(b))
+
+    # Unified planned-output path registry BEFORE creating or overwriting ANY file (Finding #23)
+    planned_outputs: list[tuple[str, Path | None]] = [
+        ("--out", Path(args.out) if args.out else None),
+        ("--report", Path(args.report) if args.report else None),
+        ("--preflight-report", Path(args.preflight_report) if args.preflight_report else None),
+    ]
+    planned_out_quarantine: Path | None = None
+    if args.out and to_fmt == "iris-csv" and csv_format == "iris" and quarantined_corrected_count > 0:
+        planned_out_quarantine = Path(args.out).parent / CORRECTED_QUARANTINE_FILENAME
+        planned_outputs.append(("auto quarantine CSV", planned_out_quarantine))
+
+    if args.iris_batches:
+        batch_dir_path = Path(args.iris_batches)
+        planned_outputs.append(("--iris-batches dir", batch_dir_path))
+        planned_batch_names = plan_iris_portal_batch_filenames(
+            result,
+            max_per_file=max_per_batch,
+            max_payees=status.max_payees,
+            target_tax_year=target_year,
+        )
+        for bname in planned_batch_names:
+            planned_outputs.append((f"--iris-batches/{bname}", batch_dir_path / bname))
+
+    unified_err = _validate_output_paths(input_path, planned_outputs)
+    if unified_err:
+        print(f"Error: {unified_err}", file=sys.stderr)
+        return 2
 
     preflight_obj = None
     preflight_dict: dict | None = None
     if args.preflight_report or args.strict:
+        require_ambig_confirm = bool(args.strict and csv_format == "iris" and to_fmt != "iris-xml")
         preflight_obj = run_preflight_checks(
             result,
             target_tax_year=target_year,
             mask_tins=status.mask_tins,
             max_per_batch=max_per_batch,
+            payer_tin_type=payer_tin_override,
+            individual_name_order=individual_name_order,
+            confirm_inferred_fields=confirm_inferred,
+            require_ambiguity_confirmation=require_ambig_confirm,
         )
         preflight_dict = preflight_obj.to_dict()
         if args.preflight_report:
@@ -217,13 +313,11 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         return 1
 
     exported_count = 0
-    quarantined_corrected_count = sum(1 for _p, b in result.all_payees if is_corrected_payee(b))
     quarantine_csv_path: Path | None = None
     out_path: Path | None = None
     if args.out:
         out_path = Path(args.out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        to_fmt = getattr(args, "to", "iris-csv")
         if to_fmt == "iris-xml":
             exported_count = write_iris_xml(
                 result,
@@ -233,7 +327,7 @@ def _cmd_convert(args: argparse.Namespace) -> int:
             )
         else:
             exclude_corr = csv_format == "iris"
-            q_target = (out_path.parent / CORRECTED_QUARANTINE_FILENAME) if (exclude_corr and quarantined_corrected_count > 0) else None
+            q_target = planned_out_quarantine if exclude_corr else None
             exported_count = write_iris_csv(
                 result,
                 out_path,
@@ -242,6 +336,10 @@ def _cmd_convert(args: argparse.Namespace) -> int:
                 csv_format=csv_format,
                 exclude_corrected=exclude_corr,
                 quarantine_output_path=q_target,
+                payer_tin_type=payer_tin_override,
+                individual_name_order=individual_name_order,
+                strict_ambiguity=bool(args.strict and csv_format == "iris"),
+                confirm_inferred_fields=confirm_inferred,
             )
             if q_target is not None and q_target.is_file():
                 quarantine_csv_path = q_target
@@ -256,6 +354,10 @@ def _cmd_convert(args: argparse.Namespace) -> int:
             max_payees=status.max_payees,
             target_tax_year=target_year,
             csv_format=csv_format,
+            payer_tin_type=payer_tin_override,
+            individual_name_order=individual_name_order,
+            strict_ambiguity=bool(args.strict and csv_format == "iris"),
+            confirm_inferred_fields=confirm_inferred,
         )
         if not args.out:
             exported_count = int(batch_manifest["total_returns"])
@@ -401,7 +503,6 @@ def _cmd_batch(args: argparse.Namespace) -> int:
         return 2
 
     out_dir = Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
     csv_format = "legacy" if getattr(args, "legacy_summary_csv", False) else "iris"
 
     fire_files = sorted(p for p in input_dir.glob(args.glob) if p.is_file())
@@ -409,26 +510,86 @@ def _cmd_batch(args: argparse.Namespace) -> int:
         print(f"No files matched {args.glob!r} in {input_dir}", file=sys.stderr)
         return 1
 
-    # Detect duplicate stems (e.g. recursive glob finding sub1/client.txt and sub2/client.txt)
-    stem_counts: dict[str, int] = {}
+    # Preserve relative subdirectories under out_dir so distinct recursive paths like
+    # unit_a/file.txt and unit/a/file.txt NEVER collide; also disambiguate same-dir same-stem
+    # files (e.g. client.txt vs client.fire) with a deterministic short hash and preflight
+    # uniqueness across the entire output plan before touching disk (Findings #18 & #23).
+    rel_stem_counts: dict[tuple[str, str], int] = {}
     for fp in fire_files:
-        stem_counts[fp.stem.lower()] = stem_counts.get(fp.stem.lower(), 0) + 1
+        rel = fp.relative_to(input_dir)
+        key = (os.path.normcase(rel.parent.as_posix()), os.path.normcase(fp.stem))
+        rel_stem_counts[key] = rel_stem_counts.get(key, 0) + 1
 
-    batch_summary = []
-    any_failed = False
+    planned_entries: list[dict] = []
+    all_planned_outputs: list[tuple[str, Path | None]] = []
     for fpath in fire_files:
-        if stem_counts[fpath.stem.lower()] > 1:
-            rel_no_ext = fpath.relative_to(input_dir).with_suffix("")
-            out_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", str(rel_no_ext).replace("\\", "_").replace("/", "_")).strip("_")
+        rel = fpath.relative_to(input_dir)
+        rel_parent = rel.parent
+        key = (os.path.normcase(rel_parent.as_posix()), os.path.normcase(fpath.stem))
+        if rel_stem_counts[key] > 1:
+            path_hash = hashlib.sha256(rel.as_posix().encode("utf-8")).hexdigest()[:8]
+            out_stem = f"{fpath.stem}_{path_hash}"
         else:
             out_stem = fpath.stem
 
+        target_subdir = out_dir / rel_parent if str(rel_parent) not in {"", "."} else out_dir
         result = parse_fire_file(fpath)
-        csv_out = out_dir / f"{out_stem}_iris.csv"
-        rep_out = out_dir / f"{out_stem}_reconciliation.json"
-        if _same_fs_path(fpath, csv_out) or _same_fs_path(fpath, rep_out):
-            print(f"Error: Refusing to overwrite source input file {fpath}", file=sys.stderr)
-            return 2
+        distinct_forms = list(dict.fromkeys(g.payer.form_type for g in result.payer_groups if g.payer.form_type))
+        is_mixed_portal = csv_format == "iris" and len(distinct_forms) > 1
+        quarantined_cnt = sum(1 for _p, b in result.all_payees if is_corrected_payee(b))
+
+        csv_out = target_subdir / f"{out_stem}_iris.csv"
+        rep_out = target_subdir / f"{out_stem}_reconciliation.json"
+        q_target = (
+            target_subdir / f"{out_stem}_{CORRECTED_QUARANTINE_FILENAME}"
+            if (csv_format == "iris" and not is_mixed_portal and quarantined_cnt > 0 and result.tie_out_passed)
+            else None
+        )
+        mixed_batch_dir = (target_subdir / f"{out_stem}_iris_batches") if (is_mixed_portal and result.tie_out_passed) else None
+
+        all_planned_outputs.append((f"report({rel.as_posix()})", rep_out))
+        if result.tie_out_passed:
+            if mixed_batch_dir is not None:
+                for bname in plan_iris_portal_batch_filenames(result, max_payees=status.max_payees):
+                    all_planned_outputs.append((f"batch({rel.as_posix()}/{bname})", mixed_batch_dir / bname))
+            else:
+                all_planned_outputs.append((f"csv({rel.as_posix()})", csv_out))
+                if q_target is not None:
+                    all_planned_outputs.append((f"quarantine({rel.as_posix()})", q_target))
+
+        planned_entries.append(
+            {
+                "fpath": fpath,
+                "rel": rel,
+                "result": result,
+                "target_subdir": target_subdir,
+                "csv_out": csv_out,
+                "rep_out": rep_out,
+                "q_target": q_target,
+                "mixed_batch_dir": mixed_batch_dir,
+                "quarantined_cnt": quarantined_cnt,
+            }
+        )
+
+    plan_err = _validate_output_paths(fire_files, all_planned_outputs)
+    if plan_err:
+        print(f"Error: {plan_err}", file=sys.stderr)
+        return 2
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    batch_summary = []
+    any_failed = False
+    for entry in planned_entries:
+        fpath = entry["fpath"]
+        rel = entry["rel"]
+        result = entry["result"]
+        target_subdir = entry["target_subdir"]
+        csv_out = entry["csv_out"]
+        rep_out = entry["rep_out"]
+        q_target = entry["q_target"]
+        mixed_batch_dir = entry["mixed_batch_dir"]
+        quarantined_cnt = entry["quarantined_cnt"]
+        target_subdir.mkdir(parents=True, exist_ok=True)
 
         if not result.tie_out_passed:
             # Never emit filing-looking CSV artifacts for a file that failed tie-out reconciliation
@@ -445,7 +606,7 @@ def _cmd_batch(args: argparse.Namespace) -> int:
             )
             batch_summary.append(
                 {
-                    "file": fpath.name,
+                    "file": rel.as_posix(),
                     "payees_exported": 0,
                     "tie_out_passed": False,
                     "errors": len(result.errors),
@@ -456,22 +617,32 @@ def _cmd_batch(args: argparse.Namespace) -> int:
             )
             if not args.json:
                 print(
-                    f"[FAIL] {fpath.name}: tie-out failed ({len(result.errors)} error(s)) — "
+                    f"[FAIL] {rel.as_posix()}: tie-out failed ({len(result.errors)} error(s)) — "
                     f"skipped filing CSV; exception report -> {rep_out.name}"
                 )
             continue
 
-        quarantined_cnt = sum(1 for _p, b in result.all_payees if is_corrected_payee(b))
-        q_target = (out_dir / f"{out_stem}_{CORRECTED_QUARANTINE_FILENAME}") if (csv_format == "iris" and quarantined_cnt > 0) else None
-        exported = write_iris_csv(
-            result,
-            csv_out,
-            max_payees=status.max_payees,
-            mask_tins=status.mask_tins,
-            csv_format=csv_format,
-            exclude_corrected=(csv_format == "iris"),
-            quarantine_output_path=q_target,
-        )
+        if mixed_batch_dir is not None:
+            b_manifest = export_iris_portal_batches(
+                result,
+                mixed_batch_dir,
+                mask_tins=status.mask_tins,
+                max_payees=status.max_payees,
+                csv_format="iris",
+            )
+            exported = int(b_manifest["total_returns"])
+            csv_output_ref: str | None = str(mixed_batch_dir)
+        else:
+            exported = write_iris_csv(
+                result,
+                csv_out,
+                max_payees=status.max_payees,
+                mask_tins=status.mask_tins,
+                csv_format=csv_format,
+                exclude_corrected=(csv_format == "iris"),
+                quarantine_output_path=q_target,
+            )
+            csv_output_ref = str(csv_out)
         report = write_reconciliation_json(
             result,
             rep_out,
@@ -482,12 +653,12 @@ def _cmd_batch(args: argparse.Namespace) -> int:
         )
         batch_summary.append(
             {
-                "file": fpath.name,
+                "file": rel.as_posix(),
                 "payees_exported": exported,
                 "quarantined_corrected_count": quarantined_cnt if csv_format == "iris" else 0,
                 "tie_out_passed": True,
                 "errors": len(result.errors),
-                "csv": str(csv_out),
+                "csv": csv_output_ref,
                 "report": str(rep_out),
             }
         )
@@ -497,8 +668,8 @@ def _cmd_batch(args: argparse.Namespace) -> int:
                 for p in report["payers"]
             )
             print(
-                f"[PASS] {fpath.name}: {exported} payees, "
-                f"Box 1={format_currency(box1_total)} -> {csv_out.name}"
+                f"[PASS] {rel.as_posix()}: {exported} payees, "
+                f"Box 1={format_currency(box1_total)} -> {Path(csv_output_ref).name}"
             )
 
     if args.json:
@@ -575,9 +746,18 @@ def _cmd_to_fire(args: argparse.Namespace) -> int:
         fmt = "xml" if (input_path.suffix.lower() == ".xml" or raw_text.lstrip().startswith("<")) else "csv"
 
     strict_tin = True if args.strict_tin else None
+    allow_lossy = bool(getattr(args, "allow_lossy", False))
+    legacy_corr = getattr(args, "legacy_correction_subtype", None)
+    field_losses: list[dict] = []
     try:
         if fmt == "xml":
-            fire_text, result = iris_xml_to_fire(raw_text, strict_tin=strict_tin)
+            fire_text, result = iris_xml_to_fire(
+                raw_text,
+                strict_tin=strict_tin,
+                allow_lossy_ascii=allow_lossy,
+                default_correction_subtype=legacy_corr,
+                loss_report=field_losses,
+            )
         else:
             fire_text, result = iris_csv_to_fire(
                 raw_text,
@@ -586,10 +766,16 @@ def _cmd_to_fire(args: argparse.Namespace) -> int:
                 transmitter_name=args.transmitter_name,
                 test_file=args.test_file,
                 strict_tin=strict_tin,
+                allow_lossy_ascii=allow_lossy,
+                default_correction_subtype=legacy_corr,
+                loss_report=field_losses,
             )
     except IrisExchangeError as exc:
         if args.json:
-            print(json.dumps({"ok": False, "code": exc.code, "error": exc.message}, indent=2))
+            err_payload: dict = {"ok": False, "code": exc.code, "error": exc.message}
+            if exc.losses:
+                err_payload["field_losses"] = exc.losses
+            print(json.dumps(err_payload, indent=2))
         else:
             print(f"Conversion Error [{exc.code}]: {exc.message}", file=sys.stderr)
         return 2
@@ -606,9 +792,11 @@ def _cmd_to_fire(args: argparse.Namespace) -> int:
             license_tier=status.tier,
         )
         rep["output_fire"] = str(out_path)
+        rep["field_losses"] = field_losses
         print(json.dumps(rep, indent=2))
     else:
-        print(f"Wrote Pub. 1220 FIRE file: {out_path} ({result.total_payees} payees, tie_out={'PASS' if result.tie_out_passed else 'FAIL'})")
+        loss_note = f", field_losses={len(field_losses)}" if field_losses else ""
+        print(f"Wrote Pub. 1220 FIRE file: {out_path} ({result.total_payees} payees, tie_out={'PASS' if result.tie_out_passed else 'FAIL'}{loss_note})")
     return 0 if result.tie_out_passed else 1
 
 
@@ -632,10 +820,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_conv.add_argument("--out", default=None, help="Output path for single IRIS CSV or VergeDocs Exchange XML file.")
     p_conv.add_argument("--to", choices=["iris-csv", "iris-xml"], default="iris-csv", help="Output format: official IRS Pub. 5717 iris-csv (default) or local VergeDocs Exchange iris-xml (not IRS A2A XSD).")
     p_conv.add_argument("--legacy-summary-csv", dest="legacy_summary_csv", action="store_true", help="Emit legacy compact summary CSV headers instead of the default official 54+ column IRS Pub. 5717 IRIS Portal CSV schema.")
+    p_conv.add_argument("--diagnostic-csv", dest="diagnostic_csv", action="store_true", help="Emit an explicitly non-portal combined diagnostic CSV (required if combining mixed form types into one file).")
     p_conv.add_argument("--iris-batches", dest="iris_batches", default=None, help="Output directory for auto-split <=100-row IRS IRIS Portal CSV batches + batch_manifest.json.")
     p_conv.add_argument("--max-per-batch", dest="max_per_batch", type=int, default=IRIS_PORTAL_DEFAULT_MAX_PER_FILE, help="Max returns per IRIS Portal CSV batch (1-100; default: 100).")
     p_conv.add_argument("--preflight-report", dest="preflight_report", default=None, help="Optional output path for IRS IRIS Pre-Flight report (.json or .md).")
     p_conv.add_argument("--target-tax-year", dest="target_tax_year", default=DEFAULT_TARGET_TAX_YEAR, help="Target Tax Year for IRS IRIS pre-flight validation (default: 2026).")
+    p_conv.add_argument("--payer-tin-type", dest="payer_tin_type", choices=["EIN", "SSN"], default=None, help="Explicit Payer TIN Type override ('EIN' or 'SSN') to resolve ambiguous 9-digit Payer TINs.")
+    p_conv.add_argument("--payer-tin-map", dest="payer_tin_map", action="append", default=None, help="Per-payer TIN type mapping (e.g. --payer-tin-map 123456780=EIN,987654320=SSN).")
+    p_conv.add_argument("--name-order", dest="name_order", choices=["first-last", "last-first"], default=None, help="Explicit token order for comma-free individual recipient names ('first-last' or 'last-first').")
+    p_conv.add_argument("--confirm-inferred-fields", dest="confirm_inferred_fields", action="store_true", help="Explicitly confirm inferred Payer TIN type and individual name splits for --strict portal export.")
     p_conv.add_argument("--report", help="Optional output path for JSON reconciliation tie-out report.")
     p_conv.add_argument("--license", help="Offline Ed25519 license key (vd_1099_v1.<payload>.<sig>).")
     p_conv.add_argument("--license-file", help="Path to file containing offline license key.")
@@ -664,6 +857,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_to_fire.add_argument("--transmitter-name", default="VERGEDOCS FILER", help="Transmitter name (for CSV input).")
     p_to_fire.add_argument("--test-file", action="store_true", default=False, help="Mark T-record as test transmission (default: production).")
     p_to_fire.add_argument("--strict-tin", action="store_true", help="Enforce strict IRS EIN/SSN/ITIN prefix & digit checks.")
+    p_to_fire.add_argument("--allow-lossy", dest="allow_lossy", action="store_true", default=False, help="Explicitly permit lossy non-ASCII transliteration and fixed-width truncation (still reports exact field losses).")
+    p_to_fire.add_argument("--legacy-correction-subtype", dest="legacy_correction_subtype", choices=["G", "C"], default=None, help="Explicit Pub. 1220 correction subtype ('G' 1-step or 'C' 2-step) when converting legacy boolean corrected=true inputs.")
     p_to_fire.add_argument("--license", help="Offline Ed25519 license key (vd_1099_v1.<payload>.<sig>).")
     p_to_fire.add_argument("--license-file", help="Path to file containing offline license key.")
     p_to_fire.add_argument("--preview", action="store_true", help="Force Free Preview mode (blocked for to-fire).")

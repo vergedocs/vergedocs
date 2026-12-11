@@ -302,7 +302,8 @@ sandbox.globalThis = sandbox;
 vm.runInNewContext(code, sandbox, { filename: input.jsPath });
 const exp = sandbox.__EXP__;
 const parsed = exp.parseFireText(input.fireText, 'test.fire');
-const csvText = exp.buildIrisCsv(parsed, { maskTins: false, maxPayees: null, csvFormat: 'iris', excludeCorrected: !!input.excludeCorrected });
+const useDiag = parsed.hasUnsupportedForms || (parsed.formTypes && parsed.formTypes.length > 1);
+const csvText = exp.buildIrisCsv(parsed, { maskTins: false, maxPayees: null, csvFormat: useDiag ? 'diagnostic' : 'iris', excludeCorrected: !!input.excludeCorrected });
 const quarantine = exp.renderCorrectedQuarantineCsv(parsed, false);
 let zipB64 = null;
 let zipManifest = null;
@@ -371,10 +372,13 @@ def test_exact_54_column_1099_nec_and_all_official_iris_template_headers():
         "1099-DIV": 69,
         "1099-R": 67,
         "1099-K": 72,
-        "1099-B": 66,
+        "1099-B": 59,
     }
     for ft, expected_len in expected_counts.items():
         assert len(IRIS_PORTAL_TEMPLATE_HEADERS[ft]) == expected_len, f"{ft} header count mismatch"
+    # Verify exact TY2025 IRS 1099-B column positions: Col AP (index 41) = Box 4, Col BG (index 58) = State 2 Special Data Entries
+    assert IRIS_PORTAL_TEMPLATE_HEADERS["1099-B"][41] == "Box 4 - Federal income tax withheld"
+    assert IRIS_PORTAL_TEMPLATE_HEADERS["1099-B"][58] == "State 2 - Special Data Entries"
 
     # Verify exact header parity in site/assets/wave1-tools.js
     fire = "\r\n".join(

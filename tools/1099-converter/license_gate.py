@@ -49,15 +49,20 @@ TOKEN_PREFIX = "vd_1099_v1"
 PRODUCT_ID = "1099-converter"
 FREE_PREVIEW_PAYEE_LIMIT = 3
 CLOCK_SKEW_TOLERANCE_SECONDS = 300
-VALID_TIERS = frozenset({"standard", "firm"})
+VALID_TIERS = frozenset({"standard", "firm", "store"})
 
 # Embedded VergeDocs 1099 Converter offline Ed25519 public key (raw 32 bytes, base64url).
 # Never embed a private key in client distributions.
 DEFAULT_PUBLIC_KEY_B64URL = "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM"
 
+# Expected Microsoft Store MSIX package family prefix/name for signed offline Store receipts
+EXPECTED_MSIX_PACKAGE_FAMILY = "VergeDocs.1099Converter_8wekyb3d8bbwe"
+
 ENV_LICENSE_KEY = "VERGEDOCS_1099_LICENSE"
 ENV_PUBLIC_KEY = "VERGEDOCS_1099_PUBLIC_KEY"
+# Legacy UI-only packaging hint (NEVER grants paid entitlement; disabled in frozen/release builds)
 ENV_MSIX_STORE = "VERGEDOCS_MSIX_STORE"
+ENV_STORE_RECEIPT = "VERGEDOCS_1099_STORE_RECEIPT"
 
 
 class LicenseError(Exception):
@@ -104,43 +109,169 @@ class LicenseStatus:
         }
 
 
-def is_msix_packaged() -> bool:
-    """Detect whether the app is running as a paid Microsoft Store MSIX package."""
-    if os.environ.get(ENV_MSIX_STORE, "").strip() == "1":
-        return True
+def is_release_build() -> bool:
+    """Return True when running inside a frozen PyInstaller executable or real Win32 MSIX package."""
+    return bool(getattr(sys, "frozen", False)) or (_get_win32_package_full_name() is not None)
+
+
+def _get_win32_package_full_name() -> str | None:
+    """Query Win32 GetCurrentPackageFullName strictly from kernel32 (no env var shortcuts)."""
     if os.name != "nt":
-        return False
+        return None
     try:
         fn = ctypes.windll.kernel32.GetCurrentPackageFullName
         length = ctypes.c_uint32(0)
         rc = fn(ctypes.byref(length), None)
         if rc == 0:
-            return True
+            return "MSIX_PACKAGE"
         # ERROR_INSUFFICIENT_BUFFER (122) means we ARE in a package and length holds required size.
         if rc == 122 and length.value > 0:
             buf = ctypes.create_unicode_buffer(length.value)
             rc2 = fn(ctypes.byref(length), buf)
-            return rc2 == 0
+            if rc2 == 0:
+                return buf.value or "MSIX_PACKAGE"
     except Exception:
-        return False
+        return None
+    return None
+
+
+def get_current_package_family_name() -> str | None:
+    """Query Win32 GetCurrentPackageFamilyName when running in a packaged MSIX process."""
+    if os.name != "nt":
+        return None
+    try:
+        fn = ctypes.windll.kernel32.GetCurrentPackageFamilyName
+        length = ctypes.c_uint32(0)
+        rc = fn(ctypes.byref(length), None)
+        if rc == 122 and length.value > 0:
+            buf = ctypes.create_unicode_buffer(length.value)
+            rc2 = fn(ctypes.byref(length), buf)
+            if rc2 == 0 and buf.value:
+                return buf.value
+    except Exception:
+        return None
+    return None
+
+
+def is_msix_packaged() -> bool:
+    """Detect whether the app is running inside an MSIX package (for Store UI Policy 10.8 only).
+
+    IMPORTANT: Packaging detection NEVER grants a paid license entitlement. An unpurchased MSIX
+    installation retains Free Preview limits (3 rows, masked TINs) until an authenticated
+    Windows Store purchase or vendor-signed Ed25519 receipt bound to the package family is verified.
+    """
+    if _get_win32_package_full_name() is not None:
+        return True
+    # Dev/pytest-only UI hint for Policy 10.8 rendering tests; strictly disabled in frozen release builds
+    # and NEVER consulted for paid entitlement resolution.
+    if not getattr(sys, "frozen", False) and "pytest" in sys.modules:
+        if os.environ.get(ENV_MSIX_STORE, "").strip() == "1":
+            return True
     return False
 
 
-def msix_store_status() -> LicenseStatus:
-    """Return full unlimited unmasked license status for the Microsoft Store MSIX edition."""
+def verify_windows_store_entitlement(
+    *,
+    expected_package_family: str | None = None,
+) -> LicenseStatus | None:
+    """Verify an authenticated paid Windows Store purchase via Windows.Services.Store.StoreContext.
+
+    Fails closed (returns ``None``) whenever:
+      - the process is not packaged in a real Win32 MSIX package,
+      - the Windows Store WinRT runtime/StoreContext is unavailable,
+      - the returned StoreAppLicense is inactive, expired, or in trial mode, or
+      - the active package family does not match ``expected_package_family`` (when provided).
+    """
+    if _get_win32_package_full_name() is None:
+        return None
+
+    actual_family = get_current_package_family_name()
+    if expected_package_family and actual_family:
+        if actual_family.strip().lower() != expected_package_family.strip().lower():
+            return None
+
+    try:
+        import asyncio
+        from winrt.windows.services.store import StoreContext  # type: ignore[import-not-found]
+    except Exception:
+        return None
+
+    try:
+        ctx = StoreContext.get_default()
+        if ctx is None:
+            return None
+
+        async def _fetch() -> Any:
+            return await ctx.get_app_license_async()
+
+        app_license = asyncio.run(_fetch())
+    except Exception:
+        return None
+
+    if app_license is None:
+        return None
+
+    is_active = bool(getattr(app_license, "is_active", False))
+    is_trial = bool(getattr(app_license, "is_trial", True))
+    if not is_active or is_trial:
+        return None
+
+    exp_dt = getattr(app_license, "expiration_date", None)
+    exp_str: str | None = None
+    if isinstance(exp_dt, datetime):
+        exp_utc = exp_dt.astimezone(timezone.utc) if exp_dt.tzinfo else exp_dt.replace(tzinfo=timezone.utc)
+        if exp_utc < datetime.now(timezone.utc) - timedelta(seconds=CLOCK_SKEW_TOLERANCE_SECONDS):
+            return None
+        exp_str = _format_utc(exp_utc)
+
     return LicenseStatus(
         licensed=True,
         mode="licensed",
         tier="store",
-        org="Microsoft Store Edition",
+        org="Microsoft Store Licensed Edition",
         seats=1,
         max_payees=None,
         mask_tins=False,
         batch_enabled=True,
         issued_at=None,
-        expires_at=None,
-        algorithm="msix-store",
+        expires_at=exp_str,
+        algorithm="windows-store-context",
         msix_store=True,
+    )
+
+
+def msix_store_status(
+    *,
+    verified_store_receipt: str | None = None,
+    public_key: bytes | str | None = None,
+    expected_package_family: str | None = None,
+    now: datetime | None = None,
+) -> LicenseStatus:
+    """Return paid Store status ONLY after cryptographic or StoreContext purchase verification.
+
+    Never grants paid access based on MSIX packaging alone or unverified environment variables.
+    """
+    if verified_store_receipt is not None and verified_store_receipt.strip():
+        status = verify_license(
+            verified_store_receipt,
+            public_key_input=public_key,
+            expected_package_family=expected_package_family,
+            now=now,
+        )
+        if status.tier != "store":
+            raise LicenseError(
+                "license_wrong_tier",
+                f"Store receipt must carry tier='store' (got {status.tier!r}).",
+            )
+        return status
+
+    verified = verify_windows_store_entitlement(expected_package_family=expected_package_family)
+    if verified is not None:
+        return verified
+
+    raise LicenseError(
+        "store_entitlement_unverified",
+        "Microsoft Store purchase could not be verified via StoreContext or a signed offline Store receipt.",
     )
 
 
@@ -303,10 +434,40 @@ def issue_license(
     return f"{TOKEN_PREFIX}.{payload_b64}.{sig_b64}"
 
 
+def issue_store_receipt(
+    private_key_input: bytes | str,
+    *,
+    package_family_name: str = EXPECTED_MSIX_PACKAGE_FAMILY,
+    org: str = "Microsoft Store Customer",
+    seats: int = 1,
+    days_valid: int | None = None,
+    issued_at: datetime | None = None,
+    expires_at: datetime | None = None,
+    store_transaction_id: str | None = None,
+) -> str:
+    """Issue a vendor-signed Ed25519 offline Store receipt bound to product and MSIX package family."""
+    if not package_family_name or not package_family_name.strip():
+        raise ValueError("package_family_name must be a non-empty string")
+    extra: dict[str, Any] = {"package_family_name": package_family_name.strip()}
+    if store_transaction_id:
+        extra["store_transaction_id"] = store_transaction_id.strip()
+    return issue_license(
+        private_key_input,
+        org=org,
+        tier="store",
+        seats=seats,
+        days_valid=days_valid,
+        issued_at=issued_at,
+        expires_at=expires_at,
+        extra_claims=extra,
+    )
+
+
 def verify_license(
     token: str,
     public_key_input: bytes | str | None = None,
     *,
+    expected_package_family: str | None = None,
     now: datetime | None = None,
 ) -> LicenseStatus:
     """Verify an offline `vd_1099_v1.<payload>.<sig>` Ed25519 token with zero network calls."""
@@ -329,11 +490,13 @@ def verify_license(
     if len(signature) != 64:
         raise LicenseError("license_invalid_signature", "Invalid Ed25519 signature length.")
 
-    resolved_pub_input = (
-        public_key_input
-        if public_key_input is not None
-        else os.environ.get(ENV_PUBLIC_KEY, DEFAULT_PUBLIC_KEY_B64URL)
-    )
+    if public_key_input is not None:
+        resolved_pub_input: bytes | str = public_key_input
+    elif getattr(sys, "frozen", False):
+        # Release builds fail closed to the embedded vendor public key (never honor env key override).
+        resolved_pub_input = DEFAULT_PUBLIC_KEY_B64URL
+    else:
+        resolved_pub_input = os.environ.get(ENV_PUBLIC_KEY, DEFAULT_PUBLIC_KEY_B64URL)
     pub_key = load_public_key(resolved_pub_input)
 
     try:
@@ -368,6 +531,22 @@ def verify_license(
     if tier not in VALID_TIERS:
         raise LicenseError("license_malformed", f"Unsupported license tier {tier!r}.")
 
+    is_store_tier = tier == "store"
+    if is_store_tier:
+        pkg_family = str(payload.get("package_family_name", "")).strip()
+        if not pkg_family:
+            raise LicenseError(
+                "license_missing_package_family",
+                "Store receipt payload must be bound to a non-empty 'package_family_name'.",
+            )
+        runtime_family = get_current_package_family_name()
+        required_family = expected_package_family or runtime_family or EXPECTED_MSIX_PACKAGE_FAMILY
+        if pkg_family.lower() != required_family.strip().lower():
+            raise LicenseError(
+                "license_wrong_package_family",
+                f"Store receipt package_family_name {pkg_family!r} does not match expected {required_family!r}.",
+            )
+
     seats_raw = payload.get("seats", 5 if tier == "firm" else 1)
     if not isinstance(seats_raw, int) or isinstance(seats_raw, bool) or seats_raw <= 0:
         raise LicenseError("license_malformed", "License 'seats' must be a positive integer.")
@@ -393,10 +572,11 @@ def verify_license(
         seats=seats_raw,
         max_payees=None,
         mask_tins=False,
-        batch_enabled=(tier == "firm"),
+        batch_enabled=(tier in {"firm", "store"}),
         issued_at=_format_utc(issued_dt),
         expires_at=expires_str,
-        algorithm="ed25519",
+        algorithm="ed25519-store-receipt" if is_store_tier else "ed25519",
+        msix_store=is_store_tier,
     )
 
 
@@ -441,23 +621,28 @@ def resolve_license_status(
     *,
     token: str | None = None,
     license_file: str | Path | None = None,
+    store_receipt: str | None = None,
     public_key: bytes | str | None = None,
+    expected_package_family: str | None = None,
     force_preview: bool = False,
     now: datetime | None = None,
 ) -> LicenseStatus:
-    """Resolve effective license status cleanly (offline).
+    """Resolve effective license status cleanly (offline, fail-closed).
 
-    Lookup order when `force_preview` is False:
-    1. Explicit `token`
-    2. Explicit `license_file`
-    3. Microsoft Store MSIX package auto-unlock (`is_msix_packaged()`)
-    4. `VERGEDOCS_1099_LICENSE` environment variable
-    5. Default local license file (`%LOCALAPPDATA%\\VergeDocs\\1099-converter.lic` on Windows,
-       `~/.local/share/vergedocs/1099-converter.lic` on POSIX), falling back to legacy
-       `~/.vergedocs/1099-converter.lic` if present.
+    Lookup order when ``force_preview`` is False:
+    1. Explicit ``token`` (Ed25519-signed license or Store receipt)
+    2. Explicit ``store_receipt`` (vendor-signed Ed25519 Store receipt bound to product & package family)
+    3. Explicit ``license_file``
+    4. Authenticated Windows Store purchase entitlement via ``verify_windows_store_entitlement()``
+       (ONLY when running in a real Win32 MSIX package with an active, non-trial Store license —
+       NEVER unlocked merely by packaging or an environment flag!)
+    5. ``VERGEDOCS_1099_STORE_RECEIPT`` / ``VERGEDOCS_1099_LICENSE`` environment variables (Ed25519 verified)
+    6. Default local license file (``%LOCALAPPDATA%\\VergeDocs\\1099-converter.lic`` on Windows,
+       ``~/.local/share/vergedocs/1099-converter.lic`` on POSIX), falling back to legacy
+       ``~/.vergedocs/1099-converter.lic`` if present.
 
-    Returns Free Preview status (3 payees, masked TINs) if no key is configured.
-    Raises `LicenseError` if a key IS supplied but fails verification.
+    Returns Free Preview status (3 payees, masked TINs) if no verified entitlement is found.
+    Raises ``LicenseError`` if a key/receipt IS supplied but fails cryptographic verification.
     """
     if force_preview:
         return preview_status()
@@ -465,24 +650,45 @@ def resolve_license_status(
     candidate: str | None = None
     if token is not None and token.strip():
         candidate = token.strip()
+    elif store_receipt is not None and store_receipt.strip():
+        return msix_store_status(
+            verified_store_receipt=store_receipt,
+            public_key=public_key,
+            expected_package_family=expected_package_family,
+            now=now,
+        )
     elif license_file is not None:
         path = Path(license_file)
         if not path.is_file():
             raise LicenseError("license_file_missing", f"License file not found: {path}")
         candidate = path.read_text(encoding="utf-8").strip()
-    elif is_msix_packaged():
-        return msix_store_status()
-    elif os.environ.get(ENV_LICENSE_KEY, "").strip():
-        candidate = os.environ[ENV_LICENSE_KEY].strip()
     else:
-        for candidate_path in (default_license_file_path(), _legacy_license_file_path()):
-            if candidate_path.is_file():
-                text = candidate_path.read_text(encoding="utf-8").strip()
-                if text:
-                    candidate = text
-                    break
+        store_verified = verify_windows_store_entitlement(expected_package_family=expected_package_family)
+        if store_verified is not None:
+            return store_verified
+        if os.environ.get(ENV_STORE_RECEIPT, "").strip():
+            return msix_store_status(
+                verified_store_receipt=os.environ[ENV_STORE_RECEIPT].strip(),
+                public_key=public_key,
+                expected_package_family=expected_package_family,
+                now=now,
+            )
+        if os.environ.get(ENV_LICENSE_KEY, "").strip():
+            candidate = os.environ[ENV_LICENSE_KEY].strip()
+        else:
+            for candidate_path in (default_license_file_path(), _legacy_license_file_path()):
+                if candidate_path.is_file():
+                    text = candidate_path.read_text(encoding="utf-8").strip()
+                    if text:
+                        candidate = text
+                        break
 
     if not candidate:
         return preview_status()
 
-    return verify_license(candidate, public_key_input=public_key, now=now)
+    return verify_license(
+        candidate,
+        public_key_input=public_key,
+        expected_package_family=expected_package_family,
+        now=now,
+    )

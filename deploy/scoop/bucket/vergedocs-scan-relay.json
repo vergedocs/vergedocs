@@ -9,7 +9,7 @@
   "architecture": {
     "64bit": {
       "url": "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe",
-      "hash": "dd626a0559324d3e5a07f79c9865dcb24a647ebeef79d144f379a22b2914ac69"
+      "hash": "ec075110d7cc60921510d7fe48e4a5c3ae35d72ab68ee90938d356678d43a5d1"
     }
   },
   "bin": [

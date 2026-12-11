@@ -101,10 +101,15 @@ python3 setup_stripe_catalog.py \
 
 3. Register the Stripe live webhook in **Stripe Dashboard → Developers → Webhooks → Add endpoint**:
    - **Endpoint URL:** `https://billing.vergedocs.com/webhooks/stripe`
-   - **Events to listen to:**
-     - `checkout.session.completed` (handles all one-time purchases & initial subscription checkout)
+   - **Events to listen to (ALL 7 REQUIRED):**
+     - `checkout.session.completed` (handles immediate paid one-time/subscription checkouts and records `payment_status=unpaid` delayed sessions as pending without issuing a key)
+     - `checkout.session.async_payment_succeeded` (delivers the single Ed25519 license key once delayed ACH / SEPA / Boleto funds settle)
+     - `checkout.session.async_payment_failed` (records failed delayed settlement and guarantees **0** license keys are issued)
      - `invoice.paid` (handles `subscription_cycle` renewals and `manual` Airgap PO/ACH/Wire invoices; `subscription_create` invoices are safely ignored to prevent double-issuing)
-   - Copy the signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET` and restart `webhook_server.py`.
+     - `charge.refunded` (persists cumulative `refunded_amount_cents`, distinguishes partial refunds `partially_refunded` from full refunds `refunded`, blocks automated resends on full refunds, and durably queues out-of-order unmatched refunds for reconciliation)
+     - `charge.dispute.created` (marks entitlement `disputed`, blocks automated license resends, and durably queues out-of-order unmatched disputes for reconciliation)
+     - `charge.dispute.closed` (reconciles resolved disputes — restoring active/partial entitlement on `won` or confirming revocation on `lost` — and queues unmatched callbacks for reconciliation)
+   - Copy the signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`, ensure `STRIPE_SECRET_KEY` is set (required so unexpanded Checkout webhooks fetch authoritative provider line items from `GET /v1/checkout/sessions/{session_id}/line_items`), and restart `webhook_server.py`.
 
 ---
 
@@ -133,6 +138,18 @@ python3 setup_stripe_catalog.py \
      - `VergeDocs-1099Converter-1.0.0-win64.exe license-status --license "<KEY>"`
      - `VergeDocs-PublisherRescue-1.0.0-win64.exe inspect-license --license "<KEY>"`
      - `VergeDocs-ScanRelay-1.0.0-win64.exe verify-license --key "<KEY>"`
+3. **Verify Delayed Async Settlement (Stripe Test Mode — Mandatory before enabling ACH / SEPA / Boleto):**
+   - **Delayed Success Path (must deliver exactly 1 key):**
+     1. Trigger or complete a test-mode delayed Checkout session (`checkout.session.completed` with `payment_status=unpaid`) and confirm HTTP `200` with `"pending": true`, **0** fulfillments created, and **0** emails sent.
+     2. Deliver `checkout.session.async_payment_succeeded` (`stripe trigger checkout.session.async_payment_succeeded` or Stripe Dashboard test-mode settlement) and confirm HTTP `200` with `"already_fulfilled": false`, `"email_sent": true`, and exactly **1** license key delivered.
+     3. Replay `checkout.session.async_payment_succeeded` and confirm `"already_fulfilled": true` with **0** duplicate keys or emails.
+   - **Delayed Failure Path (must deliver 0 keys):**
+     1. Complete a second test-mode delayed Checkout session (`checkout.session.completed` with `payment_status=unpaid`) and confirm `"pending": true` and **0** keys issued.
+     2. Deliver `checkout.session.async_payment_failed` (`stripe trigger checkout.session.async_payment_failed`) and confirm HTTP `200` with `"async_payment_failed": true`, pending session status `"failed"`, and **0** license keys or emails delivered.
+4. **Verify Refund & Dispute Reconciliation (Stripe Test Mode):**
+   - Issue a partial refund (e.g., `$1.00` / `100` cents on a `$49.00` / `4900`-cent test order) and confirm `charge.refunded` records `entitlement_status="partially_refunded"` and `refunded_amount_cents=100` (entitlement NOT revoked).
+   - Refund the remaining balance (`4800` cents, total `4900`) and confirm `entitlement_status="refunded"`, `refunded_amount_cents=4900`, and automated license resend is blocked (HTTP `409`).
+   - Confirm out-of-order/unmatched `charge.refunded`, `charge.dispute.created`, and `charge.dispute.closed` callbacks return HTTP `200` with `"queued_for_reconciliation": true` and automatically reconcile when the sale is recorded.
 
 ---
 

@@ -109,7 +109,9 @@ def test_fuzz_fire_arbitrary_bytes_zero_crashes(raw: bytes) -> None:
     decoded = fire_parser.decode_fire_bytes(raw)
     assert len(decoded) == len(raw), "1:1 byte-to-char fixed-width offset invariant broken"
     result = fire_parser.parse_fire_text(decoded, source_name="fuzz.fire")
-    csv_text, count = fire_parser.render_iris_csv(result, mask_tins=True)
+    csv_text, count = fire_parser.render_iris_csv(
+        result, mask_tins=True, csv_format="diagnostic"
+    )
     assert isinstance(csv_text, str)
     assert count == result.total_payees
 
@@ -144,7 +146,9 @@ def test_fuzz_fire_structured_mutated_records_and_csv_invariant(
     """Mutated T/A/B/C/K/F streams must parse cleanly and emit formula-safe CSV."""
     payload = sep.join(lines)
     result = fire_parser.parse_fire_text(payload, source_name="mutated.fire")
-    csv_text, exported = fire_parser.render_iris_csv(result, mask_tins=False)
+    csv_text, exported = fire_parser.render_iris_csv(
+        result, mask_tins=False, csv_format="diagnostic"
+    )
     assert exported == result.total_payees
     rows = list(csv.reader(io.StringIO(csv_text)))
     assert len(rows) == exported + 1  # header + data rows

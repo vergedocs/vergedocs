@@ -421,16 +421,23 @@ def test_1099_b_signed_negative_loss_amounts_in_parser_preflight_and_roundtrip()
     assert pf.ready_to_file is True
     assert pf.errors == []
 
-    # Roundtrip negative loss through CSV and XML
+    # Roundtrip negative loss through official 59-col Portal CSV (Box 9 / Code A), legacy CSV, and Exchange XML
     csv_text, _ = render_iris_csv(res, mask_tins=False)
     _, res_csv = iris_csv_to_fire(csv_text, transmitter_tin="123456781", strict_tin=True)
     assert res_csv.tie_out_passed is True
-    assert res_csv.payer_groups[0].payees[0].amounts_cents["7"] == -42550
+    assert res_csv.payer_groups[0].payees[0].amounts_cents["A"] == -42550
+
+    legacy_csv, _ = render_iris_csv(res, mask_tins=False, csv_format="legacy")
+    _, res_legacy = iris_csv_to_fire(legacy_csv, transmitter_tin="123456781", strict_tin=True)
+    assert res_legacy.tie_out_passed is True
+    assert res_legacy.payer_groups[0].payees[0].amounts_cents["7"] == -42550
+    assert res_legacy.payer_groups[0].payees[0].amounts_cents["A"] == -42550
 
     xml_text, _ = render_iris_xml(res, mask_tins=False)
     _, res_xml = iris_xml_to_fire(xml_text, strict_tin=True)
     assert res_xml.tie_out_passed is True
     assert res_xml.payer_groups[0].payees[0].amounts_cents["7"] == -42550
+    assert res_xml.payer_groups[0].payees[0].amounts_cents["A"] == -42550
 
 
 # ---------------------------------------------------------------------------
@@ -876,17 +883,18 @@ def test_gui_host_origin_dns_rebinding_dynamic_columns_single_batch_and_persiste
 
 
 def test_msix_store_auto_unlock_and_policy_10_8_compliance(monkeypatch: pytest.MonkeyPatch):
-    # (a) Env var detection
+    # Codex HIGH #10: Packaging alone (ENV_MSIX_STORE=1 or GetCurrentPackageFullName()==0)
+    # MUST NEVER grant paid entitlement; unpurchased MSIX retains Free Preview masking & 3-row limits!
     monkeypatch.setenv(ENV_MSIX_STORE, "1")
     assert is_msix_packaged() is True
     status = resolve_license_status()
-    assert status.licensed is True
-    assert status.msix_store is True
-    assert status.max_payees is None
-    assert status.mask_tins is False
-    assert status.batch_enabled is True
+    assert status.licensed is False
+    assert status.msix_store is False
+    assert status.max_payees == 3
+    assert status.mask_tins is True
+    assert status.batch_enabled is False
 
-    # Verify GUI hides $49/$149 web-purchase text in MSIX Store mode (Policy 10.8)
+    # Policy 10.8: GUI still strips $49/$149 web-purchase links in MSIX Store package while enforcing preview limits
     server = app_gui.create_server(port=0)
     host, port = server.server_address
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -904,15 +912,16 @@ def test_msix_store_auto_unlock_and_policy_10_8_compliance(monkeypatch: pytest.M
         )
         with urllib.request.urlopen(req_boot, timeout=5) as resp:
             boot = json.loads(resp.read().decode("utf-8"))
-            assert boot["msix_store"] is True
-            assert boot["license"]["licensed"] is True
-            assert boot["license"]["mask_tins"] is False
+            assert boot["msix_store"] is False
+            assert boot["license"]["licensed"] is False
+            assert boot["license"]["mask_tins"] is True
+            assert boot["license"]["max_payees"] == 3
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
 
-    # (b) Win32 GetCurrentPackageFullName returning 0 detection
+    # (b) Win32 GetCurrentPackageFullName returning 0 detects packaging ONLY (still NOT licensed!)
     monkeypatch.delenv(ENV_MSIX_STORE, raising=False)
     fake_kernel32 = mock.MagicMock()
     fake_kernel32.GetCurrentPackageFullName.return_value = 0
@@ -921,3 +930,26 @@ def test_msix_store_auto_unlock_and_policy_10_8_compliance(monkeypatch: pytest.M
     with mock.patch.object(license_gate.os, "name", "nt"):
         with mock.patch.object(license_gate.ctypes, "windll", fake_windll, create=True):
             assert is_msix_packaged() is True
+            unpurchased = resolve_license_status()
+            assert unpurchased.licensed is False
+            assert unpurchased.mask_tins is True
+            assert unpurchased.max_payees == 3
+
+    # (c) Vendor-signed Ed25519 offline Store receipt bound to product & package family DOES unlock Store tier!
+    priv_pem, pub_pem = generate_keypair()
+    receipt = license_gate.issue_store_receipt(
+        priv_pem,
+        package_family_name=license_gate.EXPECTED_MSIX_PACKAGE_FAMILY,
+        org="Verified Store Customer",
+    )
+    verified = resolve_license_status(
+        store_receipt=receipt,
+        public_key=pub_pem,
+        expected_package_family=license_gate.EXPECTED_MSIX_PACKAGE_FAMILY,
+    )
+    assert verified.licensed is True
+    assert verified.tier == "store"
+    assert verified.msix_store is True
+    assert verified.mask_tins is False
+    assert verified.max_payees is None
+    assert verified.batch_enabled is True

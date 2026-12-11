@@ -469,49 +469,21 @@ def test_browser_webcrypto_ed25519_unlock_and_zip_e2e(tmp_path: Path):
         assert page.locator("[data-w1-license-clear]").is_visible()
         assert page.evaluate("() => localStorage.getItem('vergedocs_1099_license_v1')") == valid_firm.token
 
-        # Upload clean 135-payee multi-payer/multi-form FIRE file locally -> unlocks filing CSV & ZIP!
+        # Upload clean 135-payee multi-payer/multi-form FIRE file locally -> held until operator confirms ambiguities!
         page.locator("[data-w1-file]").set_input_files(str(fire_135_path))
         page.wait_for_function(
             "() => (document.querySelector('[data-w1-kpis]')?.textContent || '').includes('135 Payees')"
         )
         assert "3 Batches" in page.locator("[data-w1-kpis]").inner_text()
         assert "001234567" in page.locator("[data-w1-tbody]").inner_text()
-        assert page.locator("[data-w1-download-csv]").is_enabled()
+        # Codex #20: Ambiguous payer TIN / comma-free individual name holds filing export until confirmed
+        assert page.locator("[data-w1-download-csv]").is_disabled()
+        assert page.locator("[data-w1-download-zip]").is_disabled()
+        page.locator("[data-w1-confirm-ambiguity]").check()
+        # Codex #3: Mixed 1099-NEC + 1099-K file MUST keep single-file portal CSV disabled & route to Per-Form Portal Batch ZIP!
+        assert page.locator("[data-w1-download-csv]").is_disabled()
+        assert "Mixed Forms" in page.locator("[data-w1-download-csv]").inner_text()
         assert page.locator("[data-w1-download-zip]").is_enabled()
-
-        # Download full unmasked Pub. 5717 IRIS CSV
-        with page.expect_download() as dl_full_csv_info:
-            page.locator("[data-w1-download-csv]").click()
-        full_csv_path = tmp_path / "full_unmasked.csv"
-        dl_full_csv_info.value.save_as(str(full_csv_path))
-        full_rows = list(csv.DictReader(io.StringIO(full_csv_path.read_text(encoding="utf-8"))))
-        assert len(full_rows) == 135
-        # Verify Row 1: Individual SSN with leading zeros + name splitting + leading-zero ZIP & acct
-        r0 = full_rows[0]
-        assert r0["Payer Taxpayer ID Number"] == "01-2345678"
-        assert r0["Payer Business or Entity Name Line 1"] == "BEACON HILL PAYROLL LLC"
-        assert r0["Recipient TIN Type"] == "SSN"
-        assert r0["Recipient Taxpayer ID Number"] == "001-23-4567"
-        assert r0["Recipient Name Type"] == "I"
-        assert r0["Recipient Business or Entity Name Line 1"] == ""
-        assert r0["Recipient First Name"] == "ELENA"
-        assert r0["Recipient Middle Name"] == "M"
-        assert r0["Recipient Last Name (Surname)"] == "VANCE"
-        assert r0["Recipient Suffix"] == "JR"
-        assert r0["Recipient Country"] == "US"
-        assert r0["Recipient ZIP/Postal Code"] == "02138"
-        assert r0["Form Account Number"] == "00042"
-        # Verify Row 2: Foreign entity payee -> blank Recipient Country + Entity name
-        r1 = full_rows[1]
-        assert r1["Recipient Country"] == ""
-        assert r1["Recipient Business or Entity Name Line 1"] == "NORTHBRIDGE DESIGN LTD"
-        assert r1["Recipient First Name"] == ""
-        # Verify Row 106 (first 1099-K row): official IRIS P/T indicators preserved
-        r_k = full_rows[105]
-        assert r_k["Form Type"] == "1099-K"
-        assert r_k["Payer Taxpayer ID Number"] == "22-3456789"
-        assert r_k["Check to indicate if FILER is a (an)"] == "P"
-        assert r_k["Check to indicate transactions reported are"] == "T"
 
         # Download real 100-row IRIS Portal ZIP archive and verify with zipfile.ZipFile
         with page.expect_download() as dl_zip_info:
@@ -541,11 +513,32 @@ def test_browser_webcrypto_ed25519_unlock_and_zip_e2e(tmp_path: Path):
             assert manifest["total_returns"] == 135
             assert manifest["total_batches"] == 3
             assert manifest["tins_masked"] is False
+            # Verify Row 1 of NEC batch: Individual SSN with leading zeros + name splitting + leading-zero ZIP & acct
+            r0 = nec1[0]
+            assert r0["Payer Taxpayer ID Number"] == "01-2345678"
+            assert r0["Payer Business or Entity Name Line 1"] == "BEACON HILL PAYROLL LLC"
+            assert r0["Recipient TIN Type"] == "SSN"
+            assert r0["Recipient Taxpayer ID Number"] == "001-23-4567"
+            assert r0["Recipient Name Type"] == "I"
+            assert r0["Recipient Business or Entity Name Line 1"] == ""
+            assert r0["Recipient First Name"] == "ELENA"
+            assert r0["Recipient Middle Name"] == "M"
+            assert r0["Recipient Last Name (Surname)"] == "VANCE"
+            assert r0["Recipient Suffix"] == "JR"
+            assert r0["Recipient Country"] == "US"
+            assert r0["Recipient ZIP/Postal Code"] == "02138"
+            assert r0["Form Account Number"] == "00042"
+            # Verify Row 2 of NEC batch: Foreign entity payee -> blank Recipient Country + Entity name
+            r1 = nec1[1]
+            assert r1["Recipient Country"] == ""
+            assert r1["Recipient Business or Entity Name Line 1"] == "NORTHBRIDGE DESIGN LTD"
+            assert r1["Recipient First Name"] == ""
             # Verify exact official IRS headers & blank "" unused boxes on 1099-NEC and 1099-K
             assert "Box 1 - Nonemployee Compensation" in nec1[0]
             assert nec1[0]["Box 4 - Federal income tax withheld"] == "50.00"
             assert nec1[1]["Box 4 - Federal income tax withheld"] == ""  # unused box must be blank ""
             assert "Box 1a - Gross amount of payment card/third party network transactions" in k1[0]
+            assert k1[0]["Filer Taxpayer ID Number"] == "22-3456789"
             assert k1[0]["Box 5a - January"] == "250.00"
             assert k1[0]["Box 5b - February"] == ""  # unused month box must be blank ""
             assert k1[0]["Check to indicate if FILER is a (an)"] == "P"

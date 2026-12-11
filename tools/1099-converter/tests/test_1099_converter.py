@@ -730,7 +730,7 @@ def test_zero_leftover_temp_files(tmp_path):
         ("1 ", "1099-DIV", "12A", {"1": 89000, "2": 45000, "A": 5000}, "Box 1a - Total ordinary dividends"),
         ("9 ", "1099-R", "124", {"1": 520000, "2": 480000, "4": 96000}, "Box 1 - Gross distribution"),
         ("MC", "1099-K", "1245", {"1": 310050, "2": 210000, "4": 0, "5": 25000}, "Box 1a - Gross amount of payment card/third party network transactions"),
-        ("B ", "1099-B", "234", {"2": 185000, "3": 140000, "4": 0}, "Box 1d - Proceeds"),
+        ("B ", "1099-B", "49A", {"4": 15000, "9": 185000, "A": 42550}, "Box 8 - Profit or (loss) realized in 2025 on closed contracts"),
     ],
 )
 def test_all_seven_forms_bidirectional_fire_csv_and_xml_roundtrip(

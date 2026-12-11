@@ -22,39 +22,38 @@ This guide walks IT administrators and MSPs through replacing Exchange Online SM
 
 ---
 
-## Step 2: Grant `Mail.Send` + `Mail.ReadWrite` & Create a Client Secret (1 Minute)
+## Step 2: Create a Client Secret (Do NOT Grant Tenant-Wide Graph Mail Permissions in Entra ID)
 
-> **Why BOTH `Mail.Send` AND `Mail.ReadWrite`?**
-> - Microsoft Graph's inline `/sendMail` endpoint handles scans up to **3 MB** using `Mail.Send` alone.
-> - Multi-page PDF/TIFF scans **over 3 MB (up to 150 MB)** require Microsoft Graph draft creation (`POST /users/{sender}/messages`) and chunked `createUploadSession`, which Microsoft Graph strictly restricts to **`Mail.ReadWrite`**. Without `Mail.ReadWrite`, any scan over 3 MB fails with **`HTTP 403 ErrorAccessDenied`**.
-> - **Step 3 below uses Exchange Online RBAC for Applications to lock BOTH `Mail.Send` and `Mail.ReadWrite` strictly to your single dedicated scanner mailbox** (e.g. `scans@yourdomain.com`), guaranteeing the app cannot read or send from any employee, executive, or clinical mailbox.
+> **CRITICAL — Pure Exchange Online Application RBAC Only (No Overlapping Tenant-Wide Graph Consent):**
+> - Microsoft explicitly documents that **tenant-wide Entra ID Graph API permissions (`Mail.Send`, `Mail.ReadWrite`) and Exchange Online Application RBAC are additive**.
+> - If you add `Mail.Send` or `Mail.ReadWrite` in Entra ID **API permissions** and click **Grant admin consent**, your app gains access to **every mailbox in the entire tenant**, completely bypassing Step 3's single-mailbox Exchange RBAC scope.
+> - **Leave Microsoft Graph `Mail.Send` and `Mail.ReadWrite` UNASSIGNED / UNCONSENTED in Entra ID.** (If either permission was previously granted for this app registration, remove and revoke it before proceeding.)
+> - Step 3 below grants **both** `Application Mail.Send` (for inline `/sendMail` scans up to 3 MB) and `Application Mail.ReadWrite` (required by Microsoft Graph for `POST /users/{sender}/messages` draft creation + chunked `createUploadSession` scans from **3 MB up to 150 MB**) **exclusively via Exchange Online Application RBAC**, scoped strictly to your single dedicated scanner mailbox.
 
-1. In your app registration, open **API permissions** → **Add a permission**.
-2. Select **Microsoft Graph** → **Application permissions** *(not Delegated)*.
-3. Search for and check **BOTH**:
-   - **`Mail.Send`**
-   - **`Mail.ReadWrite`** *(required for >3 MB upload-session scans up to 150 MB)*
-4. Click **Add permissions**, then click **Grant admin consent for \<Your Organization\>** and confirm both show green check marks.
-5. Open **Certificates & secrets** → **Client secrets** → **New client secret**.
-6. Add a description (e.g., `Scan Relay On-Prem`), choose an expiration period (e.g., 12 or 24 months), click **Add**, and record:
+1. In your app registration, open **API permissions** and verify that **NO** tenant-wide Microsoft Graph `Mail.Send` or `Mail.ReadWrite` application permissions are added or admin-consented. *(Do not click Grant admin consent for Graph mail permissions here.)*
+2. Open **Certificates & secrets** → **Client secrets** → **New client secret**.
+3. Add a description (e.g., `Scan Relay On-Prem`), choose an expiration period (e.g., 12 or 24 months), click **Add**, and record:
    - The secret **Value** *(not the Secret ID)*
    - The **Expires** date (`YYYY-MM-DD`) so Scan Relay can trigger your **30-day secret-expiration alert** automatically.
 
 ---
 
-## Step 3: *(Mandatory for Least Privilege / HIPAA)* Scope RBAC & Raise Mailbox Send Limit to 150 MB
+## Step 3: *(Mandatory)* Configure Pure Exchange Online Application RBAC & 150 MB Limit
 
-Restrict BOTH `Application Mail.Send` and `Application Mail.ReadWrite` strictly to your single dedicated scanner mailbox (`scans@yourdomain.com`), and raise Exchange Online's default 35 MB `MaxSendSize` to **150 MB** so large color scans never bounce:
+Use **Exchange Online Application RBAC exclusively** to grant BOTH `Application Mail.Send` and `Application Mail.ReadWrite` strictly to your single dedicated scanner mailbox (`scans@yourdomain.com`), and raise Exchange Online's default 35 MB `MaxSendSize` to **150 MB** so large color scans never bounce:
 
 ```powershell
 # Run in ExchangeOnlineManagement PowerShell module (v3+)
+# IMPORTANT: Do NOT grant tenant-wide Graph Mail.Send / Mail.ReadWrite admin consent in Entra ID.
+# Entra Graph grants and Exchange Online Application RBAC are additive.
 Connect-ExchangeOnline
 
-$ClientId      = "<APPLICATION_CLIENT_ID>"
-$ObjectId      = "<ENTERPRISE_APP_OBJECT_ID>"   # From Enterprise Applications -> Overview
-$ScannerMailbox = "scans@yourdomain.com"
+$ClientId          = "<APPLICATION_CLIENT_ID>"
+$ObjectId          = "<ENTERPRISE_APP_OBJECT_ID>"   # From Enterprise Applications -> Overview
+$ScannerMailbox    = "scans@yourdomain.com"
+$OutOfScopeMailbox = "employee@yourdomain.com"      # Any non-scanner mailbox for 403 denial proof
 
-# 1. Create a strict management scope matching ONLY the dedicated scanner mailbox
+# 1. Create a strict Management Scope matching ONLY the dedicated scanner mailbox
 New-ManagementScope -Name "VergeDocs Scanner Mailbox Only" `
   -RecipientRestrictionFilter "PrimarySmtpAddress -eq '$ScannerMailbox'"
 
@@ -63,23 +62,70 @@ New-ServicePrincipal -AppId $ClientId -ObjectId $ObjectId `
   -DisplayName "VergeDocs Scan Relay"
 
 # 3. Assign BOTH Application Mail.Send AND Application Mail.ReadWrite strictly to that single mailbox
-New-ManagementRoleAssignment -App $ClientId `
+New-ManagementRoleAssignment -Name "VergeDocs-MailSend-Scoped" `
+  -App $ClientId `
   -Role "Application Mail.Send" `
   -CustomResourceScope "VergeDocs Scanner Mailbox Only"
 
-New-ManagementRoleAssignment -App $ClientId `
+New-ManagementRoleAssignment -Name "VergeDocs-MailReadWrite-Scoped" `
+  -App $ClientId `
   -Role "Application Mail.ReadWrite" `
   -CustomResourceScope "VergeDocs Scanner Mailbox Only"
 
 # 4. Raise Exchange Online mailbox send ceiling from 35 MB default to 150 MB
 Set-Mailbox -Identity $ScannerMailbox -MaxSendSize 150MB
 
-# 5. Verify least-privilege scoping (Allowed = True ONLY for $ScannerMailbox; False for every other user)
+# 5. Verify Exchange RBAC authorization (Allowed = True for $ScannerMailbox; False for $OutOfScopeMailbox)
 Test-ServicePrincipalAuthorization -Identity $ClientId -Resource $ScannerMailbox |
+  Format-Table RoleName, Allowed, ScopeName
+
+Test-ServicePrincipalAuthorization -Identity $ClientId -Resource $OutOfScopeMailbox |
   Format-Table RoleName, Allowed, ScopeName
 ```
 
-*(Auditor proof: run `Test-ServicePrincipalAuthorization -Identity $ClientId -Resource ceo@yourdomain.com` to confirm `Allowed = False` for every non-scanner mailbox in the tenant.)*
+### Live Graph Scope Verification (Prove Scoped Delivery + `403 AccessDenied` Out-of-Scope)
+
+After Exchange Online RBAC propagates (typically 15–60 minutes), verify directly against Microsoft Graph that:
+1. The scoped `$ScannerMailbox` can create a draft for >3 MB upload sessions (HTTP `201 Created`) and send mail; and
+2. An out-of-scope mailbox (`$OutOfScopeMailbox`) returns **`HTTP 403 AccessDenied` / `ErrorAccessDenied`** (proving no overlapping tenant-wide Graph admin consent is leaking tenant-wide access):
+
+```powershell
+$TenantId     = "<DIRECTORY_TENANT_ID>"
+$ClientSecret = "<CLIENT_SECRET_VALUE>"
+
+$TokenResp = Invoke-RestMethod -Method Post `
+  -Uri "https://login.microsoftonline.com/$TenantId/oauth2/v2.0/token" `
+  -Body @{
+    client_id     = $ClientId
+    client_secret = $ClientSecret
+    scope         = "https://graph.microsoft.com/.default"
+    grant_type    = "client_credentials"
+  }
+$Headers = @{ Authorization = "Bearer $($TokenResp.access_token)"; "Content-Type" = "application/json" }
+
+# A) Positive test on scoped scanner mailbox (confirms Mail.ReadWrite draft/upload-session path works; delete test draft after)
+$Draft = Invoke-RestMethod -Method Post `
+  -Uri "https://graph.microsoft.com/v1.0/users/$ScannerMailbox/messages" `
+  -Headers $Headers `
+  -Body (@{ subject = "VergeDocs RBAC Scope Self-Test" } | ConvertTo-Json)
+Write-Host "PASS: Scoped mailbox draft created (ID: $($Draft.id))"
+Invoke-RestMethod -Method Delete -Uri "https://graph.microsoft.com/v1.0/users/$ScannerMailbox/messages/$($Draft.id)" -Headers $Headers
+
+# B) Negative test on out-of-scope mailbox (MUST return HTTP 403 AccessDenied / ErrorAccessDenied)
+try {
+  Invoke-RestMethod -Method Get `
+    -Uri "https://graph.microsoft.com/v1.0/users/$OutOfScopeMailbox/messages?`$top=1" `
+    -Headers $Headers | Out-Null
+  Write-Error "FAIL: Out-of-scope mailbox succeeded! Remove tenant-wide Graph Mail.ReadWrite/Mail.Send admin consent in Entra ID immediately."
+} catch {
+  $Code = $_.Exception.Response.StatusCode.value__
+  if ($Code -eq 403) {
+    Write-Host "PASS: Out-of-scope mailbox denied with HTTP 403 AccessDenied."
+  } else {
+    throw
+  }
+}
+```
 
 ---
 
@@ -190,7 +236,7 @@ Enter your local relay server's LAN IP (for example `192.168.1.10`) and port **`
 
 ## Troubleshooting
 
-- **Scans >3 MB fail with `HTTP 403 ErrorAccessDenied`:** Confirm **`Mail.ReadWrite`** is granted alongside **`Mail.Send`** as an **Application** permission in Entra ID with Admin Consent, and that Step 3's Exchange RBAC `New-ManagementRoleAssignment` assigns **both** `Application Mail.Send` and `Application Mail.ReadWrite` to your scanner mailbox scope.
+- **Scans >3 MB fail with `HTTP 403 ErrorAccessDenied`:** Confirm Step 3's Exchange Online Application RBAC assigns **both** `Application Mail.Send` and `Application Mail.ReadWrite` to your scanner mailbox scope (allow 15–60 minutes for new Exchange RBAC assignments to propagate; do **not** add tenant-wide Graph `Mail.Send`/`Mail.ReadWrite` admin consent in Entra ID, because tenant-wide Entra permissions and Exchange RBAC are additive and defeat single-mailbox scoping).
 - **Large scans (35–150 MB) bounce with `ErrorMessageSizeExceeded`:** Run `Set-Mailbox -Identity "scans@yourdomain.com" -MaxSendSize 150MB` in Exchange Online PowerShell (Exchange defaults to 35 MB). Note that external recipients (e.g., Gmail) may enforce their own 25–35 MB inbound limit.
 - **Copier gets `550 5.7.1 Client IP not authorized`:** Add the copier's exact IPv4 address or VLAN subnet to **Copier Allowlist** and click **Save Copier Settings**.
 - **Copier cannot connect at all:** Verify `smtp.host` is `0.0.0.0` (or the server's LAN IP, not `127.0.0.1`) and Windows Firewall permits inbound TCP `2525` from your LAN subnet.

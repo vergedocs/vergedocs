@@ -34,11 +34,12 @@
   /* Bounded browser concurrency, RAM safety ceilings, and classic PKZIP 2.0 limits */
   var FILE_READ_CONCURRENCY = 4;
   var BROWSER_MAX_FILES = 2000;
-  var BROWSER_MAX_TOTAL_BYTES = 512 * 1024 * 1024; /* 512 MB cumulative browser ceiling */
+  var BROWSER_MAX_TOTAL_BYTES = 512 * 1024 * 1024;          /* 512 MB cumulative browser input ceiling */
   var ZIP_CLASSIC_MAX_ENTRIES = 65535;
   var ZIP_CLASSIC_MAX_BYTES = 0xFFFFFFFF;
   var ZIP_VOLUME_SAFE_MAX_ENTRIES = 15000;
-  var ZIP_VOLUME_SAFE_MAX_BYTES = 256 * 1024 * 1024; /* 256 MB per split volume */
+  var ZIP_VOLUME_SAFE_MAX_BYTES = 64 * 1024 * 1024;         /* 64 MB active RAM cap per split volume */
+  var BROWSER_MAX_TOTAL_OUTPUT_BYTES = 512 * 1024 * 1024;   /* 512 MB total streamed output memory budget */
 
   var OLE2_MAGIC = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
   var OLE2_FREESECT = 0xFFFFFFFF;
@@ -322,15 +323,52 @@
   }
 
   function triggerLocalDownload(filename, content, mimeType) {
-    var blob = new Blob([content], { type: mimeType || "application/octet-stream" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 2500);
+    if (typeof window !== "undefined" && typeof window.__vdPubDownloadHook === "function") {
+      try {
+        var hookRes = window.__vdPubDownloadHook(filename, content, mimeType);
+        content = null;
+        if (hookRes === false) {
+          return { ok: false, filename: filename, error: "Browser blocked or cancelled automatic download." };
+        }
+        if (hookRes && typeof hookRes === "object" && hookRes.ok === false) {
+          return { ok: false, filename: filename, error: hookRes.error || "Browser blocked automatic download." };
+        }
+        return { ok: true, filename: filename };
+      } catch (hookErr) {
+        content = null;
+        return { ok: false, filename: filename, error: (hookErr && hookErr.message) ? hookErr.message : "Browser download error." };
+      }
+    }
+    var blob = null;
+    var url = "";
+    try {
+      blob = new Blob([content], { type: mimeType || "application/octet-stream" });
+      content = null;
+      url = URL.createObjectURL(blob);
+      blob = null;
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      var revokeTarget = url;
+      setTimeout(function () {
+        try { URL.revokeObjectURL(revokeTarget); } catch (_) {}
+      }, 1000);
+      return { ok: true, filename: filename };
+    } catch (err) {
+      blob = null;
+      content = null;
+      if (url) {
+        try { URL.revokeObjectURL(url); } catch (_) {}
+      }
+      return {
+        ok: false,
+        filename: filename,
+        error: (err && err.message) ? err.message : "Browser refused automatic download."
+      };
+    }
   }
 
   var CRC32_TABLE = (function () {
@@ -462,44 +500,432 @@
     return concatByteArrays(localParts.concat(centralParts, [eocd]));
   }
 
-  function buildPkzipVolumes(entries, opts) {
-    var cfg = opts || {};
-    var maxEntries = Math.max(1, Math.min(ZIP_CLASSIC_MAX_ENTRIES, Number(cfg.maxEntries) || ZIP_VOLUME_SAFE_MAX_ENTRIES));
-    var maxBytes = Math.max(4096, Math.min(ZIP_CLASSIC_MAX_BYTES - 65536, Number(cfg.maxBytes) || ZIP_VOLUME_SAFE_MAX_BYTES));
+  function estimateZipEntryOverhead(rawName, payloadByteLength) {
+    var nameBytes = encodeUtf8(sanitizeRelPath(rawName || "file"));
+    return 30 + 46 + (nameBytes.length * 2) + (Number(payloadByteLength) || 0);
+  }
 
-    var groups = [];
-    var current = [];
-    var currentBytes = 22;
+  function materializeZipEntryData(entry) {
+    if (!entry) return new Uint8Array(0);
+    if (typeof entry.render === "function") {
+      var rendered = entry.render();
+      return rendered instanceof Uint8Array ? rendered : encodeUtf8(String(rendered || ""));
+    }
+    if (entry.data instanceof Uint8Array) return entry.data;
+    return encodeUtf8(String(entry.data || ""));
+  }
+
+  function normalizeVolumeOptions(opts) {
+    var cfg = opts || {};
+    var rawMaxVol = cfg.maxVolumeBytes != null ? cfg.maxVolumeBytes : cfg.maxBytes;
+    var maxEntries = Math.max(1, Math.min(ZIP_CLASSIC_MAX_ENTRIES, Number(cfg.maxEntries) || ZIP_VOLUME_SAFE_MAX_ENTRIES));
+    var maxVolumeBytes = Math.max(512, Math.min(ZIP_CLASSIC_MAX_BYTES - 65536, Number(rawMaxVol) || ZIP_VOLUME_SAFE_MAX_BYTES));
+    var rawMaxTotal = cfg.maxTotalOutputBytes != null ? cfg.maxTotalOutputBytes : BROWSER_MAX_TOTAL_OUTPUT_BYTES;
+    var maxTotalOutputBytes = Math.max(maxVolumeBytes, Number(rawMaxTotal) || BROWSER_MAX_TOTAL_OUTPUT_BYTES);
+    return {
+      maxEntries: maxEntries,
+      maxVolumeBytes: maxVolumeBytes,
+      maxTotalOutputBytes: maxTotalOutputBytes
+    };
+  }
+
+  function createEntryPuller(entrySource) {
+    if (typeof entrySource === "function") {
+      var fnIdx = 0;
+      return function () {
+        var item = entrySource(fnIdx++);
+        return item == null ? null : item;
+      };
+    }
+    if (entrySource && typeof entrySource.next === "function") {
+      return function () {
+        var step = entrySource.next();
+        return (step && !step.done) ? step.value : null;
+      };
+    }
+    if (Array.isArray(entrySource)) {
+      var arrIdx = 0;
+      return function () {
+        if (arrIdx >= entrySource.length) return null;
+        return entrySource[arrIdx++];
+      };
+    }
+    throw new Error("PKZIP volume entry source must be an array, function, or iterator.");
+  }
+
+  /* Incremental pull-based generator: renders entries lazily into ONE active volume at a time
+   * and enforces explicit maxVolumeBytes + maxTotalOutputBytes RAM budgets.
+   */
+  function createPkzipVolumeIterator(entrySource, opts) {
+    var limits = normalizeVolumeOptions(opts);
+    var pullEntry = createEntryPuller(entrySource);
+    var pendingEntry = null; /* at most 1 overflow entry carried to the next volume */
+    var exhausted = false;
+    var emittedAny = false;
+    var volumeIndex = 0;
+    var totalOutputBytes = 0;
+    var totalEntries = 0;
+
+    function buildSingleVolumeObject(activeEntries) {
+      volumeIndex++;
+      var entryNames = activeEntries.map(function (e) { return e.name; });
+      var entryCount = activeEntries.length;
+      var zipBytes = buildPkzip(activeEntries);
+      /* Release raw per-entry buffers immediately after assembling this single volume */
+      activeEntries.length = 0;
+      totalOutputBytes += zipBytes.length;
+      totalEntries += entryCount;
+      emittedAny = true;
+
+      var vol = {
+        volumeIndex: volumeIndex,
+        entryCount: entryCount,
+        byteLength: zipBytes.length,
+        entryNames: entryNames,
+        bytes: zipBytes,
+        released: false,
+        release: function () {
+          this.bytes = null;
+          this.released = true;
+        }
+      };
+      return vol;
+    }
+
+    var iterator = {
+      limits: limits,
+      getStats: function () {
+        return {
+          totalVolumes: volumeIndex,
+          totalEntries: totalEntries,
+          totalBytes: totalOutputBytes,
+          maxVolumeBytes: limits.maxVolumeBytes,
+          maxEntries: limits.maxEntries,
+          maxTotalOutputBytes: limits.maxTotalOutputBytes
+        };
+      },
+      next: function () {
+        if (exhausted && !pendingEntry) {
+          return { done: true, value: undefined };
+        }
+
+        var activeEntries = [];
+        var activeBytes = 22;
+
+        if (pendingEntry) {
+          var carried = pendingEntry;
+          pendingEntry = null;
+          if (totalOutputBytes + 22 + carried.overhead > limits.maxTotalOutputBytes) {
+            carried.data = null;
+            exhausted = true;
+            var carryErr = new Error(
+              "Browser output memory budget exceeded (" + formatBytes(limits.maxTotalOutputBytes) +
+              " ceiling). Already-completed volumes remain downloadable; use the Offline Windows Desktop CLI for larger exports."
+            );
+            carryErr.code = "OUTPUT_MEMORY_BUDGET_EXCEEDED";
+            throw carryErr;
+          }
+          activeEntries.push({ name: carried.name, data: carried.data });
+          activeBytes += carried.overhead;
+        }
+
+        while (!exhausted) {
+          var rawDesc = pullEntry();
+          if (rawDesc == null) {
+            exhausted = true;
+            break;
+          }
+          var entryName = rawDesc.name || ("file_" + (totalEntries + activeEntries.length + 1));
+          var dataBytes = materializeZipEntryData(rawDesc);
+          var entryOverhead = estimateZipEntryOverhead(entryName, dataBytes.length);
+
+          if (totalOutputBytes + activeBytes + entryOverhead > limits.maxTotalOutputBytes) {
+            if (activeEntries.length > 0) {
+              /* Flush already-bounded active volume before reporting budget limit on the next step */
+              pendingEntry = { name: entryName, data: dataBytes, overhead: entryOverhead };
+              return { done: false, value: buildSingleVolumeObject(activeEntries) };
+            }
+            dataBytes = null;
+            exhausted = true;
+            var budgetErr = new Error(
+              "Browser output memory budget exceeded (" + formatBytes(limits.maxTotalOutputBytes) +
+              " ceiling). Already-completed volumes remain downloadable; use the Offline Windows Desktop CLI for larger exports."
+            );
+            budgetErr.code = "OUTPUT_MEMORY_BUDGET_EXCEEDED";
+            throw budgetErr;
+          }
+
+          if (activeEntries.length > 0 && (activeEntries.length >= limits.maxEntries || activeBytes + entryOverhead > limits.maxVolumeBytes)) {
+            pendingEntry = { name: entryName, data: dataBytes, overhead: entryOverhead };
+            return { done: false, value: buildSingleVolumeObject(activeEntries) };
+          }
+
+          activeEntries.push({ name: entryName, data: dataBytes });
+          activeBytes += entryOverhead;
+        }
+
+        if (activeEntries.length > 0 || !emittedAny) {
+          return { done: false, value: buildSingleVolumeObject(activeEntries) };
+        }
+        return { done: true, value: undefined };
+      }
+    };
+
+    if (typeof Symbol !== "undefined" && Symbol.iterator) {
+      iterator[Symbol.iterator] = function () { return iterator; };
+    }
+    return iterator;
+  }
+
+  /* Async one-volume-at-a-time streaming pipeline: builds 1 volume, awaits onVolume(vol),
+   * immediately calls vol.release() to drop its Uint8Array before starting the next volume.
+   * Returns metadata-only manifests (zero retained volume buffers).
+   */
+  function streamPkzipVolumes(entrySource, onVolume, opts) {
+    if (typeof onVolume !== "function") {
+      return Promise.reject(new Error("streamPkzipVolumes requires an onVolume(volume) callback."));
+    }
+    var iterator = createPkzipVolumeIterator(entrySource, opts);
+    var manifests = [];
+    var peakVolumeBytes = 0;
+
+    function pump() {
+      var step;
+      try {
+        step = iterator.next();
+      } catch (err) {
+        if (err && err.code === "OUTPUT_MEMORY_BUDGET_EXCEEDED") {
+          var partialStats = iterator.getStats();
+          return Promise.resolve({
+            completed: false,
+            budgetExceeded: true,
+            error: err.message,
+            totalVolumes: partialStats.totalVolumes,
+            totalEntries: partialStats.totalEntries,
+            totalBytes: partialStats.totalBytes,
+            peakVolumeBytes: peakVolumeBytes,
+            maxVolumeBytes: partialStats.maxVolumeBytes,
+            maxTotalOutputBytes: partialStats.maxTotalOutputBytes,
+            volumes: manifests
+          });
+        }
+        return Promise.reject(err);
+      }
+
+      if (step.done) {
+        var doneStats = iterator.getStats();
+        return Promise.resolve({
+          completed: true,
+          budgetExceeded: false,
+          error: "",
+          totalVolumes: doneStats.totalVolumes,
+          totalEntries: doneStats.totalEntries,
+          totalBytes: doneStats.totalBytes,
+          peakVolumeBytes: peakVolumeBytes,
+          maxVolumeBytes: doneStats.maxVolumeBytes,
+          maxTotalOutputBytes: doneStats.maxTotalOutputBytes,
+          volumes: manifests
+        });
+      }
+
+      var vol = step.value;
+      if (vol.byteLength > peakVolumeBytes) peakVolumeBytes = vol.byteLength;
+      manifests.push({
+        volumeIndex: vol.volumeIndex,
+        entryCount: vol.entryCount,
+        byteLength: vol.byteLength,
+        entryNames: vol.entryNames
+      });
+
+      return Promise.resolve()
+        .then(function () { return onVolume(vol); })
+        .then(function (cbRes) {
+          vol.release();
+          vol = null;
+          if (cbRes === false) {
+            var stopStats = iterator.getStats();
+            return {
+              completed: false,
+              aborted: true,
+              budgetExceeded: false,
+              error: "Volume streaming paused by caller.",
+              totalVolumes: stopStats.totalVolumes,
+              totalEntries: stopStats.totalEntries,
+              totalBytes: stopStats.totalBytes,
+              peakVolumeBytes: peakVolumeBytes,
+              maxVolumeBytes: stopStats.maxVolumeBytes,
+              maxTotalOutputBytes: stopStats.maxTotalOutputBytes,
+              volumes: manifests
+            };
+          }
+          return pump();
+        }, function (cbErr) {
+          vol.release();
+          vol = null;
+          throw cbErr;
+        });
+    }
+
+    return pump();
+  }
+
+  /* Non-retaining multi-volume planner & streaming facade:
+   * NEVER builds or retains multiple ZIP volume Uint8Array buffers in RAM simultaneously.
+   * - With callback (onVolume or opts.onVolume): streams 1 volume at a time, releases each immediately,
+   *   and returns metadata-only manifests.
+   * - Without callback: plans lazy volume slices using entry metadata/sizes ONLY (0 ZIP buffers held).
+   *   Each planned volume exposes buildBytes() to assemble & discard ONE volume on demand.
+   */
+  function buildPkzipVolumes(entries, optsOrCallback, maybeOpts) {
+    var onVolume = null;
+    var cfg = {};
+    if (typeof optsOrCallback === "function") {
+      onVolume = optsOrCallback;
+      cfg = maybeOpts || {};
+    } else {
+      cfg = optsOrCallback || {};
+      if (typeof cfg.onVolume === "function") onVolume = cfg.onVolume;
+    }
+
+    if (onVolume) {
+      return streamPkzipVolumes(entries, onVolume, cfg);
+    }
+
+    if (!Array.isArray(entries)) {
+      return createPkzipVolumeIterator(entries, cfg);
+    }
+
+    var limits = normalizeVolumeOptions(cfg);
+    var slices = [];
+    var curIndices = [];
+    var curBytes = 22;
+    var estimatedTotalBytes = 0;
+    var budgetExceeded = false;
+    var skippedEntryCount = 0;
 
     for (var i = 0; i < entries.length; i++) {
       var entry = entries[i];
-      var dataBytes = entry.data instanceof Uint8Array ? entry.data : encodeUtf8(String(entry.data || ""));
-      var nameBytes = encodeUtf8(sanitizeRelPath(entry.name || ("file_" + (i + 1))));
-      var entryOverhead = 30 + 46 + (nameBytes.length * 2) + dataBytes.length;
-
-      if (current.length > 0 && (current.length >= maxEntries || currentBytes + entryOverhead > maxBytes)) {
-        groups.push(current);
-        current = [];
-        currentBytes = 22;
+      var name = entry && entry.name ? entry.name : ("file_" + (i + 1));
+      var estDataBytes;
+      if (entry && entry.data instanceof Uint8Array) {
+        estDataBytes = entry.data.length;
+      } else if (entry && typeof entry.estimatedBytes === "number" && entry.estimatedBytes >= 0) {
+        estDataBytes = entry.estimatedBytes;
+      } else if (entry && typeof entry.data === "string") {
+        estDataBytes = encodeUtf8(entry.data).length;
+      } else {
+        estDataBytes = 4096;
       }
-      current.push({ name: entry.name, data: dataBytes });
-      currentBytes += entryOverhead;
-    }
-    if (current.length > 0 || groups.length === 0) {
-      groups.push(current);
+      var overhead = estimateZipEntryOverhead(name, estDataBytes);
+
+      if (estimatedTotalBytes + curBytes + overhead > limits.maxTotalOutputBytes) {
+        budgetExceeded = true;
+        skippedEntryCount = entries.length - i;
+        break;
+      }
+
+      if (curIndices.length > 0 && (curIndices.length >= limits.maxEntries || curBytes + overhead > limits.maxVolumeBytes)) {
+        slices.push({ indices: curIndices, estimatedBytes: curBytes });
+        estimatedTotalBytes += curBytes;
+        curIndices = [];
+        curBytes = 22;
+      }
+      curIndices.push(i);
+      curBytes += overhead;
     }
 
-    var totalVolumes = groups.length;
-    return groups.map(function (grp, idx) {
-      var zipBytes = buildPkzip(grp);
+    if (curIndices.length > 0 || (slices.length === 0 && !budgetExceeded)) {
+      slices.push({ indices: curIndices, estimatedBytes: curBytes });
+      estimatedTotalBytes += curBytes;
+    }
+
+    var totalVolumes = slices.length;
+    var plannedVolumes = slices.map(function (sl, idx) {
+      var sliceIndices = sl.indices;
+      var entryNames = sliceIndices.map(function (ei) {
+        return (entries[ei] && entries[ei].name) ? entries[ei].name : ("file_" + (ei + 1));
+      });
       return {
         volumeIndex: idx + 1,
         totalVolumes: totalVolumes,
-        entryCount: grp.length,
-        byteLength: zipBytes.length,
-        bytes: zipBytes
+        entryCount: sliceIndices.length,
+        estimatedBytes: sl.estimatedBytes,
+        entryNames: entryNames,
+        /* Build ONLY this single volume on demand; caller releases Uint8Array immediately after use */
+        buildBytes: function () {
+          var builtEntries = [];
+          for (var k = 0; k < sliceIndices.length; k++) {
+            var src = entries[sliceIndices[k]];
+            builtEntries.push({
+              name: (src && src.name) ? src.name : ("file_" + (sliceIndices[k] + 1)),
+              data: materializeZipEntryData(src)
+            });
+          }
+          var zipBytes = buildPkzip(builtEntries);
+          builtEntries.length = 0;
+          return zipBytes;
+        }
       };
     });
+
+    var plan = {
+      mode: "lazy-volumes",
+      volumeCount: totalVolumes,
+      totalVolumes: totalVolumes,
+      maxVolumeBytes: limits.maxVolumeBytes,
+      maxEntries: limits.maxEntries,
+      maxTotalOutputBytes: limits.maxTotalOutputBytes,
+      estimatedTotalBytes: estimatedTotalBytes,
+      budgetExceeded: budgetExceeded,
+      skippedEntryCount: skippedEntryCount,
+      volumes: plannedVolumes,
+      forEachVolume: function (fn) {
+        var manifests = [];
+        for (var v = 0; v < plannedVolumes.length; v++) {
+          var handle = plannedVolumes[v];
+          var bytes = handle.buildBytes();
+          var volObj = {
+            volumeIndex: handle.volumeIndex,
+            totalVolumes: totalVolumes,
+            entryCount: handle.entryCount,
+            byteLength: bytes.length,
+            entryNames: handle.entryNames,
+            bytes: bytes,
+            released: false,
+            release: function () {
+              this.bytes = null;
+              this.released = true;
+            }
+          };
+          manifests.push({
+            volumeIndex: handle.volumeIndex,
+            totalVolumes: totalVolumes,
+            entryCount: handle.entryCount,
+            byteLength: bytes.length,
+            entryNames: handle.entryNames
+          });
+          try {
+            var res = fn(volObj);
+            if (res === false) break;
+          } finally {
+            volObj.release();
+            bytes = null;
+          }
+        }
+        return manifests;
+      },
+      stream: function (cb) {
+        return streamPkzipVolumes(entries, cb, cfg);
+      }
+    };
+
+    if (typeof Symbol !== "undefined" && Symbol.iterator) {
+      plan[Symbol.iterator] = function () {
+        return createPkzipVolumeIterator(entries, cfg);
+      };
+    }
+
+    return plan;
   }
 
   /* =========================================================================
@@ -930,84 +1356,297 @@
     return "Container Stream";
   }
 
+  function fromCodePointSafe(cp) {
+    if (typeof String.fromCodePoint === "function") return String.fromCodePoint(cp);
+    if (cp <= 0xFFFF) return String.fromCharCode(cp);
+    var offset = cp - 0x10000;
+    return String.fromCharCode(0xD800 + (offset >> 10), 0xDC00 + (offset & 0x3FF));
+  }
+
+  function formatUnicodeHex(cp) {
+    var hex = (cp >>> 0).toString(16).toUpperCase();
+    while (hex.length < 4) hex = "0" + hex;
+    return "U+" + hex;
+  }
+
+  function forEachCodePoint(str, fn) {
+    var s = String(str == null ? "" : str);
+    for (var i = 0; i < s.length; i++) {
+      var u1 = s.charCodeAt(i);
+      if (u1 >= 0xD800 && u1 <= 0xDBFF) {
+        if (i + 1 < s.length) {
+          var u2 = s.charCodeAt(i + 1);
+          if (u2 >= 0xDC00 && u2 <= 0xDFFF) {
+            var cp = 0x10000 + ((u1 - 0xD800) << 10) + (u2 - 0xDC00);
+            fn(cp, s.slice(i, i + 2), i, false);
+            i++;
+            continue;
+          }
+        }
+        fn(u1, s.charAt(i), i, true);
+        continue;
+      }
+      if (u1 >= 0xDC00 && u1 <= 0xDFFF) {
+        fn(u1, s.charAt(i), i, true);
+        continue;
+      }
+      fn(u1, s.charAt(i), i, false);
+    }
+  }
+
+  function countCodePoints(str, nonWhitespaceOnly) {
+    var count = 0;
+    forEachCodePoint(str, function (cp) {
+      if (nonWhitespaceOnly && (cp === 0x20 || cp === 0x09 || cp === 0x0A || cp === 0x0D || cp === 0x0B || cp === 0x0C || cp === 0xA0)) {
+        return;
+      }
+      count++;
+    });
+    return count;
+  }
+
   function isAllowedUtf16BmpChar(code) {
     return (
       (code >= 0x0020 && code <= 0x007E) ||
       code === 0x0009 || code === 0x000A || code === 0x000D ||
-      (code >= 0x00A0 && code <= 0x02AF) ||   /* Latin-1 Supplement & Extended-A/B */
+      (code >= 0x00A0 && code <= 0x036F) ||   /* Latin-1 Supplement, Extended-A/B & Combining Marks */
       (code >= 0x0370 && code <= 0x03FF) ||   /* Greek & Coptic */
       (code >= 0x0400 && code <= 0x052F) ||   /* Cyrillic & Cyrillic Supplement */
       (code >= 0x0530 && code <= 0x06FF) ||   /* Armenian, Hebrew, Arabic */
       (code >= 0x0900 && code <= 0x0E7F) ||   /* Devanagari through Thai */
+      (code >= 0x1E00 && code <= 0x1FFF) ||   /* Latin Extended Additional & Greek Extended */
       (code >= 0x2000 && code <= 0x20CF) ||   /* General Punctuation & Currency */
-      (code >= 0x2100 && code <= 0x218F) ||   /* Letterlike & Number Forms */
+      (code >= 0x2100 && code <= 0x27BF) ||   /* Letterlike, Arrows, Math, Misc Symbols & Dingbats */
       (code >= 0x3000 && code <= 0x31FF) ||   /* CJK Symbols, Hiragana, Katakana, Bopomofo */
       (code >= 0x3400 && code <= 0x4DBF) ||   /* CJK Unified Ideographs Ext A */
       (code >= 0x4E00 && code <= 0x9FFF) ||   /* CJK Unified Ideographs */
       (code >= 0xAC00 && code <= 0xD7AF) ||   /* Hangul Syllables */
+      (code >= 0xF900 && code <= 0xFAFF) ||   /* CJK Compatibility Ideographs */
       (code >= 0xFF01 && code <= 0xFF65)      /* Fullwidth Forms */
     );
   }
 
-  function isUnicodeWordChar(code) {
+  function isAllowedUnicodeCodePoint(cp) {
+    if (cp <= 0xFFFF) {
+      if (cp >= 0xD800 && cp <= 0xDFFF) return false;
+      return isAllowedUtf16BmpChar(cp);
+    }
+    if (cp > 0x10FFFF) return false;
+    if ((cp & 0xFFFF) === 0xFFFE || (cp & 0xFFFF) === 0xFFFF) return false;
     return (
-      (code >= 0x0030 && code <= 0x0039) ||
-      (code >= 0x0041 && code <= 0x005A) ||
-      (code >= 0x0061 && code <= 0x007A) ||
-      (code >= 0x00C0 && code <= 0x02AF && code !== 0x00D7 && code !== 0x00F7) ||
-      (code >= 0x0370 && code <= 0x06FF) ||
-      (code >= 0x0900 && code <= 0x0E7F) ||
-      (code >= 0x3040 && code <= 0x31FF) ||
-      (code >= 0x3400 && code <= 0x4DBF) ||
-      (code >= 0x4E00 && code <= 0x9FFF) ||
-      (code >= 0xAC00 && code <= 0xD7AF) ||
-      (code >= 0xFF10 && code <= 0xFF5A)
+      (cp >= 0x10000 && cp <= 0x1D7FF) ||     /* SMP scripts & mathematical alphanumeric symbols */
+      (cp >= 0x1F000 && cp <= 0x1FAFF) ||     /* Emoji, Symbols & Enclosed Alphanumeric/Ideographic */
+      (cp >= 0x20000 && cp <= 0x2FA1F) ||     /* CJK Unified Ideographs Ext B-F & Compat Supplement (incl. U+20000) */
+      (cp >= 0x30000 && cp <= 0x323AF)        /* CJK Unified Ideographs Ext G-I */
     );
   }
 
-  function isMeaningfulExtractedText(cleaned) {
-    if (!cleaned || cleaned.length < 2 || isPublisherNoise(cleaned)) return false;
-    var wordChars = 0;
-    for (var i = 0; i < cleaned.length; i++) {
-      if (isUnicodeWordChar(cleaned.charCodeAt(i))) wordChars++;
+  function isUnicodeWordChar(cp) {
+    return (
+      (cp >= 0x0030 && cp <= 0x0039) ||
+      (cp >= 0x0041 && cp <= 0x005A) ||
+      (cp >= 0x0061 && cp <= 0x007A) ||
+      (cp >= 0x00C0 && cp <= 0x02AF && cp !== 0x00D7 && cp !== 0x00F7) ||
+      (cp >= 0x0370 && cp <= 0x06FF) ||
+      (cp >= 0x0900 && cp <= 0x0E7F) ||
+      (cp >= 0x1E00 && cp <= 0x1FFF) ||
+      (cp >= 0x3040 && cp <= 0x31FF) ||
+      (cp >= 0x3400 && cp <= 0x4DBF) ||
+      (cp >= 0x4E00 && cp <= 0x9FFF) ||
+      (cp >= 0xAC00 && cp <= 0xD7AF) ||
+      (cp >= 0xF900 && cp <= 0xFAFF) ||
+      (cp >= 0xFF10 && cp <= 0xFF5A) ||
+      (cp >= 0x10000 && cp <= 0x1D7FF) ||
+      (cp >= 0x1F000 && cp <= 0x1FAFF) ||
+      (cp >= 0x20000 && cp <= 0x323AF)
+    );
+  }
+
+  function isUtf16StructuralDelimiter(code) {
+    return (
+      code === 0x0000 ||
+      code === 0x0009 ||
+      code === 0x000A ||
+      code === 0x000B ||
+      code === 0x000C ||
+      code === 0x000D ||
+      code === 0xFEFF
+    );
+  }
+
+  function isMeaningfulExtractedText(cleaned, allowSingleWordChar) {
+    if (!cleaned || isPublisherNoise(cleaned)) return false;
+    var totalCps = 0;
+    var wordCps = 0;
+    var hasNonAsciiOrDigit = false;
+    forEachCodePoint(cleaned, function (cp, _, __, isLoneSurrogate) {
+      if (isLoneSurrogate) return;
+      totalCps++;
+      if (isUnicodeWordChar(cp)) wordCps++;
+      if (
+        (cp >= 0x0030 && cp <= 0x0039) ||
+        (cp >= 0x0370 && cp <= 0x06FF) ||
+        (cp >= 0x3040 && cp <= 0x9FFF) ||
+        (cp >= 0xAC00 && cp <= 0xD7AF) ||
+        (cp >= 0xF900 && cp <= 0xFAFF) ||
+        cp >= 0x10000
+      ) {
+        hasNonAsciiOrDigit = true;
+      }
+    });
+    if (totalCps === 0) return false;
+    if (totalCps === 1) {
+      /* Preserve valid isolated 1-character labels (e.g. "X", "1", "𠀀") in confirmed UTF-16 story runs */
+      return !!(allowSingleWordChar && wordCps >= 1);
     }
-    if (cleaned.length < 4) {
-      /* Preserve genuine short headings/labels >= 2 chars (e.g. "Q1", "FAQ", "§1", "総務") */
-      return wordChars >= 2 || (wordChars >= 1 && cleaned.length >= 2 && /[0-9\u0370-\u06FF\u3040-\u9FFF\uAC00-\uD7AF]/.test(cleaned));
+    if (totalCps < 4) {
+      return wordCps >= 2 || (wordCps >= 1 && totalCps >= 2 && hasNonAsciiOrDigit);
     }
-    return wordChars >= 2;
+    return wordCps >= 2;
   }
 
   function detectNonLatinScripts(paragraphs) {
     var found = {};
     for (var i = 0; i < paragraphs.length; i++) {
       var norm = normalizeSmartPunctuation(paragraphs[i]);
-      for (var j = 0; j < norm.length; j++) {
-        var code = norm.charCodeAt(j);
-        if (code <= 0x00FF) continue;
-        if (code >= 0x0400 && code <= 0x052F) found["Cyrillic"] = 1;
-        else if (code >= 0x0370 && code <= 0x03FF) found["Greek"] = 1;
-        else if ((code >= 0x3000 && code <= 0x31FF) || (code >= 0x3400 && code <= 0x4DBF) || (code >= 0x4E00 && code <= 0x9FFF) || (code >= 0xAC00 && code <= 0xD7AF) || (code >= 0xFF01 && code <= 0xFF65)) found["CJK"] = 1;
-        else if (code >= 0x0590 && code <= 0x06FF) found["Hebrew/Arabic"] = 1;
-        else if (code >= 0x0900 && code <= 0x0E7F) found["South/SE Asian"] = 1;
-        else found["Extended Unicode"] = 1;
-      }
+      forEachCodePoint(norm, function (cp, _, __, isLoneSurrogate) {
+        if (isLoneSurrogate || cp <= 0x00FF) return;
+        if (cp >= 0x0400 && cp <= 0x052F) found["Cyrillic"] = 1;
+        else if (cp >= 0x0370 && cp <= 0x03FF) found["Greek"] = 1;
+        else if (
+          (cp >= 0x3000 && cp <= 0x31FF) ||
+          (cp >= 0x3400 && cp <= 0x4DBF) ||
+          (cp >= 0x4E00 && cp <= 0x9FFF) ||
+          (cp >= 0xAC00 && cp <= 0xD7AF) ||
+          (cp >= 0xF900 && cp <= 0xFAFF) ||
+          (cp >= 0xFF01 && cp <= 0xFF65)
+        ) {
+          found["CJK"] = 1;
+        } else if (cp >= 0x20000 && cp <= 0x323AF) {
+          found["CJK (Supplementary)"] = 1;
+        } else if (cp >= 0x1F000 && cp <= 0x1FAFF) {
+          found["Emoji/Symbols"] = 1;
+        } else if (cp >= 0x0590 && cp <= 0x06FF) {
+          found["Hebrew/Arabic"] = 1;
+        } else if (cp >= 0x0900 && cp <= 0x0E7F) {
+          found["South/SE Asian"] = 1;
+        } else {
+          found["Extended Unicode"] = 1;
+        }
+      });
     }
     return Object.keys(found);
   }
 
+  function isPlausibleUtf16StoryRun(run) {
+    if (!run || run.cpCount < 1) return false;
+    var ascii = 0;
+    var asciiLatin = 0;
+    var cyrillic = 0;
+    var greek = 0;
+    var semitic = 0;
+    var indic = 0;
+    var cjk = 0;
+    var hangul = 0;
+    var symbols = 0;
+    var spaces = 0;
+
+    forEachCodePoint(run.text, function (cp) {
+      if (cp === 0x20 || cp === 0x09 || cp === 0x0A || cp === 0x0D || cp === 0x3000) {
+        spaces++;
+      } else if (cp >= 0x0021 && cp <= 0x007E) {
+        ascii++;
+        asciiLatin++;
+      } else if ((cp >= 0x00A0 && cp <= 0x036F) || (cp >= 0x1E00 && cp <= 0x20CF)) {
+        asciiLatin++;
+      } else if (cp >= 0x0400 && cp <= 0x052F) {
+        cyrillic++;
+      } else if (cp >= 0x0370 && cp <= 0x03FF) {
+        greek++;
+      } else if (cp >= 0x0530 && cp <= 0x06FF) {
+        semitic++;
+      } else if (cp >= 0x0900 && cp <= 0x0E7F) {
+        indic++;
+      } else if (
+        (cp >= 0x3001 && cp <= 0x31FF) ||
+        (cp >= 0x3400 && cp <= 0x4DBF) ||
+        (cp >= 0x4E00 && cp <= 0x9FFF) ||
+        (cp >= 0xF900 && cp <= 0xFAFF) ||
+        (cp >= 0xFF01 && cp <= 0xFF65) ||
+        (cp >= 0x20000 && cp <= 0x323AF)
+      ) {
+        cjk++;
+      } else if (cp >= 0xAC00 && cp <= 0xD7AF) {
+        hangul++;
+      } else {
+        symbols++;
+      }
+    });
+
+    var nonLatinScripts =
+      (cyrillic > 0 ? 1 : 0) +
+      (greek > 0 ? 1 : 0) +
+      (semitic > 0 ? 1 : 0) +
+      (indic > 0 ? 1 : 0) +
+      (cjk > 0 ? 1 : 0) +
+      (hangul > 0 ? 1 : 0);
+
+    /* Reject high-entropy binary mojibake that randomly mixes 3+ unrelated non-Latin scripts without spaces */
+    if (nonLatinScripts >= 3 && spaces === 0) return false;
+
+    /* High-density BMP ranges (CJK/Hangul/Symbols cover >55% of 16-bit space): require clean UTF-16 delimiters
+     * when unmixed with plain ASCII/spaces so random binary structs never mimic text runs.
+     */
+    var highDensityCount = cjk + hangul + symbols;
+    if (highDensityCount > 0 && ascii === 0 && spaces === 0 && !run.isCleanlyBounded) {
+      return false;
+    }
+    if (cjk > 0 && hangul > 0 && ascii === 0 && spaces === 0 && !run.isCleanlyBounded) {
+      return false;
+    }
+    if (nonLatinScripts >= 2 && ascii === 0 && spaces === 0 && !run.isCleanlyBounded) {
+      return false;
+    }
+    return true;
+  }
+
   function extractCleanParagraphsFromBlobs(blobs) {
-    /* Preserve story runs in exact document/stream offset order without global deduplication,
-     * so intentional repeated headings and short labels (>=2 chars) survive intact.
+    /* Decode complete UTF-16LE code points (including surrogate pairs 0xD800-0xDBFF + 0xDC00-0xDFFF),
+     * preserve story runs in exact offset order (including repeated headings & isolated 1-char labels),
+     * and count dropped/unrepresentable source characters BEFORE filtering/sanitizing.
      */
     var extracted = [];
-    var truncated = false;
+    var paragraphsTruncated = false;
+    var droppedParagraphCount = 0;
+    var droppedCharCount = 0;
+    var droppedCharSamples = [];
 
-    function addCandidate(rawPiece) {
+    function recordDroppedSample(cp) {
+      if (droppedCharSamples.length >= 8) return;
+      var tag = formatUnicodeHex(cp);
+      if (droppedCharSamples.indexOf(tag) === -1) droppedCharSamples.push(tag);
+    }
+
+    function addCandidate(rawPiece, allowSingleWordChar, fromUtf16Story) {
+      var rawVisibleCps = countCodePoints(rawPiece, true);
       var cleaned = stripXmlIllegalChars(rawPiece).replace(/\s+/g, " ").trim();
-      if (!isMeaningfulExtractedText(cleaned)) return;
+      var cleanedVisibleCps = countCodePoints(cleaned, true);
+      if (rawVisibleCps > cleanedVisibleCps) {
+        droppedCharCount += (rawVisibleCps - cleanedVisibleCps);
+      }
+      if (!cleaned) return;
+      if (isPublisherNoise(cleaned)) return;
+      if (!isMeaningfulExtractedText(cleaned, allowSingleWordChar)) {
+        if (fromUtf16Story && cleanedVisibleCps > 0) {
+          /* Non-noise UTF-16 story fragment could not survive filtering: report exact char loss */
+          droppedCharCount += cleanedVisibleCps;
+        }
+        return;
+      }
       if (extracted.length >= MAX_EXTRACTED_PARAGRAPHS) {
-        truncated = true;
+        paragraphsTruncated = true;
+        droppedParagraphCount++;
+        droppedCharCount += countCodePoints(cleaned, false);
         return;
       }
       extracted.push(cleaned);
@@ -1017,30 +1656,140 @@
       var bytes = blobs[bIdx];
       if (!bytes || !bytes.length) continue;
 
-      /* 1. Extract UTF-16LE Unicode BMP runs (Quill text streams) in stream offset order */
+      /* 1. Scan UTF-16LE stream for complete Unicode code points (BMP + surrogate pairs) */
       var utf16Ranges = [];
+      var runs = [];
+      var unhandledUnits = [];
+      var multiCharRuns = 0;
+      var textAndDelimBytes = 0;
+      var unhandledBytes = 0;
       var i = 0;
       var n = bytes.length;
+
       while (i + 1 < n) {
         var j = i;
         var chars = [];
+        var cpCount = 0;
+        var firstCp = -1;
+
         while (j + 1 < n) {
-          var code = bytes[j] | (bytes[j + 1] << 8);
-          if (isAllowedUtf16BmpChar(code)) {
-            chars.push(String.fromCharCode(code));
+          var u1 = bytes[j] | (bytes[j + 1] << 8);
+          if (u1 >= 0xD800 && u1 <= 0xDBFF) {
+            if (j + 3 < n) {
+              var u2 = bytes[j + 2] | (bytes[j + 3] << 8);
+              if (u2 >= 0xDC00 && u2 <= 0xDFFF) {
+                var supCp = 0x10000 + ((u1 - 0xD800) << 10) + (u2 - 0xDC00);
+                if (isAllowedUnicodeCodePoint(supCp)) {
+                  if (firstCp === -1) firstCp = supCp;
+                  chars.push(fromCodePointSafe(supCp));
+                  cpCount++;
+                  j += 4;
+                  continue;
+                }
+              }
+            }
+            break;
+          }
+          if (u1 >= 0xDC00 && u1 <= 0xDFFF) {
+            break;
+          }
+          if (isAllowedUtf16BmpChar(u1)) {
+            if (firstCp === -1) firstCp = u1;
+            chars.push(String.fromCharCode(u1));
+            cpCount++;
             j += 2;
           } else {
             break;
           }
         }
-        if (chars.length >= 2) {
-          utf16Ranges.push([i, j]);
-          var joined = chars.join("");
-          var pieces = joined.split(/[\r\n\u000B\u000C]+/);
-          for (var p = 0; p < pieces.length; p++) addCandidate(pieces[p]);
-          i = j + 2;
+
+        if (cpCount >= 1) {
+          var leftUnit = i >= 2 ? (bytes[i - 2] | (bytes[i - 1] << 8)) : 0x0000;
+          var rightUnit = j + 1 < n ? (bytes[j] | (bytes[j + 1] << 8)) : 0x0000;
+          var leftClean = (i === 0) || isUtf16StructuralDelimiter(leftUnit);
+          var rightClean = (j >= n) || isUtf16StructuralDelimiter(rightUnit);
+          var runObj = {
+            start: i,
+            end: j,
+            text: chars.join(""),
+            cpCount: cpCount,
+            firstCp: firstCp,
+            leftClean: leftClean,
+            rightClean: rightClean,
+            isCleanlyBounded: leftClean && rightClean
+          };
+          if (isPlausibleUtf16StoryRun(runObj)) {
+            runs.push(runObj);
+            if (cpCount >= 2) multiCharRuns++;
+            textAndDelimBytes += (j - i);
+          }
+          i = j;
         } else {
-          i += 2;
+          var badU1 = bytes[i] | (bytes[i + 1] << 8);
+          if (isUtf16StructuralDelimiter(badU1)) {
+            textAndDelimBytes += 2;
+            i += 2;
+          } else if (badU1 >= 0xD800 && badU1 <= 0xDBFF && i + 3 < n) {
+            var badU2 = bytes[i + 2] | (bytes[i + 3] << 8);
+            if (badU2 >= 0xDC00 && badU2 <= 0xDFFF) {
+              var badSupCp = 0x10000 + ((badU1 - 0xD800) << 10) + (badU2 - 0xDC00);
+              unhandledUnits.push({ offset: i, end: i + 4, cp: badSupCp });
+              unhandledBytes += 4;
+              i += 4;
+            } else {
+              unhandledUnits.push({ offset: i, end: i + 2, cp: badU1 });
+              unhandledBytes += 2;
+              i += 2;
+            }
+          } else {
+            unhandledUnits.push({ offset: i, end: i + 2, cp: badU1 });
+            unhandledBytes += 2;
+            i += 2;
+          }
+        }
+      }
+
+      var isUtf16TextBlob = (multiCharRuns >= 1) || (runs.length >= 1 && (textAndDelimBytes / n) >= 0.5);
+
+      if (isUtf16TextBlob) {
+        var firstRunStart = runs.length ? runs[0].start : 0;
+        var lastRunEnd = runs.length ? runs[runs.length - 1].end : 0;
+        var predominantlyUtf16 = ((textAndDelimBytes + unhandledBytes) / n) >= 0.5;
+
+        /* Count unrepresentable/malformed source UTF-16 code points BEFORE filtering */
+        for (var uIdx = 0; uIdx < unhandledUnits.length; uIdx++) {
+          var uh = unhandledUnits[uIdx];
+          var insideTextSpan = uh.offset >= firstRunStart && uh.offset <= lastRunEnd;
+          var nearTextRun = false;
+          if (!insideTextSpan && predominantlyUtf16) {
+            for (var rCheck = 0; rCheck < runs.length; rCheck++) {
+              if (Math.abs(uh.offset - runs[rCheck].end) <= 4 || Math.abs(runs[rCheck].start - uh.end) <= 4) {
+                nearTextRun = true;
+                break;
+              }
+            }
+          }
+          if (insideTextSpan || nearTextRun) {
+            droppedCharCount++;
+            recordDroppedSample(uh.cp);
+          }
+        }
+
+        /* Emit runs in exact stream offset order */
+        for (var rIdx = 0; rIdx < runs.length; rIdx++) {
+          var run = runs[rIdx];
+          if (run.cpCount >= 2) {
+            utf16Ranges.push([run.start, run.end]);
+            var pieces = run.text.split(/[\r\n\u000B\u000C]+/);
+            for (var p = 0; p < pieces.length; p++) {
+              addCandidate(pieces[p], true, true);
+            }
+          } else if (run.cpCount === 1) {
+            if (isUnicodeWordChar(run.firstCp) && (run.isCleanlyBounded || run.firstCp >= 0x10000 || predominantlyUtf16)) {
+              utf16Ranges.push([run.start, run.end]);
+              addCandidate(run.text, true, true);
+            }
+          }
         }
       }
 
@@ -1065,7 +1814,7 @@
                 if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 32) alnum++;
               }
               if (alnum / str.length >= 0.55) {
-                addCandidate(str);
+                addCandidate(str, false, false);
               }
             }
           }
@@ -1074,9 +1823,24 @@
       }
     }
 
+    var pdfFidelity = analyzePdfTextFidelity(extracted);
+    var extractionTruncated = paragraphsTruncated || droppedCharCount > 0;
+    var truncated = extractionTruncated || pdfFidelity.transliteratedCharCount > 0;
+
     return {
       paragraphs: extracted,
       truncated: truncated,
+      extractionTruncated: extractionTruncated,
+      paragraphsTruncated: paragraphsTruncated,
+      droppedParagraphCount: droppedParagraphCount,
+      droppedCharCount: droppedCharCount,
+      droppedCharSamples: droppedCharSamples,
+      transliteratedCharCount: pdfFidelity.transliteratedCharCount,
+      pdfTransliteratedOnlyCount: pdfFidelity.transliteratedOnlyCount,
+      pdfEscapedCharCount: pdfFidelity.escapedCount,
+      untouchedPdfCharCount: pdfFidelity.untouchedCount,
+      pdfLossy: pdfFidelity.transliteratedCharCount > 0,
+      utf8Lossless: !extractionTruncated,
       rawParagraphCount: extracted.length
     };
   }
@@ -1254,15 +2018,23 @@
 
     var extractResult = extractCleanParagraphsFromBlobs(primaryBlobs.concat(secondaryBlobs));
     var paragraphs = extractResult.paragraphs;
-    var paragraphsTruncated = extractResult.truncated;
+    var paragraphsTruncated = !!extractResult.paragraphsTruncated;
+    var droppedCharCount = extractResult.droppedCharCount || 0;
+    var droppedCharSamples = extractResult.droppedCharSamples || [];
+    var transliteratedCharCount = extractResult.transliteratedCharCount || 0;
+    var pdfTransliteratedOnlyCount = extractResult.pdfTransliteratedOnlyCount || 0;
+    var pdfEscapedCharCount = extractResult.pdfEscapedCharCount || 0;
+    var untouchedPdfCharCount = extractResult.untouchedPdfCharCount || 0;
     var truncatedStreams = Array.isArray(ole.truncatedStreams) ? ole.truncatedStreams : [];
+    var extractionTruncated = !!(paragraphsTruncated || truncatedStreams.length > 0 || droppedCharCount > 0);
+    var truncated = !!(extractionTruncated || transliteratedCharCount > 0);
     var imageOnlyDetected = extractResult.rawParagraphCount === 0;
     var nonLatinScripts = detectNonLatinScripts(paragraphs);
     var nonLatinDetected = nonLatinScripts.length > 0;
 
     var joinedText = paragraphs.join("\n\n");
     var wordCount = joinedText ? joinedText.split(/\s+/).filter(Boolean).length : 0;
-    var charCount = joinedText.length;
+    var charCount = countCodePoints(joinedText, false);
 
     /* Estimate pages from explicit PAGES=N marker or paragraph density */
     var pageMatch = joinedText.match(/\bPAGES?\s*[:=]\s*(\d{1,4})\b/i);
@@ -1297,19 +2069,30 @@
       completenessWarnings.push(truncatedStreams.length + " OLE2 stream(s) truncated in browser RAM — use the offline Windows Desktop App for complete conversion.");
     }
     if (paragraphsTruncated) {
-      completenessWarnings.push("Reached browser paragraph cap (" + MAX_EXTRACTED_PARAGRAPHS + " paragraphs) — use the offline Windows Desktop App for full text extraction.");
+      completenessWarnings.push("Reached browser paragraph cap (" + MAX_EXTRACTED_PARAGRAPHS + " paragraphs; " + (extractResult.droppedParagraphCount || 0) + " paragraph(s) omitted) — use the offline Windows Desktop App for full text extraction.");
     }
-    if (nonLatinDetected) {
-      completenessWarnings.push("Non-Latin Unicode script(s) detected (" + nonLatinScripts.join(", ") + "): DOCX & PPTX preserve full UTF-8 natively; browser PDF uses Latin-1 fallback (use DOCX/PPTX or Windows Desktop PDF for native glyph rendering).");
+    if (droppedCharCount > 0) {
+      completenessWarnings.push(
+        "Source character loss detected: " + droppedCharCount + " unsupported or malformed source character(s) were dropped before filtering" +
+        (droppedCharSamples.length ? (" (e.g. " + droppedCharSamples.join(", ") + ")") : "") +
+        ". Use the offline Windows Desktop App for full binary inspection."
+      );
+    }
+    if (transliteratedCharCount > 0) {
+      completenessWarnings.push(
+        "WinAnsi PDF Transliteration Notice (" + (nonLatinScripts.length ? nonLatinScripts.join(", ") : "Extended Unicode") + "): " +
+        transliteratedCharCount + " non-WinAnsi Unicode character(s) (" + pdfTransliteratedOnlyCount + " transliterated to Latin/ASCII, " + pdfEscapedCharCount + " escaped as [U+XXXXX]) " +
+        "cannot render natively in Browser Helvetica PDF and are marked [WinAnsi fallback]; untouched original UTF-16 text is preserved verbatim in UTF-8 DOCX/PPTX or Windows Desktop PDF."
+      );
     }
 
     var migrationReadiness = "Browser Text Ready";
     if (imageOnlyDetected) {
       migrationReadiness = "Desktop Required — Image-Only (.pub)";
-    } else if (truncatedStreams.length > 0 || paragraphsTruncated) {
-      migrationReadiness = "Partial Text — Truncated (Use Desktop)";
-    } else if (nonLatinDetected) {
-      migrationReadiness = "UTF-8 DOCX/PPTX Ready (Non-Latin: " + nonLatinScripts.join("/") + ")";
+    } else if (extractionTruncated) {
+      migrationReadiness = "Partial Text — Truncated / " + droppedCharCount + " Dropped (Use Desktop)";
+    } else if (transliteratedCharCount > 0) {
+      migrationReadiness = "UTF-8 DOCX/PPTX Exact (PDF WinAnsi Fallback: " + transliteratedCharCount + " chars)";
     } else if (mediaScan.total >= 3 || specialtyFontCount >= 2) {
       migrationReadiness = "Text Ready — Use Desktop for Visual Layout";
     }
@@ -1347,6 +2130,16 @@
       imageOnlyDetected: imageOnlyDetected,
       truncatedStreams: truncatedStreams,
       paragraphsTruncated: paragraphsTruncated,
+      truncated: truncated,
+      extractionTruncated: extractionTruncated,
+      droppedCharCount: droppedCharCount,
+      droppedCharSamples: droppedCharSamples,
+      transliteratedCharCount: transliteratedCharCount,
+      pdfTransliteratedOnlyCount: pdfTransliteratedOnlyCount,
+      pdfEscapedCharCount: pdfEscapedCharCount,
+      untouchedPdfCharCount: untouchedPdfCharCount,
+      pdfLossy: transliteratedCharCount > 0,
+      utf8Lossless: !extractionTruncated,
       nonLatinDetected: nonLatinDetected,
       nonLatinScripts: nonLatinScripts,
       completenessWarnings: completenessWarnings
@@ -1356,6 +2149,17 @@
   /* =========================================================================
    * 5. Pure-JS Text-Reconstruction PDF 1.4, OOXML .docx & ECMA-376 .pptx Exporters
    * ========================================================================= */
+  var PDF_SMART_PUNCT_FALLBACK = {
+    "\u2018": "'", "\u2019": "'", "\u201A": "'", "\u201B": "'",
+    "\u201C": '"', "\u201D": '"', "\u201E": '"', "\u201F": '"',
+    "\u2013": "-", "\u2212": "-",
+    "\u2014": "--", "\u2015": "--",
+    "\u2022": "*", "\u2023": "*", "\u25E6": "*", "\u25AA": "*",
+    "\u2026": "...",
+    "\u2122": "(TM)",
+    "\u20AC": "EUR"
+  };
+
   var PDF_CYRILLIC_GREEK_FALLBACK = {
     /* Cyrillic */
     "\u0410": "A", "\u0411": "B", "\u0412": "V", "\u0413": "G", "\u0414": "D", "\u0415": "E", "\u0401": "Yo",
@@ -1379,27 +2183,67 @@
     "\u03C6": "ph", "\u03C7": "ch", "\u03C8": "ps", "\u03C9": "o"
   };
 
-  function toPdfSafeText(str) {
-    var norm = normalizeSmartPunctuation(str);
+  function toPdfSafeTextWithStats(str) {
+    var clean = stripXmlIllegalChars(str);
     var out = "";
-    for (var i = 0; i < norm.length; i++) {
-      var code = norm.charCodeAt(i);
-      if (code >= 0x20 && code <= 0xFF) {
-        out += norm.charAt(i);
-      } else if (code === 0x09 || code === 0x0A || code === 0x0D) {
-        out += " ";
-      } else {
-        var mapped = PDF_CYRILLIC_GREEK_FALLBACK[norm.charAt(i)];
-        if (mapped !== undefined) {
-          out += mapped;
-        } else {
-          var hex = code.toString(16).toUpperCase();
-          while (hex.length < 4) hex = "0" + hex;
-          out += "[U+" + hex + "]";
-        }
+    var untouchedCount = 0;
+    var transliteratedOnlyCount = 0;
+    var escapedCount = 0;
+
+    forEachCodePoint(clean, function (cp, ch, _, isLoneSurrogate) {
+      if (isLoneSurrogate) {
+        out += "[" + formatUnicodeHex(cp) + "]";
+        escapedCount++;
+        return;
       }
+      if ((cp >= 0x20 && cp <= 0x7E) || (cp >= 0xA1 && cp <= 0xFF)) {
+        out += ch;
+        untouchedCount++;
+      } else if (cp === 0x09 || cp === 0x0A || cp === 0x0D || cp === 0xA0) {
+        out += " ";
+      } else if (PDF_SMART_PUNCT_FALLBACK[ch] !== undefined) {
+        out += PDF_SMART_PUNCT_FALLBACK[ch];
+        transliteratedOnlyCount++;
+      } else if (PDF_CYRILLIC_GREEK_FALLBACK[ch] !== undefined) {
+        out += PDF_CYRILLIC_GREEK_FALLBACK[ch];
+        transliteratedOnlyCount++;
+      } else {
+        out += "[" + formatUnicodeHex(cp) + "]";
+        escapedCount++;
+      }
+    });
+
+    return {
+      text: out,
+      untouchedCount: untouchedCount,
+      transliteratedOnlyCount: transliteratedOnlyCount,
+      escapedCount: escapedCount,
+      transliteratedCharCount: transliteratedOnlyCount + escapedCount,
+      modified: (transliteratedOnlyCount + escapedCount) > 0
+    };
+  }
+
+  function analyzePdfTextFidelity(paragraphs) {
+    var untouchedCount = 0;
+    var transliteratedOnlyCount = 0;
+    var escapedCount = 0;
+    var list = Array.isArray(paragraphs) ? paragraphs : [];
+    for (var i = 0; i < list.length; i++) {
+      var st = toPdfSafeTextWithStats(list[i]);
+      untouchedCount += st.untouchedCount;
+      transliteratedOnlyCount += st.transliteratedOnlyCount;
+      escapedCount += st.escapedCount;
     }
-    return out;
+    return {
+      untouchedCount: untouchedCount,
+      transliteratedOnlyCount: transliteratedOnlyCount,
+      escapedCount: escapedCount,
+      transliteratedCharCount: transliteratedOnlyCount + escapedCount
+    };
+  }
+
+  function toPdfSafeText(str) {
+    return toPdfSafeTextWithStats(str).text;
   }
 
   function toPdfLatin1Bytes(str) {
@@ -1463,18 +2307,41 @@
       var mediaDesc = mediaKeys.sort().map(function (k) { return k + ": " + doc.mediaCounts[k]; }).join(", ");
       lines.push(["F1", "Embedded media counted (not visually rendered in browser mode): " + mediaDesc, 9]);
     }
-    if (doc.nonLatinDetected) {
-      var nlWrapped = wrapLines("Unicode Fallback Notice: Non-Latin script (" + (doc.nonLatinScripts || []).join(", ") + ") transliterated/escaped for Latin-1 PDF. Export DOCX/PPTX (full UTF-8) or use Windows Desktop App.", 90);
+    var pdfFidelity = (typeof doc.transliteratedCharCount === "number")
+      ? {
+          transliteratedCharCount: doc.transliteratedCharCount,
+          transliteratedOnlyCount: doc.pdfTransliteratedOnlyCount || 0,
+          escapedCount: doc.pdfEscapedCharCount || 0,
+          untouchedCount: doc.untouchedPdfCharCount || 0
+        }
+      : analyzePdfTextFidelity(doc.paragraphs);
+
+    if (pdfFidelity.transliteratedCharCount > 0 || doc.nonLatinDetected) {
+      var nlBanner =
+        "WINANSI TRANSLITERATION WARNING (Browser PDF): " + pdfFidelity.transliteratedCharCount +
+        " non-WinAnsi Unicode character(s) (" + pdfFidelity.transliteratedOnlyCount + " transliterated to ASCII/Latin, " +
+        pdfFidelity.escapedCount + " escaped as [U+XXXXX]) could not render natively in Helvetica Latin-1 PDF" +
+        (doc.nonLatinScripts && doc.nonLatinScripts.length ? (" [" + doc.nonLatinScripts.join(", ") + "]") : "") +
+        ". Paragraphs tagged [WinAnsi fallback] differ from untouched original UTF-16 text (preserved verbatim in UTF-8 DOCX/PPTX or Windows Desktop PDF).";
+      var nlWrapped = wrapLines(nlBanner, 90);
       for (var nl = 0; nl < nlWrapped.length; nl++) lines.push(["F1", nlWrapped[nl], 8]);
     }
-    if ((doc.truncatedStreams && doc.truncatedStreams.length) || doc.paragraphsTruncated) {
-      var trWrapped = wrapLines("Completeness Notice: Stream or paragraph cap reached in browser mode. Use Windows Desktop App for full archive export.", 90);
+    if ((doc.truncatedStreams && doc.truncatedStreams.length) || doc.paragraphsTruncated || (doc.droppedCharCount || 0) > 0) {
+      var lossParts = [];
+      if ((doc.droppedCharCount || 0) > 0) lossParts.push(doc.droppedCharCount + " unsupported source character(s) dropped");
+      if (doc.paragraphsTruncated) lossParts.push("browser paragraph cap (" + MAX_EXTRACTED_PARAGRAPHS + ") reached");
+      if (doc.truncatedStreams && doc.truncatedStreams.length) lossParts.push(doc.truncatedStreams.length + " OLE2 stream(s) truncated");
+      var trWrapped = wrapLines("COMPLETENESS / LOSS NOTICE: " + lossParts.join("; ") + ". Use Windows Desktop App for full archive export.", 90);
       for (var tr = 0; tr < trWrapped.length; tr++) lines.push(["F1", trWrapped[tr], 8]);
     }
     lines.push(["F1", new Array(87).join("-"), 9]);
 
     for (var p = 0; p < doc.paragraphs.length; p++) {
-      var wrapped = wrapLines(doc.paragraphs[p], 84);
+      var pStat = toPdfSafeTextWithStats(doc.paragraphs[p]);
+      var renderText = pStat.modified
+        ? (pStat.text + " [WinAnsi fallback: " + pStat.transliteratedCharCount + " non-WinAnsi char(s) altered; original UTF-16 preserved in DOCX/PPTX]")
+        : pStat.text;
+      var wrapped = wrapLines(renderText, 84);
       for (var wl = 0; wl < wrapped.length; wl++) {
         lines.push(["F1", wrapped[wl], 11]);
       }
@@ -1590,6 +2457,12 @@
     if (mediaKeys.length) {
       var mediaDesc = mediaKeys.sort().map(function (k) { return k + ": " + doc.mediaCounts[k]; }).join(", ");
       paraParts.push('<w:p><w:r><w:t xml:space="preserve">' + escXml("Embedded media assets counted (use Windows Desktop App for visual layout & images): " + mediaDesc) + '</w:t></w:r></w:p>');
+    }
+    if ((doc.transliteratedCharCount || 0) > 0) {
+      paraParts.push('<w:p><w:r><w:t xml:space="preserve">' + escXml("UTF-8 Fidelity Note: All " + doc.transliteratedCharCount + " non-WinAnsi Unicode character(s) are preserved verbatim as untouched UTF-8 in this DOCX (unlike WinAnsi-transliterated Browser PDF).") + '</w:t></w:r></w:p>');
+    }
+    if ((doc.droppedCharCount || 0) > 0 || doc.paragraphsTruncated || (doc.truncatedStreams && doc.truncatedStreams.length)) {
+      paraParts.push('<w:p><w:r><w:t xml:space="preserve">' + escXml("Completeness Notice: " + (doc.droppedCharCount || 0) + " unsupported source character(s) dropped; use the Windows Desktop App for complete archive conversion.") + '</w:t></w:r></w:p>');
     }
 
     for (var i = 0; i < doc.paragraphs.length; i++) {
@@ -1800,6 +2673,9 @@
       "embedded_media",
       "image_only_detected",
       "truncated_streams",
+      "dropped_char_count",
+      "pdf_transliterated_char_count",
+      "truncated",
       "complexity_score",
       "complexity_band",
       "migration_readiness",
@@ -1815,6 +2691,10 @@
         if (it.image_only_detected) noteParts.push("Image-only .pub (use Desktop LibreOffice mode)");
         if (it.truncatedStreams && it.truncatedStreams.length) noteParts.push("Truncated streams: " + it.truncatedStreams.length);
         if (it.paragraphsTruncated) noteParts.push("Paragraph cap reached");
+        if ((it.droppedCharCount || 0) > 0) noteParts.push("Dropped source chars: " + it.droppedCharCount);
+        if ((it.transliteratedCharCount || 0) > 0) {
+          noteParts.push("PDF WinAnsi fallback chars: " + it.transliteratedCharCount + " (untouched UTF-16 preserved in DOCX/PPTX)");
+        }
         if (it.nonLatinDetected) noteParts.push("Non-Latin scripts: " + (it.nonLatinScripts || []).join("/"));
         if (it.fontsDetected && it.fontsDetected.length) noteParts.push("Fonts: " + it.fontsDetected.join("; "));
         if (!noteParts.length) noteParts.push("Clean OLE2 container");
@@ -1830,6 +2710,9 @@
         it.totalMedia,
         it.image_only_detected ? "true" : "false",
         it.truncatedStreams ? it.truncatedStreams.length : 0,
+        it.droppedCharCount || 0,
+        it.transliteratedCharCount || 0,
+        it.truncated ? "true" : "false",
         it.complexityScore,
         it.complexityBand,
         it.migrationReadiness,
@@ -2366,6 +3249,7 @@
 
     var formatBtns = root.querySelectorAll("[data-pub-format]");
     var exportNotice = root.querySelector("[data-pub-export-notice]");
+    var volumeQueueEl = root.querySelector("[data-pub-volume-queue]");
     var auditHtmlBtn = root.querySelector("[data-pub-download-audit-html]");
     var auditCsvBtn = root.querySelector("[data-pub-download-audit-csv]");
     var convertBtn = root.querySelector("[data-pub-convert-btn]");
@@ -2383,7 +3267,8 @@
       lastAuditMs: 0,
       loading: false,
       activeRequestId: 0,
-      webCryptoSupported: true
+      webCryptoSupported: true,
+      exportQueue: null
     };
 
     function isLicensed() {
@@ -2683,11 +3568,238 @@
       updateActionButtons();
     }
 
+    function clearVolumeQueue() {
+      state.exportQueue = null;
+      if (volumeQueueEl) {
+        volumeQueueEl.hidden = true;
+        volumeQueueEl.innerHTML = "";
+      }
+    }
+
+    function estimateRenderedEntryBytes(doc, tf) {
+      var chars = (doc && doc.charCount) ? doc.charCount : 0;
+      var paras = (doc && doc.paragraphs) ? doc.paragraphs.length : 0;
+      if (tf === "pdf") return Math.max(1200, Math.ceil(chars * 1.45) + (paras * 48) + 1200);
+      if (tf === "docx") return Math.max(1800, Math.ceil(chars * 1.85) + (paras * 90) + 1800);
+      if (tf === "pptx") return Math.max(4500, Math.ceil(chars * 1.65) + (Math.ceil(Math.max(1, paras) / 6) * 1400) + 4200);
+      return Math.max(1024, chars + 512);
+    }
+
+    function buildLazyExportDescriptors(validItems, allItems, targetFormats) {
+      var descriptors = [];
+      for (var i = 0; i < validItems.length; i++) {
+        (function (doc) {
+          for (var f = 0; f < targetFormats.length; f++) {
+            (function (tf) {
+              descriptors.push({
+                name: replaceExt(doc.relativePath, tf),
+                estimatedBytes: estimateRenderedEntryBytes(doc, tf),
+                render: function () {
+                  if (tf === "pdf") return buildPdfBytes(doc);
+                  if (tf === "docx") return buildDocxBytes(doc);
+                  if (tf === "pptx") return buildPptxBytes(doc);
+                  return new Uint8Array(0);
+                }
+              });
+            })(targetFormats[f]);
+          }
+        })(validItems[i]);
+      }
+
+      var estCsvBytes = Math.max(512, allItems.length * 180 + 256);
+      var estHtmlBytes = Math.max(2400, allItems.length * 320 + 2200);
+      descriptors.push({
+        name: "migration-audit-report.csv",
+        estimatedBytes: estCsvBytes,
+        render: function () {
+          return encodeUtf8(buildEolAuditCsvReport(allItems));
+        }
+      });
+      descriptors.push({
+        name: "migration-audit-report.html",
+        estimatedBytes: estHtmlBytes,
+        render: function () {
+          return encodeUtf8(buildEolAuditHtmlReport(allItems));
+        }
+      });
+      return descriptors;
+    }
+
+    function renderVolumeQueue() {
+      if (!volumeQueueEl) return;
+      var q = state.exportQueue;
+      if (!q || !q.volumes || !q.volumes.length) {
+        volumeQueueEl.hidden = true;
+        volumeQueueEl.innerHTML = "";
+        return;
+      }
+
+      var doneCount = 0;
+      var blockedCount = 0;
+      var nextPendingIdx = -1;
+      for (var i = 0; i < q.volumes.length; i++) {
+        var st = q.volumes[i].status;
+        if (st === "downloaded" || st === "written") {
+          doneCount++;
+        } else {
+          if (st === "blocked") blockedCount++;
+          if (nextPendingIdx === -1) nextPendingIdx = i;
+        }
+      }
+
+      var supportsFsDir = typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
+      var rowsHtml = q.volumes.map(function (v, idx) {
+        var pillCls = (v.status === "downloaded" || v.status === "written")
+          ? "vd-pub-pill--ok"
+          : (v.status === "blocked" ? "vd-pub-pill--fail" : "vd-pub-pill--warn");
+        var statusLabel = v.status === "downloaded"
+          ? "Downloaded"
+          : (v.status === "written"
+            ? "Saved to Folder"
+            : (v.status === "blocked" ? "Blocked — Click to Retry" : "Ready"));
+        var btnLabel = (v.status === "downloaded" || v.status === "written")
+          ? ("Re-download Volume " + v.volumeIndex + " of " + q.totalVolumes)
+          : (v.status === "blocked"
+            ? ("Retry Volume " + v.volumeIndex + " of " + q.totalVolumes)
+            : ("Download Volume " + v.volumeIndex + " of " + q.totalVolumes));
+        var btnCls = (v.status === "downloaded" || v.status === "written") ? "vd-btn vd-btn--outline vd-btn--sm" : "vd-btn vd-btn--pine vd-btn--sm";
+        var sizeText = v.actualBytes ? formatBytes(v.actualBytes) : ("~" + formatBytes(v.estimatedBytes));
+        return [
+          '<div class="vd-pub-vol-row" data-pub-vol-status="' + escHtml(v.status) + '">',
+            '<div class="vd-pub-vol-meta">',
+              '<span class="vd-pub-pill ' + pillCls + '">' + escHtml(statusLabel) + '</span>',
+              '<code>' + escHtml(v.filename) + '</code>',
+              '<span class="vd-pub-vol-detail">' + escHtml(v.entryCount) + ' files &middot; ' + escHtml(sizeText) + '</span>',
+            '</div>',
+            '<button type="button" class="' + btnCls + '" data-pub-vol-download="' + idx + '">' + escHtml(btnLabel) + '</button>',
+          '</div>'
+        ].join("");
+      }).join("");
+
+      var headerActions = [];
+      if (nextPendingIdx !== -1) {
+        headerActions.push(
+          '<button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-pub-vol-next>Download Next Volume (' +
+          escHtml(q.volumes[nextPendingIdx].volumeIndex) + ' of ' + escHtml(q.totalVolumes) + ')</button>'
+        );
+      }
+      if (supportsFsDir && nextPendingIdx !== -1) {
+        headerActions.push(
+          '<button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-pub-vol-stream-dir>Stream Remaining to Folder</button>'
+        );
+      }
+
+      volumeQueueEl.hidden = false;
+      volumeQueueEl.innerHTML = [
+        '<div class="vd-pub-vol-head">',
+          '<div>',
+            '<strong class="vd-pub-vol-title">Recoverable Multi-Volume Export Queue (' + escHtml(doneCount) + ' of ' + escHtml(q.totalVolumes) + ' complete)</strong>',
+            '<p class="vd-pub-vol-sub">Streaming 1 volume in RAM at a time (max ' + escHtml(formatBytes(q.maxVolumeBytes)) + '/vol; ' + escHtml(formatBytes(q.maxTotalOutputBytes)) + ' total budget). Each volume buffer is released immediately after download.' + (blockedCount ? ' Click any blocked volume below to resume.' : '') + '</p>',
+          '</div>',
+          '<div class="vd-pub-vol-actions">' + headerActions.join("") + '</div>',
+        '</div>',
+        '<div class="vd-pub-vol-list">' + rowsHtml + '</div>'
+      ].join("");
+    }
+
+    function downloadQueuedVolume(volIdx) {
+      var q = state.exportQueue;
+      if (!q || !q.volumes || volIdx < 0 || volIdx >= q.volumes.length) return { ok: false };
+      var vol = q.volumes[volIdx];
+      var zipBytes = null;
+      var dlRes;
+      try {
+        zipBytes = vol.handle.buildBytes();
+        vol.actualBytes = zipBytes.length;
+        dlRes = triggerLocalDownload(vol.filename, zipBytes, "application/zip");
+      } catch (err) {
+        dlRes = { ok: false, filename: vol.filename, error: (err && err.message) ? err.message : "Failed to build volume." };
+      } finally {
+        /* Release active volume Uint8Array immediately before any subsequent volume */
+        zipBytes = null;
+      }
+
+      if (dlRes && dlRes.ok) {
+        vol.status = "downloaded";
+        vol.error = "";
+      } else {
+        vol.status = "blocked";
+        vol.error = (dlRes && dlRes.error) ? dlRes.error : "Browser blocked automatic download.";
+      }
+
+      var doneCount = q.volumes.filter(function (v) { return v.status === "downloaded" || v.status === "written"; }).length;
+      renderVolumeQueue();
+
+      if (dlRes && dlRes.ok) {
+        if (doneCount === q.totalVolumes && !q.budgetExceeded) {
+          setExportNotice("ok", "Completed all " + q.totalVolumes + " bounded archive volumes (" + q.validCount + " .pub files, " + q.formatsLabel + ") — each volume released immediately after download.");
+        } else if (q.budgetExceeded) {
+          setExportNotice("warn", "Downloaded Volume " + vol.volumeIndex + " of " + q.totalVolumes + " (" + doneCount + "/" + q.totalVolumes + " done). Browser output memory budget (" + formatBytes(q.maxTotalOutputBytes) + ") omitted " + q.skippedEntryCount + " remaining entry/entries — use the Offline Windows Desktop CLI for full archive export.");
+        } else {
+          setExportNotice("ok", "Downloaded Volume " + vol.volumeIndex + " of " + q.totalVolumes + " and released its RAM buffer (" + doneCount + "/" + q.totalVolumes + " complete). Click the next volume below to continue with zero lost work.");
+        }
+      } else {
+        setExportNotice("warn", "Volume " + vol.volumeIndex + " of " + q.totalVolumes + " could not download automatically (" + vol.error + "). Your export queue is preserved below — click Retry Volume " + vol.volumeIndex + " of " + q.totalVolumes + ".");
+      }
+      return dlRes;
+    }
+
+    function streamQueueToDirectory() {
+      var q = state.exportQueue;
+      if (!q || !q.volumes || !q.volumes.length) return Promise.resolve();
+      if (typeof window === "undefined" || typeof window.showDirectoryPicker !== "function") {
+        setExportNotice("warn", "Direct folder streaming requires File System Access API (Chrome/Edge). Click individual volume download buttons below instead.");
+        return Promise.resolve();
+      }
+      return window.showDirectoryPicker({ mode: "readwrite" }).then(function (dirHandle) {
+        var idx = 0;
+        function writeNext() {
+          while (idx < q.volumes.length && (q.volumes[idx].status === "downloaded" || q.volumes[idx].status === "written")) {
+            idx++;
+          }
+          if (idx >= q.volumes.length) {
+            renderVolumeQueue();
+            setExportNotice("ok", "Streamed all " + q.totalVolumes + " bounded archive volumes directly to the chosen folder (1 volume in RAM at a time).");
+            return Promise.resolve();
+          }
+          var vol = q.volumes[idx++];
+          var zipBytes = vol.handle.buildBytes();
+          vol.actualBytes = zipBytes.length;
+          return dirHandle.getFileHandle(vol.filename, { create: true })
+            .then(function (fh) { return fh.createWritable(); })
+            .then(function (writable) {
+              return writable.write(zipBytes).then(function () {
+                zipBytes = null;
+                return writable.close();
+              });
+            })
+            .then(function () {
+              zipBytes = null;
+              vol.status = "written";
+              vol.error = "";
+              renderVolumeQueue();
+              return writeNext();
+            }, function (err) {
+              zipBytes = null;
+              vol.status = "blocked";
+              vol.error = (err && err.message) ? err.message : "Folder write failed.";
+              renderVolumeQueue();
+              setExportNotice("warn", "Folder write stopped on Volume " + vol.volumeIndex + " (" + vol.error + "). Remaining volumes stay recoverable below.");
+            });
+        }
+        return writeNext();
+      }).catch(function (err) {
+        if (err && err.name === "AbortError") return;
+        setExportNotice("warn", "Folder selection cancelled or unavailable (" + ((err && err.message) ? err.message : "permission denied") + "). Click any volume button below to download individually.");
+      });
+    }
+
     function clearSelectionForNewRequest(reqId, statusText) {
       state.activeRequestId = reqId;
       state.loading = true;
       state.items = [];
       state.selectedIndex = 0;
+      clearVolumeQueue();
       setExportNotice("", "");
       if (fileStatus && statusText) fileStatus.textContent = statusText;
       if (convertBtn) convertBtn.disabled = true;
@@ -2703,17 +3815,20 @@
       state.items = parsedList;
       state.selectedIndex = 0;
       state.lastAuditMs = elapsedMs;
+      clearVolumeQueue();
 
       var imageOnlyFiles = parsedList.filter(function (it) { return it.valid && it.image_only_detected; });
-      var truncatedFiles = parsedList.filter(function (it) { return it.valid && ((it.truncatedStreams && it.truncatedStreams.length) || it.paragraphsTruncated); });
-      var nonLatinFiles = parsedList.filter(function (it) { return it.valid && it.nonLatinDetected; });
+      var droppedFiles = parsedList.filter(function (it) { return it.valid && ((it.droppedCharCount || 0) > 0 || (it.truncatedStreams && it.truncatedStreams.length) || it.paragraphsTruncated); });
+      var transliteratedFiles = parsedList.filter(function (it) { return it.valid && (it.transliteratedCharCount || 0) > 0; });
 
       if (imageOnlyFiles.length) {
         setExportNotice("warn", imageOnlyFiles.length + " image-only / artwork-only .pub file(s) detected with 0 extractable text stories. Use the Offline Windows Desktop App (LibreOffice/libmspub engine) for fixed-layout visual conversion.");
-      } else if (truncatedFiles.length) {
-        setExportNotice("warn", truncatedFiles.length + " file(s) reached browser stream or paragraph limits and were partially recovered. Use the Offline Windows Desktop App for complete conversion.");
-      } else if (nonLatinFiles.length) {
-        setExportNotice("warn", nonLatinFiles.length + " file(s) contain non-Latin Unicode text. Export DOCX/PPTX for full UTF-8 fidelity or use the Windows Desktop App for native Unicode PDF rendering.");
+      } else if (droppedFiles.length) {
+        var totalDropped = droppedFiles.reduce(function (acc, it) { return acc + (it.droppedCharCount || 0); }, 0);
+        setExportNotice("warn", droppedFiles.length + " file(s) had source truncation or character loss (" + totalDropped + " unsupported source char(s) dropped). Use the Offline Windows Desktop App for complete conversion.");
+      } else if (transliteratedFiles.length) {
+        var totalTranslit = transliteratedFiles.reduce(function (acc, it) { return acc + (it.transliteratedCharCount || 0); }, 0);
+        setExportNotice("warn", transliteratedFiles.length + " file(s) contain " + totalTranslit + " non-WinAnsi Unicode character(s). Untouched original UTF-16 text is preserved verbatim in UTF-8 DOCX/PPTX; Browser PDF marks WinAnsi-transliterated/escaped lines with [WinAnsi fallback].");
       } else {
         setExportNotice("", "");
       }
@@ -2917,44 +4032,87 @@
       }
 
       var targetFormats = fmt === "all" ? ["pdf", "docx", "pptx"] : [fmt];
-      var zipEntries = [];
-
-      for (var i = 0; i < validItems.length; i++) {
-        var doc = validItems[i];
-        for (var f = 0; f < targetFormats.length; f++) {
-          var tf = targetFormats[f];
-          if (tf === "pdf") {
-            zipEntries.push({ name: replaceExt(doc.relativePath, "pdf"), data: buildPdfBytes(doc) });
-          } else if (tf === "docx") {
-            zipEntries.push({ name: replaceExt(doc.relativePath, "docx"), data: buildDocxBytes(doc) });
-          } else if (tf === "pptx") {
-            zipEntries.push({ name: replaceExt(doc.relativePath, "pptx"), data: buildPptxBytes(doc) });
-          }
-        }
-      }
-
-      zipEntries.push({
-        name: "migration-audit-report.csv",
-        data: encodeUtf8(buildEolAuditCsvReport(state.items))
-      });
-      zipEntries.push({
-        name: "migration-audit-report.html",
-        data: encodeUtf8(buildEolAuditHtmlReport(state.items))
-      });
-
+      var formatsLabel = targetFormats.join(" + ").toUpperCase();
       var baseZipStem = fmt === "all" ? "vergedocs_publisher_rescue_all_formats" : ("vergedocs_publisher_rescue_" + fmt + "_batch");
-      var volumes = buildPkzipVolumes(zipEntries);
-      if (volumes.length === 1) {
-        var zipLabel = baseZipStem + ".zip";
-        triggerLocalDownload(zipLabel, volumes[0].bytes, "application/zip");
-        setExportNotice("ok", "Exported Browser Text Recovery for all " + validItems.length + " .pub files (" + targetFormats.join(" + ").toUpperCase() + ") + EOL Audit Report to " + zipLabel + " locally in RAM.");
-      } else {
-        for (var v = 0; v < volumes.length; v++) {
-          var volName = baseZipStem + "_part" + volumes[v].volumeIndex + "_of_" + volumes[v].totalVolumes + ".zip";
-          triggerLocalDownload(volName, volumes[v].bytes, "application/zip");
-        }
-        setExportNotice("ok", "Auto-split export into " + volumes.length + " classic-ZIP-safe volumes (" + validItems.length + " .pub files, " + targetFormats.join(" + ").toUpperCase() + ") locally in RAM.");
+      var exportCfg = (typeof window !== "undefined" && window.VergeDocsPubEngine && window.VergeDocsPubEngine.exportOptions)
+        ? window.VergeDocsPubEngine.exportOptions
+        : {};
+
+      /* Lazy descriptors: 0 PDF/DOCX/PPTX buffers materialized until their single active volume builds */
+      var descriptors = buildLazyExportDescriptors(validItems, state.items, targetFormats);
+      var plan = buildPkzipVolumes(descriptors, exportCfg);
+
+      if (plan.volumeCount === 0) {
+        clearVolumeQueue();
+        setExportNotice(
+          "warn",
+          "Export exceeds browser output memory budget (" + formatBytes(plan.maxTotalOutputBytes) +
+          "). Download the Offline Windows Desktop App / CLI to convert massive archives directly on disk with zero browser RAM limits."
+        );
+        return;
       }
+
+      if (plan.volumeCount === 1 && !plan.budgetExceeded) {
+        var singleZipName = baseZipStem + ".zip";
+        var singleBytes = plan.volumes[0].buildBytes();
+        var singleRes = triggerLocalDownload(singleZipName, singleBytes, "application/zip");
+        singleBytes = null;
+        if (singleRes && singleRes.ok) {
+          clearVolumeQueue();
+          setExportNotice("ok", "Exported Browser Text Recovery for all " + validItems.length + " .pub files (" + formatsLabel + ") + EOL Audit Report to " + singleZipName + " locally in RAM.");
+        } else {
+          state.exportQueue = {
+            totalVolumes: 1,
+            validCount: validItems.length,
+            formatsLabel: formatsLabel,
+            maxVolumeBytes: plan.maxVolumeBytes,
+            maxTotalOutputBytes: plan.maxTotalOutputBytes,
+            budgetExceeded: false,
+            skippedEntryCount: 0,
+            volumes: [{
+              volumeIndex: 1,
+              filename: singleZipName,
+              entryCount: plan.volumes[0].entryCount,
+              estimatedBytes: plan.volumes[0].estimatedBytes,
+              actualBytes: 0,
+              status: "blocked",
+              error: (singleRes && singleRes.error) ? singleRes.error : "Browser blocked download.",
+              handle: plan.volumes[0]
+            }]
+          };
+          renderVolumeQueue();
+          setExportNotice("warn", "Browser blocked automatic download of " + singleZipName + ". Click Retry Volume 1 of 1 below to download cleanly.");
+        }
+        return;
+      }
+
+      /* Multi-volume or budget-bounded streaming export:
+       * Keep ZERO rendered buffers in state.exportQueue. Immediately build, download, and release Volume 1
+       * in the current user gesture, and expose clickable per-volume buttons for Volumes 2..N so peak RAM
+       * stays bounded to ~1 volume and browser multi-download blockers never lose work.
+       */
+      state.exportQueue = {
+        totalVolumes: plan.volumeCount,
+        validCount: validItems.length,
+        formatsLabel: formatsLabel,
+        maxVolumeBytes: plan.maxVolumeBytes,
+        maxTotalOutputBytes: plan.maxTotalOutputBytes,
+        budgetExceeded: !!plan.budgetExceeded,
+        skippedEntryCount: plan.skippedEntryCount || 0,
+        volumes: plan.volumes.map(function (handle) {
+          return {
+            volumeIndex: handle.volumeIndex,
+            filename: baseZipStem + "_part" + handle.volumeIndex + "_of_" + plan.volumeCount + ".zip",
+            entryCount: handle.entryCount,
+            estimatedBytes: handle.estimatedBytes,
+            actualBytes: 0,
+            status: "pending",
+            error: "",
+            handle: handle
+          };
+        })
+      };
+      downloadQueuedVolume(0);
     }
 
     /* Wire Event Listeners */
@@ -3023,11 +4181,39 @@
           return;
         }
         state.targetFormat = fmt;
+        clearVolumeQueue();
         setExportNotice("", "");
         updateFormatControls();
         updateActionButtons();
       });
     });
+
+    if (volumeQueueEl) {
+      volumeQueueEl.addEventListener("click", function (e) {
+        var target = e.target;
+        if (!target || !target.closest) return;
+        var volBtn = target.closest("[data-pub-vol-download]");
+        if (volBtn) {
+          var idx = parseInt(volBtn.getAttribute("data-pub-vol-download"), 10);
+          if (!isNaN(idx)) downloadQueuedVolume(idx);
+          return;
+        }
+        if (target.closest("[data-pub-vol-next]")) {
+          var q = state.exportQueue;
+          if (!q || !q.volumes) return;
+          for (var i = 0; i < q.volumes.length; i++) {
+            if (q.volumes[i].status !== "downloaded" && q.volumes[i].status !== "written") {
+              downloadQueuedVolume(i);
+              return;
+            }
+          }
+          return;
+        }
+        if (target.closest("[data-pub-vol-stream-dir]")) {
+          streamQueueToDirectory();
+        }
+      });
+    }
 
     if (auditHtmlBtn) {
       auditHtmlBtn.addEventListener("click", function () {
@@ -3070,6 +4256,7 @@
       licClearBtn.addEventListener("click", function () {
         state.activeLicense = null;
         clearSavedPubLicenseToken();
+        clearVolumeQueue();
         if (licInput) licInput.value = "";
         setLicenseMessage("", "License key removed from this browser. Reverted to Free Browser Trial (unlimited EOL audit + 3 text-recovery PDFs per batch).");
         setExportNotice("", "");
@@ -3096,16 +4283,32 @@
     window.VergeDocsPubEngine = {
       BROWSER_MAX_FILES: BROWSER_MAX_FILES,
       BROWSER_MAX_TOTAL_BYTES: BROWSER_MAX_TOTAL_BYTES,
+      BROWSER_MAX_TOTAL_OUTPUT_BYTES: BROWSER_MAX_TOTAL_OUTPUT_BYTES,
+      ZIP_VOLUME_SAFE_MAX_BYTES: ZIP_VOLUME_SAFE_MAX_BYTES,
+      ZIP_VOLUME_SAFE_MAX_ENTRIES: ZIP_VOLUME_SAFE_MAX_ENTRIES,
       FILE_READ_CONCURRENCY: FILE_READ_CONCURRENCY,
       ZIP_CLASSIC_MAX_ENTRIES: ZIP_CLASSIC_MAX_ENTRIES,
+      exportOptions: {
+        maxVolumeBytes: ZIP_VOLUME_SAFE_MAX_BYTES,
+        maxEntries: ZIP_VOLUME_SAFE_MAX_ENTRIES,
+        maxTotalOutputBytes: BROWSER_MAX_TOTAL_OUTPUT_BYTES
+      },
       buildSyntheticOle2: buildSyntheticOle2,
       encodeUtf16LeBytes: encodeUtf16LeBytes,
+      extractCleanParagraphsFromBlobs: extractCleanParagraphsFromBlobs,
+      analyzePdfTextFidelity: analyzePdfTextFidelity,
+      toPdfSafeText: toPdfSafeText,
+      toPdfSafeTextWithStats: toPdfSafeTextWithStats,
       inspectPubFileBytes: inspectPubFileBytes,
       buildPdfBytes: buildPdfBytes,
       buildDocxBytes: buildDocxBytes,
       buildPptxBytes: buildPptxBytes,
+      buildEolAuditCsvReport: buildEolAuditCsvReport,
+      buildEolAuditHtmlReport: buildEolAuditHtmlReport,
       buildPkzip: buildPkzip,
       buildPkzipVolumes: buildPkzipVolumes,
+      createPkzipVolumeIterator: createPkzipVolumeIterator,
+      streamPkzipVolumes: streamPkzipVolumes,
       probeWebCryptoEd25519: probeWebCryptoEd25519
     };
   }

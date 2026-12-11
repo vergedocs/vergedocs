@@ -797,7 +797,7 @@ def test_f14_strict_price_currency_and_provider_entitlement_reconciliation(tmp_p
     )
     svc, store, mailer = _make_service(tmp_path, config=cfg)
     try:
-        # 1. Stripe price_id -> pub_rescue_solo, metadata claims pub_rescue_agency -> QUARANTINED!
+        # 1. Stripe authoritative line_item price_id -> pub_rescue_solo, metadata claims pub_rescue_agency -> QUARANTINED!
         st1, r1 = _post_stripe(
             svc,
             {
@@ -809,7 +809,19 @@ def test_f14_strict_price_currency_and_provider_entitlement_reconciliation(tmp_p
                         "payment_status": "paid",
                         "amount_total": 4900,
                         "currency": "usd",
-                        "metadata": {"sku": "pub_rescue_agency", "price_id": "price_live_pub_solo_49"},
+                        "metadata": {"sku": "pub_rescue_agency"},
+                        "line_items": {
+                            "data": [
+                                {
+                                    "quantity": 1,
+                                    "price": {
+                                        "id": "price_live_pub_solo_49",
+                                        "unit_amount": 4900,
+                                        "currency": "usd",
+                                    },
+                                }
+                            ]
+                        },
                         "customer_details": {"email": "mismatch@example.com"},
                     }
                 },
@@ -817,6 +829,7 @@ def test_f14_strict_price_currency_and_provider_entitlement_reconciliation(tmp_p
         )
         assert st1 == 422
         assert r1["quarantined"] is True
+        assert r1["status"] == "needs_review"
         assert r1["error"] == "price_entitlement_mismatch"
 
         # 2. Stripe retired price unit_amount (2900 vs catalog 4900) -> QUARANTINED!
@@ -835,6 +848,7 @@ def test_f14_strict_price_currency_and_provider_entitlement_reconciliation(tmp_p
                         "line_items": {
                             "data": [
                                 {
+                                    "quantity": 1,
                                     "price": {
                                         "id": "price_live_pub_solo_49",
                                         "unit_amount": 2900,
@@ -865,6 +879,18 @@ def test_f14_strict_price_currency_and_provider_entitlement_reconciliation(tmp_p
                         "amount_total": 4900,
                         "currency": "eur",
                         "metadata": {"sku": "pub_rescue_solo"},
+                        "line_items": {
+                            "data": [
+                                {
+                                    "quantity": 1,
+                                    "price": {
+                                        "id": "price_live_pub_solo_49",
+                                        "unit_amount": 4900,
+                                        "currency": "eur",
+                                    },
+                                }
+                            ]
+                        },
                         "customer_details": {"email": "eur@example.com"},
                     }
                 },
@@ -886,6 +912,18 @@ def test_f14_strict_price_currency_and_provider_entitlement_reconciliation(tmp_p
                         "amount_total": 1000,
                         "currency": "usd",
                         "metadata": {"sku": "pub_rescue_solo"},
+                        "line_items": {
+                            "data": [
+                                {
+                                    "quantity": 1,
+                                    "price": {
+                                        "id": "price_live_pub_solo_49",
+                                        "unit_amount": 4900,
+                                        "currency": "usd",
+                                    },
+                                }
+                            ]
+                        },
                         "customer_details": {"email": "under@example.com"},
                     }
                 },
@@ -945,7 +983,7 @@ def test_f14_strict_price_currency_and_provider_entitlement_reconciliation(tmp_p
         assert len(mailer.sent_messages) == 0
         assert len(store.list_review_queue(limit=20)) == 7
 
-        # 8. Approved Stripe discount + tax reconciles cleanly and records actual paid amount!
+        # 8. Approved Stripe discount + tax with authoritative line_items reconciles cleanly!
         st8, r8 = _post_stripe(
             svc,
             {
@@ -960,6 +998,18 @@ def test_f14_strict_price_currency_and_provider_entitlement_reconciliation(tmp_p
                         "currency": "usd",
                         "total_details": {"amount_discount": 1000, "amount_tax": 412, "amount_shipping": 0},
                         "metadata": {"sku": "pub_rescue_solo", "price_id": "price_live_pub_solo_49"},
+                        "line_items": {
+                            "data": [
+                                {
+                                    "quantity": 1,
+                                    "price": {
+                                        "id": "price_live_pub_solo_49",
+                                        "unit_amount": 4900,
+                                        "currency": "usd",
+                                    },
+                                }
+                            ]
+                        },
                         "customer_details": {"email": "disc@example.com"},
                     }
                 },

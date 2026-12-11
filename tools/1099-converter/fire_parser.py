@@ -418,13 +418,23 @@ _BUSINESS_ENTITY_TOKENS: frozenset[str] = frozenset(
 )
 
 
-def split_person_name(full_name: str) -> tuple[str, str, str, str]:
-    """Split a Pub. 1220 individual name into (first, middle, last, suffix)."""
+def split_person_name(
+    full_name: str,
+    *,
+    name_order: str = "first_last",
+) -> tuple[str, str, str, str]:
+    """Split a Pub. 1220 individual name into (first, middle, last, suffix).
+
+    Comma-delimited ``LAST, FIRST MIDDLE SUFFIX`` is unambiguous regardless of ``name_order``.
+    For comma-free multi-token names, ``name_order`` controls interpretation:
+      - ``"first_last"`` (default): ``GIVEN [MIDDLE] FAMILY [SUFFIX]``
+      - ``"last_first"``: ``FAMILY GIVEN [MIDDLE] [SUFFIX]``
+    """
     cleaned = " ".join((full_name or "").strip().split())
     if not cleaned:
         return "", "", "", ""
 
-    # Handle "LAST, FIRST MIDDLE SUFFIX"
+    # Handle unambiguous "LAST, FIRST MIDDLE SUFFIX"
     if "," in cleaned:
         last_part, rest = [p.strip() for p in cleaned.split(",", 1)]
         rest_tokens = rest.split()
@@ -442,6 +452,14 @@ def split_person_name(full_name: str) -> tuple[str, str, str, str]:
 
     if len(tokens) == 1:
         return tokens[0], "", "", suffix
+    order = (name_order or "first_last").strip().lower().replace("-", "_")
+    if order == "last_first":
+        if len(tokens) == 2:
+            return tokens[1], "", tokens[0], suffix
+        if len(tokens) == 3:
+            return tokens[1], tokens[2], tokens[0], suffix
+        return tokens[1], " ".join(tokens[2:]), tokens[0], suffix
+
     if len(tokens) == 2:
         return tokens[0], "", tokens[1], suffix
     if len(tokens) == 3:
@@ -449,8 +467,62 @@ def split_person_name(full_name: str) -> tuple[str, str, str, str]:
     return tokens[0], tokens[1], " ".join(tokens[2:]), suffix
 
 
-def infer_payer_tin_type(payer: PayerRecord) -> str:
-    """Infer Pub. 5717 Payer TIN Type ('EIN' vs 'SSN') from Payer A-record TIN and name."""
+def is_individual_name_order_ambiguous(full_name: str) -> bool:
+    """Return True if an individual name is comma-free with 2+ name tokens (GIVEN FAMILY vs FAMILY GIVEN)."""
+    cleaned = " ".join((full_name or "").strip().split())
+    if not cleaned or "," in cleaned:
+        return False
+    tokens = cleaned.split()
+    if len(tokens) >= 3 and tokens[-1].rstrip(".").upper() in _NAME_SUFFIXES:
+        tokens = tokens[:-1]
+    return len(tokens) >= 2
+
+
+def is_payer_tin_type_ambiguous(payer: PayerRecord) -> bool:
+    """Return True when a 9-digit Payer TIN is syntactically valid as BOTH an EIN and an SSN.
+
+    IRS Pub. 1220 A-records do not carry a Payer TIN Type indicator byte, so any 9-digit TIN
+    that passes both EIN and SSN structural validation cannot be proven EIN vs SSN without
+    explicit source mapping or operator confirmation.
+    """
+    tin = (payer.payer_tin or "").strip()
+    if len(tin) != 9 or not (tin.isascii() and tin.isdigit()):
+        return False
+    ein_ok, _, _ = validate_tin(tin, "1", strict=True)
+    ssn_ok, _, _ = validate_tin(tin, "2", strict=True)
+    return bool(ein_ok and ssn_ok)
+
+
+def _resolve_payer_tin_type_override(
+    payer: PayerRecord,
+    override: str | dict[str, str] | None,
+) -> str | None:
+    """Resolve an explicit operator override ('EIN' or 'SSN') for a PayerRecord, if provided."""
+    if override is None:
+        return None
+    if isinstance(override, str):
+        norm = override.strip().upper()
+        if norm in {"EIN", "SSN"}:
+            return norm
+        return None
+    if isinstance(override, dict):
+        raw_tin = (payer.payer_tin or "").strip()
+        for key in (raw_tin, f"{raw_tin[:2]}-{raw_tin[2:]}", f"{raw_tin[:3]}-{raw_tin[3:5]}-{raw_tin[5:]}", str(payer.line_number), "*"):
+            val = override.get(key)
+            if isinstance(val, str) and val.strip().upper() in {"EIN", "SSN"}:
+                return val.strip().upper()
+    return None
+
+
+def infer_payer_tin_type(
+    payer: PayerRecord,
+    *,
+    override: str | dict[str, str] | None = None,
+) -> str:
+    """Infer Pub. 5717 Payer TIN Type ('EIN' vs 'SSN') from explicit override or Payer A-record TIN/name."""
+    explicit = _resolve_payer_tin_type_override(payer, override)
+    if explicit is not None:
+        return explicit
     tin = (payer.payer_tin or "").strip()
     if len(tin) == 9 and tin.isascii() and tin.isdigit():
         ein_ok, _, _ = validate_tin(tin, "1", strict=True)
@@ -498,9 +570,11 @@ def format_payer_iris_fields(
     *,
     mask_tins: bool = False,
     hyphenate_tin: bool = False,
+    payer_tin_type: str | dict[str, str] | None = None,
+    individual_name_order: str = "first_last",
 ) -> dict[str, str]:
     """Build official Pub. 5717 IRIS Payer entity/individual fields."""
-    tin_type = infer_payer_tin_type(payer)
+    tin_type = infer_payer_tin_type(payer, override=payer_tin_type)
     tin_code = "2" if tin_type == "SSN" else "1"
     if mask_tins:
         tin_out = mask_tin(payer.payer_tin, tin_code)
@@ -509,7 +583,7 @@ def format_payer_iris_fields(
     else:
         tin_out = payer.payer_tin
     if tin_type == "SSN":
-        first, middle, last, suffix = split_person_name(payer.payer_name_1)
+        first, middle, last, suffix = split_person_name(payer.payer_name_1, name_order=individual_name_order)
         return {
             "tin_type": "SSN",
             "name_type": "I",
@@ -520,6 +594,7 @@ def format_payer_iris_fields(
             "middle_name": middle,
             "last_name": last,
             "suffix": suffix,
+            "raw_source_name": payer.payer_name_1,
         }
     return {
         "tin_type": "EIN",
@@ -531,6 +606,7 @@ def format_payer_iris_fields(
         "middle_name": "",
         "last_name": "",
         "suffix": "",
+        "raw_source_name": payer.payer_name_1,
     }
 
 
@@ -539,6 +615,7 @@ def format_recipient_iris_fields(
     *,
     mask_tins: bool = False,
     hyphenate_tin: bool = False,
+    individual_name_order: str = "first_last",
 ) -> dict[str, str]:
     """Build official Pub. 5717 IRIS Recipient entity/individual fields."""
     ttype = (payee.tin_type or "").strip()
@@ -561,7 +638,7 @@ def format_recipient_iris_fields(
         tin_out = payee.payee_tin
 
     if ttype == "2":
-        first, middle, last, suffix = split_person_name(payee.payee_name_1)
+        first, middle, last, suffix = split_person_name(payee.payee_name_1, name_order=individual_name_order)
         return {
             "tin_type": tin_label,
             "name_type": "I",
@@ -572,6 +649,7 @@ def format_recipient_iris_fields(
             "middle_name": middle,
             "last_name": last,
             "suffix": suffix,
+            "raw_source_name": payee.payee_name_1,
         }
     return {
         "tin_type": tin_label,
@@ -583,6 +661,7 @@ def format_recipient_iris_fields(
         "middle_name": "",
         "last_name": "",
         "suffix": "",
+        "raw_source_name": payee.payee_name_1,
     }
 
 
@@ -843,10 +922,19 @@ class PayeeRecord:
     merchant_category_code: str = ""
     pse_name: str = ""
     pse_phone: str = ""
+    pse_name_and_phone: str = ""
     date_sold_or_disposed: str = ""
     cusip_number: str = ""
     property_description: str = ""
     date_acquired: str = ""
+    noncovered_security_indicator: str = ""
+    type_of_gain_or_loss_indicator: str = ""
+    gross_proceeds_indicator: str = ""
+    loss_not_allowed_indicator: str = ""
+    form_8949_checkbox: str = ""
+    collectibles_indicator: str = ""
+    qof_indicator: str = ""
+    special_data_entries: str = ""
 
 
 @dataclass
@@ -930,6 +1018,7 @@ class FireParseResult:
     transmission_checks: dict[str, Any]
     tie_out_passed: bool
     all_transmitter_tins: list[str] = field(default_factory=list)
+    ambiguity_holds: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def all_payees(self) -> list[tuple[PayerRecord, PayeeRecord]]:
@@ -1017,6 +1106,40 @@ class FireParseResult:
                 d["message"] = redact_tins_in_text(d["message"], known_tins)
             return d
 
+        sanitized_holds: list[dict[str, Any]] = []
+        for hold in self.ambiguity_holds:
+            h_item = dict(hold)
+            if mask_tins and "message" in h_item:
+                h_item["message"] = redact_tins_in_text(str(h_item["message"]), known_tins)
+            sanitized_holds.append(h_item)
+
+        raw_source_records: list[dict[str, Any]] = []
+        for grp in self.payer_groups:
+            raw_source_records.append(
+                {
+                    "record_type": "A",
+                    "line": grp.payer.line_number,
+                    "payer_index": grp.payer_index,
+                    "raw_payer_name_1": grp.payer.payer_name_1,
+                    "raw_payer_name_2": grp.payer.payer_name_2,
+                    "payer_tin_type_ambiguous": is_payer_tin_type_ambiguous(grp.payer),
+                }
+            )
+            for payee in grp.payees:
+                raw_source_records.append(
+                    {
+                        "record_type": "B",
+                        "line": payee.line_number,
+                        "payer_index": grp.payer_index,
+                        "tin_type": payee.tin_type,
+                        "raw_payee_name_1": payee.payee_name_1,
+                        "raw_payee_name_2": payee.payee_name_2,
+                        "name_order_ambiguous": (
+                            payee.tin_type == "2" and is_individual_name_order_ambiguous(payee.payee_name_1)
+                        ),
+                    }
+                )
+
         return {
             "product": "VergeDocs 1099 Converter",
             "version": "1.0.0",
@@ -1029,6 +1152,8 @@ class FireParseResult:
             "transmission_checks": dict(self.transmission_checks),
             "errors": [_issue_dict(e) for e in self.errors],
             "warnings": [_issue_dict(w) for w in self.warnings],
+            "ambiguity_holds": sanitized_holds,
+            "raw_source_records": raw_source_records,
             "export": {
                 "mode": export_mode,
                 "license_tier": license_tier,
@@ -1038,6 +1163,86 @@ class FireParseResult:
                 "preview_truncated": exported < total_payees,
             },
         }
+
+
+def detect_field_ambiguities(
+    payer_groups: Iterable[PayerGroup],
+    *,
+    payer_tin_type: str | dict[str, str] | None = None,
+    individual_name_order: str | None = None,
+    confirm_inferred_fields: bool = False,
+) -> list[dict[str, Any]]:
+    """Detect ambiguous Payer TIN types and comma-free individual recipient names requiring operator confirmation.
+
+    Preserves the unmodified raw Pub. 1220 source string on every hold record so CPAs and
+    operators can reconcile against authoritative ERP/W-9 records before emitting IRS IRIS CSVs.
+    """
+    if confirm_inferred_fields:
+        return []
+
+    norm_order = (
+        individual_name_order.strip().lower().replace("-", "_")
+        if isinstance(individual_name_order, str) and individual_name_order.strip()
+        else None
+    )
+    if norm_order not in {None, "first_last", "last_first"}:
+        raise ValueError(f"Unsupported individual_name_order: {individual_name_order!r}. Expected 'first_last' or 'last_first'.")
+
+    holds: list[dict[str, Any]] = []
+    for grp in payer_groups:
+        payer = grp.payer
+        explicit_payer_type = _resolve_payer_tin_type_override(payer, payer_tin_type)
+        if is_payer_tin_type_ambiguous(payer) and explicit_payer_type is None:
+            inferred = infer_payer_tin_type(payer)
+            holds.append(
+                {
+                    "code": "ambiguous_payer_tin_type",
+                    "record_type": "A",
+                    "line": payer.line_number,
+                    "payer_index": grp.payer_index,
+                    "field": "Payer TIN Type",
+                    "raw_source": payer.payer_name_1,
+                    "raw_tin_masked": mask_tin(payer.payer_tin, ""),
+                    "inferred_value": inferred,
+                    "alternatives": ["EIN", "SSN"],
+                    "message": (
+                        f"Payer #{grp.payer_index} ({payer.payer_name_1}) on line {payer.line_number} "
+                        f"has a 9-digit TIN ({mask_tin(payer.payer_tin, '')}) valid as both EIN and SSN "
+                        f"(Pub. 1220 A-record omits Payer TIN Type; heuristic defaulted to {inferred}). "
+                        f"Confirm or supply --payer-tin-type EIN|SSN before strict IRIS Portal export."
+                    ),
+                }
+            )
+        for payee in grp.payees:
+            if (
+                (payee.tin_type or "").strip() == "2"
+                and is_individual_name_order_ambiguous(payee.payee_name_1)
+                and norm_order is None
+            ):
+                fl = split_person_name(payee.payee_name_1, name_order="first_last")
+                lf = split_person_name(payee.payee_name_1, name_order="last_first")
+                holds.append(
+                    {
+                        "code": "ambiguous_recipient_name_order",
+                        "record_type": "B",
+                        "line": payee.line_number,
+                        "payer_index": grp.payer_index,
+                        "field": "Recipient Name",
+                        "raw_source": payee.payee_name_1,
+                        "inferred_value": {"first": fl[0], "middle": fl[1], "last": fl[2], "suffix": fl[3]},
+                        "alternatives": {
+                            "first_last": {"first": fl[0], "middle": fl[1], "last": fl[2], "suffix": fl[3]},
+                            "last_first": {"first": lf[0], "middle": lf[1], "last": lf[2], "suffix": lf[3]},
+                        },
+                        "message": (
+                            f"Individual payee on line {payee.line_number} has comma-free name "
+                            f"{payee.payee_name_1!r} (ambiguous between First-Last '{fl[0]} / {fl[2]}' "
+                            f"and Last-First '{lf[0]} / {lf[2]}'). Confirm or supply --name-order "
+                            f"first-last|last-first before strict IRIS Portal export."
+                        ),
+                    }
+                )
+    return holds
 
 
 _CP1252_1TO1_TABLE: tuple[str, ...] = tuple(
@@ -1457,10 +1662,19 @@ def parse_fire_text(
             merchant_cat_code = ""
             pse_name = ""
             pse_phone = ""
+            pse_name_and_phone = ""
             date_sold = ""
             cusip_num = ""
             prop_desc = ""
             date_acq = ""
+            noncovered_sec = ""
+            gain_loss_type = ""
+            gross_proceeds_ind = ""
+            loss_not_allowed_ind = ""
+            form_8949_box = ""
+            collectibles_ind = ""
+            qof_ind = ""
+            special_data = _slice1(line, 663, 722).strip()
 
             if ft == "1099-R":
                 dist_code = _slice1(line, 545, 546).strip()
@@ -1468,8 +1682,9 @@ def parse_fire_text(
                 ira_sep_simple = _slice1(line, 548, 548).strip()
                 total_dist = _slice1(line, 549, 549).strip()
             elif ft == "1099-K":
-                # IRS Pub. 1220 1099-K: pos 547 = Filer Type, 548 = Payment Type,
-                # 549-561 = Number of Payment Transactions, 605-608 = MCC, 609-648 = PSE Name, 649-663 = PSE Phone
+                # IRS Pub. 1220 pp.106-107 1099-K: pos 547 = Filer Type, 548 = Payment Type,
+                # 549-561 = Number of Payment Transactions, 565-604 = PSE Name & Phone (official),
+                # 605-608 = MCC, plus legacy compat 609-648 = PSE Name, 649-663 = PSE Phone.
                 filer_type_ind = _slice1(line, 547, 547).strip()
                 payment_type_ind = _slice1(line, 548, 548).strip()
                 raw_tx_cnt = _slice1(line, 549, 561).strip()
@@ -1477,17 +1692,26 @@ def parse_fire_text(
                     num_payment_tx = str(int(raw_tx_cnt)) if int(raw_tx_cnt) > 0 else ""
                 else:
                     num_payment_tx = raw_tx_cnt
+                pse_name_and_phone = _slice1(line, 565, 604).strip()
                 merchant_cat_code = _slice1(line, 605, 608).strip()
-                pse_name = _slice1(line, 609, 648).strip()
+                pse_name = _slice1(line, 609, 648).strip() or pse_name_and_phone
                 pse_phone = _slice1(line, 649, 663).strip()
             else:
                 if ft in {"1099-NEC", "1099-MISC"}:
                     direct_sales_ind = _slice1(line, 547, 547).strip()
                 if ft == "1099-B":
+                    # IRS Pub. 1220 pp.95-97 Form 1099-B B-record nonmonetary fields
+                    noncovered_sec = _slice1(line, 545, 545).strip()
+                    gain_loss_type = _slice1(line, 546, 546).strip()
+                    gross_proceeds_ind = _slice1(line, 547, 547).strip()
                     date_sold = _slice1(line, 548, 555).strip()
                     cusip_num = _slice1(line, 556, 568).strip()
                     prop_desc = _slice1(line, 569, 607).strip()
                     date_acq = _slice1(line, 608, 615).strip()
+                    loss_not_allowed_ind = _slice1(line, 616, 616).strip()
+                    form_8949_box = _slice1(line, 617, 617).strip()
+                    collectibles_ind = _slice1(line, 618, 618).strip()
+                    qof_ind = _slice1(line, 620, 620).strip()
                 fatca_pos = FORM_FATCA_POSITION.get(ft)
                 if fatca_pos is not None:
                     fatca_ind = _slice1(line, fatca_pos, fatca_pos).strip()
@@ -1528,10 +1752,19 @@ def parse_fire_text(
                 merchant_category_code=merchant_cat_code,
                 pse_name=pse_name,
                 pse_phone=pse_phone,
+                pse_name_and_phone=pse_name_and_phone,
                 date_sold_or_disposed=date_sold,
                 cusip_number=cusip_num,
                 property_description=prop_desc,
                 date_acquired=date_acq,
+                noncovered_security_indicator=noncovered_sec,
+                type_of_gain_or_loss_indicator=gain_loss_type,
+                gross_proceeds_indicator=gross_proceeds_ind,
+                loss_not_allowed_indicator=loss_not_allowed_ind,
+                form_8949_checkbox=form_8949_box,
+                collectibles_indicator=collectibles_ind,
+                qof_indicator=qof_ind,
+                special_data_entries=special_data,
             )
             current_group.payees.append(payee)
 
@@ -2005,6 +2238,19 @@ def parse_fire_text(
         and actual_total_payers > 0
     )
 
+    ambiguity_holds = detect_field_ambiguities(payer_groups)
+    for hold in ambiguity_holds:
+        warnings.append(
+            ValidationIssue(
+                line=int(hold["line"]),
+                record_type=str(hold["record_type"]),
+                code=str(hold["code"]),
+                message=str(hold["message"]),
+                severity="warning",
+                field_name=str(hold["field"]),
+            )
+        )
+
     return FireParseResult(
         source_name=source_name,
         transmitter=transmitter,
@@ -2017,6 +2263,7 @@ def parse_fire_text(
         transmission_checks=transmission_checks,
         tie_out_passed=tie_out_passed,
         all_transmitter_tins=all_transmitter_tins,
+        ambiguity_holds=ambiguity_holds,
     )
 
 
@@ -2296,7 +2543,9 @@ IRIS_PORTAL_1099K_HEADERS: tuple[str, ...] = (
     + IRIS_PORTAL_STATE_HEADERS
 )
 
-# Official IRS IRIS Taxpayer Portal Form 1099-B CSV headers (Regulated + Securities/Bartering fields)
+# Exact 59-column IRS IRIS Taxpayer Portal Form 1099-B CSV headers (Cols A..BG)
+# Verified verbatim against irs.gov/pub/irs-efile/ty2025-template-formatting-guidelines.zip
+# (Col AP = Box 4 - Federal income tax withheld; Col BG = State 2 - Special Data Entries)
 IRIS_PORTAL_1099B_HEADERS: tuple[str, ...] = (
     IRIS_PORTAL_PAYER_HEADERS
     + IRIS_PORTAL_RECIPIENT_HEADERS
@@ -2308,18 +2557,11 @@ IRIS_PORTAL_1099B_HEADERS: tuple[str, ...] = (
         "1099-B Form Type",
         "CUSIP Number",
         "Box 1a - Description of property",
-        "Box 1b - Date acquired",
-        "Box 1c - Date sold or disposed",
-        "Box 1d - Proceeds",
-        "Box 1e - Cost or other basis",
-        "Box 1f - Accrued market discount",
-        "Box 1g - Wash sale loss disallowed",
         "Box 4 - Federal income tax withheld",
         "Box 8 - Profit or (loss) realized in 2025 on closed contracts",
         "Box 9 - Unrealized profit or (loss) on open contracts\u201412/31/2024",
         "Box 10 - Unrealized profit or (loss) on open contracts\u201412/31/2025",
         "Box 11 - Aggregate profit or (loss) on contracts",
-        "Box 13 - Bartering",
     )
     + IRIS_PORTAL_STATE_HEADERS
 )
@@ -2475,8 +2717,18 @@ def select_iris_extra_headers(form_types: Iterable[str]) -> tuple[str, ...]:
     return tuple(cols)
 
 
-def get_iris_portal_headers(form_types: Iterable[str]) -> tuple[str, ...]:
-    """Return exact official IRS Pub. 5717 IRIS Taxpayer Portal CSV headers for form_types."""
+def get_iris_portal_headers(
+    form_types: Iterable[str],
+    *,
+    allow_diagnostic_mixed: bool = False,
+) -> tuple[str, ...]:
+    """Return exact official IRS Pub. 5717 IRIS Taxpayer Portal CSV headers for a single form type.
+
+    IRS IRIS Taxpayer Portal strictly requires one CSV template per form type. Mixed-form inputs
+    (e.g., 1099-NEC + 1099-MISC) raise ``ValueError`` by default so callers route them through
+    per-form Portal Batch exports (``render_iris_portal_batches`` / ``--iris-batches`` / Portal ZIP).
+    Pass ``allow_diagnostic_mixed=True`` ONLY for explicitly labeled non-portal diagnostic CSVs.
+    """
     unique: list[str] = []
     for ft in form_types:
         if ft and ft not in unique:
@@ -2484,7 +2736,20 @@ def get_iris_portal_headers(form_types: Iterable[str]) -> tuple[str, ...]:
     if len(unique) == 1 and unique[0] in IRIS_PORTAL_TEMPLATE_HEADERS:
         return IRIS_PORTAL_TEMPLATE_HEADERS[unique[0]]
 
-    # Multi-form unified IRIS Portal layout (use --iris-batches to emit exact per-form IRS CSVs)
+    if not allow_diagnostic_mixed:
+        if len(unique) > 1:
+            raise ValueError(
+                f"Mixed form types ({', '.join(unique)}) cannot be exported as a single IRS IRIS Taxpayer Portal CSV. "
+                f"Use per-form Portal Batches (--iris-batches / render_iris_portal_batches / Portal Batch ZIP) to emit "
+                f"separate official per-form CSVs, or use csv_format='diagnostic'/'legacy' for a non-portal summary."
+            )
+        bad = unique[0] if unique else "<none>"
+        raise ValueError(
+            f"Form type {bad!r} has no verified IRS IRIS Taxpayer Portal CSV template. "
+            f"Supported forms: {', '.join(IRIS_PORTAL_TEMPLATE_HEADERS.keys())}."
+        )
+
+    # Non-portal diagnostic multi-form summary headers (NEVER for direct IRS IRIS Portal upload)
     seen_codes: list[str] = []
     for ft in unique:
         for code in FORM_BOX_DEFINITIONS.get(ft, {}):
@@ -2582,13 +2847,26 @@ def build_iris_portal_csv_row(
     *,
     mask_tins: bool = False,
     default_tax_year: str = "2026",
+    payer_tin_type: str | dict[str, str] | None = None,
+    individual_name_order: str = "first_last",
 ) -> tuple[list[str], int]:
     """Build one exact official IRS Pub. 5717 IRIS Taxpayer Portal CSV row.
 
     Returns ``(row_values, row_box_sum_cents)``.
     """
-    payer_fields = format_payer_iris_fields(payer, mask_tins=mask_tins, hyphenate_tin=True)
-    rec_fields = format_recipient_iris_fields(payee, mask_tins=mask_tins, hyphenate_tin=True)
+    payer_fields = format_payer_iris_fields(
+        payer,
+        mask_tins=mask_tins,
+        hyphenate_tin=True,
+        payer_tin_type=payer_tin_type,
+        individual_name_order=individual_name_order,
+    )
+    rec_fields = format_recipient_iris_fields(
+        payee,
+        mask_tins=mask_tins,
+        hyphenate_tin=True,
+        individual_name_order=individual_name_order,
+    )
     ft = payer.form_type
     tax_year = payee.payment_year or payer.payment_year or default_tax_year
     payer_is_foreign = bool(payer.foreign_entity_indicator.strip())
@@ -2763,10 +3041,23 @@ def build_iris_csv_row(
     include_1099k_cols: bool = False,
     include_mixed_1099r_cols: bool = False,
     extra_headers: Iterable[str] | None = None,
+    payer_tin_type: str | dict[str, str] | None = None,
+    individual_name_order: str = "first_last",
 ) -> tuple[list[str], int]:
     """Build one legacy summary CSV row (--legacy-summary-csv) and return (row_values, row_box_sum_cents)."""
-    payer_fields = format_payer_iris_fields(payer, mask_tins=mask_tins, hyphenate_tin=False)
-    rec_fields = format_recipient_iris_fields(payee, mask_tins=mask_tins, hyphenate_tin=False)
+    payer_fields = format_payer_iris_fields(
+        payer,
+        mask_tins=mask_tins,
+        hyphenate_tin=False,
+        payer_tin_type=payer_tin_type,
+        individual_name_order=individual_name_order,
+    )
+    rec_fields = format_recipient_iris_fields(
+        payee,
+        mask_tins=mask_tins,
+        hyphenate_tin=False,
+        individual_name_order=individual_name_order,
+    )
     corr_code = payee.corrected_indicator.strip().upper()
     corrected_val = corr_code if corr_code in {"G", "C"} else "N"
 
@@ -2930,19 +3221,43 @@ def render_iris_csv(
     mask_tins: bool = False,
     csv_format: str = "iris",
     exclude_corrected: bool = False,
+    payer_tin_type: str | dict[str, str] | None = None,
+    individual_name_order: str | None = None,
+    strict_ambiguity: bool = False,
+    confirm_inferred_fields: bool = False,
 ) -> tuple[str, int]:
     """Render an IRS IRIS Taxpayer Portal (Pub. 5717) CSV string in memory.
 
     - ``csv_format="iris"`` (DEFAULT): exact official IRS IRIS Taxpayer Portal CSV template
       (54 columns for Form 1099-NEC, 64 for 1099-MISC, 66 for 1099-INT, 69 for 1099-DIV,
-      67 for 1099-R, 72 for 1099-K, official 1099-B) with hyphenated TINs and leading zeros preserved.
+      67 for 1099-R, 72 for 1099-K, 59 for TY2025 1099-B) with hyphenated TINs and leading zeros
+      preserved. Rejects mixed-form inputs (use per-form Portal Batches instead).
+    - ``csv_format="diagnostic"``: explicitly non-portal combined diagnostic CSV (allows mixed forms).
     - ``csv_format="legacy"``: compact legacy summary CSV layout (--legacy-summary-csv).
     - ``exclude_corrected=True``: excludes 'G'/'C' corrected records from the portal CSV upload batch.
+    - ``strict_ambiguity=True``: refuses to emit guessed payer TIN type or comma-free individual name
+      splits until explicit overrides or ``confirm_inferred_fields=True`` are supplied.
 
     Returns ``(csv_text, exported_payee_count)``.
     """
-    if csv_format not in {"iris", "legacy"}:
-        raise ValueError(f"Unsupported csv_format: {csv_format!r}. Expected 'iris' or 'legacy'.")
+    if csv_format not in {"iris", "legacy", "diagnostic"}:
+        raise ValueError(f"Unsupported csv_format: {csv_format!r}. Expected 'iris', 'diagnostic', or 'legacy'.")
+
+    if strict_ambiguity:
+        unresolved = detect_field_ambiguities(
+            result.payer_groups,
+            payer_tin_type=payer_tin_type,
+            individual_name_order=individual_name_order,
+            confirm_inferred_fields=confirm_inferred_fields,
+        )
+        if unresolved:
+            first = unresolved[0]
+            raise ValueError(
+                f"Strict portal export held due to {len(unresolved)} unresolved field ambiguity issue(s). "
+                f"First: {first['message']}"
+            )
+
+    eff_name_order = individual_name_order or "first_last"
 
     pairs = result.all_payees
     if exclude_corrected:
@@ -2968,17 +3283,23 @@ def render_iris_csv(
                 box_columns,
                 mask_tins=mask_tins,
                 extra_headers=extra_headers,
+                payer_tin_type=payer_tin_type,
+                individual_name_order=eff_name_order,
             )
             writer.writerow([sanitize_csv_cell(cell) for cell in row])
             exported += 1
         return buf.getvalue(), exported
 
-    # Default: Official IRS Pub. 5717 IRIS Taxpayer Portal CSV template
+    # Official IRS Pub. 5717 IRIS Taxpayer Portal CSV (strictly single-form) or explicit diagnostic CSV
     form_types_ordered: list[str] = []
-    for g in result.payer_groups:
-        if g.payer.form_type not in form_types_ordered:
-            form_types_ordered.append(g.payer.form_type)
-    portal_headers = get_iris_portal_headers(form_types_ordered or ["1099-NEC"])
+    source_groups_for_forms = [p for p, _b in pairs] if pairs else [g.payer for g in result.payer_groups]
+    for p in source_groups_for_forms:
+        if p.form_type not in form_types_ordered:
+            form_types_ordered.append(p.form_type)
+    portal_headers = get_iris_portal_headers(
+        form_types_ordered or ["1099-NEC"],
+        allow_diagnostic_mixed=(csv_format == "diagnostic"),
+    )
 
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
@@ -2993,6 +3314,8 @@ def render_iris_csv(
             payee,
             portal_headers,
             mask_tins=mask_tins,
+            payer_tin_type=payer_tin_type,
+            individual_name_order=eff_name_order,
         )
         writer.writerow([sanitize_csv_cell(cell) for cell in row])
         exported += 1
@@ -3009,6 +3332,10 @@ def write_iris_csv(
     csv_format: str = "iris",
     exclude_corrected: bool = False,
     quarantine_output_path: str | Path | None = None,
+    payer_tin_type: str | dict[str, str] | None = None,
+    individual_name_order: str | None = None,
+    strict_ambiguity: bool = False,
+    confirm_inferred_fields: bool = False,
 ) -> int:
     """Write IRS IRIS CSV directly to output_path without creating intermediate temp files.
 
@@ -3021,6 +3348,10 @@ def write_iris_csv(
         mask_tins=mask_tins,
         csv_format=csv_format,
         exclude_corrected=exclude_corrected,
+        payer_tin_type=payer_tin_type,
+        individual_name_order=individual_name_order,
+        strict_ambiguity=strict_ambiguity,
+        confirm_inferred_fields=confirm_inferred_fields,
     )
     Path(output_path).write_text(csv_text, encoding="utf-8", newline="")
     if exclude_corrected and quarantine_output_path is not None:

@@ -410,8 +410,10 @@ def test_pos_547_548_scoping_across_nec_k_misc_and_1099r_second_tin_notice():
     assert res_rt.payer_groups[2].payees[0].second_tin_notice == "2"
     assert res_rt.payer_groups[2].payees[0].distribution_code == "7A"
 
-    # Multi-form render_iris_csv() containing 1099-R preserves 1099-R columns (blank for non-1099-R rows)
-    csv_text, _ = render_iris_csv(res, mask_tins=False)
+    # Mixed-form single-file IRS Portal CSV MUST be refused (Codex #3); non-portal diagnostic CSV preserves 1099-R columns
+    with pytest.raises(ValueError, match="Mixed form types"):
+        render_iris_csv(res, mask_tins=False)
+    csv_text, _ = render_iris_csv(res, mask_tins=False, csv_format="diagnostic")
     rows = list(csv.DictReader(io.StringIO(csv_text)))
     assert "Box 7 - Distribution code(s)" in rows[0]
     assert rows[0]["Box 7 - Distribution code(s)"] == ""

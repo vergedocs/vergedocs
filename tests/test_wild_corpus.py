@@ -235,12 +235,12 @@ const rawBuf = fs.readFileSync(0);
 
 const src = fs.readFileSync(jsPath, "utf8");
 const exposed = src.replace(
-  "function buildMaskedIrisCsv(parsed)",
-  [
+  /function buildMaskedIrisCsv\([^)]*\)/,
+  (m) => [
     "globalThis.__exports = {",
     "  decodeLatin1Bytes, parseFireText, buildIrisCsv, buildIrisPortalBatchesZip, maskTin, csvCell",
     "};",
-    "  function buildMaskedIrisCsv(parsed)"
+    "  " + m
   ].join("\n")
 );
 
@@ -262,7 +262,9 @@ vm.runInNewContext(exposed, ctx);
 const { decodeLatin1Bytes, parseFireText, buildIrisCsv, buildIrisPortalBatchesZip, maskTin } = ctx.__exports;
 const text = decodeLatin1Bytes(new Uint8Array(rawBuf));
 const parsed = parseFireText(text, "wild.txt");
-const csvText = buildIrisCsv(parsed, { maskTins, maxPayees: null });
+const SUPPORTED_PORTAL = new Set(["1099-NEC","1099-MISC","1099-INT","1099-DIV","1099-R","1099-K","1099-B"]);
+const csvFormat = (parsed.formTypes.length === 1 && SUPPORTED_PORTAL.has(parsed.formTypes[0])) ? "iris" : "diagnostic";
+const csvText = buildIrisCsv(parsed, { maskTins, maxPayees: null, csvFormat });
 
 let zipInfo = null;
 if (buildZip) {
@@ -765,19 +767,19 @@ def test_fire_csv_formula_injection_neutralized_python_and_js_without_corrupting
     elif field_slot == "acct":
         kw["acct"] = payload
 
-    # Use 1099-B with a legitimate negative loss (-1250.50) AND leading-zero TIN/ZIP to verify zero numeric corruption!
+    # Use 1099-B with a legitimate negative loss (-1250.50 in Box 8 / code 9) AND leading-zero TIN/ZIP to verify zero numeric corruption!
     recs = [
         _t_rec_b(1, seq=1),
-        _a_rec_b(b"B ", b"24", payer_tin=b"012345678", seq=2),
+        _a_rec_b(b"B ", b"49", payer_tin=b"012345678", seq=2),
         _b_rec_b(
-            {"2": -125050, "4": 5000},
+            {"9": -125050, "4": 5000},
             seq=3,
             tin_type=b"1",
             tin=b"021234567",
             zip_code=b"02108",
             **kw,
         ),
-        _c_rec_b(1, {"2": -125050, "4": 5000}, seq=4),
+        _c_rec_b(1, {"9": -125050, "4": 5000}, seq=4),
         _f_rec_b(1, 1, seq=5),
     ]
     raw = b"\r\n".join(recs) + b"\r\n"
@@ -816,7 +818,7 @@ def test_fire_csv_formula_injection_neutralized_python_and_js_without_corrupting
         assert row["Payer Taxpayer ID Number"] == "01-2345678", label
         assert row["Recipient Taxpayer ID Number"] == "02-1234567", label
         assert row["Recipient ZIP/Postal Code"] == "02108", label
-        assert row["Box 1d - Proceeds"] == "-1250.50", label
+        assert row["Box 8 - Profit or (loss) realized in 2025 on closed contracts"] == "-1250.50", label
         assert row["Box 4 - Federal income tax withheld"] == "50.00", label
 
 

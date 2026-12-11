@@ -311,6 +311,59 @@
       word-break: break-word;
     }
 
+    .vd-scan-helper-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--vd-border);
+    }
+
+    .vd-scan-helper-note {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--vd-ink-muted);
+      line-height: 1.45;
+    }
+
+    .vd-scan-helper-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .vd-scan-alert {
+      margin: 12px 0 0;
+      padding: 10px 14px;
+      border-radius: var(--vd-radius-sm);
+      border: 1px solid #F5B8B3;
+      background: #FFF6F5;
+      color: #8A1C14;
+      font-size: 0.84rem;
+      font-weight: 500;
+      line-height: 1.5;
+    }
+
+    .vd-scan-sample-banner {
+      margin: 12px 0 0;
+      padding: 10px 14px;
+      border-radius: var(--vd-radius-sm);
+      border: 1px solid #D9B45A;
+      background: #FFFBF0;
+      color: #6B4700;
+      font-size: 0.83rem;
+      font-weight: 500;
+      line-height: 1.5;
+    }
+
+    .vd-copy-btn:disabled {
+      opacity: 0.52;
+      cursor: not-allowed;
+    }
+
     @media (max-width: 900px) {
       .vd-dns-grid,
       .vd-dns-rem-grid {
@@ -348,7 +401,7 @@
         "name": "Does Scan Relay require disabling Microsoft 365 Security Defaults, MFA, or RejectDirectSend?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. Keep Security Defaults, Conditional Access, MFA, and Set-OrganizationConfig -RejectDirectSend $true fully enabled. Scan Relay accepts local LAN SMTP from your copiers on port 2525 and submits mail to Exchange Online strictly through Microsoft Graph OAuth 2.0 over HTTPS 443 using RBAC-scoped Mail.Send and Mail.ReadWrite locked strictly to your single scanner mailbox — zero port 25, zero third-party cloud hop, and works on dynamic ISP IPs."
+          "text": "No. Keep Security Defaults, Conditional Access, MFA, and Set-OrganizationConfig -RejectDirectSend $true fully enabled. Scan Relay accepts local LAN SMTP from your copiers on port 2525 and submits mail to Exchange Online strictly through Microsoft Graph OAuth 2.0 over HTTPS 443 using Exchange Online Application RBAC exclusively (Application Mail.Send and Application Mail.ReadWrite scoped strictly to your single scanner mailbox, with NO tenant-wide Graph admin consent in Entra ID) — zero port 25, zero third-party cloud hop, and works on dynamic ISP IPs."
         }
       },
       {
@@ -445,7 +498,7 @@
 [Copier / MFP on LAN (Ricoh, Canon, Xerox, Brother, HP)]
    --&gt; Local SMTP :2525 (IP allowlist enforced, up to 150 MB)
 [VergeDocs Scan Relay — Native Windows Service or Non-Root Docker]
-   --&gt; RBAC-Scoped Graph OAuth 2.0 (Mail.Send + Mail.ReadWrite, HTTPS :443)
+   --&gt; Pure Exchange Online Application RBAC (Mail.Send + Mail.ReadWrite, HTTPS :443; no tenant-wide Graph consent)
 [Your Microsoft 365 Tenant (Internal &amp; External Delivery)]</code></pre>
         </div>
       </div>
@@ -545,16 +598,16 @@
       <div class="vd-container">
         <div class="vd-section-head">
           <span class="vd-eyebrow">Interactive M365 Admin Generator &middot; 100% Client-Side</span>
-          <h2 class="vd-h2"><code>535 5.7.139</code> Fleet Diagnostic &amp; RBAC <code>Mail.Send</code> + <code>Mail.ReadWrite</code> Generator.</h2>
+          <h2 class="vd-h2"><code>535 5.7.139</code> Fleet Diagnostic &amp; Pure Exchange RBAC Generator.</h2>
           <p class="vd-lead">
-            Select your copier brand, exact device count, site ownership, and Entra ID parameters to generate least-privilege Exchange Online RBAC PowerShell (including <code>Mail.ReadWrite</code> for &gt;3 MB scans and <code>Set-Mailbox -MaxSendSize 150MB</code>) plus your LAN <code>relay.json</code>.
+            Select your copier brand, exact device count, site ownership, and Entra ID parameters to generate least-privilege <strong>Exchange Online Application RBAC</strong> PowerShell (<code>Application Mail.Send</code> + <code>Application Mail.ReadWrite</code> for &gt;3 MB scans up to 150 MB, <strong>without</strong> overlapping tenant-wide Graph admin consent in Entra ID) plus your validated LAN <code>relay.json</code>.
           </p>
         </div>
 
         <div class="vd-w1-shell" data-w1-scan>
           <div class="vd-w1-head">
             <div>
-              <span class="vd-w1-head-eyebrow">Exchange Online RBAC (Mail.Send + Mail.ReadWrite) + 150 MB LAN SMTP :2525</span>
+              <span class="vd-w1-head-eyebrow">Pure Exchange Online Application RBAC (No Tenant-Wide Graph Consent) + 150 MB LAN SMTP :2525</span>
               <h3 class="vd-w1-head-title">M365 Copier Scan Relay Configurator</h3>
             </div>
             <span class="vd-badge-emerald">Zero Cloud Relay &middot; Instant Copy</span>
@@ -604,30 +657,43 @@
             </div>
 
             <details class="vd-w1-advanced" open>
-              <summary>Customize LAN Bind IP, Copier Subnet, Scanner Mailbox, Entra App ID &amp; Enterprise Object ID</summary>
+              <summary>Enter Real LAN Bind IP, Copier Allowlist, Scanner Mailbox &amp; Entra IDs (Required for Production <code>relay.json</code>)</summary>
               <div class="vd-w1-advanced-grid">
                 <div class="vd-field">
-                  <label for="vd-scan-ip">LAN Relay Bind IP (use <code>0.0.0.0</code> or Server LAN IP)</label>
-                  <input id="vd-scan-ip" type="text" class="vd-input" value="0.0.0.0" placeholder="0.0.0.0 or 192.168.10.25" data-w1-bind-ip>
+                  <label for="vd-scan-ip">LAN Relay Bind IP (required: <code>0.0.0.0</code> or Server LAN IP)</label>
+                  <input id="vd-scan-ip" type="text" class="vd-input" value="" placeholder="e.g., 0.0.0.0 or 10.40.12.25" autocomplete="off" data-w1-bind-ip>
                   <p data-w1-bind-warn hidden style="margin:6px 0 0;font-size:0.78rem;color:#B42318;font-weight:600;">Warning: loopback 127.0.0.1 only accepts local tests — LAN copiers require 0.0.0.0 or the server's LAN IPv4 address.</p>
                 </div>
                 <div class="vd-field">
-                  <label for="vd-scan-allowed-ips">Allowed Copier IPs / VLAN CIDR</label>
-                  <input id="vd-scan-allowed-ips" type="text" class="vd-input" value="192.168.10.0/24" placeholder="192.168.10.51, 192.168.10.0/24" data-w1-allowed-ips>
+                  <label for="vd-scan-allowed-ips">Allowed Copier IPs / VLAN CIDR (required)</label>
+                  <input id="vd-scan-allowed-ips" type="text" class="vd-input" value="" placeholder="e.g., 10.40.12.51, 10.40.12.0/24" autocomplete="off" data-w1-allowed-ips>
                 </div>
                 <div class="vd-field">
                   <label for="vd-scan-sender">M365 Scanner Mailbox (UPN)</label>
-                  <input id="vd-scan-sender" type="text" class="vd-input" value="scans@contoso-ops.example" placeholder="scans@yourdomain.com" data-w1-sender>
+                  <input id="vd-scan-sender" type="text" class="vd-input" value="" placeholder="scans@yourdomain.com" autocomplete="off" data-w1-sender>
                 </div>
                 <div class="vd-field">
                   <label for="vd-scan-appid">Entra Application (Client) ID</label>
-                  <input id="vd-scan-appid" type="text" class="vd-input" value="" placeholder="Paste Application (client) ID GUID" data-w1-appid>
+                  <input id="vd-scan-appid" type="text" class="vd-input" value="" placeholder="Paste Application (client) ID GUID" autocomplete="off" data-w1-appid>
                 </div>
                 <div class="vd-field">
                   <label for="vd-scan-objid">Enterprise Application Object ID</label>
-                  <input id="vd-scan-objid" type="text" class="vd-input" value="" placeholder="From Enterprise Applications -> Overview" data-w1-objid>
+                  <input id="vd-scan-objid" type="text" class="vd-input" value="" placeholder="From Enterprise Applications -> Overview" autocomplete="off" data-w1-objid>
                 </div>
               </div>
+              <div class="vd-scan-helper-bar">
+                <p class="vd-scan-helper-note">
+                  <strong>No silent fake IPs:</strong> Production <code>relay.json</code> is withheld until you enter your actual LAN bind IP and at least one real copier IP or VLAN CIDR. Do <strong>not</strong> grant tenant-wide Graph <code>Mail.Send</code>/<code>Mail.ReadWrite</code> admin consent in Entra ID &mdash; Exchange RBAC grants are additive.
+                </p>
+                <div class="vd-scan-helper-actions">
+                  <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-w1-load-sample>Load sample lab values</button>
+                  <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-w1-clear-inputs>Clear inputs</button>
+                </div>
+              </div>
+              <p class="vd-scan-sample-banner" data-w1-sample-banner hidden role="status">
+                <strong>Lab preview active (RFC 5737 TEST-NET-2):</strong> Replace these sample lab values with your actual LAN bind IP, copier IP/CIDR allowlist, scanner mailbox, and Entra IDs before deploying to production.
+              </p>
+              <p class="vd-scan-alert" data-w1-net-validation hidden role="alert"></p>
             </details>
 
             <div class="vd-w1-rec-strip">
@@ -887,7 +953,7 @@
           <details class="vd-faq-item" open>
             <summary>Does Scan Relay require disabling Microsoft 365 Security Defaults or re-enabling SMTP Basic Auth?</summary>
             <div class="vd-faq-body">
-              <p>No. Keep Security Defaults, Conditional Access, MFA, and <code>RejectDirectSend</code> fully enabled. Scan Relay receives local LAN SMTP from your copiers on port 2525 and submits mail to Exchange Online strictly through Microsoft Graph OAuth 2.0 over HTTPS port 443 using RBAC-scoped <code>Mail.Send</code> + <code>Mail.ReadWrite</code> locked strictly to your single dedicated scanner mailbox (required by Graph for &gt;3 MB upload sessions up to 150 MB) — zero port 25, zero third-party cloud hop, and works on dynamic ISP IPs.</p>
+              <p>No. Keep Security Defaults, Conditional Access, MFA, and <code>RejectDirectSend</code> fully enabled. Scan Relay receives local LAN SMTP from your copiers on port 2525 and submits mail to Exchange Online strictly through Microsoft Graph OAuth 2.0 over HTTPS port 443 using <strong>Exchange Online Application RBAC exclusively</strong> (<code>Application Mail.Send</code> + <code>Application Mail.ReadWrite</code> scoped strictly to your single dedicated scanner mailbox for &gt;3 MB upload sessions up to 150 MB, with <strong>no</strong> tenant-wide Graph admin consent in Entra ID because Entra Graph permissions and Exchange RBAC are additive) — zero port 25, zero third-party cloud hop, and works on dynamic ISP IPs.</p>
             </div>
           </details>
 
@@ -958,7 +1024,7 @@
   </footer>
 
   <script src="/assets/app.js" defer></script>
-  <script src="/assets/scan-relay-config.js" defer></script>
+  <script src="/assets/scan-relay-config.js?v=20261211b" defer></script>
   <script src="/assets/m365-dns-checker.js" defer></script>
 </body>
 </html>

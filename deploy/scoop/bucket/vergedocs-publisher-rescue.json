@@ -9,7 +9,7 @@
   "architecture": {
     "64bit": {
       "url": "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-PublisherRescue-1.0.0-win64.exe",
-      "hash": "ac679b2f99cd06f7669cfe1785dc228bea98a38c101c27cceeff2108e330ec8a"
+      "hash": "fe54ab99ef7e69b9acbc874af69538b9041f485219793a604a3b3733ee3062f9"
     }
   },
   "bin": [

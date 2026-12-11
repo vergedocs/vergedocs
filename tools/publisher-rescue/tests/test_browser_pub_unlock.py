@@ -619,7 +619,7 @@ def test_codex_f_honest_fidelity_unicode_repeated_headings_image_only_race_limit
         fidelity_text = page.locator("[data-pub-fidelity-compare]").inner_text()
         assert "Browser Inventory & Text Recovery" in fidelity_text
         assert "Desktop Fixed-Layout Archival Conversion" in fidelity_text
-        assert "3 text-recovery PDFs per batch" in fidelity_text
+        assert "3 browser text-recovery PDFs per batch" in fidelity_text
         assert "Does NOT render:" in fidelity_text
         assert "Recover Text" in page.locator("[data-pub-convert-btn]").inner_text()
         assert "Text PDF" in page.locator('[data-pub-format="pdf"]').inner_text()
@@ -663,7 +663,8 @@ def test_codex_f_honest_fidelity_unicode_repeated_headings_image_only_race_limit
                 for (let i = 0; i < 10; i++) {
                     splitEntries.push({ name: `doc_${i + 1}.txt`, data: new TextEncoder().encode(`payload ${i + 1}`) });
                 }
-                const volumes = eng.buildPkzipVolumes(splitEntries, { maxEntries: 4 });
+                const volumePlan = eng.buildPkzipVolumes(splitEntries, { maxEntries: 4 });
+                const volumes = Array.isArray(volumePlan) ? volumePlan : volumePlan.volumes;
                 let overLimitErr = "";
                 try {
                     const fakeHuge = new Array(65536);
@@ -684,7 +685,7 @@ def test_codex_f_honest_fidelity_unicode_repeated_headings_image_only_race_limit
                     pptxBytes,
                     volumeCounts: volumes.map(v => v.entryCount),
                     volumeTotals: volumes.map(v => v.totalVolumes),
-                    firstVolBytes: Array.from(volumes[0].bytes),
+                    firstVolBytes: Array.from(typeof volumes[0].buildBytes === "function" ? volumes[0].buildBytes() : volumes[0].bytes),
                     overLimitErr
                 };
             }"""
@@ -701,7 +702,7 @@ def test_codex_f_honest_fidelity_unicode_repeated_headings_image_only_race_limit
 
         # Verify PDF fallback reports Unicode cleanly without raw '????' garbling
         pdf_bytes = bytes(unicode_and_image_res["pdfBytes"])
-        _assert_valid_pdf_14(pdf_bytes, "Unicode Fallback Notice")
+        _assert_valid_pdf_14(pdf_bytes, "WINANSI TRANSLITERATION WARNING")
         assert b"?????" not in pdf_bytes
 
         # Verify DOCX & PPTX preserve 100% lossless UTF-8 Unicode + repeated headings

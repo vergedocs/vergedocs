@@ -342,9 +342,12 @@ def test_sample_preset_and_mocked_live_m365_dns_audit(site_url: str) -> None:
         assert "550 5.7.68" in copied_md
         assert "Local Graph API OAuth 2.0 Relay" in copied_md
 
-        # 4. Handoff to #fleet-diagnostic relay.json generator
+        # 4. Handoff to #fleet-diagnostic relay.json generator (requires real LAN/copier IPs per #15)
         page.click("[data-dns-goto-generator]")
         assert page.locator("#vd-scan-sender").input_value() == "scans@contoso-mail.com"
+        assert "withheld" in page.locator("[data-w1-code-out]").inner_text().lower()
+        page.fill("#vd-scan-ip", "10.20.30.10")
+        page.fill("#vd-scan-allowed-ips", "10.20.30.0/24")
         assert "scans@contoso-mail.com" in page.locator("[data-w1-code-out]").inner_text()
 
         # 5. RFC 7208 >10 SPF DNS lookup PermError detection

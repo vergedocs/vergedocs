@@ -39,6 +39,7 @@ from fire_parser import (
     FireParseResult,
     PayeeRecord,
     PayerRecord,
+    detect_field_ambiguities,
     format_cents,
     format_currency,
     is_corrected_payee,
@@ -114,6 +115,8 @@ class PreflightReport:
     non_cfsf_payee_count: int = 0
     non_cfsf_states_found: list[str] = field(default_factory=list)
     state_withholding_payee_count: int = 0
+    ambiguity_holds: list[dict[str, Any]] = field(default_factory=list)
+    unresolved_ambiguity_count: int = 0
 
     @property
     def total_box_amount_usd(self) -> str:
@@ -143,6 +146,8 @@ class PreflightReport:
             "non_cfsf_payee_count": self.non_cfsf_payee_count,
             "non_cfsf_states_found": list(self.non_cfsf_states_found),
             "state_withholding_payee_count": self.state_withholding_payee_count,
+            "unresolved_ambiguity_count": self.unresolved_ambiguity_count,
+            "ambiguity_holds": list(self.ambiguity_holds),
             "forms_summary": dict(self.forms_summary),
             "errors": [e.to_dict() for e in self.errors],
             "warnings": [w.to_dict() for w in self.warnings],
@@ -807,6 +812,10 @@ def run_preflight_checks(
     target_tax_year: str = DEFAULT_TARGET_TAX_YEAR,
     mask_tins: bool = False,
     max_per_batch: int = IRIS_PORTAL_MAX_RETURNS_PER_CSV,
+    payer_tin_type: str | dict[str, str] | None = None,
+    individual_name_order: str | None = None,
+    confirm_inferred_fields: bool = False,
+    require_ambiguity_confirmation: bool = False,
 ) -> PreflightReport:
     """Execute full deterministic IRS IRIS pre-flight validation on a parsed FIRE result."""
     errors: list[PreflightIssue] = []
@@ -984,6 +993,27 @@ def run_preflight_checks(
             )
         )
 
+    ambiguity_holds = detect_field_ambiguities(
+        result.payer_groups,
+        payer_tin_type=payer_tin_type,
+        individual_name_order=individual_name_order,
+        confirm_inferred_fields=confirm_inferred_fields,
+    )
+    for hold in ambiguity_holds:
+        issue = PreflightIssue(
+            line=int(hold["line"]),
+            record_type=str(hold["record_type"]),
+            code=str(hold["code"]),
+            field=str(hold["field"]),
+            message=str(hold["message"]),
+            severity="error" if require_ambiguity_confirmation else "warning",
+            payer_index=hold.get("payer_index"),
+        )
+        if require_ambiguity_confirmation:
+            errors.append(issue)
+        else:
+            warnings.append(issue)
+
     if mask_tins:
         known_tins = result.collect_known_tins()
         errors = [
@@ -1012,6 +1042,13 @@ def run_preflight_checks(
             )
             for w in warnings
         ]
+        ambiguity_holds = [
+            {
+                **h,
+                "message": redact_tins_in_text(str(h.get("message", "")), known_tins),
+            }
+            for h in ambiguity_holds
+        ]
 
     ready_to_file = len(errors) == 0 and result.total_payees > 0
 
@@ -1031,6 +1068,8 @@ def run_preflight_checks(
         non_cfsf_payee_count=non_cfsf_payee_count,
         non_cfsf_states_found=sorted(non_cfsf_states_set),
         state_withholding_payee_count=state_withholding_payee_count,
+        ambiguity_holds=ambiguity_holds,
+        unresolved_ambiguity_count=len(ambiguity_holds),
     )
 
 

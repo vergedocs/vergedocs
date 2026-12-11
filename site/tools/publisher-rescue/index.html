@@ -170,6 +170,84 @@
       background: #F3FBF7;
       color: #0E5A3C;
     }
+    .vd-pub-volume-queue {
+      border: 1px solid var(--vd-border);
+      border-radius: var(--vd-radius-sm);
+      background: #F8FAF9;
+      padding: 14px 16px;
+      margin-top: 12px;
+    }
+    .vd-pub-vol-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .vd-pub-vol-title {
+      display: block;
+      font-size: 0.9rem;
+      color: var(--vd-pine);
+      margin-bottom: 4px;
+    }
+    .vd-pub-vol-sub {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--vd-ink-muted);
+      line-height: 1.45;
+    }
+    .vd-pub-vol-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .vd-pub-vol-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .vd-pub-vol-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      background: #FFFFFF;
+      border: 1px solid var(--vd-border);
+      border-radius: 6px;
+    }
+    .vd-pub-vol-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--vd-ink);
+    }
+    .vd-pub-vol-detail {
+      color: var(--vd-ink-muted);
+      font-size: 0.78rem;
+    }
+    .vd-pub-entitlement-box {
+      background: #FFFFFF;
+      border: 1px solid var(--vd-border);
+      border-radius: var(--vd-radius-md);
+      padding: 18px 20px;
+      margin-bottom: 24px;
+    }
+    .vd-pub-entitlement-box h3 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      color: var(--vd-pine);
+    }
+    .vd-pub-entitlement-box p {
+      margin: 0 0 12px;
+      font-size: 0.88rem;
+      color: var(--vd-ink-muted);
+      line-height: 1.5;
+    }
     @media (max-width: 760px) {
       .vd-pub-format-bar {
         width: 100%;
@@ -310,9 +388,9 @@ Outputs:
               Pure-JS OLE2 inspection running locally in browser RAM &mdash; ideal for instant folder auditing and text salvage without installing software.
             </p>
             <ul>
-              <li><strong>Delivers:</strong> Free unlimited EOL folder inventory (HTML/CSV), OLE2 stream status, story text in document order (Unicode BMP), font hints, and embedded image counts &rarr; <strong>text-reconstruction PDF, DOCX, and PPTX</strong>.</li>
+              <li><strong>Delivers:</strong> Free unlimited EOL folder inventory (HTML/CSV), OLE2 stream status, story text in document order (complete UTF-16 including surrogate pairs &amp; short labels), font hints, and embedded image counts &rarr; <strong>text-reconstruction PDF, DOCX, and PPTX</strong>. Non-WinAnsi glyphs are preserved verbatim in UTF-8 DOCX/PPTX and explicitly flagged when transliterated/escaped in Browser PDF.</li>
               <li><strong>Does NOT render:</strong> Fixed-page visual typography, multi-column print geometry, tables, or embedded raster/vector photos. Image-only <code>.pub</code> files are flagged automatically for Desktop mode.</li>
-              <li><strong>Trial &amp; RAM limits:</strong> Free unlimited EOL inventory + <strong>3 text-recovery PDFs per batch</strong>; browser safety cap of 2,000 files / 512 MB.</li>
+              <li><strong>Trial &amp; RAM limits:</strong> Free unlimited EOL inventory + <strong>3 browser text-recovery PDFs per batch</strong>; browser safety cap of 2,000 files / 512 MB input, streaming 1 ZIP volume at a time (64 MB/vol, 512 MB output memory budget) with a recoverable multi-volume download queue.</li>
             </ul>
           </div>
 
@@ -492,6 +570,7 @@ Outputs:
             </div>
 
             <div class="vd-pub-notice" data-pub-export-notice role="status" aria-live="polite" hidden></div>
+            <div class="vd-pub-volume-queue" data-pub-volume-queue role="region" aria-label="Multi-volume archive download queue" hidden></div>
 
             <div class="vd-w1-footer">
               <span class="vd-w1-footer-meta" data-pub-timing>Audited locally in browser RAM &middot; 0 bytes uploaded</span>
@@ -577,8 +656,8 @@ Outputs:
 
         <div class="vd-trial-bar">
           <div class="vd-trial-bar-copy">
-            <span class="vd-trial-bar-title">Try VergeDocs Publisher Rescue Free on Windows (Fixed-Layout Desktop App)</span>
-            <p>Convert up to <strong>3 PDFs per run</strong> locally from your <code>.pub</code> files via LibreOffice/libmspub and run the unlimited Oct 2026 EOL audit &mdash; 100% offline, zero telemetry.</p>
+            <span class="vd-trial-bar-title">Try VergeDocs Publisher Rescue Free (Desktop &amp; Browser Trial Limits)</span>
+            <p><strong>Desktop Trial:</strong> Convert up to <strong>3 fixed-layout visual PDFs per run</strong> locally via LibreOffice/<code>libmspub</code>. <strong>Browser Trial:</strong> Unlimited EOL folder audit + <strong>3 browser text-recovery PDFs per batch</strong> (resets each batch; DOCX/PPTX/All-3 require a license) &mdash; 100% offline, zero telemetry.</p>
             <div class="vd-trial-sha">
               SHA-256: <code>ac679b2f99cd06f7669cfe1785dc228bea98a38c101c27cceeff2108e330ec8a</code> &middot; <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener">Verify on GitHub Releases</a>
             </div>
@@ -588,20 +667,71 @@ Outputs:
           </div>
         </div>
 
+        <div class="vd-pub-entitlement-box" data-pub-entitlement-matrix>
+          <h3>Trial Terms, $29 Studio vs. $49 Rescue Solo &amp; Seat / Organization Rights</h3>
+          <p>
+            Need a quick multi-format viewer across 19 formats, or dedicated recursive <code>.pub</code> archive migration? Compare exact entitlements, PDF fidelity, folder processing, and seat rights before choosing a license:
+          </p>
+          <div class="vd-table-wrap" tabindex="0">
+            <table class="vd-w1-table">
+              <thead>
+                <tr>
+                  <th>Plan / Product</th>
+                  <th>Seats &amp; Org Scope</th>
+                  <th>PDF &amp; Format Fidelity</th>
+                  <th>Folder Batch &amp; CLI</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Free Trial</strong> ($0)</td>
+                  <td>1 workstation (evaluation)</td>
+                  <td><strong>3 browser text-recovery PDFs per batch</strong> or <strong>3 Desktop fixed-layout PDFs per run</strong> (LibreOffice)</td>
+                  <td>Unlimited EOL folder audit (HTML/CSV); DOCX/PPTX locked</td>
+                </tr>
+                <tr>
+                  <td><strong>VergeDocs Studio Solo</strong> ($29 once)</td>
+                  <td>1 seat &middot; 1 organization</td>
+                  <td>Ad-hoc single-file viewer/exporter (PDF, Markdown, CSV, JSON) across 19 formats incl. <code>.pub</code></td>
+                  <td>Single-file inspection only &mdash; <strong>no</strong> recursive <code>.pub</code> bulk folder mirroring, DOCX/PPTX batch, or EOL audit</td>
+                </tr>
+                <tr>
+                  <td><strong>Publisher Rescue Solo</strong> ($49 once)</td>
+                  <td>1 workstation seat &middot; 1 organization</td>
+                  <td>Unlimited Desktop fixed-layout PDF/DOCX/PPTX (LibreOffice) + Browser text-recovery ZIPs</td>
+                  <td>Recursive folder batch GUI + EOL CSV/HTML audit</td>
+                </tr>
+                <tr>
+                  <td><strong>Publisher Rescue Team</strong> ($149 once)</td>
+                  <td>Up to 5 seats &middot; 1 organization</td>
+                  <td>Unlimited Desktop fixed-layout PDF/DOCX/PPTX + Browser text-recovery ZIPs</td>
+                  <td>GUI + CLI recursive folder runner &amp; nested tree mirroring</td>
+                </tr>
+                <tr>
+                  <td><strong>Publisher Rescue Agency</strong> ($299 once)</td>
+                  <td>Unlimited (25+) seats &middot; 1 org or MSP client migrations</td>
+                  <td>Unlimited Desktop fixed-layout PDF/DOCX/PPTX + Browser text-recovery ZIPs</td>
+                  <td>Unattended file-server CLI batch scripts + W-9 / PO invoicing</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="vd-grid-3">
           <article class="vd-card">
-            <span class="vd-card-tag">1 Workstation</span>
+            <span class="vd-card-tag">1 Seat &middot; 1 Organization</span>
             <h3 class="vd-h3">Solo</h3>
             <div class="vd-price">
               <span class="vd-price-num">$49</span>
               <span class="vd-price-unit">one-time</span>
             </div>
-            <p>For individuals, freelancers, or small offices rescuing a local <code>.pub</code> archive.</p>
+            <p>Dedicated bulk <code>.pub</code> migration for 1 workstation (steps up from $29 Studio single-file viewer to unlimited recursive folder batches).</p>
             <ul class="vd-list">
-              <li>1 Windows workstation activation</li>
-              <li>Unlimited offline <code>.pub</code> conversions</li>
-              <li>PDF, DOCX, and PPTX batch export</li>
-              <li>CSV migration audit log</li>
+              <li>1 Windows workstation seat + browser unlock (1 org)</li>
+              <li>Unlimited recursive <code>.pub</code> folder conversion (GUI)</li>
+              <li>Fixed-layout Desktop PDF/DOCX/PPTX + Browser text ZIPs</li>
+              <li>Full CSV &amp; HTML EOL migration audit reports</li>
             </ul>
             <div class="vd-btn-stack">
               <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="publisher-rescue-solo-stripe" data-product-name="VergeDocs Publisher Rescue — Solo" data-product-price="$49 one-time">Buy with Card ($49)</button>
@@ -610,16 +740,16 @@ Outputs:
           </article>
 
           <article class="vd-card vd-card--featured">
-            <span class="vd-card-tag">Up to 5 Seats</span>
+            <span class="vd-card-tag">Up to 5 Seats &middot; 1 Organization</span>
             <h3 class="vd-h3">Team</h3>
             <div class="vd-price">
               <span class="vd-price-num">$149</span>
               <span class="vd-price-unit">one-time</span>
             </div>
-            <p>For departments, nonprofits, schools, and marketing teams converting shared drives.</p>
+            <p>For departments, nonprofits, schools, and marketing teams converting shared drives across up to 5 workstations.</p>
             <ul class="vd-list">
-              <li>Up to 5 workstation activations</li>
-              <li>CLI + GUI bulk directory runner</li>
+              <li>Up to 5 workstation seats within 1 organization</li>
+              <li>CLI + GUI bulk recursive folder runner</li>
               <li>Mirrors nested source folder trees automatically</li>
               <li>Email support (<code>support@vergedocs.com</code>)</li>
             </ul>
@@ -630,15 +760,15 @@ Outputs:
           </article>
 
           <article class="vd-card vd-card--dark">
-            <span class="vd-card-tag">Unlimited / 25+ Seats</span>
+            <span class="vd-card-tag">Unlimited (25+) Seats &middot; Org / MSP</span>
             <h3 class="vd-h3">Agency</h3>
             <div class="vd-price">
               <span class="vd-price-num">$299</span>
               <span class="vd-price-unit">one-time</span>
             </div>
-            <p>Unlimited / 25+ internal seats for agencies, municipalities, school districts, and enterprise IT rollouts.</p>
+            <p>Unlimited / 25+ seats across one organization or agency/MSP client migrations for districts and enterprise IT rollouts.</p>
             <ul class="vd-list">
-              <li>Unlimited (25+) seats across one organization</li>
+              <li>Unlimited (25+) seats across 1 org or client migrations</li>
               <li>Unattended CLI batch scripts for file servers</li>
               <li>W-9 &amp; Purchase Order invoicing available</li>
               <li>Priority migration assistance</li>
@@ -651,7 +781,7 @@ Outputs:
         </div>
 
         <div class="vd-callout" style="margin-top:28px;">
-          <strong>30-Day Money-Back Guarantee:</strong> Test your representative <code>.pub</code> files with the free 3-PDF trial first (Desktop fixed-layout via LibreOffice or Browser text recovery). If a paid license still does not fit your archive workflow, email <a href="mailto:billing@vergedocs.com" style="text-decoration:underline;font-weight:600;">billing@vergedocs.com</a> within 30 days for a full 100% refund.
+          <strong>30-Day Money-Back Guarantee:</strong> Test your representative <code>.pub</code> files with the free trial first (<strong>3 browser text-recovery PDFs per batch</strong> or <strong>3 Desktop fixed-layout PDFs per run</strong> via LibreOffice). If a paid license still does not fit your archive workflow, email <a href="mailto:billing@vergedocs.com" style="text-decoration:underline;font-weight:600;">billing@vergedocs.com</a> within 30 days for a full 100% refund.
         </div>
       </div>
     </section>
