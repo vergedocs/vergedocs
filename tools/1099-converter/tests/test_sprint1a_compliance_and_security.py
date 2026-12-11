@@ -925,19 +925,22 @@ def test_msix_store_auto_unlock_and_policy_10_8_compliance(
 
     # (b) Win32 GetCurrentPackageFullName returning 0 detects packaging ONLY (still NOT licensed!)
     monkeypatch.delenv(ENV_MSIX_STORE, raising=False)
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    missing_lic = tmp_path / "missing.lic"
     fake_kernel32 = mock.MagicMock()
     fake_kernel32.GetCurrentPackageFullName.return_value = 0
     fake_windll = mock.MagicMock()
     fake_windll.kernel32 = fake_kernel32
-    with mock.patch.object(license_gate.os, "name", "nt"):
-        with mock.patch.object(license_gate.ctypes, "windll", fake_windll, create=True):
-            assert is_msix_packaged() is True
-            unpurchased = resolve_license_status()
-            assert unpurchased.licensed is False
-            assert unpurchased.mask_tins is True
-            assert unpurchased.max_payees == 3
+    with (
+        mock.patch.object(license_gate, "default_license_file_path", return_value=missing_lic),
+        mock.patch.object(license_gate, "_legacy_license_file_path", return_value=missing_lic),
+        mock.patch.object(license_gate.os, "name", "nt"),
+        mock.patch.object(license_gate.ctypes, "windll", fake_windll, create=True),
+    ):
+        assert is_msix_packaged() is True
+        unpurchased = resolve_license_status()
+        assert unpurchased.licensed is False
+        assert unpurchased.mask_tins is True
+        assert unpurchased.max_payees == 3
 
     # (c) Vendor-signed Ed25519 offline Store receipt bound to product & package family DOES unlock Store tier!
     priv_pem, pub_pem = generate_keypair()
