@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to Split 101+ 1099 Returns Into IRS IRIS 100-Row CSV Batches &amp; G/C Quarantines — VergeDocs</title>
+  <meta name="description" content="Step-by-step engineering guide to splitting 101+ 1099 payees into spec-compliant 100-row IRS IRIS Taxpayer Portal CSV batches and quarantining Corrected G/C returns offline.">
+  <link rel="canonical" href="https://vergedocs.com/errors/irs-iris-100-return-batch-limit/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="How to Split 101+ 1099 Returns Into IRS IRIS 100-Row CSV Batches &amp; G/C Quarantines — VergeDocs">
+  <meta property="og:description" content="Step-by-step engineering guide to splitting 101+ 1099 payees into spec-compliant 100-row IRS IRIS Taxpayer Portal CSV batches and quarantining Corrected G/C returns offline.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://vergedocs.com/errors/irs-iris-100-return-batch-limit/">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/portals.css">
+  <style>
+    /* Calm warm-paper engineering troubleshooting surface */
+    body {
+      background-color: #F7F6F2;
+      color: #15130F;
+      font-family: "IBM Plex Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    main {
+      --vd-mineral: #F7F6F2;
+      --vd-surface: #FFFFFF;
+      --vd-ink: #15130F;
+      --vd-ink-muted: #46423A;
+      --vd-border: #DCD9CF;
+    }
+
+    a:focus-visible,
+    button:focus-visible,
+    summary:focus-visible {
+      outline: 2px solid #2E5A44;
+      outline-offset: 2px;
+      border-radius: 3px;
+    }
+
+    .vd-header a:focus-visible,
+    .vd-header button:focus-visible,
+    .vd-hero a:focus-visible,
+    .vd-section--dark a:focus-visible,
+    .vd-section--cypress a:focus-visible,
+    .vd-cta-band a:focus-visible,
+    .vd-footer a:focus-visible {
+      outline: 2px solid #34D399;
+      outline-offset: 2px;
+    }
+
+    .vd-h1 code {
+      white-space: nowrap;
+    }
+
+    #hero-transcript {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .vd-err-content {
+      max-width: 860px;
+    }
+
+    .vd-err-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+      margin-bottom: 36px;
+    }
+
+    .vd-err-summary-card {
+      background: var(--vd-surface);
+      border: 1px solid var(--vd-border);
+      border-radius: var(--vd-radius-md);
+      padding: 20px 22px;
+    }
+
+    .vd-err-summary-label {
+      display: block;
+      font-family: var(--vd-font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--vd-steel);
+      margin-bottom: 6px;
+    }
+
+    .vd-err-summary-val {
+      display: block;
+      font-size: 0.96rem;
+      font-weight: 600;
+      color: #15130F;
+      line-height: 1.45;
+    }
+
+    .vd-err-prose p {
+      margin: 0 0 16px;
+      color: var(--vd-ink-muted);
+      font-size: 0.98rem;
+      line-height: 1.7;
+    }
+
+    .vd-err-prose p:last-child {
+      margin-bottom: 0;
+    }
+
+    .vd-err-prose strong {
+      color: #15130F;
+    }
+
+    .vd-err-prose a {
+      color: var(--vd-steel);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .vd-err-callout {
+      background: #F1EFE8;
+      border: 1px solid #D5D0C3;
+      border-left: 4px solid #15130F;
+      border-radius: var(--vd-radius-sm);
+      padding: 18px 22px;
+      font-size: 0.94rem;
+      line-height: 1.65;
+      color: #15130F;
+      margin: 28px 0;
+    }
+
+    .vd-err-callout strong {
+      color: #15130F;
+    }
+
+    .vd-err-callout a {
+      color: #1B4332;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .vd-err-track-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--vd-border);
+    }
+
+    .vd-err-track-count {
+      font-family: var(--vd-font-mono);
+      font-size: 0.78rem;
+      color: var(--vd-steel);
+      font-weight: 600;
+    }
+
+    .vd-err-code-chip {
+      display: inline-block;
+      font-family: var(--vd-font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      background: #EDEAE0;
+      color: #15130F;
+      border: 1px solid #D5D0C3;
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+
+    .vd-table th {
+      background: #F1EFE8;
+      color: #15130F;
+    }
+
+    .vd-table td {
+      color: #15130F;
+      vertical-align: top;
+    }
+
+    @media (max-width: 820px) {
+      .vd-err-summary-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "How to Split 101+ 1099 Returns Into IRS IRIS 100-Row CSV Batches & G/C Quarantines \u2014 VergeDocs",
+  "description": "Step-by-step engineering guide to splitting 101+ 1099 payees into spec-compliant 100-row IRS IRIS Taxpayer Portal CSV batches and quarantining Corrected G/C returns offline.",
+  "datePublished": "2026-12-11",
+  "dateModified": "2026-12-11",
+  "url": "https://vergedocs.com/errors/irs-iris-100-return-batch-limit/",
+  "author": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Is there a limit to how many 100-row CSV batches I can upload to the IRS IRIS Taxpayer Portal?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. You can upload multiple 100-row CSV files sequentially under the same IRIS Taxpayer Portal TCC. Each uploaded batch receives its own IRIS Receipt ID and per-record URIDs."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I submit Corrected (G or C) 1099 returns by uploading a CSV to the IRIS Taxpayer Portal?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. The IRIS Taxpayer Portal CSV bulk uploader accepts original returns only. Corrections must be filed inside the IRIS portal by locating the original accepted return's URID/Receipt ID (or submitted programmatically via IRIS A2A XML)."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How much does it cost to file 250\u20131,000 1099s via IRIS Taxpayer Portal + VergeDocs vs. Yearli or Tax1099?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The IRS IRIS Taxpayer Portal is free once you hold an IRIS TCC. Pairing it with VergeDocs 1099 Converter costs $49 Standard (or $149 Practice) once \u2014 compared to Yearli's peak pricing up to $7.79/form ($1,947/yr for 250 forms)."
+      }
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://vergedocs.com/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Error & Migration Guides",
+      "item": "https://vergedocs.com/errors/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "IRIS 100-Return Batch Limit",
+      "item": "https://vergedocs.com/errors/irs-iris-100-return-batch-limit/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/pricing/">Pricing</a></li>
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+          <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+          <li><a href="/errors/" aria-current="page">Error Guides</a></li>
+          <li><a href="/blog/">Blog</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/tools/1099-converter/">1099 Converter ($49)</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/errors/" aria-current="page">Error Guides</a></li>
+        <li><a href="/blog/">Blog</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container vd-hero-grid">
+        <div>
+          <nav class="vd-breadcrumb" aria-label="Breadcrumb">
+            <a href="/">Home</a>
+            <span class="vd-breadcrumb-sep" aria-hidden="true">/</span>
+            <a href="/errors/">Error Guides</a>
+            <span class="vd-breadcrumb-sep" aria-hidden="true">/</span>
+            <span aria-current="page">IRIS 100-Return Batch Limit</span>
+          </nav>
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>IRS TY 2026 IRIS Portal · Batching &amp; Corrections</span>
+          <h1 class="vd-h1">Split <code>101+</code> 1099 returns into IRS IRIS <code>100-row</code> CSV batches &amp; handle G/C corrections.</h1>
+          <p class="vd-lead">The free IRS IRIS Taxpayer Portal caps every CSV upload at <strong>100 payee rows per file</strong> — and rejects Corrected Return indicators (<code class="vd-inline-code">G</code> / <code class="vd-inline-code">C</code>) inside standard original CSV uploads. Here is how to split large filings cleanly and isolate corrections without corrupting TINs or ZIPs in Excel.</p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--primary" href="/tools/1099-converter/">Auto-Split 100-Row Portal ZIPs</a>
+            <a class="vd-btn vd-btn--outline-light" href="/tools/iris-error-debugger/">Validate Local IRIS CSV Free</a>
+          </div>
+        </div>
+
+        <div class="vd-code-box">
+          <div class="vd-code-head">
+            <span>IRIS Taxpayer Portal 100-Row &amp; Correction Gate</span>
+            <button type="button" class="vd-copy-btn" data-copy-target="#hero-transcript">Copy</button>
+          </div>
+          <pre id="hero-transcript" tabindex="0"><code>IRIS Upload Gate: REJECTED
+- Error IRIS-CSV-002: File exceeds the maximum 100 records per CSV upload (found 247 data rows)
+- Warning FIRE-CORR:  3 B-Records carry Corrected Return Indicator &#x27;G&#x27; or &#x27;C&#x27; (pos 7)
+  -&gt; Action: Split originals into 3 batches (100 + 100 + 44) &amp; quarantine 3 G/C rows for URID/A2A</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-err-summary-grid">
+          <div class="vd-err-summary-card">
+            <span class="vd-err-summary-label">Portal CSV Limit</span>
+            <span class="vd-err-summary-val">Max 100 payee rows per CSV (Header + 100 rows = 101 lines)</span>
+          </div>
+          <div class="vd-err-summary-card">
+            <span class="vd-err-summary-label">Mixed Forms Rule</span>
+            <span class="vd-err-summary-val">One form type per CSV (never mix 1099-NEC &amp; 1099-MISC)</span>
+          </div>
+          <div class="vd-err-summary-card">
+            <span class="vd-err-summary-label">Corrected G/C Rule</span>
+            <span class="vd-err-summary-val">Quarantine FIRE G/C rows — IRIS Portal requires original URID</span>
+          </div>
+        </div>
+
+        <div class="vd-err-content vd-err-prose">
+          <span class="vd-eyebrow">Root-Cause Analysis</span>
+          <h2 class="vd-h2" style="margin-bottom:18px;">Why manual CSV splitting in Excel breaks large 1099 filings.</h2>
+          <p>Unless your firm maintains an IRS IRIS Application-to-Application (A2A) XML transmitter channel with X.509 certificates and SOAP/MTOM middleware, you file through the free <strong>IRS IRIS Taxpayer Portal</strong>. The portal strictly rejects any CSV containing more than <strong>100 payee rows</strong> (plus 1 header row = 101 lines total).</p>
+          <p>When accounting teams open a 350-vendor CSV in Excel to copy-paste 100 rows into four separate files, three predictable errors occur: (1) Excel silently converts Northeast ZIP codes (<code class="vd-inline-code">02138 &rarr; 2138</code>) and leading-zero TINs on save, (2) batches 2–4 accidentally omit or alter Row 1's exact 54-column header, or (3) mixed form types or duplicate sequence numbers slip across files.</p>
+          <p>Separately, legacy IRS FIRE files can include <strong>Corrected Return Indicators</strong> in B-Record position 7 (<code class="vd-inline-code">G</code> for one-step or first-of-two-step correction, <code class="vd-inline-code">C</code> for second-of-two-step correction). The IRIS Taxpayer Portal CSV importer is for <strong>original returns only</strong> — corrections in IRIS must reference the original submission's <strong>Unique Record Identifier (URID)</strong> inside the portal UI or via A2A XML, so <code class="vd-inline-code">G</code>/<code class="vd-inline-code">C</code> rows must be quarantined into a separate review report before uploading.</p>
+          <div class="vd-err-callout">
+            <strong>Automated 100-row Portal ZIP + G/C quarantine:</strong> <a href="/tools/1099-converter/">VergeDocs 1099 Converter</a> splits multi-hundred-payee filings into numbered 100-row per-form CSV batches inside a single local ZIP archive, repeats the exact header row in every file, preserves leading zeros, and quarantines <code class="vd-inline-code">G</code>/<code class="vd-inline-code">C</code> correction records into a dedicated URID audit report.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">IRIS Batching &amp; Correction Rules</span>
+          <h2 class="vd-h2">Checklist for submitting 101+ 1099s through the IRS IRIS Taxpayer Portal.</h2>
+        </div>
+        <div class="vd-table-wrap" tabindex="0">
+          <table class="vd-table">
+            <thead>
+              <tr>
+                <th>Requirement</th>
+                <th>IRIS Portal Rule</th>
+                <th>Avoid This Mistake</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="vd-err-code-chip">Max Rows per CSV</span></td>
+                <td>100 payee rows + 1 header row (101 lines max)</td>
+                <td>Uploading 101+ rows in a single file triggers immediate IRIS-CSV-002 rejection.</td>
+              </tr>
+              <tr>
+                <td><span class="vd-err-code-chip">Repeated Header Row</span></td>
+                <td>Every batch file (batch_001.csv .. batch_N.csv) must include identical Row 1 headers</td>
+                <td>Using Unix `split -l 100` omits headers on batch 2+.</td>
+              </tr>
+              <tr>
+                <td><span class="vd-err-code-chip">Single Form Type per File</span></td>
+                <td>Separate CSVs per form type (1099-NEC vs 1099-MISC vs 1099-INT)</td>
+                <td>Leaving mixed A-Record forms from one FIRE file in a single CSV.</td>
+              </tr>
+              <tr>
+                <td><span class="vd-err-code-chip">Corrected G/C Returns</span></td>
+                <td>File corrections in IRIS portal using original Receipt ID / URID (or A2A XML)</td>
+                <td>Uploading FIRE G/C correction rows as original CSV rows causes double-reporting.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Step-by-Step Remediation</span>
+          <h2 class="vd-h2">Verify and resolve locally with copy-ready commands.</h2>
+        </div>
+        <ol class="vd-step-list vd-err-content">
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">01</span>
+              <h3 class="vd-h3">Split an existing validated IRIS CSV into 100-row UTF-8 files without touching Excel</h3>
+            </div>
+            <p>If you already have a spec-valid UTF-8 IRIS CSV with 101+ payees, split it strictly in plain text / Python so the exact Row 1 header is repeated in every chunk and zero leading zeros are ever touched by a spreadsheet.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Local Python — Header-Preserving 100-Row IRIS CSV Splitter</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#err-step-1">Copy</button>
+              </div>
+              <pre id="err-step-1" tabindex="0"><code>python -c &#x27;
+import csv, math, pathlib
+
+src = pathlib.Path(&quot;ty2026_1099nec_all.csv&quot;)
+out_dir = pathlib.Path(&quot;iris_batches&quot;)
+out_dir.mkdir(exist_ok=True)
+
+with src.open(&quot;r&quot;, encoding=&quot;utf-8-sig&quot;, newline=&quot;&quot;) as fh:
+    rows = list(csv.reader(fh))
+
+header, data = rows[0], rows[1:]
+chunks = math.ceil(len(data) / 100)
+for idx in range(chunks):
+    batch = data[idx * 100 : (idx + 1) * 100]
+    target = out_dir / f&quot;1099nec_batch_{idx+1:03d}_of_{chunks:03d}.csv&quot;
+    with target.open(&quot;w&quot;, encoding=&quot;utf-8&quot;, newline=&quot;&quot;) as out:
+        w = csv.writer(out, lineterminator=&quot;\r\n&quot;)
+        w.writerow(header)
+        w.writerows(batch)
+    print(f&quot;Wrote {target.name}: {len(batch)} payees&quot;)
+&#x27;</code></pre>
+            </div>
+          </li>
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">02</span>
+              <h3 class="vd-h3">Check Pub. 1220 FIRE files for Corrected G/C records before converting</h3>
+            </div>
+            <p>Inspect position 7 (0-indexed <code class="vd-inline-code">line[6]</code>) of every Payee B-Record in your FIRE file. Any record with <code class="vd-inline-code">G</code> or <code class="vd-inline-code">C</code> must be held out of original IRIS CSV uploads and processed via IRIS portal correction (with the original URID) or A2A XML.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Local Python — Detect FIRE Corrected Return Indicators (Pos 7)</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#err-step-2">Copy</button>
+              </div>
+              <pre id="err-step-2" tabindex="0"><code>python -c &#x27;
+lines = open(&quot;fire_export.txt&quot;, &quot;rb&quot;).read().removeprefix(b&quot;\xef\xbb\xbf&quot;).splitlines()
+corr = [(i + 1, chr(l[6]), l[11:20].decode(&quot;ascii&quot;, &quot;replace&quot;)[-4:])
+        for i, l in enumerate(lines) if l[:1] == b&quot;B&quot; and l[6:7] in (b&quot;G&quot;, b&quot;C&quot;)]
+print(&quot;Corrected G/C B-Records to quarantine:&quot;, len(corr))
+for item in corr[:10]:
+    print(f&quot;  Line {item[0]}: Indicator={item[1]}, TIN=*****{item[2]}&quot;)
+&#x27;</code></pre>
+            </div>
+          </li>
+          <li class="vd-step-card">
+            <div class="vd-step-head">
+              <span class="vd-step-num">03</span>
+              <h3 class="vd-h3">Automate per-form splitting, G/C quarantine, and control verification</h3>
+            </div>
+            <p>Upload your local FIRE <code class="vd-inline-code">.txt</code> into <a href="/tools/1099-converter/">VergeDocs 1099 Converter</a> (100% client-side browser RAM or offline Windows <code class="vd-inline-code">.exe</code>). It automatically routes each form type into its own 100-row Portal Batch ZIP, isolates <code class="vd-inline-code">G</code>/<code class="vd-inline-code">C</code> corrections into a separate report, and flags non-CF/SF states requiring direct state filing.</p>
+            <div class="vd-code-box">
+              <div class="vd-code-head">
+                <span>Generated Portal ZIP Structure</span>
+                <button type="button" class="vd-copy-btn" data-copy-target="#err-step-3">Copy</button>
+              </div>
+              <pre id="err-step-3" tabindex="0"><code>ty2026_iris_portal_batches.zip
+├── 1099-NEC_batch_001_rows_001-100.csv   (54 cols, UTF-8, leading zeros intact)
+├── 1099-NEC_batch_002_rows_101-200.csv   (54 cols, repeated header)
+├── 1099-NEC_batch_003_rows_201-244.csv   (54 cols, repeated header)
+├── QUARANTINE_corrected_GC_returns.csv   (3 G/C rows held for IRIS URID correction)
+└── RECONCILIATION_audit_summary.txt      (B-to-C control tie-out &amp; non-CF/SF state alerts)</code></pre>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Engineering FAQ</span>
+          <h2 class="vd-h2">Common troubleshooting questions.</h2>
+        </div>
+        <div class="vd-faq-list">
+          <details class="vd-faq-item" open>
+            <summary>Is there a limit to how many 100-row CSV batches I can upload to the IRS IRIS Taxpayer Portal?</summary>
+            <div class="vd-faq-body">
+              <p>No. You can upload multiple 100-row CSV files sequentially under the same IRIS Taxpayer Portal TCC. Each uploaded batch receives its own IRIS Receipt ID and per-record URIDs.</p>
+            </div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>Can I submit Corrected (G or C) 1099 returns by uploading a CSV to the IRIS Taxpayer Portal?</summary>
+            <div class="vd-faq-body">
+              <p>No. The IRIS Taxpayer Portal CSV bulk uploader accepts original returns only. Corrections must be filed inside the IRIS portal by locating the original accepted return&#x27;s URID/Receipt ID (or submitted programmatically via IRIS A2A XML).</p>
+            </div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>How much does it cost to file 250–1,000 1099s via IRIS Taxpayer Portal + VergeDocs vs. Yearli or Tax1099?</summary>
+            <div class="vd-faq-body">
+              <p>The IRS IRIS Taxpayer Portal is free once you hold an IRIS TCC. Pairing it with VergeDocs 1099 Converter costs $49 Standard (or $149 Practice) once — compared to Yearli&#x27;s peak pricing up to $7.79/form ($1,947/yr for 250 forms).</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Continue Troubleshooting</span>
+          <h2 class="vd-h2">Related error guides &amp; free browser tools.</h2>
+        </div>
+        <div class="vd-grid-3">
+          <article class="vd-card">
+            <span class="vd-card-tag">Local Browser Tool</span>
+            <h3 class="vd-h3">VergeDocs 1099 IRIS Converter ($49 Once)</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/tools/1099-converter/">Open guide &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">IRS Error Guide</span>
+            <h3 class="vd-h3">Fix IRS IRIS CSV Column Mismatch (54-Col NEC / 59-Col B)</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/errors/irs-iris-csv-column-mismatch/">Open guide &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">IRS Error Guide</span>
+            <h3 class="vd-h3">Fix IRS Pub. 1220 750-Byte Alignment &amp; C/F Tie-Out</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/errors/irs-fire-750-byte-record-length/">Open guide &rarr;</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--cypress">
+      <div class="vd-container">
+        <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
+          <span class="vd-eyebrow">Zero Per-Form Fees · Built-In 100-Row ZIP &amp; G/C Quarantine</span>
+          <h2 class="vd-h2">Split 101+ 1099 returns cleanly without touching Excel.</h2>
+          <p class="vd-lead">Convert Pub. 1220 FIRE files into pre-split 100-row IRS IRIS Portal ZIP batches locally on Mac or Windows for $49 once.</p>
+          <div class="vd-btn-row" style="justify-content:center;">
+            <a class="vd-btn vd-btn--primary" href="/tools/1099-converter/">Auto-Split 100-Row Portal ZIPs</a>
+            <a class="vd-btn vd-btn--outline-light" href="/tools/iris-error-debugger/">Validate Local IRIS CSV Free</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <div class="vd-footer-grid">
+        <div>
+          <a class="vd-brand" href="/">
+            <img src="/assets/vergedocs-mark-dark.svg" alt="" width="24" height="24">
+            <span>VergeDocs</span>
+          </a>
+          <p class="vd-footer-note">
+            Precision document parsing, zero-egress Airgap VPC containers, and local migration tools for legacy enterprise file formats.
+          </p>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Platform</h4>
+          <ul>
+            <li><a href="/pricing/#cloud">Cloud API + MCP</a></li>
+            <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/benchmarks/">Benchmarks</a></li>
+            <li><a href="/blog/">Engineering Blog</a></li>
+            <li><a href="/errors/">Error &amp; Migration Guides</a></li>
+            <li><a href="/pricing/">All Pricing</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Migration &amp; Free Tools</h4>
+          <ul>
+            <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+            <li><a href="/tools/iris-error-debugger/">IRIS Error Debugger</a></li>
+            <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+            <li><a href="/tools/m365-smtp-fix-generator/">M365 SMTP Fix Generator</a></li>
+            <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+            <li><a href="/tools/pub-eol-calculator/">Publisher EOL Calculator</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Company &amp; Legal</h4>
+          <ul>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="mailto:support@vergedocs.com">support@vergedocs.com</a></li>
+            <li><a href="mailto:billing@vergedocs.com">billing@vergedocs.com</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="vd-footer-bottom">
+        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>vergedocs.com &middot; support@vergedocs.com</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>
