@@ -543,10 +543,10 @@ def test_codex_18_atomic_batch_staging_and_recursive_collision_freedom(tmp_path:
                 raise OSError("Simulated I/O failure during second final replacement")
         return real_replace(src, dst)
 
-    monkeypatch.setattr(iris_exchange.os, "replace", _failing_second_final_replace)
+    monkeypatch.setattr(os, "replace", _failing_second_final_replace)
     with pytest.raises(OSError, match="Simulated I/O failure during second final replacement"):
         export_iris_portal_batches(parse_fire_text(_build_n(120, 44400), strict_tin=True), batch_dir, max_per_file=100)
-    monkeypatch.setattr(iris_exchange.os, "replace", real_replace)
+    monkeypatch.setattr(os, "replace", real_replace)
 
     assert (batch_dir / "iris_1099_nec_batch_001.csv").read_text(encoding="utf-8") == b1_orig
     assert (batch_dir / "iris_1099_nec_batch_002.csv").read_text(encoding="utf-8") == b2_orig
