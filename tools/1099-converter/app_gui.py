@@ -1402,9 +1402,22 @@ def create_server(
                     return False
             return True
 
+        def _drain_small_request_body(self) -> None:
+            """Drain small unread POST bodies before closing on 4xx to avoid TCP RST on Windows."""
+            try:
+                length = int(self.headers.get("Content-Length") or "0")
+            except ValueError:
+                return
+            if 0 < length <= 65536:
+                try:
+                    self.rfile.read(length)
+                except OSError:
+                    pass
+
         def _validate_csrf_token(self) -> bool:
             supplied = (self.headers.get(CSRF_HEADER_NAME) or "").strip()
             if not supplied or not hmac.compare_digest(supplied, session_csrf_token):
+                self._drain_small_request_body()
                 self._send_json(
                     HTTPStatus.FORBIDDEN,
                     {"error": f"Missing or invalid {CSRF_HEADER_NAME} header."},
@@ -1415,6 +1428,7 @@ def create_server(
         def _validate_json_content_type(self) -> bool:
             ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
             if ctype != "application/json":
+                self._drain_small_request_body()
                 self._send_json(
                     HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
                     {"error": "Content-Type must be application/json."},

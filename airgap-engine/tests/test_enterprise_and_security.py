@@ -338,6 +338,11 @@ def test_http_extract_with_redact_and_chunk_tokens_and_json_audit_logs(
                 "Content-Length": str(len(fire_bytes)),
             },
         )
+        # Wait briefly for the server handler thread to emit its post-response JSON audit log
+        # before restoring sys.stderr (prevents client/server thread scheduling race on CI).
+        deadline = time.monotonic() + 1.5
+        while not captured.getvalue().strip() and time.monotonic() < deadline:
+            time.sleep(0.01)
     assert st == 200
     assert hdrs.get("x-content-type-options") == "nosniff"
     data = json.loads(raw.decode("utf-8"))
