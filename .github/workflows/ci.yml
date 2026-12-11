@@ -70,6 +70,11 @@ jobs:
         working-directory: enterprise
         run: python -m pytest -v tests
 
+      - name: Run Wild-File Torture & Viral Browser Tools test suites
+        run: |
+          python -m pytest -v tests/test_wild_corpus.py
+          python -m pytest -v tests/test_browser_viral_tools.py
+
       - name: Run 60-fixture adversarial corpus & 138-page site/GTM integrity suite
         working-directory: benchmarks
         run: python -m pytest -v tests

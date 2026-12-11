@@ -856,12 +856,51 @@ class FireParseResult:
         }
 
 
+_CP1252_1TO1_TABLE: tuple[str, ...] = tuple(
+    bytes([b]).decode("cp1252") if b not in (0x81, 0x8D, 0x8F, 0x90, 0x9D) else chr(b)
+    for b in range(256)
+)
+
+_RE_CSV_NUMERIC = re.compile(r"^-?\d+(?:\.\d+)?$")
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@")
+
+
+def decode_fire_bytes(raw_bytes: bytes) -> str:
+    """Decode IRS Pub. 1220 FIRE bytes 1:1 using Windows-1252 (with Latin-1 fallback for undefined C1 bytes).
+
+    Guarantees len(decoded) == len(raw_bytes) so 750-byte fixed-width offsets never shift,
+    while achieving exact parity with browser/WHATWG TextDecoder('iso-8859-1').
+    """
+    if not raw_bytes:
+        return ""
+    if raw_bytes.isascii():
+        return raw_bytes.decode("ascii")
+    tbl = _CP1252_1TO1_TABLE
+    return "".join(tbl[b] for b in raw_bytes)
+
+
+def sanitize_csv_cell(value: str) -> str:
+    """Neutralize CSV/Excel formula injection payloads without corrupting legitimate numeric values."""
+    if not value:
+        return ""
+    if _RE_CSV_NUMERIC.match(value):
+        return value
+    first = value[0]
+    if first in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    stripped = value.lstrip(" \t\r\n")
+    if stripped and stripped[0] in _CSV_FORMULA_PREFIXES and not _RE_CSV_NUMERIC.match(stripped):
+        return "'" + value
+    return value
+
+
 def _split_fire_records(raw_text: str) -> tuple[list[tuple[int, str]], bool]:
     """Split a FIRE text payload into (1-based line_number, record_text) tuples.
 
     Supports:
-    - Line-delimited records (CRLF or LF), where each line is 750 chars (or 748 + CRLF).
-    - Continuous un-delimited 750-byte blocks with no newlines.
+    - Line-delimited records (CRLF, LF, CR, or mixed), where each line is 750 chars (or 748 + CRLF).
+    - Continuous un-delimited 750-byte blocks with no newlines (or a single trailing EOF newline).
+    - Strictly splits ONLY on CR/LF (never on Unicode NEL U+0085, VT, FF, LS, PS).
     """
     if not raw_text:
         return [], False
@@ -873,8 +912,21 @@ def _split_fire_records(raw_text: str) -> tuple[list[tuple[int, str]], bool]:
             records.append((idx // RECORD_WIDTH + 1, raw_text[idx : idx + RECORD_WIDTH]))
         return records, False
 
-    lines = raw_text.splitlines()
-    # Ignore trailing empty lines only if strictly empty at EOF? Better: check each line.
+    # Normalize CRLF and bare CR to LF without touching U+0085 / VT / FF
+    normalized = raw_text.replace("\r\n", "\n").replace("\r", "\n")
+    if normalized.endswith("\n"):
+        normalized = normalized[:-1]
+    lines = normalized.split("\n")
+
+    # Continuous 750-byte mainframe block saved with a single trailing newline at EOF
+    if len(lines) == 1 and len(lines[0]) > RECORD_WIDTH and len(lines[0]) % RECORD_WIDTH == 0:
+        blob = lines[0]
+        records = [
+            (idx // RECORD_WIDTH + 1, blob[idx : idx + RECORD_WIDTH])
+            for idx in range(0, len(blob), RECORD_WIDTH)
+        ]
+        return records, False
+
     records = [(idx + 1, line) for idx, line in enumerate(lines)]
     return records, True
 
@@ -1749,8 +1801,8 @@ def parse_fire_file(file_path: str | Path, *, strict_tin: bool | None = None) ->
     """Read and parse a local IRS Pub. 1220 FIRE file without creating temp files."""
     path = Path(file_path)
     raw_bytes = path.read_bytes()
-    # IRS Pub. 1220 files are ASCII / Latin-1; decode with latin-1 so byte lengths match char lengths 1:1.
-    raw_text = raw_bytes.decode("latin-1")
+    # IRS Pub. 1220 files are ASCII / Windows-1252; decode 1:1 so byte lengths match char lengths exactly.
+    raw_text = decode_fire_bytes(raw_bytes)
     return parse_fire_text(raw_text, source_name=path.name, strict_tin=strict_tin)
 
 
@@ -2013,7 +2065,7 @@ def render_iris_csv(
             mask_tins=mask_tins,
             extra_headers=extra_headers,
         )
-        writer.writerow(row)
+        writer.writerow([sanitize_csv_cell(cell) for cell in row])
         exported += 1
 
     return buf.getvalue(), exported

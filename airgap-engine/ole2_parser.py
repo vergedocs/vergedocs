@@ -320,10 +320,11 @@ def parse_ole2(data: bytes) -> OLE2Document:
     cur_difat = first_difat_sector
     seen_difat: set[int] = set()
     entries_per_sector = sector_size // 4
+    difat_limit = min(max(num_difat_sectors, 16), 4096)
     while (
         cur_difat <= MAXREGSECT
         and cur_difat not in seen_difat
-        and len(seen_difat) < max(num_difat_sectors, 1024)
+        and len(seen_difat) < difat_limit
     ):
         seen_difat.add(cur_difat)
         sec = _read_sector(data, cur_difat, sector_size)
@@ -367,26 +368,30 @@ def parse_ole2(data: bytes) -> OLE2Document:
     if not raw_entries:
         raise OLE2ParseError("OLE2 directory contains no valid entries.")
 
-    # 4. Reconstruct hierarchical storage/stream paths via red-black sibling trees
+    # 4. Reconstruct hierarchical storage/stream paths via iterative sibling/child traversal
     resolved_paths: dict[int, str] = {}
     visited_sids: set[int] = set()
 
-    def _walk_tree(sid: int, prefix: str) -> None:
-        if sid == NOSTREAM or sid not in raw_entries or sid in visited_sids:
-            return
-        visited_sids.add(sid)
-        entry = raw_entries[sid]
-        if entry.left_sid != NOSTREAM:
-            _walk_tree(entry.left_sid, prefix)
-        full_path = f"{prefix}/{entry.name}" if prefix else entry.name
-        resolved_paths[sid] = full_path
-        if entry.obj_type == OBJ_STORAGE and entry.child_sid != NOSTREAM:
-            _walk_tree(entry.child_sid, full_path)
-        if entry.right_sid != NOSTREAM:
-            _walk_tree(entry.right_sid, prefix)
+    def _walk_tree(start_sid: int, start_prefix: str) -> None:
+        stack: list[tuple[int, str]] = [(start_sid, start_prefix)]
+        while stack:
+            sid, prefix = stack.pop()
+            if sid == NOSTREAM or sid not in raw_entries or sid in visited_sids:
+                continue
+            visited_sids.add(sid)
+            entry = raw_entries[sid]
+            full_path = f"{prefix}/{entry.name}" if prefix else entry.name
+            resolved_paths[sid] = full_path
+            if entry.right_sid != NOSTREAM and entry.right_sid not in visited_sids:
+                stack.append((entry.right_sid, prefix))
+            if entry.obj_type == OBJ_STORAGE and entry.child_sid != NOSTREAM and entry.child_sid not in visited_sids:
+                stack.append((entry.child_sid, full_path))
+            if entry.left_sid != NOSTREAM and entry.left_sid not in visited_sids:
+                stack.append((entry.left_sid, prefix))
 
     root_entry = raw_entries.get(0)
     if root_entry is not None:
+        visited_sids.add(0)
         resolved_paths[0] = root_entry.name or "Root Entry"
         if root_entry.child_sid != NOSTREAM:
             _walk_tree(root_entry.child_sid, "")
@@ -411,14 +416,20 @@ def parse_ole2(data: bytes) -> OLE2Document:
         )
 
     # 5. Read MiniFAT and Root MiniStream if present
+    max_stream_cap = max(len(data) * 2, 64 * 1024 * 1024)
     mini_fat: list[int] = []
     mini_stream = b""
-    if first_minifat_sector <= MAXREGSECT and num_minifat_sectors > 0:
+    if first_minifat_sector <= MAXREGSECT:
+        mf_cap = (
+            min(num_minifat_sectors * sector_size, max_stream_cap)
+            if num_minifat_sectors > 0
+            else max_stream_cap
+        )
         mf_bytes = _read_chain(
             first_minifat_sector,
             fat,
             lambda sid: _read_sector(data, sid, sector_size),
-            max_bytes=num_minifat_sectors * sector_size,
+            max_bytes=mf_cap,
         )
         mf_count = len(mf_bytes) // 4
         mini_fat = list(struct.unpack_from(f"<{mf_count}I", mf_bytes, 0))
@@ -428,7 +439,7 @@ def parse_ole2(data: bytes) -> OLE2Document:
             root_entry.start_sector,
             fat,
             lambda sid: _read_sector(data, sid, sector_size),
-            max_bytes=root_entry.size,
+            max_bytes=min(root_entry.size, max_stream_cap),
         )
 
     def _read_mini_sector(msid: int) -> bytes:
@@ -442,16 +453,17 @@ def parse_ole2(data: bytes) -> OLE2Document:
     for entry in entries:
         if entry.obj_type != OBJ_STREAM:
             continue
-        if entry.size == 0:
+        read_limit = min(entry.size, max_stream_cap)
+        if read_limit == 0:
             payload = b""
         elif entry.size < mini_stream_cutoff and mini_stream and mini_fat:
-            payload = _read_chain(entry.start_sector, mini_fat, _read_mini_sector, max_bytes=entry.size)
+            payload = _read_chain(entry.start_sector, mini_fat, _read_mini_sector, max_bytes=read_limit)
         else:
             payload = _read_chain(
                 entry.start_sector,
                 fat,
                 lambda sid: _read_sector(data, sid, sector_size),
-                max_bytes=entry.size,
+                max_bytes=read_limit,
             )
         streams[entry.path] = payload
 
@@ -506,13 +518,29 @@ _NOISE_PATTERNS = re.compile(
 )
 
 
+def _is_allowed_utf16_bmp(code: int) -> bool:
+    return (
+        (0x0020 <= code <= 0x007E)
+        or code in (0x0009, 0x000A, 0x000D)
+        or (0x00A0 <= code <= 0x024F)
+        or (0x0370 <= code <= 0x04FF)
+        or (0x2010 <= code <= 0x2027)
+        or (0x2030 <= code <= 0x203E)
+        or (0x20A0 <= code <= 0x20CF)
+        or code == 0x2122
+    )
+
+
 def extract_utf16le_runs(data: bytes, *, min_chars: int = 4, max_runs: int = 2000) -> list[str]:
-    """Extract clean, deduplicated UTF-16LE text runs from binary stream bytes."""
+    """Extract clean, deduplicated UTF-16LE Unicode BMP text runs from binary stream bytes."""
     results: list[str] = []
     seen: set[str] = set()
-    for match in _UTF16LE_RUN_RE.finditer(data):
-        raw = match.group(0)
-        text = raw.decode("utf-16-le", errors="ignore")
+    n = len(data)
+    if n < min_chars * 2:
+        return results
+
+    def _emit_run(chars: list[str]) -> bool:
+        text = "".join(chars)
         for segment in re.split(r"[\r\n\x0b\x0c]+", text):
             cleaned = re.sub(r"[ \t]+", " ", segment).strip()
             if len(cleaned) < min_chars:
@@ -525,7 +553,34 @@ def extract_utf16le_runs(data: bytes, *, min_chars: int = 4, max_runs: int = 200
                 seen.add(cleaned)
                 results.append(cleaned)
                 if len(results) >= max_runs:
-                    return results
+                    return True
+        return False
+
+    # Scan even-aligned offsets first (standard UTF-16LE), then odd-aligned only if stream starts unaligned
+    for parity in (0, 1):
+        i = parity
+        found_any_parity = False
+        while i + 1 < n:
+            code = data[i] | (data[i + 1] << 8)
+            if _is_allowed_utf16_bmp(code):
+                chars: list[str] = [chr(code)]
+                j = i + 2
+                while j + 1 < n:
+                    c2 = data[j] | (data[j + 1] << 8)
+                    if _is_allowed_utf16_bmp(c2):
+                        chars.append(chr(c2))
+                        j += 2
+                    else:
+                        break
+                if len(chars) >= min_chars:
+                    found_any_parity = True
+                    if _emit_run(chars):
+                        return results
+                i = j + 2
+            else:
+                i += 2
+        if parity == 0 and found_any_parity:
+            break
     return results
 
 

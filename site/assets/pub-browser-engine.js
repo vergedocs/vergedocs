@@ -252,8 +252,23 @@
     return (v / 1048576).toFixed(2) + " MB";
   }
 
-  function csvCell(v) {
+  function sanitizeCsvCell(v) {
     var s = String(v == null ? "" : v);
+    if (!s) return "";
+    if (/^-?\d+(?:\.\d+)?$/.test(s)) return s;
+    var first = s.charAt(0);
+    if (first === "=" || first === "+" || first === "-" || first === "@" || first === "\t" || first === "\r") {
+      return "'" + s;
+    }
+    var trimmed = s.replace(/^[ \t\r\n]+/, "");
+    if (trimmed && /^[=+\-@]/.test(trimmed) && !/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+      return "'" + s;
+    }
+    return s;
+  }
+
+  function csvCell(v) {
+    var s = sanitizeCsvCell(v);
     if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
@@ -431,13 +446,17 @@
 
     var minorVersion = readU16(bytes, 24);
     var majorVersion = readU16(bytes, 26);
+    var byteOrder = readU16(bytes, 28);
+    if (byteOrder !== 0xFFFE) {
+      throw new Error("Unsupported OLE2 byte order marker (0x" + byteOrder.toString(16) + ").");
+    }
     var sectorShift = readU16(bytes, 30);
     var miniSectorShift = readU16(bytes, 32);
+    if ((sectorShift !== 9 && sectorShift !== 12) || (miniSectorShift !== 6 && miniSectorShift !== 7)) {
+      throw new Error("Unsupported OLE2 sector shift geometry (" + sectorShift + "/" + miniSectorShift + ").");
+    }
     var sectorSize = 1 << sectorShift;
     var miniSectorSize = 1 << miniSectorShift;
-    if ((sectorSize !== 512 && sectorSize !== 4096) || (miniSectorSize !== 64 && miniSectorSize !== 128)) {
-      throw new Error("Unsupported OLE2 sector geometry (" + sectorSize + "/" + miniSectorSize + ").");
-    }
 
     var firstDirSector = readU32(bytes, 48);
     var miniCutoff = readU32(bytes, 56);
@@ -445,29 +464,32 @@
     var firstDifatSector = readU32(bytes, 68);
     var numDifatSectors = readU32(bytes, 72);
     var entriesPerSector = sectorSize >>> 2;
+    var OLE2_MAXREGSECT = 0xFFFFFFFA;
 
     function readSector(secId) {
       var off = (secId + 1) * sectorSize;
-      if (off < 0 || off + sectorSize > bytes.length) return null;
-      return bytes.subarray(off, off + sectorSize);
+      if (off < 0 || off >= bytes.length) return null;
+      return bytes.subarray(off, Math.min(bytes.length, off + sectorSize));
     }
 
     var fatSectors = [];
     for (var d = 0; d < 109; d++) {
       var s = readU32(bytes, 76 + d * 4);
-      if (s < OLE2_DIFSECT) fatSectors.push(s);
+      if (s <= OLE2_MAXREGSECT) fatSectors.push(s);
     }
 
     var difatSec = firstDifatSector;
     var difatSeen = {};
-    var difatLimit = Math.max(numDifatSectors, 16);
-    while (difatSec < OLE2_DIFSECT && Object.keys(difatSeen).length < difatLimit && !difatSeen[difatSec]) {
+    var difatLimit = Math.min(Math.max(numDifatSectors, 16), 4096);
+    var difatSteps = 0;
+    while (difatSec <= OLE2_MAXREGSECT && difatSteps < difatLimit && !difatSeen[difatSec]) {
       difatSeen[difatSec] = 1;
+      difatSteps++;
       var secBuf = readSector(difatSec);
-      if (!secBuf) break;
+      if (!secBuf || secBuf.length < sectorSize) break;
       for (var k = 0; k < entriesPerSector - 1; k++) {
         var fs = readU32(secBuf, k * 4);
-        if (fs < OLE2_DIFSECT) fatSectors.push(fs);
+        if (fs <= OLE2_MAXREGSECT) fatSectors.push(fs);
       }
       difatSec = readU32(secBuf, (entriesPerSector - 1) * 4);
     }
@@ -476,7 +498,8 @@
     for (var f = 0; f < fatSectors.length; f++) {
       var fSec = readSector(fatSectors[f]);
       if (!fSec) continue;
-      for (var e = 0; e < entriesPerSector; e++) {
+      var fEntries = fSec.length >>> 2;
+      for (var e = 0; e < fEntries; e++) {
         fat.push(readU32(fSec, e * 4));
       }
     }
@@ -489,10 +512,12 @@
       var cur = startSec;
       var visited = {};
       var total = 0;
-      while (cur < fat.length && cur < OLE2_DIFSECT && !visited[cur]) {
+      var steps = 0;
+      while (cur < fat.length && cur <= OLE2_MAXREGSECT && !visited[cur] && steps < 131072) {
         visited[cur] = 1;
+        steps++;
         var chunk = readSector(cur);
-        if (!chunk) break;
+        if (!chunk || !chunk.length) break;
         chunks.push(chunk);
         total += chunk.length;
         if (maxLen != null && total >= maxLen) break;
@@ -502,12 +527,12 @@
       return (maxLen != null && joined.length > maxLen) ? joined.subarray(0, maxLen) : joined;
     }
 
-    var dirBytes = readChain(firstDirSector, null);
+    var dirBytes = readChain(firstDirSector, OLE2_MAX_STREAM_BYTES);
     if (!dirBytes || dirBytes.length < 128) {
       throw new Error("OLE2 directory stream is missing or corrupt.");
     }
 
-    var miniFatBytes = firstMiniFatSector < OLE2_DIFSECT ? readChain(firstMiniFatSector, null) : new Uint8Array(0);
+    var miniFatBytes = firstMiniFatSector <= OLE2_MAXREGSECT ? readChain(firstMiniFatSector, OLE2_MAX_STREAM_BYTES) : new Uint8Array(0);
     var miniFat = [];
     for (var mf = 0; mf + 4 <= miniFatBytes.length; mf += 4) {
       miniFat.push(readU32(miniFatBytes, mf));
@@ -562,12 +587,15 @@
       var cur = startSec;
       var visited = {};
       var total = 0;
-      while (cur < miniFat.length && cur < OLE2_DIFSECT && !visited[cur] && total < size) {
+      var steps = 0;
+      while (cur < miniFat.length && cur <= OLE2_MAXREGSECT && !visited[cur] && total < size && steps < 131072) {
         visited[cur] = 1;
+        steps++;
         var mOff = cur * miniSectorSize;
-        if (mOff + miniSectorSize > rootMiniStream.length) break;
-        chunks.push(rootMiniStream.subarray(mOff, mOff + miniSectorSize));
-        total += miniSectorSize;
+        if (mOff < 0 || mOff >= rootMiniStream.length) break;
+        var slice = rootMiniStream.subarray(mOff, Math.min(rootMiniStream.length, mOff + miniSectorSize));
+        chunks.push(slice);
+        total += slice.length;
         cur = miniFat[cur];
       }
       var joined = concatByteArrays(chunks);
@@ -815,7 +843,7 @@
     return (
       (code >= 0x0020 && code <= 0x007E) ||
       code === 0x0009 || code === 0x000A || code === 0x000D ||
-      (code >= 0x00A0 && code <= 0x017F) ||
+      (code >= 0x00A0 && code <= 0x024F) ||
       (code >= 0x2010 && code <= 0x2027) ||
       (code >= 0x2030 && code <= 0x203E) ||
       (code >= 0x20A0 && code <= 0x20CF) ||

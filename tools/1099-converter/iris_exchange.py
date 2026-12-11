@@ -28,7 +28,7 @@ import zipfile
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any, Iterable
-from xml.sax.saxutils import escape as _xml_escape
+from xml.sax.saxutils import escape as _raw_xml_escape
 from xml.sax.saxutils import quoteattr as _xml_quoteattr
 
 from fire_parser import (
@@ -55,6 +55,7 @@ from fire_parser import (
     mask_tin,
     parse_fire_text,
     redact_tins_in_text,
+    sanitize_csv_cell,
     select_iris_extra_headers,
     validate_tin,
 )
@@ -173,6 +174,17 @@ def _put(buf: list[str], start_1based: int, end_1based: int, value: str, *, righ
 def _xml_tag_safe(name: str) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9_]", "", name.replace(" ", "").replace("-", ""))
     return cleaned or "Item"
+
+
+_RE_XML_ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]")
+
+
+def _xml_escape(val: str, entities: dict[str, str] | None = None) -> str:
+    """Escape XML text after stripping illegal XML 1.0 control characters."""
+    cleaned = _RE_XML_ILLEGAL.sub("", val or "")
+    if entities:
+        return _raw_xml_escape(cleaned, entities)
+    return _raw_xml_escape(cleaned)
 
 
 def _xml_attr(val: str) -> str:
@@ -1158,7 +1170,7 @@ def _render_single_form_batch_csv(
             extra_headers=extra_headers,
         )
         batch_box_cents += row_cents
-        writer.writerow(row)
+        writer.writerow([sanitize_csv_cell(cell) for cell in row])
 
     return buf.getvalue(), batch_box_cents
 

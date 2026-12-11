@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M365 535 5.7.139 &amp; 550 5.7.68 Copier SMTP Fix &amp; PowerShell Generator — VergeDocs</title>
+  <meta name="description" content="Free M365 Scan-to-Email remediation generator for Ricoh, Canon, Brother, HP, Xerox, Konica Minolta, Kyocera, Sharp, Toshiba, Lexmark, and Epson copiers. Generates read-only Exchange Online PowerShell diagnostics and brand-specific SMTP checklists.">
+  <link rel="canonical" href="https://vergedocs.com/tools/m365-smtp-fix-generator/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/portals.css">
+  <style>
+    /* Scoped styles for M365 Copier SMTP Fix & PowerShell Generator */
+    .vd-fix-form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .vd-fix-diag-card {
+      background: var(--vd-mineral);
+      border: 1px solid var(--vd-border);
+      border-left: 4px solid var(--vd-pine);
+      border-radius: var(--vd-radius-md);
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .vd-fix-diag-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .vd-fix-diag-title {
+      font-size: 0.98rem;
+      font-weight: 650;
+      color: var(--vd-pine);
+      margin: 0;
+    }
+
+    .vd-fix-diag-copy {
+      margin: 0;
+      font-size: 0.86rem;
+      color: var(--vd-ink-muted);
+      line-height: 1.55;
+    }
+
+    .vd-fix-panel[hidden] {
+      display: none;
+    }
+
+    .vd-fix-code-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .vd-fix-panel .vd-code-head {
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .vd-fix-checklist-shell {
+      background: var(--vd-mineral);
+      border: 1px solid var(--vd-border);
+      border-radius: var(--vd-radius-md);
+      overflow: hidden;
+    }
+
+    .vd-fix-checklist-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      background: var(--vd-pine);
+      color: var(--vd-mineral);
+    }
+
+    .vd-fix-checklist-head-title {
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: var(--vd-mineral);
+    }
+
+    .vd-fix-checklist-path {
+      display: block;
+      font-family: var(--vd-font-mono);
+      font-size: 0.74rem;
+      color: var(--vd-emerald);
+      margin-top: 2px;
+      overflow-wrap: anywhere;
+    }
+
+    .vd-fix-checklist-body {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .vd-fix-check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 11px 14px;
+      background: var(--vd-surface);
+      border: 1px solid var(--vd-border);
+      border-radius: var(--vd-radius-sm);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .vd-fix-check-row:hover {
+      border-color: var(--vd-steel);
+    }
+
+    .vd-fix-check-row.is-checked {
+      background: #F3FBF7;
+      border-color: #A8DEC2;
+    }
+
+    .vd-fix-check-row input[type="checkbox"] {
+      margin-top: 3px;
+      accent-color: var(--vd-steel);
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .vd-fix-check-main {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .vd-fix-check-label {
+      display: block;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--vd-pine);
+    }
+
+    .vd-fix-check-val {
+      display: block;
+      font-family: var(--vd-font-mono);
+      font-size: 0.78rem;
+      color: var(--vd-steel);
+      margin-top: 2px;
+      overflow-wrap: anywhere;
+    }
+
+    .vd-fix-check-note {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--vd-ink-muted);
+      margin-top: 2px;
+    }
+
+    .vd-fix-progress {
+      font-family: var(--vd-font-mono);
+      font-size: 0.76rem;
+      color: var(--vd-silver);
+    }
+
+    .vd-fix-cost-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .vd-fix-cost-price {
+      font-family: var(--vd-font-mono);
+      font-size: 1.65rem;
+      font-weight: 700;
+      color: var(--vd-pine);
+      margin: 12px 0 4px;
+    }
+
+    .vd-card--dark .vd-fix-cost-price {
+      color: var(--vd-emerald);
+    }
+
+    .vd-fix-cost-sub {
+      font-size: 0.82rem;
+      color: var(--vd-ink-muted);
+      margin: 0 0 12px;
+    }
+
+    .vd-card--dark .vd-fix-cost-sub {
+      color: var(--vd-silver);
+    }
+
+    @media (max-width: 900px) {
+      .vd-fix-cost-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .vd-fix-form-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .vd-fix-checklist-head,
+      .vd-fix-checklist-body {
+        padding: 14px;
+      }
+
+      .vd-fw-tabs {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .vd-fw-tab {
+        text-align: center;
+        padding: 8px 6px;
+        font-size: 0.76rem;
+      }
+    }
+  </style>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "VergeDocs M365 535 5.7.139 & 550 5.7.68 Copier Remediation & PowerShell Generator",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Web Browser (Windows, macOS, Linux)",
+    "url": "https://vergedocs.com/tools/m365-smtp-fix-generator/",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "description": "Free interactive Microsoft 365 SMTP remediation tool for 11 major office copier brands. Generates read-only Exchange Online PowerShell diagnostics, brand-specific printer SMTP panel checklists, and 3-year relay cost comparisons.",
+    "publisher": {
+      "@type": "Organization",
+      "name": "VergeDocs",
+      "url": "https://vergedocs.com"
+    }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Does the generated Exchange Online PowerShell script make destructive changes to my M365 tenant?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. The primary diagnostic block uses strictly read-only Exchange Online cmdlets (Get-OrganizationConfig, Get-TransportConfig, Get-CASMailbox, Get-InboundConnector, and Test-NetConnection) so IT admins and MSPs can safely verify SMTP AUTH, RejectDirectSend, and connector state before changing anything."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Why did our Ricoh, Canon, Brother, or Xerox copier start failing with 535 5.7.139 or 550 5.7.68?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Microsoft 365 disabled SMTP Basic Auth (535 5.7.139) and rolled out RejectDirectSend (550 5.7.68 TenantInboundAttribution). Older MFPs cannot complete Entra OAuth 2.0 or TLS 1.2+ handshakes natively. Pointing the copier to a local LAN SMTP-to-Graph relay restores scanning without weakening tenant security."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Why isn't Microsoft High Volume Email (HVE) enough for office scan-to-email?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Microsoft HVE restricts delivery to internal recipients only, requires Azure pay-as-you-go billing, enforces a 2,000 external/internal threshold structure, and imposes a strict 10 MB maximum message size that multi-page color PDF scans regularly exceed."
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/pricing/">Pricing</a></li>
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          <li><a href="/tools/scan-relay/" aria-current="page">Scan Relay</a></li>
+          <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+          <li><a href="/benchmarks/">Benchmarks</a></li>
+          <li><a href="/blog/">Blog</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/tools/scan-relay/">Scan Relay ($99)</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/blog/">Blog</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container vd-hero-grid">
+        <div>
+          <nav class="vd-breadcrumb" aria-label="Breadcrumb">
+            <a href="/">Home</a>
+            <span class="vd-breadcrumb-sep">/</span>
+            <a href="/tools/scan-relay/">Scan Relay</a>
+            <span class="vd-breadcrumb-sep">/</span>
+            <span>M365 SMTP Fix Generator</span>
+          </nav>
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Free IT &amp; MSP Tool &middot; 11 Copier Brands &middot; 100% Client-Side</span>
+          <h1 class="vd-h1">M365 <code>535 5.7.139</code> &amp; <code>550 5.7.68</code> Copier Fix &amp; PowerShell Generator.</h1>
+          <p class="vd-lead">
+            Select your copier brand, exact Microsoft 365 SMTP bounce code, and tenant domain to generate a <strong>read-only Exchange Online PowerShell diagnostic</strong>, exact printer web-UI checklist, and 3-year remediation cost comparison.
+          </p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--primary" href="#fix-generator">Generate Remediation Kit</a>
+            <a class="vd-btn vd-btn--outline-light" href="/tools/scan-relay/#m365-dns-check">Run Live DNS Checker &rarr;</a>
+          </div>
+          <div class="vd-hero-meta">
+            <span><strong>Brands:</strong> 11 MFP Vendors</span>
+            <span><strong>Safety:</strong> Read-Only PowerShell</span>
+            <span><strong>Privacy:</strong> 0 Credentials Sent</span>
+          </div>
+        </div>
+
+        <div class="vd-code-box">
+          <div class="vd-code-head">
+            <span>M365 Copier Bounce Codes Supported</span>
+          </div>
+          <pre><code>535 5.7.139  SMTP AUTH / Basic Auth disabled by tenant policy
+550 5.7.68   TenantInboundAttribution; Direct Send rejected
+451 5.7.3    STARTTLS / TLS 1.2 handshake rejected on old MFP
+HVE Limit    10 MB attachment ceiling &amp; 2,000 recipient cap
+
+Fix: Keep Security Defaults ON + Local LAN SMTP -&gt; Graph OAuth</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="fix-generator" class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Interactive Remediation Kit &middot; Zero Telemetry</span>
+          <h2 class="vd-h2">Customize your Exchange Online diagnostic &amp; copier web-UI checklist.</h2>
+          <p class="vd-lead">
+            Every command and printer field updates live in browser memory &mdash; zero tenant domains or mailbox addresses are ever transmitted over the network.
+          </p>
+        </div>
+
+        <div class="vd-w1-shell" data-m365-fix-gen>
+          <div class="vd-w1-head">
+            <div>
+              <span class="vd-w1-head-eyebrow">Read-Only Exchange Online PowerShell + 11-Vendor MFP Web UI Guide</span>
+              <h3 class="vd-w1-head-title">M365 Scan-to-Email Remediation Builder</h3>
+            </div>
+            <span class="vd-badge-emerald">100% Client-Side &middot; Read-Only</span>
+          </div>
+
+          <div class="vd-w1-body">
+            <div class="vd-fix-form-grid">
+              <div class="vd-field">
+                <label for="vd-fix-brand">Copier / MFP Brand</label>
+                <select id="vd-fix-brand" class="vd-w1-select" data-fix-brand>
+                  <option value="ricoh">Ricoh (IM / MP / Aficio)</option>
+                  <option value="canon">Canon (imageRUNNER / ADVANCE)</option>
+                  <option value="brother">Brother (MFC-L / HL-L / DCP)</option>
+                  <option value="hp">HP (LaserJet Enterprise / PageWide)</option>
+                  <option value="xerox">Xerox (AltaLink / VersaLink / WorkCentre)</option>
+                  <option value="konica">Konica Minolta (bizhub C-Series)</option>
+                  <option value="kyocera">Kyocera (TASKalfa / ECOSYS)</option>
+                  <option value="sharp">Sharp (MX / BP Series)</option>
+                  <option value="toshiba">Toshiba (e-STUDIO Series)</option>
+                  <option value="lexmark">Lexmark (MX / CX / XM Series)</option>
+                  <option value="epson">Epson (WorkForce Enterprise / Pro)</option>
+                </select>
+              </div>
+
+              <div class="vd-field">
+                <label for="vd-fix-error">Microsoft 365 Error Code / Blocker</label>
+                <select id="vd-fix-error" class="vd-w1-select" data-fix-error>
+                  <option value="535">535 5.7.139 — SMTP AUTH / Basic Auth Disabled</option>
+                  <option value="550">550 5.7.68 — RejectDirectSend (TenantInboundAttribution)</option>
+                  <option value="451">451 5.7.3 — STARTTLS / TLS 1.2 Required on Legacy Firmware</option>
+                  <option value="hve">HVE Cap — 10 MB Attachment / 2,000 Recipient Limit</option>
+                </select>
+              </div>
+
+              <div class="vd-field">
+                <label for="vd-fix-domain">M365 Tenant Domain</label>
+                <input id="vd-fix-domain" type="text" class="vd-input" value="contoso-ops.example" placeholder="yourdomain.com" autocomplete="off" spellcheck="false" data-fix-domain>
+              </div>
+
+              <div class="vd-field">
+                <label for="vd-fix-sender">Scanner From-Address</label>
+                <input id="vd-fix-sender" type="email" class="vd-input" value="scans@contoso-ops.example" placeholder="scans@yourdomain.com" autocomplete="off" spellcheck="false" data-fix-sender>
+              </div>
+            </div>
+
+            <div class="vd-fix-diag-card" data-fix-diag>
+              <div class="vd-fix-diag-top">
+                <h4 class="vd-fix-diag-title" data-fix-diag-title></h4>
+                <span class="vd-badge-pine" data-fix-diag-badge></span>
+              </div>
+              <p class="vd-fix-diag-copy" data-fix-diag-copy></p>
+            </div>
+
+            <div>
+              <div class="vd-w1-subbar" style="margin-bottom:12px;">
+                <div class="vd-fw-tabs" role="tablist" aria-label="Remediation outputs">
+                  <button type="button" class="vd-fw-tab is-active" role="tab" aria-selected="true" data-fix-tab="powershell">1. Exchange Online PowerShell</button>
+                  <button type="button" class="vd-fw-tab" role="tab" aria-selected="false" data-fix-tab="checklist">2. Printer Web-UI Checklist</button>
+                </div>
+                <span style="font-size:0.8rem;color:var(--vd-ink-muted);">Generated locally &middot; 0 network calls</span>
+              </div>
+
+              <div class="vd-fix-panel" data-fix-panel="powershell">
+                <div class="vd-code-box">
+                  <div class="vd-code-head">
+                    <span data-fix-ps-title>Read-Only Exchange Online Diagnostic &amp; Connector Check</span>
+                    <div class="vd-fix-code-actions">
+                      <button type="button" class="vd-copy-btn" data-fix-copy-ps>Copy PowerShell</button>
+                      <button type="button" class="vd-copy-btn" data-fix-download-ps>Download .ps1</button>
+                    </div>
+                  </div>
+                  <pre class="vd-w1-code-pre"><code data-fix-ps-out></code></pre>
+                </div>
+              </div>
+
+              <div class="vd-fix-panel" data-fix-panel="checklist" hidden>
+                <div class="vd-fix-checklist-shell">
+                  <div class="vd-fix-checklist-head">
+                    <div>
+                      <span class="vd-fix-checklist-head-title" data-fix-portal-title></span>
+                      <span class="vd-fix-checklist-path" data-fix-portal-path></span>
+                    </div>
+                    <div class="vd-fix-code-actions">
+                      <span class="vd-fix-progress" data-fix-progress>0 / 6 completed</span>
+                      <button type="button" class="vd-copy-btn" data-fix-copy-check>Copy Checklist</button>
+                    </div>
+                  </div>
+                  <div class="vd-fix-checklist-body" data-fix-checklist-items></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="vd-w1-footer">
+              <span class="vd-w1-footer-meta">Next step: verify public MX/SPF/DMARC or deploy local LAN SMTP &rarr; Graph relay</span>
+              <div class="vd-w1-footer-actions">
+                <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/scan-relay/#m365-dns-check">Check Domain DNS Live &rarr;</a>
+                <a class="vd-btn vd-btn--pine vd-btn--sm" href="/tools/scan-relay/">Open VergeDocs Scan Relay ($99)</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="cost-comparison" class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Side-by-Side 3-Year Remediation Cost</span>
+          <h2 class="vd-h2">Compare Cloud SMTP Relays vs. Copier Replacement vs. Scan Relay.</h2>
+          <p class="vd-lead">
+            Why pay recurring monthly SMTP fees or replace a working A3 copier when a local LAN SMTP-to-Graph bridge solves <code>535 5.7.139</code>, <code>550 5.7.68</code>, and <code>451 5.7.3</code> for a single one-time license?
+          </p>
+        </div>
+
+        <div class="vd-fix-cost-grid">
+          <article class="vd-card">
+            <span class="vd-card-tag">Recurring Cloud / Azure</span>
+            <h3 class="vd-h3">Microsoft HVE or Cloud SMTP Relay</h3>
+            <div class="vd-fix-cost-price">$450 &ndash; $2,700</div>
+            <p class="vd-fix-cost-sub">3-year cloud relay cost per office site</p>
+            <ul class="vd-list">
+              <li>SMTP2GO / Mailgun: $15&ndash;$75/mo recurring invoice per site</li>
+              <li>Microsoft HVE: internal-only delivery + hard <strong>10 MB</strong> cap</li>
+              <li>Third-party cloud relays process raw scanned HR &amp; legal PDFs</li>
+            </ul>
+          </article>
+
+          <article class="vd-card">
+            <span class="vd-card-tag">Hardware CapEx</span>
+            <h3 class="vd-h3">Replace Legacy A3 Copier</h3>
+            <div class="vd-fix-cost-price">$5,000 &ndash; $15,000</div>
+            <p class="vd-fix-cost-sub">Upfront purchase or 36&ndash;60 mo lease</p>
+            <ul class="vd-list">
+              <li>Discards paid-off hardware solely for OAuth 2.0 / TLS 1.2 firmware</li>
+              <li>Dealer installation fees, lease buyouts, and staff retraining</li>
+              <li>Weeks of procurement delay while scanning stays broken</li>
+            </ul>
+          </article>
+
+          <article class="vd-card vd-card--dark">
+            <span class="vd-card-tag">Recommended &middot; One-Time</span>
+            <h3 class="vd-h3">VergeDocs Scan Relay</h3>
+            <div class="vd-fix-cost-price">$99 one-time</div>
+            <p class="vd-fix-cost-sub">Single Site (up to 3 MFPs) &middot; $149 Office &middot; $625 MSP Unlimited</p>
+            <ul class="vd-list">
+              <li>100% on-prem LAN SMTP :2525 &rarr; Microsoft Graph OAuth 2.0</li>
+              <li>Internal + external delivery &amp; large PDF upload sessions (&gt;10 MB)</li>
+              <li>Keep Security Defaults, MFA &amp; <code>RejectDirectSend</code> fully ON</li>
+            </ul>
+            <div class="vd-btn-stack">
+              <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Explore Scan Relay ($99)</a>
+              <button type="button" class="vd-btn vd-btn--outline-light" data-checkout-slot="scan-relay-single-stripe" data-product-name="VergeDocs Scan Relay — Single Site (Up to 3 MFPs)" data-product-price="$99 one-time">Join Priority Checkout ($99)</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Admin &amp; MSP FAQ</span>
+          <h2 class="vd-h2">Common Microsoft 365 copier SMTP remediation questions.</h2>
+        </div>
+
+        <div class="vd-faq-list">
+          <details class="vd-faq-item" open>
+            <summary>Are the generated Exchange Online PowerShell commands safe to run in production?</summary>
+            <div class="vd-faq-body">
+              <p>Yes. Every diagnostic cmdlet in the generated script is strictly read-only (<code>Get-OrganizationConfig</code>, <code>Get-TransportConfig</code>, <code>Get-CASMailbox</code>, <code>Get-InboundConnector</code>, and <code>Test-NetConnection</code>). Optional Graph RBAC scoping lines are clearly separated and commented so nothing changes without your explicit review.</p>
+            </div>
+          </details>
+
+          <details class="vd-faq-item">
+            <summary>Can I fix 535 5.7.139 or 550 5.7.68 without turning off Security Defaults or MFA?</summary>
+            <div class="vd-faq-body">
+              <p>Yes. Re-enabling Basic Auth or turning off <code>RejectDirectSend</code> weakens tenant security and triggers Microsoft compliance alerts. Running a local LAN SMTP-to-Graph relay keeps Security Defaults, Conditional Access, MFA, and <code>RejectDirectSend</code> strictly enabled while letting any legacy copier scan over local LAN SMTP.</p>
+            </div>
+          </details>
+
+          <details class="vd-faq-item">
+            <summary>How do I verify if my domain's MX, SPF, or DMARC records are also blocking Direct Send?</summary>
+            <div class="vd-faq-body">
+              <p>Use our free <a href="/tools/scan-relay/#m365-dns-check" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">Live M365 Scan-to-Email DNS Checker</a> on the Scan Relay page to inspect live MX, SPF lookup counts, and DMARC policies in seconds and export a Markdown ticket report.</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <div class="vd-footer-grid">
+        <div>
+          <a class="vd-brand" href="/">
+            <img src="/assets/vergedocs-mark-dark.svg" alt="" width="24" height="24">
+            <span>VergeDocs</span>
+          </a>
+          <p class="vd-footer-note">
+            Precision document parsing, zero-egress Airgap VPC containers, and local migration tools for legacy enterprise file formats.
+          </p>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Platform</h4>
+          <ul>
+            <li><a href="/pricing/#cloud">Cloud API + MCP</a></li>
+            <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/benchmarks/">Benchmarks</a></li>
+            <li><a href="/blog/">Engineering Blog</a></li>
+            <li><a href="/pricing/#suite">VergeDocs Suite</a></li>
+            <li><a href="/pricing/">All Pricing</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Migration &amp; Free Tools</h4>
+          <ul>
+            <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+            <li><a href="/tools/iris-error-debugger/">IRIS Error Debugger</a></li>
+            <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+            <li><a href="/tools/m365-smtp-fix-generator/">M365 SMTP Fix Generator</a></li>
+            <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+            <li><a href="/tools/pub-eol-calculator/">Publisher EOL Calculator</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Company &amp; Legal</h4>
+          <ul>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="mailto:support@vergedocs.com">support@vergedocs.com</a></li>
+            <li><a href="mailto:billing@vergedocs.com">billing@vergedocs.com</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="vd-footer-bottom">
+        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>vergedocs.com &middot; support@vergedocs.com</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+  <script src="/assets/m365-fix-gen.js" defer></script>
+</body>
+</html>

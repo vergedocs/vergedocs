@@ -289,8 +289,23 @@
     return (n / 1048576).toFixed(2) + " MB";
   }
 
-  function csvCell(v) {
+  function sanitizeCsvCell(v) {
     var s = String(v == null ? "" : v);
+    if (!s) return "";
+    if (/^-?\d+(?:\.\d+)?$/.test(s)) return s;
+    var first = s.charAt(0);
+    if (first === "=" || first === "+" || first === "-" || first === "@" || first === "\t" || first === "\r") {
+      return "'" + s;
+    }
+    var trimmed = s.replace(/^[ \t\r\n]+/, "");
+    if (trimmed && /^[=+\-@]/.test(trimmed) && !/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+      return "'" + s;
+    }
+    return s;
+  }
+
+  function csvCell(v) {
+    var s = sanitizeCsvCell(v);
     if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
@@ -549,7 +564,7 @@
     var last4 = digits.slice(-4);
     if (tinType === "1") return "**-***" + last4;
     if (tinType === "2") return "***-**-" + last4;
-    return "***-**-" + last4;
+    return "*****" + last4;
   }
 
   function formatCentsPlain(cents) {
@@ -955,11 +970,12 @@
   }
 
   function formatPayerIrisFields(payee, maskTins) {
-    var tinType = inferPayerTinType(payee.payerTinRaw, payee.payerName);
+    var rawPayerNm = payee.rawPayerName !== undefined ? payee.rawPayerName : (payee.payerName || "");
+    var tinType = inferPayerTinType(payee.payerTinRaw, rawPayerNm);
     var tinCode = tinType === "SSN" ? "2" : "1";
     var tinOut = maskTins ? maskTin(payee.payerTinRaw, tinCode) : (payee.payerTinRaw || "");
     if (tinType === "SSN") {
-      var nm = splitPersonName(payee.payerName);
+      var nm = splitPersonName(rawPayerNm);
       return {
         tinType: "SSN",
         tin: tinOut,
@@ -974,7 +990,7 @@
     return {
       tinType: "EIN",
       tin: tinOut,
-      biz1: payee.payerName || "",
+      biz1: rawPayerNm,
       biz2: payee.payerName2 || "",
       first: "",
       middle: "",
@@ -984,11 +1000,12 @@
   }
 
   function formatRecipientIrisFields(payee, maskTins) {
+    var rawRecNm = payee.rawName !== undefined ? payee.rawName : (payee.name || "");
     var ttype = String(payee.tinType || "").trim();
     var tinLabel = TIN_TYPE_LABELS[ttype] || (ttype || "UNKNOWN");
     var tinOut = maskTins ? maskTin(payee.rawTin, ttype) : (payee.rawTin || "");
     if (ttype === "2") {
-      var nm = splitPersonName(payee.name);
+      var nm = splitPersonName(rawRecNm);
       return {
         tinType: tinLabel,
         tin: tinOut,
@@ -1003,7 +1020,7 @@
     return {
       tinType: tinLabel,
       tin: tinOut,
-      biz1: payee.name || "",
+      biz1: rawRecNm,
       biz2: payee.name2 || "",
       first: "",
       middle: "",
@@ -1153,10 +1170,13 @@
     var rawStr = String(text == null ? "" : text);
     var normalized = rawStr.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
     var hasNewlines = normalized.indexOf("\n") !== -1;
-    var rawLines = normalized.split("\n").filter(function (l) { return l.length > 0; });
+    var trimmedTrailing = normalized.endsWith("\n") ? normalized.slice(0, -1) : normalized;
+    var rawLines = trimmedTrailing ? trimmedTrailing.split("\n").filter(function (l) { return l.length > 0; }) : [];
     var records = [];
+    var isContinuous = false;
 
-    if (!hasNewlines && rawLines.length === 1 && rawLines[0].length >= 750 && rawLines[0].length % 750 === 0) {
+    if (rawLines.length === 1 && rawLines[0].length >= 750 && rawLines[0].length % 750 === 0 && (!hasNewlines || rawLines[0].length > 750)) {
+      isContinuous = true;
       for (var i = 0; i < rawLines[0].length; i += 750) {
         records.push(rawLines[0].slice(i, i + 750));
       }
@@ -1180,13 +1200,14 @@
     var non750Count = 0;
     var orphanBCount = 0;
     var amountErrors = [];
+    var structureErrors = [];
     var tRecord = null;
     var fRecord = null;
 
     records.forEach(function (line, lineIdx) {
       var len = line.length;
       /* Standard Pub 1220 records are 750 bytes (or 748 payload bytes + 2-byte CRLF) */
-      var validLength = (len === 750) || (hasNewlines && len === 748);
+      var validLength = (len === 750) || (!isContinuous && hasNewlines && len === 748);
       if (!validLength) non750Count++;
 
       var rtype = line.charAt(0).toUpperCase();
@@ -1210,9 +1231,13 @@
         if (tyA) taxYear = tyA;
         var retCode = slice1(line, 26, 2).trim().toUpperCase();
         /* Exact Pub. 1220 return-type lookup only (no 1-char collision fallback) */
-        var formType = Object.prototype.hasOwnProperty.call(RETURN_TYPE_LABELS, retCode)
+        var knownForm = Object.prototype.hasOwnProperty.call(RETURN_TYPE_LABELS, retCode);
+        var formType = knownForm
           ? RETURN_TYPE_LABELS[retCode]
           : ("UNKNOWN(" + (retCode || "BLANK") + ")");
+        if (!knownForm) {
+          structureErrors.push("Unsupported A-Record return type '" + (retCode || "BLANK") + "' (pos 26-27)");
+        }
         formTypesMap[formType] = true;
         var pName = slice1(line, 53, 40).trim();
         if (pName && !primaryPayerName) primaryPayerName = pName;
@@ -1223,6 +1248,7 @@
           returnCode: retCode,
           payerTin: slice1(line, 12, 9).trim(),
           payerNameControl: slice1(line, 21, 4).trim(),
+          rawPayerName: pName,
           payerName: pName || ("Payer #" + (payerGroups.length + 1)),
           payerName2: slice1(line, 93, 40).trim(),
           payerAddr: slice1(line, 134, 40).trim(),
@@ -1332,7 +1358,17 @@
         }
 
         var stateTaxParsed = parseFireAmountCents(slice1(line, 723, 12), false);
+        if (!stateTaxParsed.valid) {
+          var stErr = "State Tax Withheld: " + stateTaxParsed.reason;
+          amtErrors.push(stErr);
+          amountErrors.push("Payee #" + (payees.length + 1) + " " + stErr);
+        }
         var localTaxParsed = parseFireAmountCents(slice1(line, 735, 12), false);
+        if (!localTaxParsed.valid) {
+          var locErr = "Local Tax Withheld: " + localTaxParsed.reason;
+          amtErrors.push(locErr);
+          amountErrors.push("Payee #" + (payees.length + 1) + " " + locErr);
+        }
         var combinedFedStateCode = slice1(line, 747, 2).trim();
 
         sumBox1 += primaryCents;
@@ -1357,6 +1393,7 @@
           nameControl: nameControl,
           payerIndex: currentGroup.index,
           payerTinRaw: currentGroup.payerTin,
+          rawPayerName: currentGroup.rawPayerName !== undefined ? currentGroup.rawPayerName : "",
           payerName: currentGroup.payerName,
           payerName2: currentGroup.payerName2,
           payerTinMasked: currentGroup.payerTin ? maskTin(currentGroup.payerTin, "1") : "",
@@ -1367,6 +1404,7 @@
           payerPhone: currentGroup.payerPhone,
           formType: currentGroup.formType,
           acct: acct,
+          rawName: name1,
           name: displayName,
           name2: name2,
           foreignInd: foreignInd,
@@ -1418,14 +1456,26 @@
           }
           cSlots[code] = parsedCtrl.cents;
         });
+        var cCountRaw = slice1(line, 2, 8).trim();
+        var cCountValid = /^\d+$/.test(cCountRaw);
+        if (!cCountValid) {
+          var cCntErr = "C-Record Number of Payees (pos 2-9) is invalid: '" + (cCountRaw || "blank") + "'";
+          cSlotErrors.push(cCntErr);
+          amountErrors.push("Payer #" + (currentGroup ? currentGroup.index : 0) + " " + cCntErr);
+        }
         var cRec = {
-          count: parseInt(slice1(line, 2, 8).replace(/\D/g, "") || "0", 10) || 0,
+          count: cCountValid ? parseInt(cCountRaw, 10) : -1,
+          countValid: cCountValid,
           slotsCents: cSlots,
           slotErrors: cSlotErrors,
           box1Cents: cSlots[cMeta[0]] || 0,
           box4Cents: cSlots[cMeta[1]] || 0
         };
-        if (currentGroup && !currentGroup.cRecord) {
+        if (!currentGroup) {
+          structureErrors.push("Orphan C-Record at line " + (lineIdx + 1) + " without preceding A-Record");
+        } else if (currentGroup.cRecord) {
+          structureErrors.push("Duplicate C-Record at line " + (lineIdx + 1) + " for Payer #" + currentGroup.index);
+        } else {
           currentGroup.cRecord = cRec;
         }
       } else if (rtype === "F") {
@@ -1463,7 +1513,7 @@
           slotDiffs.push("Code " + code + ": B=" + formatMoneyCents(bSum) + " vs C=" + formatMoneyCents(cVal));
         }
       });
-      var countOk = g.cRecord.count === g.payees.length;
+      var countOk = g.cRecord.countValid !== false && g.cRecord.count === g.payees.length;
       if (!countOk || slotDiffs.length > 0) {
         var parts = [];
         if (!countOk) parts.push("payees B=" + g.payees.length + " vs C=" + g.cRecord.count);
@@ -1472,15 +1522,20 @@
       }
     });
 
-    var transmissionErrors = [];
-    if (tRecord && tRecord.present) {
-      if (!tRecord.declaredPayeesValid || tRecord.declaredPayees !== payees.length) {
-        transmissionErrors.push(
-          "T-Record declares " + tRecord.declaredPayees + " payees (pos 296-303), parsed " + payees.length
-        );
-      }
+    var transmissionErrors = structureErrors.slice();
+    if (!tRecord || !tRecord.present) {
+      transmissionErrors.push("Missing required Transmitter T-Record");
+    } else if (!tRecord.declaredPayeesValid || tRecord.declaredPayees !== payees.length) {
+      transmissionErrors.push(
+        "T-Record declares " + tRecord.declaredPayees + " payees (pos 296-303), parsed " + payees.length
+      );
     }
-    if (fRecord && fRecord.present) {
+    if (counts.A === 0) {
+      transmissionErrors.push("Missing required Payer A-Record");
+    }
+    if (!fRecord || !fRecord.present) {
+      transmissionErrors.push("Missing required End of Transmission F-Record");
+    } else {
       if (!fRecord.declaredPayersValid || fRecord.declaredPayers !== counts.A) {
         transmissionErrors.push(
           "F-Record declares " + fRecord.declaredPayers + " payers (pos 2-9), parsed " + counts.A
@@ -1498,6 +1553,8 @@
     var stateErrors = payees.filter(function (p) { return !p.stateValid; });
     var tieOutPass = (
       payerGroups.length > 0 &&
+      counts.A > 0 &&
+      orphanBCount === 0 &&
       missingCRecordPayers === 0 &&
       payerMismatches.length === 0 &&
       amountErrors.length === 0 &&
@@ -1508,6 +1565,7 @@
       tinErrors.length +
       stateErrors.length +
       payerMismatches.length +
+      missingCRecordPayers +
       orphanBCount +
       amountErrors.length +
       transmissionErrors.length
@@ -1529,7 +1587,7 @@
     /* Exact IRS Pub. 5717 IRIS Portal batch count bucketed by (tax_year, payer_tin, form_type) */
     var irisBuckets = {};
     payees.forEach(function (p) {
-      var bKey = [p.taxYear || taxYear || "2026", p.payerTinRaw || ("p" + p.payerIndex), p.formType].join("|");
+      var bKey = [(p.taxYear || taxYear || "2026").trim(), (p.payerTinRaw || "").trim(), (p.formType || "UNKNOWN").trim().toUpperCase()].join("|");
       irisBuckets[bKey] = (irisBuckets[bKey] || 0) + 1;
     });
     var batchCount = 0;
@@ -2108,6 +2166,18 @@
   /* =========================================================================
    * MODULE 2: Zero-Upload .pub OLE2 File Inspector & Preview Widget
    * ========================================================================= */
+  function isAllowedUtf16BmpLocal(code) {
+    return (
+      (code >= 0x0020 && code <= 0x007E) ||
+      code === 0x0009 || code === 0x000A || code === 0x000D ||
+      (code >= 0x00A0 && code <= 0x024F) ||
+      (code >= 0x2010 && code <= 0x2027) ||
+      (code >= 0x2030 && code <= 0x203E) ||
+      (code >= 0x20A0 && code <= 0x20CF) ||
+      code === 0x2122
+    );
+  }
+
   function extractUtf16LeRunsLocal(bytes, minChars, maxRuns) {
     minChars = minChars || 3;
     maxRuns = maxRuns || 500;
@@ -2119,10 +2189,9 @@
       var chars = [];
       var j = i;
       while (j + 1 < n) {
-        var lo = bytes[j];
-        var hi = bytes[j + 1];
-        if (hi === 0 && ((lo >= 0x20 && lo <= 0x7E) || lo === 0x09 || lo === 0x0A || lo === 0x0D)) {
-          chars.push(String.fromCharCode(lo));
+        var code = bytes[j] | (bytes[j + 1] << 8);
+        if (isAllowedUtf16BmpLocal(code)) {
+          chars.push(String.fromCharCode(code));
           j += 2;
         } else {
           break;

@@ -20,6 +20,7 @@ import email.policy
 import hashlib
 import html
 import io
+import math
 import os
 import re
 import shutil
@@ -105,6 +106,34 @@ def _decode_text(data: bytes) -> str:
         except UnicodeDecodeError:
             continue
     return data.decode("utf-8", errors="replace")
+
+
+_XML_UNSAFE_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+
+
+def _safe_xml_fromstring(raw: bytes | str, fmt: str = "XML") -> ET.Element:
+    """Parse XML strictly in memory while rejecting DTD / XXE / entity expansion payloads."""
+    if isinstance(raw, bytes):
+        if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+            probe = raw.decode("utf-16", errors="ignore")
+        else:
+            probe = raw.decode("utf-8", errors="ignore")
+    else:
+        probe = raw
+    if _XML_UNSAFE_RE.search(probe):
+        raise ExtractionError(
+            "unsafe_xml",
+            f"XML DTD/ENTITY declarations are rejected in {fmt} for security.",
+            status_code=422,
+        )
+    try:
+        return ET.fromstring(raw)
+    except ET.ParseError as exc:
+        raise ExtractionError(
+            "parse_error",
+            f"Malformed XML inside {fmt} container: {exc}",
+            status_code=422,
+        ) from exc
 
 
 def _local_name(tag: str) -> str:
@@ -199,12 +228,13 @@ def _open_zip(data: bytes, fmt: str) -> zipfile.ZipFile:
 def extract_xer(data: bytes, **_: Any) -> dict[str, Any]:
     """Parse Primavera P6 .xer (%T/%F/%R) schedules into structured tables & Markdown."""
     text = _decode_text(data)
-    lines = text.splitlines()
+    lines = re.split(r"\r\n|\n|\r", text)
 
     header_info: dict[str, Any] = {}
     tables_raw: dict[str, tuple[list[str], list[dict[str, str]]]] = {}
     current_table: str | None = None
     current_fields: list[str] = []
+    row_width_anomalies = 0
 
     for raw_line in lines:
         if not raw_line:
@@ -222,9 +252,16 @@ def extract_xer(data: bytes, **_: Any) -> dict[str, Any]:
             tables_raw.setdefault(current_table, ([], []))
         elif raw_line.startswith("%F\t") and current_table:
             current_fields = [f.strip() for f in raw_line.split("\t")[1:]]
+            while current_fields and current_fields[-1] == "":
+                current_fields.pop()
             tables_raw[current_table] = (current_fields, tables_raw[current_table][1])
         elif raw_line.startswith("%R\t") and current_table and current_fields:
             vals = raw_line.split("\t")[1:]
+            if len(vals) > len(current_fields):
+                row_width_anomalies += 1
+                # Preserve overflow tab tokens in the trailing field instead of silently dropping data
+                merged_last = "\t".join(vals[len(current_fields) - 1 :])
+                vals = vals[: len(current_fields) - 1] + [merged_last]
             padded = vals + [""] * max(0, len(current_fields) - len(vals))
             row_dict = {current_fields[i]: padded[i] for i in range(len(current_fields))}
             tables_raw[current_table][1].append(row_dict)
@@ -316,17 +353,18 @@ def extract_xer(data: bytes, **_: Any) -> dict[str, Any]:
         md_parts.append("## Activities (TASK)\n\n" + _render_markdown_table(task_cols, task_table_rows))
 
     # TASKPRED table
+    orphan_predecessor_count = 0
     if preds:
         pred_cols = ["pred_task_code", "task_code", "pred_type", "lag_hr_cnt"]
-        pred_table_rows = [
-            [
-                task_by_id.get(p.get("pred_task_id", ""), {}).get("task_code", p.get("pred_task_id", "")),
-                task_by_id.get(p.get("task_id", ""), {}).get("task_code", p.get("task_id", "")),
-                p.get("pred_type", ""),
-                p.get("lag_hr_cnt", "0"),
-            ]
-            for p in preds
-        ]
+        pred_table_rows: list[list[str]] = []
+        for p in preds:
+            pid = p.get("pred_task_id", "")
+            tid = p.get("task_id", "")
+            if pid not in task_by_id or tid not in task_by_id:
+                orphan_predecessor_count += 1
+            pred_code = task_by_id.get(pid, {}).get("task_code") or pid
+            task_code = task_by_id.get(tid, {}).get("task_code") or tid
+            pred_table_rows.append([pred_code, task_code, p.get("pred_type", ""), p.get("lag_hr_cnt", "0")])
         structured_tables.append({"name": "TASKPRED", "columns": pred_cols, "rows": pred_table_rows})
         md_parts.append("## Predecessor Relationships (TASKPRED)\n\n" + _render_markdown_table(pred_cols, pred_table_rows))
 
@@ -338,6 +376,8 @@ def extract_xer(data: bytes, **_: Any) -> dict[str, Any]:
             "wbs_count": len(wbs_rows),
             "task_count": len(tasks),
             "predecessor_count": len(preds),
+            "orphan_predecessor_count": orphan_predecessor_count,
+            "row_width_anomalies": row_width_anomalies,
         },
         "tables": structured_tables,
         "markdown": "\n\n".join(md_parts),
@@ -359,7 +399,7 @@ def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
         rels_map: dict[str, str] = {}
         rels_path = "visio/pages/_rels/pages.xml.rels"
         if rels_path in names:
-            rels_root = ET.fromstring(zf.read(rels_path))
+            rels_root = _safe_xml_fromstring(zf.read(rels_path), "VSDX")
             for rel in rels_root:
                 if _local_name(rel.tag) == "Relationship":
                     rid = rel.attrib.get("Id", "")
@@ -369,7 +409,7 @@ def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
                     rels_map[rid] = target
 
         if "visio/pages/pages.xml" in names:
-            pages_root = ET.fromstring(zf.read("visio/pages/pages.xml"))
+            pages_root = _safe_xml_fromstring(zf.read("visio/pages/pages.xml"), "VSDX")
             for elem in pages_root.iter():
                 if _local_name(elem.tag) == "Page":
                     pid = elem.attrib.get("ID", "")
@@ -410,46 +450,55 @@ def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
 
         multi_page = len(page_entries) > 1
         for page_idx, (pid, pname, target) in enumerate(page_entries, start=1):
-            page_root = ET.fromstring(zf.read(target))
+            page_root = _safe_xml_fromstring(zf.read(target), "VSDX")
             shapes_by_id: dict[str, dict[str, Any]] = {}
 
-            def _walk_shapes(container: ET.Element, parent_id: str = "") -> None:
-                for child in container:
-                    if _local_name(child.tag) == "Shapes":
-                        _walk_shapes(child, parent_id)
-                    elif _local_name(child.tag) == "Shape":
-                        sid = child.attrib.get("ID", "")
-                        sname = child.attrib.get("NameU") or child.attrib.get("Name") or f"Shape-{sid}"
-                        text_chunks: list[str] = []
-                        pin_x = ""
-                        pin_y = ""
-                        obj_type = ""
-                        for sub in child:
-                            lname = _local_name(sub.tag)
-                            if lname == "Text":
-                                txt = "".join(sub.itertext()).strip()
-                                if txt:
-                                    text_chunks.append(re.sub(r"\s+", " ", txt))
-                            elif lname == "Cell":
-                                cname = sub.attrib.get("N", "")
-                                if cname == "PinX":
-                                    pin_x = sub.attrib.get("V", "")
-                                elif cname == "PinY":
-                                    pin_y = sub.attrib.get("V", "")
-                                elif cname == "ObjType":
-                                    obj_type = sub.attrib.get("V", "")
-                            elif lname == "Shapes":
-                                _walk_shapes(sub, sid)
-                        label = " ".join(text_chunks).strip()
-                        shapes_by_id[sid] = {
-                            "id": sid,
-                            "name": sname,
-                            "label": label,
-                            "parent_id": parent_id,
-                            "pin_x": pin_x,
-                            "pin_y": pin_y,
-                            "is_connector": obj_type == "2" or "connector" in sname.lower(),
-                        }
+            def _walk_shapes(root_container: ET.Element) -> None:
+                stack: list[tuple[ET.Element, str]] = [(root_container, "")]
+                while stack:
+                    container, parent_id = stack.pop()
+                    # Push children in reverse order so document order is preserved
+                    children = list(container)
+                    for child in reversed(children):
+                        clname = _local_name(child.tag)
+                        if clname == "Shapes":
+                            stack.append((child, parent_id))
+                        elif clname == "Shape":
+                            sid = child.attrib.get("ID", "")
+                            sname = child.attrib.get("NameU") or child.attrib.get("Name") or f"Shape-{sid}"
+                            text_chunks: list[str] = []
+                            pin_x = ""
+                            pin_y = ""
+                            obj_type = ""
+                            nested_shapes: list[ET.Element] = []
+                            for sub in child:
+                                lname = _local_name(sub.tag)
+                                if lname == "Text":
+                                    txt = "".join(sub.itertext()).strip()
+                                    if txt:
+                                        text_chunks.append(re.sub(r"\s+", " ", txt))
+                                elif lname == "Cell":
+                                    cname = sub.attrib.get("N", "")
+                                    if cname == "PinX":
+                                        pin_x = sub.attrib.get("V", "")
+                                    elif cname == "PinY":
+                                        pin_y = sub.attrib.get("V", "")
+                                    elif cname == "ObjType":
+                                        obj_type = sub.attrib.get("V", "")
+                                elif lname == "Shapes":
+                                    nested_shapes.append(sub)
+                            label = " ".join(text_chunks).strip()
+                            shapes_by_id[sid] = {
+                                "id": sid,
+                                "name": sname,
+                                "label": label,
+                                "parent_id": parent_id,
+                                "pin_x": pin_x,
+                                "pin_y": pin_y,
+                                "is_connector": obj_type == "2" or "connector" in sname.lower(),
+                            }
+                            for sub_shapes in reversed(nested_shapes):
+                                stack.append((sub_shapes, sid))
 
             _walk_shapes(page_root)
 
@@ -582,15 +631,16 @@ def _odf_extract_meta(zf: zipfile.ZipFile) -> dict[str, str]:
     if "meta.xml" not in zf.namelist():
         return meta
     try:
-        root = ET.fromstring(zf.read("meta.xml"))
+        root = _safe_xml_fromstring(zf.read("meta.xml"), "ODF")
         for elem in root.iter():
             lname = _local_name(elem.tag)
             if lname in {"title", "subject", "creator", "initial-creator", "creation-date", "date"}:
                 val = "".join(elem.itertext()).strip()
                 if val:
                     meta[lname] = val
-    except ET.ParseError:
-        pass
+    except ExtractionError as exc:
+        if exc.code == "unsafe_xml":
+            raise
     return meta
 
 
@@ -665,7 +715,7 @@ def extract_ods(data: bytes, **_: Any) -> dict[str, Any]:
         if "content.xml" not in zf.namelist():
             raise ExtractionError("parse_error", "ODS archive missing content.xml.")
         meta = _odf_extract_meta(zf)
-        root = ET.fromstring(zf.read("content.xml"))
+        root = _safe_xml_fromstring(zf.read("content.xml"), "ODS")
 
     tables: list[dict[str, Any]] = []
     md_parts: list[str] = ["# OpenDocument Spreadsheet (ODS)"]
@@ -696,7 +746,7 @@ def extract_odt(data: bytes, **_: Any) -> dict[str, Any]:
         if "content.xml" not in zf.namelist():
             raise ExtractionError("parse_error", "ODT archive missing content.xml.")
         meta = _odf_extract_meta(zf)
-        root = ET.fromstring(zf.read("content.xml"))
+        root = _safe_xml_fromstring(zf.read("content.xml"), "ODT")
 
     office_text = None
     for elem in root.iter():
@@ -758,7 +808,7 @@ def extract_odp(data: bytes, **_: Any) -> dict[str, Any]:
         if "content.xml" not in zf.namelist():
             raise ExtractionError("parse_error", "ODP archive missing content.xml.")
         meta = _odf_extract_meta(zf)
-        root = ET.fromstring(zf.read("content.xml"))
+        root = _safe_xml_fromstring(zf.read("content.xml"), "ODP")
 
     md_parts: list[str] = ["# OpenDocument Presentation (ODP)"]
     tables: list[dict[str, Any]] = []
@@ -865,6 +915,8 @@ def extract_rtf(data: bytes, **_: Any) -> dict[str, Any]:
     i = 0
     n = len(text)
     pending_hex = bytearray()
+    pending_high_surrogate: int | None = None
+    max_stack_depth = 4096
 
     def _flush_hex() -> None:
         if pending_hex:
@@ -880,18 +932,21 @@ def extract_rtf(data: bytes, **_: Any) -> dict[str, Any]:
 
         if ch == "{":
             _flush_hex()
-            stack.append(
-                _RtfState(
-                    uc=st.uc,
-                    skip=st.skip,
-                    bold=st.bold,
-                    fs=st.fs,
-                    heading_level=st.heading_level,
+            pending_high_surrogate = None
+            if len(stack) < max_stack_depth:
+                stack.append(
+                    _RtfState(
+                        uc=st.uc,
+                        skip=st.skip,
+                        bold=st.bold,
+                        fs=st.fs,
+                        heading_level=st.heading_level,
+                    )
                 )
-            )
             i += 1
         elif ch == "}":
             _flush_hex()
+            pending_high_surrogate = None
             if len(stack) > 1:
                 stack.pop()
             i += 1
@@ -902,15 +957,18 @@ def extract_rtf(data: bytes, **_: Any) -> dict[str, Any]:
             nxt = text[i]
             if nxt in ("\\", "{", "}"):
                 _flush_hex()
+                pending_high_surrogate = None
                 if not st.skip:
                     out_events.append(("text", (nxt, st.fs, st.bold, st.heading_level)))
                 i += 1
             elif nxt == "*":
                 _flush_hex()
+                pending_high_surrogate = None
                 st.skip = True
                 i += 1
             elif nxt == "'":
                 # Hex byte escape \'hh
+                pending_high_surrogate = None
                 if i + 2 < n:
                     hex_str = text[i + 1 : i + 3]
                     try:
@@ -922,16 +980,19 @@ def extract_rtf(data: bytes, **_: Any) -> dict[str, Any]:
                     i += 1
             elif nxt == "~":
                 _flush_hex()
+                pending_high_surrogate = None
                 if not st.skip:
                     out_events.append(("text", (" ", st.fs, st.bold, st.heading_level)))
                 i += 1
             elif nxt in ("_", "-"):
                 _flush_hex()
+                pending_high_surrogate = None
                 if not st.skip:
                     out_events.append(("text", ("-", st.fs, st.bold, st.heading_level)))
                 i += 1
             elif nxt in ("\r", "\n"):
                 _flush_hex()
+                pending_high_surrogate = None
                 if not st.skip:
                     out_events.append(("par", None))
                 i += 1
@@ -941,30 +1002,45 @@ def extract_rtf(data: bytes, **_: Any) -> dict[str, Any]:
                 while j < n and text[j].isalpha():
                     j += 1
                 word = text[i:j]
-                # Optional signed numeric parameter
+                # Optional signed numeric parameter (bounded length to prevent Python int() DoS)
                 k = j
                 if k < n and text[k] == "-":
                     k += 1
                 while k < n and text[k].isdigit():
                     k += 1
                 param_str = text[j:k]
-                param = int(param_str) if param_str and param_str != "-" else None
+                if param_str and param_str != "-" and len(param_str) <= 12:
+                    param = int(param_str)
+                else:
+                    param = None
                 # Single delimiter space is consumed
                 if k < n and text[k] == " ":
                     k += 1
                 i = k
 
+                if word != "u":
+                    pending_high_surrogate = None
+
                 if word in _RTF_SKIP_DESTINATIONS:
                     st.skip = True
+                elif word == "bin" and param is not None and param > 0:
+                    i = min(n, i + param)
                 elif word == "uc" and param is not None:
-                    st.uc = max(0, param)
+                    st.uc = min(max(0, param), 16)
                 elif word == "u" and param is not None:
                     if not st.skip:
                         codepoint = param if param >= 0 else param + 65536
-                        try:
-                            out_events.append(("text", (chr(codepoint), st.fs, st.bold, st.heading_level)))
-                        except ValueError:
-                            pass
+                        if 0xD800 <= codepoint <= 0xDBFF:
+                            pending_high_surrogate = codepoint
+                        elif 0xDC00 <= codepoint <= 0xDFFF:
+                            if pending_high_surrogate is not None:
+                                combined = 0x10000 + ((pending_high_surrogate - 0xD800) << 10) + (codepoint - 0xDC00)
+                                out_events.append(("text", (chr(combined), st.fs, st.bold, st.heading_level)))
+                            pending_high_surrogate = None
+                        elif 0 <= codepoint <= 0x10FFFF:
+                            pending_high_surrogate = None
+                            if codepoint >= 0x20 or codepoint in (0x09, 0x0A, 0x0D):
+                                out_events.append(("text", (chr(codepoint), st.fs, st.bold, st.heading_level)))
                     # Skip `st.uc` replacement characters
                     skipped = 0
                     while skipped < st.uc and i < n:
@@ -979,7 +1055,7 @@ def extract_rtf(data: bytes, **_: Any) -> dict[str, Any]:
                     if word == "b":
                         st.bold = param != 0
                     elif word == "fs" and param is not None:
-                        st.fs = param
+                        st.fs = max(1, min(param, 1000))
                     elif word == "s" and param is not None and 1 <= param <= 6:
                         st.heading_level = param
                     elif word in ("pard", "plain"):
@@ -1004,11 +1080,13 @@ def extract_rtf(data: bytes, **_: Any) -> dict[str, Any]:
                         out_events.append(("text", ('"', st.fs, st.bold, st.heading_level)))
             else:
                 _flush_hex()
+                pending_high_surrogate = None
                 i += 1
         elif ch in ("\r", "\n"):
             i += 1
         else:
             _flush_hex()
+            pending_high_surrogate = None
             if not st.skip:
                 out_events.append(("text", (ch, st.fs, st.bold, st.heading_level)))
             i += 1
@@ -1209,7 +1287,7 @@ def _looks_like_irs_fire(data: bytes) -> bool:
     if "\n" not in text and "\r" not in text and len(data) >= 750 and len(data) % 750 == 0:
         first = text[:750]
     else:
-        lines = [ln for ln in text.splitlines() if ln]
+        lines = [ln for ln in re.split(r"\r\n|\n|\r", text) if ln]
         if not lines:
             return False
         first = lines[0]
@@ -1228,7 +1306,16 @@ def extract_fire(data: bytes, *, unmask_tin: bool = False, **_: Any) -> dict[str
     if "\n" not in text and "\r" not in text and len(text) >= 750 and len(text) % 750 == 0:
         raw_lines = [text[i : i + 750] for i in range(0, len(text), 750)]
     else:
-        raw_lines = [ln.rstrip("\r\n") for ln in text.splitlines() if ln.strip()]
+        # Split strictly on CR/LF only (never on U+0085 NEL / VT / FF!)
+        norm = text.replace("\r\n", "\n").replace("\r", "\n")
+        if norm.endswith("\n"):
+            norm = norm[:-1]
+        split_lines = [ln for ln in norm.split("\n") if ln.strip()]
+        if len(split_lines) == 1 and len(split_lines[0]) > 750 and len(split_lines[0]) % 750 == 0:
+            blob = split_lines[0]
+            raw_lines = [blob[i : i + 750] for i in range(0, len(blob), 750)]
+        else:
+            raw_lines = split_lines
     if not raw_lines:
         raise ExtractionError("parse_error", "Empty IRS FIRE input.")
 
@@ -1661,16 +1748,67 @@ def _normalize_email_headers(headers: dict[str, str]) -> dict[str, str]:
     return normalized
 
 
+def _safe_email_header(msg: email.message.Message, name: str) -> str:
+    """Read an RFC 5322 header safely without crashing on malformed RFC 2047/address syntax."""
+    try:
+        val = msg.get(name, "")
+        return str(val or "")
+    except Exception:
+        try:
+            for k, v in msg.raw_items():
+                if k.lower() == name.lower():
+                    return str(v or "")
+        except Exception:
+            pass
+        return ""
+
+
+def _decode_email_payload(payload: bytes, charset: str | None) -> str:
+    """Decode MIME body bytes respecting valid declared charset (including UTF-7) with safe fallback."""
+    if not payload:
+        return ""
+    if charset:
+        clean_cs = charset.strip().strip('"').strip("'")
+        if clean_cs:
+            try:
+                return payload.decode(clean_cs)
+            except (LookupError, UnicodeDecodeError, ValueError):
+                pass
+    return _decode_text(payload)
+
+
+def _safe_part_payload_bytes(part: email.message.Message) -> bytes:
+    """Safely extract decoded payload bytes from a MIME part even on corrupt base64/quoted-printable."""
+    try:
+        raw = part.get_payload(decode=True)
+        if isinstance(raw, (bytes, bytearray)):
+            return bytes(raw)
+    except Exception:
+        pass
+    try:
+        raw_un = part.get_payload(decode=False)
+        if isinstance(raw_un, str):
+            return raw_un.encode("utf-8", errors="replace")
+        if isinstance(raw_un, (bytes, bytearray)):
+            return bytes(raw_un)
+    except Exception:
+        pass
+    return b""
+
+
 def _parse_single_email(raw_bytes: bytes) -> dict[str, Any]:
-    msg = email.message_from_bytes(raw_bytes, policy=email.policy.default)
+    try:
+        msg = email.message_from_bytes(raw_bytes, policy=email.policy.default)
+    except Exception:
+        msg = email.message_from_bytes(raw_bytes, policy=email.policy.compat32)
     headers = _normalize_email_headers(
         {
-            "subject": str(msg.get("Subject", "") or ""),
-            "from": str(msg.get("From", "") or ""),
-            "to": str(msg.get("To", "") or ""),
-            "cc": str(msg.get("Cc", "") or ""),
-            "date": str(msg.get("Date", "") or ""),
-            "message_id": str(msg.get("Message-ID", "") or ""),
+            "subject": _safe_email_header(msg, "Subject"),
+            "from": _safe_email_header(msg, "From"),
+            "to": _safe_email_header(msg, "To"),
+            "cc": _safe_email_header(msg, "Cc"),
+            "date": _safe_email_header(msg, "Date"),
+            "message_id": _safe_email_header(msg, "Message-ID"),
         }
     )
 
@@ -1680,12 +1818,43 @@ def _parse_single_email(raw_bytes: bytes) -> dict[str, Any]:
 
     if msg.is_multipart():
         for part in msg.walk():
+            try:
+                ctype = (part.get_content_type() or "application/octet-stream").lower()
+            except Exception:
+                ctype = "application/octet-stream"
+            try:
+                disp = (part.get_content_disposition() or "").lower()
+            except Exception:
+                disp = ""
+            try:
+                fname = part.get_filename()
+            except Exception:
+                fname = None
+
             if part.is_multipart():
+                # Record nested message/rfc822 attachments explicitly before walking their subparts
+                if ctype == "message/rfc822" and (disp == "attachment" or fname):
+                    try:
+                        nested_bytes = part.as_bytes()
+                    except Exception:
+                        nested_bytes = b""
+                    attachments.append(
+                        {
+                            "filename": fname or "embedded_message.eml",
+                            "content_type": ctype,
+                            "size_bytes": len(nested_bytes),
+                            "sha256": hashlib.sha256(nested_bytes).hexdigest(),
+                            "disposition": disp or "attachment",
+                        }
+                    )
                 continue
-            disp = (part.get_content_disposition() or "").lower()
-            fname = part.get_filename()
-            ctype = part.get_content_type()
-            payload = part.get_payload(decode=True) or b""
+
+            payload = _safe_part_payload_bytes(part)
+            try:
+                charset = part.get_content_charset()
+            except Exception:
+                charset = None
+
             if disp == "attachment" or fname:
                 attachments.append(
                     {
@@ -1697,15 +1866,23 @@ def _parse_single_email(raw_bytes: bytes) -> dict[str, Any]:
                     }
                 )
             elif ctype == "text/plain":
-                plain_parts.append(_decode_text(payload).strip())
+                plain_parts.append(_decode_email_payload(payload, charset).strip())
             elif ctype == "text/html":
-                html_parts.append(_strip_html(_decode_text(payload)))
+                html_parts.append(_strip_html(_decode_email_payload(payload, charset)))
     else:
-        payload = msg.get_payload(decode=True) or b""
-        if msg.get_content_type() == "text/html":
-            html_parts.append(_strip_html(_decode_text(payload)))
+        payload = _safe_part_payload_bytes(msg)
+        try:
+            charset = msg.get_content_charset()
+        except Exception:
+            charset = None
+        try:
+            top_ctype = (msg.get_content_type() or "text/plain").lower()
+        except Exception:
+            top_ctype = "text/plain"
+        if top_ctype == "text/html":
+            html_parts.append(_strip_html(_decode_email_payload(payload, charset)))
         else:
-            plain_parts.append(_decode_text(payload).strip())
+            plain_parts.append(_decode_email_payload(payload, charset).strip())
 
     body = "\n\n".join(p for p in plain_parts if p) or "\n\n".join(p for p in html_parts if p)
     return {"headers": headers, "body": body, "attachments": attachments}
@@ -1809,19 +1986,20 @@ def extract_docx(data: bytes, **_: Any) -> dict[str, Any]:
     with _open_zip(data, "docx") as zf:
         if "word/document.xml" not in zf.namelist():
             raise ExtractionError("parse_error", "DOCX archive missing word/document.xml.")
-        root = ET.fromstring(zf.read("word/document.xml"))
+        root = _safe_xml_fromstring(zf.read("word/document.xml"), "DOCX")
         core_meta: dict[str, str] = {}
         if "docProps/core.xml" in zf.namelist():
             try:
-                core_root = ET.fromstring(zf.read("docProps/core.xml"))
+                core_root = _safe_xml_fromstring(zf.read("docProps/core.xml"), "DOCX")
                 for el in core_root.iter():
                     ln = _local_name(el.tag)
                     if ln in {"title", "subject", "creator", "created", "modified"}:
                         val = "".join(el.itertext()).strip()
                         if val:
                             core_meta[ln] = val
-            except ET.ParseError:
-                pass
+            except ExtractionError as exc:
+                if exc.code == "unsafe_xml":
+                    raise
 
     body = None
     for elem in root.iter():
@@ -1911,14 +2089,14 @@ def extract_xlsx(data: bytes, **_: Any) -> dict[str, Any]:
         names = set(zf.namelist())
         shared_strings: list[str] = []
         if "xl/sharedStrings.xml" in names:
-            ss_root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+            ss_root = _safe_xml_fromstring(zf.read("xl/sharedStrings.xml"), "XLSX")
             for si in ss_root:
                 if _local_name(si.tag) == "si":
                     shared_strings.append("".join(si.itertext()))
 
         rels_map: dict[str, str] = {}
         if "xl/_rels/workbook.xml.rels" in names:
-            rels_root = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+            rels_root = _safe_xml_fromstring(zf.read("xl/_rels/workbook.xml.rels"), "XLSX")
             for rel in rels_root:
                 if _local_name(rel.tag) == "Relationship":
                     target = rel.attrib.get("Target", "").lstrip("/")
@@ -1928,7 +2106,7 @@ def extract_xlsx(data: bytes, **_: Any) -> dict[str, Any]:
 
         sheets: list[tuple[str, str]] = []
         if "xl/workbook.xml" in names:
-            wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
+            wb_root = _safe_xml_fromstring(zf.read("xl/workbook.xml"), "XLSX")
             for elem in wb_root.iter():
                 if _local_name(elem.tag) == "sheet":
                     sname = elem.attrib.get("name", "Sheet")
@@ -1951,7 +2129,7 @@ def extract_xlsx(data: bytes, **_: Any) -> dict[str, Any]:
         md_parts: list[str] = ["# Excel Workbook (XLSX)"]
 
         for sheet_name, sheet_path in sheets:
-            s_root = ET.fromstring(zf.read(sheet_path))
+            s_root = _safe_xml_fromstring(zf.read(sheet_path), "XLSX")
             parsed_rows: list[list[str]] = []
             max_cols = 0
 
@@ -2042,7 +2220,7 @@ def extract_xps(data: bytes, **_: Any) -> dict[str, Any]:
         page_summaries: list[list[str]] = []
 
         for page_num, fpage in enumerate(fpage_files, start=1):
-            root = ET.fromstring(zf.read(fpage))
+            root = _safe_xml_fromstring(zf.read(fpage), "XPS")
             glyph_items: list[tuple[float, float, str]] = []
             for elem in root.iter():
                 if _local_name(elem.tag) == "Glyphs":
@@ -2054,6 +2232,10 @@ def extract_xps(data: bytes, **_: Any) -> dict[str, Any]:
                         ox = float(elem.attrib.get("OriginX", "0"))
                     except ValueError:
                         oy, ox = 0.0, 0.0
+                    if not math.isfinite(oy):
+                        oy = 0.0
+                    if not math.isfinite(ox):
+                        ox = 0.0
                     glyph_items.append((oy, ox, ustr))
 
             # Group into horizontal lines within 4.0pt Y tolerance
@@ -2382,12 +2564,38 @@ def extract_mpp_native(data: bytes, **_: Any) -> dict[str, Any]:
     }
 
 
+def _scan_pub_media_markers(data: bytes) -> dict[str, int]:
+    """Scan binary Publisher payload for embedded PNG, JPEG, and GIF image headers."""
+    counts = {"PNG": 0, "JPEG": 0, "GIF": 0}
+    n = len(data)
+    i = 0
+    while i < n - 7:
+        b0 = data[i]
+        if b0 == 0x89 and data[i : i + 8] == b"\x89PNG\r\n\x1a\n":
+            counts["PNG"] += 1
+            i += 16
+            continue
+        if b0 == 0xFF and data[i + 1] == 0xD8 and data[i + 2] == 0xFF and data[i + 3] in (0xE0, 0xE1, 0xDB, 0xEE):
+            counts["JPEG"] += 1
+            i += 16
+            continue
+        if b0 == 0x47 and data[i : i + 6] in (b"GIF87a", b"GIF89a"):
+            counts["GIF"] += 1
+            i += 12
+            continue
+        i += 1
+    return {k: v for k, v in counts.items() if v > 0}
+
+
 def extract_pub_native(data: bytes, **_: Any) -> dict[str, Any]:
     """Pure-Python OLE2 CFBF extractor for Microsoft Publisher (.pub) Quill/CONTENTS stories."""
     try:
         ole = parse_ole2(data)
     except OLE2ParseError as exc:
         raise ExtractionError("parse_error", f"Invalid Microsoft Publisher OLE2 container: {exc}") from exc
+
+    media_counts = _scan_pub_media_markers(data)
+    media_total = sum(media_counts.values())
 
     stream_paths = list(ole.streams.keys())
     quill_paths = [
@@ -2475,6 +2683,8 @@ def extract_pub_native(data: bytes, **_: Any) -> dict[str, Any]:
             "paragraph_count": len(paragraphs),
             "word_count": word_count,
             "char_count": char_count,
+            "embedded_media_counts": media_counts,
+            "embedded_media_total": media_total,
         },
         "tables": tables,
         "markdown": "\n\n".join(md_parts),
@@ -2515,8 +2725,14 @@ def extract_wpd_native(data: bytes, **_: Any) -> dict[str, Any]:
     if not prefix_strings:
         prefix_strings = extract_ascii_runs(prefix_bytes, min_chars=5, max_runs=50)
 
-    # Walk the WordPerfect document area starting at doc_area_ptr
-    pos = doc_area_ptr if 16 <= doc_area_ptr < len(data) else 16
+    # Walk the WordPerfect document area starting at doc_area_ptr.
+    # If doc_area_ptr >= len(data), the document area is empty/truncated — do NOT parse prefix bytes as body text.
+    if doc_area_ptr < 16:
+        pos = 16
+    elif doc_area_ptr >= len(data):
+        pos = len(data)
+    else:
+        pos = doc_area_ptr
     n = len(data)
     out_chars: list[str] = []
     format_packet_count = 0
@@ -3070,7 +3286,7 @@ def extract_msg_native(data: bytes, **_: Any) -> dict[str, Any]:
 
     for path, payload in ole.streams.items():
         leaf = path.rsplit("/", 1)[-1]
-        m_att = re.search(r"(__attach_version1\.0_#[^/]+)", path, re.IGNORECASE)
+        m_att = re.match(r"^(.*__attach_version1\.0_#[^/]+)/", path, re.IGNORECASE)
         if m_att:
             grp = attach_groups.setdefault(m_att.group(1), {})
             m_prop = re.match(r"__substg1\.0_([0-9A-Fa-f]{4})([0-9A-Fa-f]{4})$", leaf)
