@@ -1,3 +1,3 @@
-2ff3e12abb46cb73845b25b0f548f91c453955d05478433652d6e6832d1a6a05  VergeDocs-1099IRISConverter-1.0.0-x64.msix
-3b116e724ec91f8b3a21616e305e5008e79378d14ba74f8fe264bcc8cf39fce8  VergeDocs-PublisherRescue-1.0.0-x64.msix
-cd3cda736e3fa17edd43707227d1f87496d2f3a0efdced99e88d3b89f9dbdd95  VergeDocs-Studio-1.0.0-x64.msix
+92efd0d06160f65e906aacd6be4592acd432aec16653c77bc2b498383ef8d46c  VergeDocs-1099IRISConverter-1.0.0-x64.msix
+495432316b5124a1475fac6820fd551a21e31d148eab449d2ae76bc7cde17a3c  VergeDocs-PublisherRescue-1.0.0-x64.msix
+735cd4c06113c852a8c2ec6e5a710f7cef4a90db6b08e002d000f0a1d550e1cc  VergeDocs-Studio-1.0.0-x64.msix

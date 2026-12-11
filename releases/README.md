@@ -10,10 +10,10 @@ Standalone, single-file Windows 64-bit (`.exe`) executables for VergeDocs' local
 
 | Executable | Product | Size | SHA-256 |
 | --- | --- | ---: | --- |
-| `VergeDocs-ScanRelay-1.0.0-win64.exe` | Local SMTP-to-Microsoft 365 Graph OAuth 2.0 Copier Relay (with DLQ & Copier Templates) | 12.22 MB (12,815,351 B) | `dd626a0559324d3e5a07f79c9865dcb24a647ebeef79d144f379a22b2914ac69` |
-| `VergeDocs-PublisherRescue-1.0.0-win64.exe` | Offline Bulk Microsoft Publisher (`.pub`) Converter & Oct 2026 EOL Audit Report | 14.49 MB (15,196,500 B) | `ac679b2f99cd06f7669cfe1785dc228bea98a38c101c27cceeff2108e330ec8a` |
-| `VergeDocs-1099Converter-1.0.0-win64.exe` | Offline Bidirectional IRS Pub. 1220 FIRE <-> IRIS CSV/XML Converter (7 Forms) | 14.63 MB (15,339,174 B) | `1dc608ab2ad7e51252d0660bcf7c7ce65c376844133c19ad6960fb975687844b` |
-| `VergeDocs-Suite-1.0.0-win64.exe` | Zero-Retention Commercial File Viewer Workbench & 19-Format Batch Exporter | 14.77 MB (15,482,275 B) | `cb965caf89626cc601f86f7a43d93164bee472a81ecd3bff680377270ed4bca4` |
+| `VergeDocs-ScanRelay-1.0.0-win64.exe` | Local SMTP-to-Microsoft 365 Graph OAuth 2.0 Copier Relay (with DLQ & Copier Templates) | 12.23 MB (12,826,451 B) | `b50778815eb9e9a7df703f398582cee30ad585b6bf0df68665f42e8ecec3f148` |
+| `VergeDocs-PublisherRescue-1.0.0-win64.exe` | Offline Bulk Microsoft Publisher (`.pub`) Converter & Oct 2026 EOL Audit Report | 14.49 MB (15,198,299 B) | `74088fa40bf58d9bee67a1b071621e909ebd6f4a3043d12beac5d66c2c45a992` |
+| `VergeDocs-1099Converter-1.0.0-win64.exe` | Offline Bidirectional IRS Pub. 1220 FIRE <-> IRIS CSV/XML Converter (7 Forms) | 14.63 MB (15,343,255 B) | `f2cc4de85c83f481d8fb9f986744739baa4289bd56432796061eb408d3a68869` |
+| `VergeDocs-Suite-1.0.0-win64.exe` | Zero-Retention Commercial File Viewer Workbench & 19-Format Batch Exporter | 14.77 MB (15,491,188 B) | `ca47f9d779b8fa114f57900bda63b374d3baed758c06ce2115192239e93141a5` |
 
 ---
 
