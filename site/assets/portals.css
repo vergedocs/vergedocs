@@ -1416,6 +1416,103 @@
   white-space: nowrap;
 }
 
+/* Offline Ed25519 License Status Banner & Collapsible Unlock Bar */
+.vd-w1-lic-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vd-w1-lic-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--vd-radius-md);
+  border: 1px solid #F4D08A;
+  background: #FFFBF0;
+  color: var(--vd-pine);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.vd-w1-lic-banner.is-unlocked {
+  border-color: #A8DEC2;
+  background: #F3FBF7;
+}
+
+.vd-w1-lic-banner-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.vd-w1-lic-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #D97706;
+  flex-shrink: 0;
+  margin-top: 6px;
+}
+
+.vd-w1-lic-banner.is-unlocked .vd-w1-lic-dot {
+  background: #10B981;
+}
+
+.vd-w1-lic-details-body {
+  padding: 14px 16px 16px;
+  border-top: 1px solid #E3EAE6;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vd-w1-lic-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.vd-w1-lic-input {
+  flex: 1 1 320px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--vd-border);
+  border-radius: var(--vd-radius-sm);
+  background: var(--vd-surface);
+  color: var(--vd-ink);
+  font-family: var(--vd-font-mono);
+  font-size: 0.82rem;
+}
+
+.vd-w1-lic-input:focus {
+  outline: none;
+  border-color: var(--vd-steel);
+  box-shadow: 0 0 0 3px rgba(46, 90, 68, 0.16);
+}
+
+.vd-w1-lic-msg {
+  font-size: 0.8rem;
+  color: var(--vd-ink-muted);
+  min-height: 1.2em;
+}
+
+.vd-w1-lic-msg--pass {
+  color: #0E5A3C;
+  font-weight: 600;
+}
+
+.vd-w1-lic-msg--fail {
+  color: #B42318;
+  font-weight: 600;
+}
+
 @media (max-width: 980px) {
   .vd-w1-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));

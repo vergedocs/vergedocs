@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VergeDocs 1099 Converter — Offline IRS FIRE to IRIS Converter (Post-Nov 19, 2026 FIRE Retirement)</title>
-  <meta name="description" content="IRS FIRE closed Nov 19, 2026. Convert legacy Pub 1220 750-byte 1099 files to IRS IRIS CSV/XML 100% locally. Fixes Excel ZIP leading-zero rejections. Paid once ($49 / $149) — no $7.79/form fees.">
+  <meta name="description" content="IRS FIRE closed Nov 19, 2026. Convert legacy Pub 1220 750-byte 1099 files to IRS IRIS CSV/ZIP/XML 100% locally on macOS & Windows. Fixes Excel ZIP leading-zero rejections. Paid once ($49 / $149).">
   <link rel="canonical" href="https://vergedocs.com/tools/1099-converter/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/style.css">
@@ -15,6 +15,7 @@
     "@type": "FAQPage",
     "mainEntity": [
       {
+        "@context": "https://schema.org",
         "@type": "Question",
         "name": "Why did my IRS IRIS CSV get rejected with 'Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits'?",
         "acceptedAnswer": {
@@ -27,7 +28,15 @@
         "name": "Does VergeDocs upload my vendor SSNs, EINs, or payment amounts to any cloud server?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Never. VergeDocs 1099 Converter runs 100% locally on your Windows machine with offline cryptographic license verification. Zero bytes of tax data leave your workstation until you upload directly to irs.gov/iris."
+          "text": "Never. VergeDocs 1099 Converter runs 100% locally in browser RAM (macOS, Windows, and locked-down firm laptops) or via the offline Windows .exe with Ed25519 offline cryptographic license verification. Zero bytes of tax data leave your workstation until you upload directly to irs.gov/iris."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does VergeDocs 1099 Converter work on macOS or locked-down CPA firm laptops that block .exe downloads?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Works on macOS, Windows, and locked-down firm laptops — paste your vd_1099_v1 license key right in the browser to unlock unlimited unmasked Pub. 5717 IRIS CSV and 100-row Portal ZIP batch export 100% offline via WebCrypto Ed25519, or download the offline Windows .exe."
         }
       },
       {
@@ -35,7 +44,7 @@
         "name": "Our legacy ERP only exports IRS Publication 1220 FIRE .txt files. Can we file TY 2026 without paying $669+/yr or $7.79/form?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. Even though IRS FIRE closed on November 19, 2026 and FIRE TCCs do not carry over, you can pair your free IRS IRIS Taxpayer Portal TCC with VergeDocs ($49 Standard or $149 Practice one-time) to convert legacy Pub 1220 files into validated, chunk-split IRIS CSV/XML batches with zero per-form fees."
+          "text": "Yes. Even though IRS FIRE closed on November 19, 2026 and FIRE TCCs do not carry over, you can pair your free IRS IRIS Taxpayer Portal TCC with VergeDocs ($49 Standard or $149 Practice one-time) to convert legacy Pub 1220 files into validated, chunk-split IRIS CSV/ZIP/XML batches with zero per-form fees."
         }
       }
     ]
@@ -51,12 +60,12 @@
       </a>
       <nav aria-label="Primary">
         <ul class="vd-nav-links">
-          <li><a href="/airgap/">Airgap VPC</a></li>
-          <li><a href="/benchmarks/">Benchmarks</a></li>
           <li><a href="/pricing/">Pricing</a></li>
+          <li><a href="/tools/1099-converter/" aria-current="page">1099 Converter</a></li>
           <li><a href="/tools/scan-relay/">Scan Relay</a></li>
           <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
-          <li><a href="/tools/1099-converter/" aria-current="page">1099 Converter</a></li>
+          <li><a href="/benchmarks/">Benchmarks</a></li>
+          <li><a href="/blog/">Blog</a></li>
         </ul>
       </nav>
       <div class="vd-nav-actions">
@@ -71,12 +80,12 @@
     <div class="vd-mobile-menu" data-mobile-menu>
       <ul>
         <li><a href="/">Home</a></li>
-        <li><a href="/airgap/">Airgap VPC</a></li>
-        <li><a href="/benchmarks/">Benchmarks</a></li>
         <li><a href="/pricing/">Pricing</a></li>
+        <li><a href="/tools/1099-converter/" aria-current="page">1099 Converter</a></li>
         <li><a href="/tools/scan-relay/">Scan Relay</a></li>
         <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
-        <li><a href="/tools/1099-converter/" aria-current="page">1099 Converter</a></li>
+        <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/blog/">Blog</a></li>
       </ul>
     </div>
   </header>
@@ -88,19 +97,19 @@
           <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>IRS FIRE Closed Nov 19, 2026 &middot; TY 2026 1099-NEC Due Feb 1, 2027</span>
           <h1 class="vd-h1">IRS FIRE closed Nov 19, 2026. Convert Pub 1220 files to IRS IRIS offline.</h1>
           <p class="vd-lead">
-            Turn legacy 750-byte IRS FIRE exports into validated, 100-row chunk-split IRS IRIS CSV &amp; XML batches with leading zeros preserved — eliminating Excel's <code>"Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits"</code> rejection locally on Windows for <strong>$49 once</strong>, not $7.79/form every January.
+            Turn legacy 750-byte IRS FIRE exports into validated, 100-row chunk-split IRS IRIS CSV &amp; ZIP batches with leading zeros preserved — eliminating Excel's <code>"Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits"</code> rejection for <strong>$49 once</strong>, not $7.79/form every January. Works on macOS, Windows &amp; locked-down firm laptops — unlock full unmasked 100-row IRIS ZIP export directly in your browser OR download the offline Windows <code>.exe</code>.
           </p>
           <div class="vd-btn-row">
-            <a class="vd-btn vd-btn--primary" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
+            <a class="vd-btn vd-btn--primary" href="#iris-validator">Open Local Browser Converter</a>
             <a class="vd-btn vd-btn--outline-light" href="#converter-pricing">Choose License ($49 / $149)</a>
           </div>
           <p class="vd-trial-note">
-            Free trial converts up to 3 payees &mdash; 100% offline, zero telemetry. <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener">Verify SHA-256 on GitHub (v1.0.0)</a>
+            Free preview converts 3 masked payees 100% locally in browser RAM (Mac &amp; Windows) &mdash; or <a href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">download the offline Windows .exe</a> (<a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener">SHA-256 v1.0.0</a>).
           </p>
           <div class="vd-hero-meta">
             <span><strong>Privacy:</strong> 0 SSNs Uploaded</span>
-            <span><strong>Input:</strong> 750-Byte Pub 1220</span>
-            <span><strong>Output:</strong> IRIS CSV / XML + Tie-Out</span>
+            <span><strong>Platforms:</strong> macOS &amp; Windows Browser + .exe</span>
+            <span><strong>Output:</strong> Pub. 5717 IRIS CSV / 100-Row ZIP</span>
           </div>
         </div>
 
@@ -131,9 +140,9 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
         <div class="vd-grid-3">
           <div class="vd-card">
             <span class="vd-card-tag">Zero Cloud PII</span>
-            <h3 class="vd-h3">100% Workstation-Local</h3>
+            <h3 class="vd-h3">100% Workstation-Local (Mac &amp; Windows)</h3>
             <p>
-              Runs entirely offline on Windows with zero external API calls. Safe for strict CPA firm WISP policies and payroll compliance audits.
+              Works on macOS, Windows &amp; locked-down firm laptops — unlock full unmasked 100-row IRIS ZIP export directly in your browser (WebCrypto Ed25519) OR download the offline Windows <code>.exe</code>. Zero external API calls.
             </p>
           </div>
           <div class="vd-card">
@@ -157,10 +166,10 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
     <section id="iris-validator" class="vd-section">
       <div class="vd-container">
         <div class="vd-section-head">
-          <span class="vd-eyebrow">Live Browser Pre-Flight Check &middot; 0 Bytes Uploaded</span>
-          <h2 class="vd-h2">2027 IRS FIRE-to-IRIS Validator &amp; 100-Row Batch Previewer.</h2>
+          <span class="vd-eyebrow">Live Browser Converter &middot; Mac &amp; Windows &middot; 0 Bytes Uploaded</span>
+          <h2 class="vd-h2">2027 IRS FIRE-to-IRIS Validator &amp; 100-Row Batch Exporter.</h2>
           <p class="vd-lead">
-            Drop any fixed-width IRS Pub 1220 <code>.txt</code> FIRE file or load our realistic Tax Year 2026 1099-NEC sample to catch TIN truncation, invalid state codes, and IRIS 100-row batch splits locally in browser RAM.
+            Drop any fixed-width IRS Pub 1220 <code>.txt</code> FIRE file or load our realistic Tax Year 2026 1099-NEC sample to catch TIN truncation, invalid state codes, and export Pub. 5717 IRIS CSV &amp; 100-row Portal ZIP batches locally in browser RAM.
           </p>
         </div>
 
@@ -168,7 +177,7 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
           <div class="vd-w1-head">
             <div>
               <span class="vd-w1-head-eyebrow">100% Client-Side RAM Engine &middot; Zero Network Requests</span>
-              <h3 class="vd-w1-head-title">IRS FIRE Pub 1220 Pre-Flight Auditor</h3>
+              <h3 class="vd-w1-head-title">IRS FIRE Pub 1220 Pre-Flight Auditor &amp; IRIS Exporter</h3>
             </div>
             <span class="vd-badge-emerald">0 SSNs / TINs Uploaded</span>
           </div>
@@ -188,6 +197,29 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
               </div>
             </div>
 
+            <div class="vd-w1-lic-wrap">
+              <div class="vd-w1-lic-banner" data-w1-license-banner data-license-state="preview">
+                <div class="vd-w1-lic-banner-main">
+                  <span class="vd-w1-lic-dot" aria-hidden="true"></span>
+                  <span data-w1-license-badge-text>Free Browser Preview (3 masked payees) — Paste vd_1099_v1 license key to unlock unlimited unmasked IRIS CSV + 100-row Portal ZIP batches right in your browser (Mac &amp; Windows)</span>
+                </div>
+                <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-w1-license-clear hidden>Remove Key</button>
+              </div>
+
+              <details class="vd-w1-advanced" data-w1-license-details>
+                <summary><span>Already have a <code>vd_1099_v1</code> license key? Unlock unlimited Mac &amp; Windows browser export</span></summary>
+                <div class="vd-w1-lic-details-body">
+                  <div class="vd-w1-lic-row">
+                    <input type="text" class="vd-w1-lic-input" data-w1-license-input placeholder="Paste vd_1099_v1.<payload>.<signature> license key" autocomplete="off" spellcheck="false" aria-label="VergeDocs 1099 license key">
+                    <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-w1-license-apply>Verify &amp; Unlock Offline</button>
+                  </div>
+                  <div class="vd-w1-lic-msg" data-w1-license-msg role="status" aria-live="polite">
+                    Verified 100% offline in your browser via native WebCrypto Ed25519 — zero network calls, zero SSNs uploaded.
+                  </div>
+                </div>
+              </details>
+            </div>
+
             <div class="vd-w1-kpis" data-w1-kpis></div>
 
             <div>
@@ -200,8 +232,8 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
 
             <div>
               <div class="vd-w1-subbar" style="margin-bottom:10px;">
-                <span class="vd-w1-sublabel">Masked-TIN Payee Preview (First 5 Rows)</span>
-                <span style="font-size:0.8rem;color:var(--vd-ink-muted);" data-w1-preview-note>Showing first 5 rows (masked)</span>
+                <span class="vd-w1-sublabel" data-w1-preview-title>Masked-TIN Payee Preview (First 3 Rows)</span>
+                <span style="font-size:0.8rem;color:var(--vd-ink-muted);" data-w1-preview-note>Showing first 3 rows (masked)</span>
               </div>
               <div class="vd-table-wrap">
                 <table class="vd-w1-table">
@@ -209,7 +241,7 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
                     <tr>
                       <th>Row</th>
                       <th>Payee / Account</th>
-                      <th>Masked TIN</th>
+                      <th data-w1-tin-th>Masked TIN</th>
                       <th>State / ZIP</th>
                       <th>Box 1</th>
                       <th>Audit Status</th>
@@ -223,8 +255,9 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
             <div class="vd-w1-footer">
               <span class="vd-w1-footer-meta" data-w1-timing>Validated locally in browser RAM &middot; 0 bytes uploaded</span>
               <div class="vd-w1-footer-actions">
-                <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-w1-download-csv>Download Sample IRIS CSV (Masked)</button>
-                <a class="vd-btn vd-btn--pine vd-btn--sm" href="#converter-pricing">Unlock Full Unmasked Export ($49–$149)</a>
+                <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-w1-download-csv>Download Preview CSV (3 Masked)</button>
+                <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-w1-download-zip disabled aria-disabled="true">100-Row Portal ZIP (License Key Required)</button>
+                <a class="vd-btn vd-btn--pine vd-btn--sm" href="#converter-pricing" data-w1-unlock-cta>Unlock Full Export ($49–$149)</a>
               </div>
             </div>
           </div>
@@ -337,16 +370,16 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
           <span class="vd-eyebrow">One-Time Perpetual Licenses</span>
           <h2 class="vd-h2">Flat pricing — never pay per-1099 form.</h2>
           <p class="vd-lead">
-            Convert 10 payees or 50,000 payees locally with zero per-form surcharges.
+            Convert 10 payees or 50,000 payees locally with zero per-form surcharges. Backed by our no-hassle <strong>30-Day Money-Back Guarantee</strong>.
           </p>
         </div>
 
         <div class="vd-trial-bar" style="max-width:860px;margin:0 auto 32px;">
           <div class="vd-trial-bar-copy">
-            <span class="vd-trial-bar-title">Try VergeDocs 1099 Converter Free on Windows</span>
-            <p>Evaluate up to 3 payees locally (FIRE &harr; IRIS CSV/XML + control tie-out) &mdash; 100% offline, zero telemetry, no account required.</p>
+            <span class="vd-trial-bar-title">Works on macOS, Windows &amp; Locked-Down Firm Laptops</span>
+            <p>Unlock full unmasked Pub. 5717 IRIS CSV &amp; 100-row Portal ZIP export directly in your browser (100% offline WebCrypto Ed25519) OR download the offline Windows <code>.exe</code>.</p>
             <div class="vd-trial-sha">
-              SHA-256: <code>1dc608ab2ad7e51252d0660bcf7c7ce65c376844133c19ad6960fb975687844b</code> &middot; <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener">Verify on GitHub Releases</a>
+              Windows .exe SHA-256: <code>1dc608ab2ad7e51252d0660bcf7c7ce65c376844133c19ad6960fb975687844b</code> &middot; <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener">Verify on GitHub Releases</a>
             </div>
           </div>
           <div class="vd-trial-bar-actions">
@@ -356,7 +389,7 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
 
         <div class="vd-grid-2" style="max-width:860px;margin:0 auto;">
           <article class="vd-card">
-            <span class="vd-card-tag">1 Seat · All 1099 Forms</span>
+            <span class="vd-card-tag">1 Seat · Mac &amp; Windows</span>
             <h3 class="vd-h3">Standard</h3>
             <div class="vd-price">
               <span class="vd-price-num">$49</span>
@@ -364,10 +397,10 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
             </div>
             <p>For single-company controllers, bookkeepers, and small business payroll teams.</p>
             <ul class="vd-list">
-              <li>1 seat (Windows workstation activation)</li>
-              <li>All 1099 forms (NEC, MISC, INT, DIV, R, K, B)</li>
-              <li>IRIS CSV / XML &amp; reconciliation tie-out report</li>
-              <li>100% offline — zero SSN cloud uploads</li>
+              <li>Works on macOS, Windows &amp; locked-down laptops (Browser + Windows <code>.exe</code>)</li>
+              <li>All 7 IRS 1099 forms (NEC, MISC, INT, DIV, R, K, B)</li>
+              <li>Unmasked Pub. 5717 IRIS CSV &amp; 100-row Portal ZIP batches</li>
+              <li>100% offline Ed25519 unlock — zero SSN cloud uploads</li>
             </ul>
             <div class="vd-btn-stack">
               <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="1099-standard-stripe" data-product-name="VergeDocs 1099 IRIS Converter — Standard" data-product-price="$49 one-time">Buy with Card ($49)</button>
@@ -384,8 +417,8 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
             </div>
             <p>For accounting practices, tax preparers, and multi-entity finance teams.</p>
             <ul class="vd-list">
-              <li>Up to 5 seats across one practice</li>
-              <li>Multi-payer batch folder conversion (all 1099 forms)</li>
+              <li>Up to 5 seats across macOS &amp; Windows workstations (Browser + Windows <code>.exe</code>)</li>
+              <li>Multi-payer batch conversion &amp; 100-row IRIS Portal ZIP splitting</li>
               <li>Detailed audit log &amp; exception report per payer EIN</li>
               <li>Priority tax-season email support &amp; W-9 receipt</li>
             </ul>
@@ -394,6 +427,10 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
               <button type="button" class="vd-btn vd-btn--outline" data-checkout-slot="1099-firm-gumroad" data-product-name="VergeDocs 1099 IRIS Converter — Practice (PayPal / Gumroad)" data-product-price="$149 one-time">PayPal / Gumroad</button>
             </div>
           </article>
+        </div>
+
+        <div class="vd-callout" style="max-width:860px;margin:28px auto 0;">
+          <strong>30-Day Money-Back Guarantee:</strong> If VergeDocs 1099 Converter does not validate your Pub. 1220 FIRE file or produce clean IRS IRIS CSV/ZIP batches for your filing workflow, email <a href="mailto:billing@vergedocs.com" style="text-decoration:underline;font-weight:600;">billing@vergedocs.com</a> within 30 days for a full 100% refund.
         </div>
       </div>
     </section>
@@ -416,7 +453,14 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
           <details class="vd-faq-item">
             <summary>Does VergeDocs upload vendor SSNs, EINs, or payment totals to any cloud server?</summary>
             <div class="vd-faq-body">
-              <p>Never. VergeDocs 1099 Converter runs 100% locally on your Windows workstation with offline Ed25519 cryptographic license verification. Zero bytes of taxpayer data ever leave your network until you upload directly to <code>irs.gov/iris</code>.</p>
+              <p>Never. VergeDocs 1099 Converter runs 100% locally in browser RAM (macOS, Windows, and locked-down firm laptops) or via the offline Windows <code>.exe</code> with offline Ed25519 cryptographic license verification. Zero bytes of taxpayer data ever leave your network until you upload directly to <code>irs.gov/iris</code>.</p>
+            </div>
+          </details>
+
+          <details class="vd-faq-item">
+            <summary>Does VergeDocs 1099 Converter work on macOS or locked-down CPA firm laptops that block .exe downloads?</summary>
+            <div class="vd-faq-body">
+              <p>Yes. Works on macOS, Windows &amp; locked-down firm laptops — unlock full unmasked 100-row IRIS ZIP export directly in your browser OR download the offline Windows <code>.exe</code>. Just paste your <code>vd_1099_v1</code> license key into the local browser converter above; native WebCrypto Ed25519 verifies it 100% offline with zero external requests and zero software installation required.</p>
             </div>
           </details>
 

@@ -107,13 +107,12 @@
           <li><a href="/solutions/">Solutions</a></li>
           <li><a href="/docs/">Docs</a></li>
           <li><a href="/security/">Security</a></li>
-          <li><a href="/roi/">ROI</a></li>
           <li><a href="/benchmarks/">Benchmarks</a></li>
+          <li><a href="/blog/">Blog</a></li>
         </ul>
       </nav>
       <div class="vd-nav-actions">
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
-        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
       </div>
       <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -129,15 +128,15 @@
         <li><a href="/solutions/">Solutions</a></li>
         <li><a href="/docs/">Docs</a></li>
         <li><a href="/security/">Security</a></li>
-        <li><a href="/roi/">ROI</a></li>
         <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/blog/">Blog</a></li>
+        <li><a href="/roi/">ROI</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
         <li><a href="/tools/scan-relay/">Scan Relay</a></li>
         <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
-        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
       </ul>
       <div class="vd-btn-row" style="margin-top:0;">
-        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
       </div>
     </div>
   </header>
@@ -148,10 +147,10 @@
         <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/guides/">Technical Guides</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Sanitize 1099 Tin Pii Before Llm Indexing</span></nav>
         <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Data Privacy · PII Redaction &middot; 5 min engineering guide</span>
         <h1 class="vd-h1">Automatically mask 1099 <code>TIN</code> PII before LLM indexing.</h1>
-        <p class="vd-lead">Feeding raw tax batches into vector databases or agent prompts risks permanent SSN leakage. VergeDocs Open Core masks payee TINs (<code class="vd-inline-code">***-**-6789</code> / <code class="vd-inline-code">**-***6789</code>) by default while preserving Box 1 control tie-outs.</p>
+        <p class="vd-lead">Feeding raw tax batches into vector databases or agent prompts risks permanent SSN leakage. VergeDocs Open Core masks payee TINs (<code class="vd-inline-code">***-**-6789</code> / <code class="vd-inline-code">**-***6789</code>) by default while preserving Box 1 control tie-outs — and when you need actual unmasked IRS IRIS CSV/ZIP filing after the Nov 19, 2026 FIRE closure, VergeDocs 1099 Converter runs 100% locally in your Mac or Windows browser.</p>
         <div class="vd-btn-row">
-          <a class="vd-btn vd-btn--primary" href="/docs/">Read Technical Docs &rarr;</a>
-          <a class="vd-btn vd-btn--outline-light" href="/airgap/">Deploy Airgap VPC</a>
+          <a class="vd-btn vd-btn--primary" href="/tools/1099-converter/">Open 1099 IRIS Converter ($49 / $149) &rarr;</a>
+          <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
         </div>
       </div>
     </section>
@@ -159,7 +158,7 @@
     <section class="vd-section">
       <div class="vd-container">
         <div class="vd-callout" style="margin-bottom:40px;max-width:860px;">
-          <strong>Safe by Default:</strong> Keep full unmasked SSNs strictly inside local 1099 Converter filings while masking TINs automatically in AI and CLI pipelines.
+          <strong>Safe by Default:</strong> Keep full unmasked SSNs strictly inside local VergeDocs 1099 Converter filings (Mac/Windows browser or .exe, $49/$149 once) while masking TINs automatically in AI and CLI pipelines.
         </div>
 
         <div class="vd-section-head">
@@ -264,23 +263,23 @@ vergedocs formats</code></pre>
         <div class="vd-grid-3">
           <article class="vd-card">
             <span class="vd-card-tag">Related Reference</span>
-            <h3 class="vd-h3">Formats &amp; Specs Directory</h3>
+            <h3 class="vd-h3">VergeDocs 1099 IRIS Converter (Mac &amp; Windows)</h3>
             <div class="vd-card-links">
-              <a class="vd-link-arrow" href="/formats/">Read reference &rarr;</a>
+              <a class="vd-link-arrow" href="/tools/1099-converter/">Read reference &rarr;</a>
             </div>
           </article>
           <article class="vd-card">
             <span class="vd-card-tag">Related Reference</span>
-            <h3 class="vd-h3">Security &amp; Trust Center</h3>
+            <h3 class="vd-h3">All 18 IRS 1099 FIRE-to-IRIS Guides</h3>
             <div class="vd-card-links">
-              <a class="vd-link-arrow" href="/security/">Read reference &rarr;</a>
+              <a class="vd-link-arrow" href="/1099/">Read reference &rarr;</a>
             </div>
           </article>
           <article class="vd-card">
             <span class="vd-card-tag">Related Reference</span>
-            <h3 class="vd-h3">Public Parser Benchmarks</h3>
+            <h3 class="vd-h3">IRS FIRE 1099 Format Spec</h3>
             <div class="vd-card-links">
-              <a class="vd-link-arrow" href="/benchmarks/">Read reference &rarr;</a>
+              <a class="vd-link-arrow" href="/formats/irs-fire-1099/">Read reference &rarr;</a>
             </div>
           </article>
         </div>
@@ -293,8 +292,8 @@ vergedocs formats</code></pre>
           <h2 class="vd-h2">Run cleanly on your own hardware or private VPC.</h2>
           <p class="vd-lead">Need purchase-order invoicing, offline Ed25519 Airgap keys, or volume desktop licenses? Reach billing@vergedocs.com directly.</p>
           <div class="vd-btn-row" style="justify-content:center;">
-            <a class="vd-btn vd-btn--primary" href="/docs/">Read Technical Docs</a>
-            <a class="vd-btn vd-btn--outline-light" href="/airgap/">Deploy Airgap VPC</a>
+            <a class="vd-btn vd-btn--primary" href="/tools/1099-converter/">Open 1099 IRIS Converter ($49 / $149)</a>
+            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
           </div>
         </div>
       </div>
@@ -328,6 +327,7 @@ vergedocs formats</code></pre>
         <div class="vd-footer-col">
           <h4>Solutions &amp; Directories</h4>
           <ul>
+            <li><a href="/blog/">Engineering Blog</a></li>
             <li><a href="/formats/">Format Directory</a></li>
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>

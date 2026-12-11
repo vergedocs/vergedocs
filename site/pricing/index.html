@@ -18,16 +18,16 @@
       </a>
       <nav aria-label="Primary">
         <ul class="vd-nav-links">
-          <li><a href="/airgap/">Airgap VPC</a></li>
-          <li><a href="/benchmarks/">Benchmarks</a></li>
           <li><a href="/pricing/" aria-current="page">Pricing</a></li>
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
           <li><a href="/tools/scan-relay/">Scan Relay</a></li>
           <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
-          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          <li><a href="/benchmarks/">Benchmarks</a></li>
+          <li><a href="/blog/">Blog</a></li>
         </ul>
       </nav>
       <div class="vd-nav-actions">
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/pricing/#tools">Free Tools &amp; Pricing</a>
         <a class="vd-btn vd-btn--primary vd-btn--sm" href="mailto:billing@vergedocs.com?subject=VergeDocs%20PO%20%2F%20Billing%20Inquiry">Request PO</a>
       </div>
       <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
@@ -39,12 +39,13 @@
     <div class="vd-mobile-menu" data-mobile-menu>
       <ul>
         <li><a href="/">Home</a></li>
-        <li><a href="/airgap/">Airgap VPC</a></li>
-        <li><a href="/benchmarks/">Benchmarks</a></li>
         <li><a href="/pricing/" aria-current="page">Pricing</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
         <li><a href="/tools/scan-relay/">Scan Relay</a></li>
         <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
-        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/blog/">Blog</a></li>
+        <li><a href="/airgap/">Airgap VPC</a></li>
       </ul>
     </div>
   </header>
@@ -67,15 +68,141 @@
         <!-- Segmented Tab Control -->
         <div class="vd-segment-wrap">
           <div class="vd-segments" role="tablist" aria-label="Product categories">
-            <button type="button" class="vd-segment-btn is-active" role="tab" aria-selected="true" data-tab-target="cloud">Cloud API &amp; MCP</button>
-            <button type="button" class="vd-segment-btn" role="tab" aria-selected="false" data-tab-target="airgap">Airgap VPC</button>
-            <button type="button" class="vd-segment-btn" role="tab" aria-selected="false" data-tab-target="tools">Migration Tools</button>
+            <button type="button" class="vd-segment-btn is-active" role="tab" aria-selected="true" data-tab-target="tools">Migration Tools</button>
             <button type="button" class="vd-segment-btn" role="tab" aria-selected="false" data-tab-target="suite">Viewer Suite</button>
+            <button type="button" class="vd-segment-btn" role="tab" aria-selected="false" data-tab-target="cloud">Cloud API &amp; MCP</button>
+            <button type="button" class="vd-segment-btn" role="tab" aria-selected="false" data-tab-target="airgap">Airgap VPC</button>
           </div>
         </div>
 
-        <!-- Panel 1: Cloud API & MCP -->
-        <div class="vd-tab-panel is-active" role="tabpanel" data-tab-panel="cloud">
+        <!-- Panel 1: Migration Tools (Default Active — Wave 1) -->
+        <div class="vd-tab-panel is-active" role="tabpanel" data-tab-panel="tools">
+          <div class="vd-callout" style="margin-bottom:28px;">
+            <strong>100% Local Desktop &amp; Browser Utilities &middot; 30-Day Money-Back Guarantee:</strong> One-time perpetual licenses with zero recurring subscriptions and zero cloud uploads of your files. Every paid license is backed by our no-hassle <strong>30-day money-back guarantee</strong> (email <code>billing@vergedocs.com</code> for a full refund). Free trials run 100% offline with zero telemetry &middot; <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener" style="text-decoration:underline;font-weight:600;">Verify v1.0.0 SHA-256 checksums on GitHub</a>.
+          </div>
+
+          <div class="vd-grid-3">
+            <article class="vd-card vd-card--featured">
+              <span class="vd-card-tag">Tax &amp; Payroll &middot; Mac &amp; Windows</span>
+              <h2 class="vd-h3">VergeDocs 1099 IRIS Converter</h2>
+              <div class="vd-price">
+                <span class="vd-price-num">$49</span>
+                <span class="vd-price-unit">– $149 one-time</span>
+              </div>
+              <p>IRS FIRE closed Nov 19, 2026. Convert Pub 1220 750-byte files to validated IRS IRIS CSV/ZIP/XML locally — unlock right in your Mac or Windows browser (zero <code>.exe</code> required) or run the Windows desktop app.</p>
+              <ul class="vd-list">
+                <li>Standard ($49, 1 seat) · Practice ($149, 5 seats)</li>
+                <li>All 7 IRS 1099 forms + automatic Box 1/4 tie-out</li>
+                <li>Fixes Excel ZIP leading-zero rejections &middot; 30-day money-back guarantee</li>
+              </ul>
+              <div class="vd-btn-stack">
+                <a class="vd-btn vd-btn--pine" href="/tools/1099-converter/">Choose 1099 Converter Tier</a>
+                <a class="vd-btn vd-btn--outline" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
+              </div>
+            </article>
+
+            <article class="vd-card">
+              <span class="vd-card-tag">IT &amp; MSP Utility</span>
+              <h2 class="vd-h3">VergeDocs Scan Relay</h2>
+              <div class="vd-price">
+                <span class="vd-price-num">$99</span>
+                <span class="vd-price-unit">– $625 one-time</span>
+              </div>
+              <p>Fix Microsoft 365 <code>535 5.7.139</code> Basic Auth disablement and <code>550 5.7.68 RejectDirectSend</code> on legacy Ricoh, Canon, Xerox, Brother &amp; HP copiers — avoid $5,000–$15,000 copier replacement or $150–$750/yr SMTP2GO fees.</p>
+              <ul class="vd-list">
+                <li>Single Site ($99, 3 MFPs) · Office ($149, 15 MFPs)</li>
+                <li>Multi-Site ($290, 250 MFPs) · MSP Unlimited ($625)</li>
+                <li>Free trial: 10 scans &amp; 1 copier &middot; 30-day money-back guarantee</li>
+              </ul>
+              <div class="vd-btn-stack">
+                <a class="vd-btn vd-btn--pine" href="/tools/scan-relay/">Choose Scan Relay Tier</a>
+                <a class="vd-btn vd-btn--outline" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
+              </div>
+            </article>
+
+            <article class="vd-card">
+              <span class="vd-card-tag">Oct 2026 Publisher EOL</span>
+              <h2 class="vd-h3">VergeDocs Publisher Rescue</h2>
+              <div class="vd-price">
+                <span class="vd-price-num">$49</span>
+                <span class="vd-price-unit">– $299 one-time</span>
+              </div>
+              <p>Microsoft Publisher retired Oct 2026. Bulk-convert folders of <code>.pub</code> archives offline into PDF, DOCX &amp; PPTX without Publisher installed — skip $719 Markzware plugins and $263.88/yr InDesign subscriptions.</p>
+              <ul class="vd-list">
+                <li>Solo ($49, 1 seat) · Team ($149, 5 seats) · Agency ($299)</li>
+                <li>Recursive folder batch processing + CSV audit log</li>
+                <li>Free trial: 3 PDFs &middot; 30-day money-back guarantee</li>
+              </ul>
+              <div class="vd-btn-stack">
+                <a class="vd-btn vd-btn--pine" href="/tools/publisher-rescue/">Choose Publisher Rescue Tier</a>
+                <a class="vd-btn vd-btn--outline" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-PublisherRescue-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- Panel 2: Viewer Suite -->
+        <div class="vd-tab-panel" role="tabpanel" data-tab-panel="suite" hidden>
+          <div class="vd-callout" style="margin-bottom:28px;">
+            <strong>Offline Multi-Format Inspection &middot; 30-Day Money-Back Guarantee:</strong> Open, search, and export proprietary enterprise files locally without installing Microsoft Project, Visio, Access, Publisher, or Primavera P6. Backed by our no-hassle <strong>30-day money-back guarantee</strong>.
+          </div>
+
+          <div class="vd-trial-bar" style="max-width:860px;margin:0 auto 28px;">
+            <div class="vd-trial-bar-copy">
+              <span class="vd-trial-bar-title">Try VergeDocs Suite Free on Windows</span>
+              <p>Evaluate up to 5 batch files locally across 19 enterprise formats &mdash; 100% offline, zero telemetry.</p>
+              <div class="vd-trial-sha">
+                SHA-256: <code>cb965caf89626cc601f86f7a43d93164bee472a81ecd3bff680377270ed4bca4</code> &middot; <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener">Verify on GitHub Releases</a>
+              </div>
+            </div>
+            <div class="vd-trial-bar-actions">
+              <a class="vd-btn vd-btn--pine vd-btn--sm" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-Suite-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
+            </div>
+          </div>
+
+          <div class="vd-grid-2" style="max-width:860px;margin:0 auto;">
+            <article class="vd-card">
+              <span class="vd-card-tag">1 Seat · Perpetual</span>
+              <h2 class="vd-h3">VergeDocs Studio Solo</h2>
+              <div class="vd-price">
+                <span class="vd-price-num">$29</span>
+                <span class="vd-price-unit">one-time</span>
+              </div>
+              <p>All-formats local viewer &amp; exporter for one workstation.</p>
+              <ul class="vd-list">
+                <li>Open <code>.mpp</code>, <code>.xer</code>, <code>.vsdx</code>, <code>.pub</code>, <code>.mdb</code>/<code>.accdb</code>, <code>.xps</code>, <code>.wpd</code>, <code>.ods</code>, <code>.pst</code>/<code>.msg</code></li>
+                <li>Export clean CSV, Markdown, JSON, or PDF locally</li>
+                <li>Works 100% offline &middot; 30-day money-back guarantee</li>
+              </ul>
+              <div class="vd-btn-stack">
+                <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="suite-solo-stripe" data-product-name="VergeDocs Studio Solo" data-product-price="$29 one-time">Buy with Card ($29)</button>
+                <button type="button" class="vd-btn vd-btn--outline" data-checkout-slot="suite-solo-gumroad" data-product-name="VergeDocs Studio Solo (PayPal / Gumroad)" data-product-price="$29 one-time">PayPal / Gumroad</button>
+              </div>
+            </article>
+
+            <article class="vd-card vd-card--featured">
+              <span class="vd-card-tag">5 Seats · Perpetual</span>
+              <h2 class="vd-h3">VergeDocs Studio Team</h2>
+              <div class="vd-price">
+                <span class="vd-price-num">$79</span>
+                <span class="vd-price-unit">one-time</span>
+              </div>
+              <p>Offline enterprise file inspection across project controls, legal, and operations staff.</p>
+              <ul class="vd-list">
+                <li>Up to 5 workstation activations across one organization</li>
+                <li>Full local export suite (CSV, JSON, Markdown, PDF)</li>
+                <li>Single invoice / receipt &middot; 30-day money-back guarantee</li>
+              </ul>
+              <div class="vd-btn-stack">
+                <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="suite-team-stripe" data-product-name="VergeDocs Studio Team (5 Seats)" data-product-price="$79 one-time">Buy with Card ($79)</button>
+                <button type="button" class="vd-btn vd-btn--outline" data-checkout-slot="suite-team-gumroad" data-product-name="VergeDocs Studio Team (PayPal / Gumroad)" data-product-price="$79 one-time">PayPal / Gumroad</button>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- Panel 3: Cloud API & MCP -->
+        <div class="vd-tab-panel" role="tabpanel" data-tab-panel="cloud" hidden>
           <div class="vd-callout" style="margin-bottom:28px;">
             <strong>Ephemeral Zero-Retention Architecture:</strong> Requests to <code>api.vergedocs.com</code> are parsed strictly in RAM and discarded immediately upon response. Need zero-egress execution inside your own network? Switch to the <strong>Airgap VPC</strong> tab.
           </div>
@@ -159,7 +286,7 @@
           </div>
         </div>
 
-        <!-- Panel 2: Airgap VPC -->
+        <!-- Panel 4: Airgap VPC -->
         <div class="vd-tab-panel" role="tabpanel" data-tab-panel="airgap" hidden>
           <div class="vd-callout" style="margin-bottom:28px;">
             <strong>100% Offline, Zero Egress:</strong> Deploy <code>docker run -p 8080:8080 vergedocs/airgap</code> inside your private VPC or disconnected enclave. Licenses verify locally via Ed25519 public key with zero outbound phone-home.
@@ -203,132 +330,6 @@
               <div class="vd-btn-stack">
                 <button type="button" class="vd-btn vd-btn--primary" data-checkout-slot="airgap-enterprise-invoice" data-product-name="VergeDocs Airgap Enterprise Unlimited" data-product-price="$25,000 / year">Start Enterprise License / PO</button>
                 <a class="vd-btn vd-btn--outline-light" href="/airgap/">View VPC Architecture</a>
-              </div>
-            </article>
-          </div>
-        </div>
-
-        <!-- Panel 3: Migration Tools -->
-        <div class="vd-tab-panel" role="tabpanel" data-tab-panel="tools" hidden>
-          <div class="vd-callout" style="margin-bottom:28px;">
-            <strong>100% Local Desktop &amp; On-Prem Utilities:</strong> One-time perpetual licenses with zero recurring subscriptions and zero cloud uploads of your files. Free Windows trials run 100% offline with zero telemetry &middot; <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener" style="text-decoration:underline;font-weight:600;">Verify v1.0.0 SHA-256 checksums on GitHub</a>.
-          </div>
-
-          <div class="vd-grid-3">
-            <article class="vd-card">
-              <span class="vd-card-tag">IT &amp; MSP Utility</span>
-              <h2 class="vd-h3">VergeDocs Scan Relay</h2>
-              <div class="vd-price">
-                <span class="vd-price-num">$99</span>
-                <span class="vd-price-unit">– $625 one-time</span>
-              </div>
-              <p>Fix Microsoft 365 <code>535 5.7.139</code> Basic Auth disablement and <code>550 5.7.68 RejectDirectSend</code> on legacy Ricoh, Canon, Xerox, Brother &amp; HP copiers — avoid $5,000–$15,000 copier replacement or $150–$750/yr SMTP2GO fees.</p>
-              <ul class="vd-list">
-                <li>Single Site ($99, 3 MFPs) · Office ($149, 15 MFPs)</li>
-                <li>Multi-Site ($290, 250 MFPs) · MSP Unlimited ($625)</li>
-                <li>Free trial: 10 scans &amp; 1 copier &middot; 100% offline</li>
-              </ul>
-              <div class="vd-btn-stack">
-                <a class="vd-btn vd-btn--pine" href="/tools/scan-relay/">Choose Scan Relay Tier</a>
-                <a class="vd-btn vd-btn--outline" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
-              </div>
-            </article>
-
-            <article class="vd-card">
-              <span class="vd-card-tag">Oct 2026 Publisher EOL</span>
-              <h2 class="vd-h3">VergeDocs Publisher Rescue</h2>
-              <div class="vd-price">
-                <span class="vd-price-num">$49</span>
-                <span class="vd-price-unit">– $299 one-time</span>
-              </div>
-              <p>Microsoft Publisher retired Oct 2026. Bulk-convert folders of <code>.pub</code> archives offline into PDF, DOCX &amp; PPTX without Publisher installed — skip $719 Markzware plugins and $263.88/yr InDesign subscriptions.</p>
-              <ul class="vd-list">
-                <li>Solo ($49, 1 seat) · Team ($149, 5 seats) · Agency ($299)</li>
-                <li>Recursive folder batch processing</li>
-                <li>Free trial: 3 PDFs &middot; 100% offline, zero telemetry</li>
-              </ul>
-              <div class="vd-btn-stack">
-                <a class="vd-btn vd-btn--pine" href="/tools/publisher-rescue/">Choose Publisher Rescue Tier</a>
-                <a class="vd-btn vd-btn--outline" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-PublisherRescue-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
-              </div>
-            </article>
-
-            <article class="vd-card">
-              <span class="vd-card-tag">Tax &amp; Payroll</span>
-              <h2 class="vd-h3">VergeDocs 1099 IRIS Converter</h2>
-              <div class="vd-price">
-                <span class="vd-price-num">$49</span>
-                <span class="vd-price-unit">– $149 one-time</span>
-              </div>
-              <p>IRS FIRE closed Nov 19, 2026. Convert Pub 1220 750-byte files to validated IRS IRIS CSV/XML locally — fix Excel ZIP leading-zero rejections and skip Yearli's $7.79/form peak fees or $669+/yr tax clouds.</p>
-              <ul class="vd-list">
-                <li>Standard ($49, 1 seat) · Practice ($149, 5 seats)</li>
-                <li>All 1099 forms + automatic Box 1/4 tie-out</li>
-                <li>Free trial: 3 payees &middot; 100% offline, zero telemetry</li>
-              </ul>
-              <div class="vd-btn-stack">
-                <a class="vd-btn vd-btn--pine" href="/tools/1099-converter/">Choose 1099 Converter Tier</a>
-                <a class="vd-btn vd-btn--outline" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
-              </div>
-            </article>
-          </div>
-        </div>
-
-        <!-- Panel 4: Viewer Suite -->
-        <div class="vd-tab-panel" role="tabpanel" data-tab-panel="suite" hidden>
-          <div class="vd-callout" style="margin-bottom:28px;">
-            <strong>Offline Multi-Format Inspection:</strong> Open, search, and export proprietary enterprise files locally without installing Microsoft Project, Visio, Access, Publisher, or Primavera P6.
-          </div>
-
-          <div class="vd-trial-bar" style="max-width:860px;margin:0 auto 28px;">
-            <div class="vd-trial-bar-copy">
-              <span class="vd-trial-bar-title">Try VergeDocs Suite Free on Windows</span>
-              <p>Evaluate up to 5 batch files locally across 19 enterprise formats &mdash; 100% offline, zero telemetry.</p>
-              <div class="vd-trial-sha">
-                SHA-256: <code>cb965caf89626cc601f86f7a43d93164bee472a81ecd3bff680377270ed4bca4</code> &middot; <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener">Verify on GitHub Releases</a>
-              </div>
-            </div>
-            <div class="vd-trial-bar-actions">
-              <a class="vd-btn vd-btn--pine vd-btn--sm" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-Suite-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
-            </div>
-          </div>
-
-          <div class="vd-grid-2" style="max-width:860px;margin:0 auto;">
-            <article class="vd-card">
-              <span class="vd-card-tag">1 Seat · Perpetual</span>
-              <h2 class="vd-h3">VergeDocs Studio Solo</h2>
-              <div class="vd-price">
-                <span class="vd-price-num">$29</span>
-                <span class="vd-price-unit">one-time</span>
-              </div>
-              <p>All-formats local viewer &amp; exporter for one workstation.</p>
-              <ul class="vd-list">
-                <li>Open <code>.mpp</code>, <code>.xer</code>, <code>.vsdx</code>, <code>.pub</code>, <code>.mdb</code>/<code>.accdb</code>, <code>.xps</code>, <code>.wpd</code>, <code>.ods</code>, <code>.pst</code>/<code>.msg</code></li>
-                <li>Export clean CSV, Markdown, JSON, or PDF locally</li>
-                <li>Works 100% offline with zero file uploads</li>
-              </ul>
-              <div class="vd-btn-stack">
-                <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="suite-solo-stripe" data-product-name="VergeDocs Studio Solo" data-product-price="$29 one-time">Buy with Card ($29)</button>
-                <button type="button" class="vd-btn vd-btn--outline" data-checkout-slot="suite-solo-gumroad" data-product-name="VergeDocs Studio Solo (PayPal / Gumroad)" data-product-price="$29 one-time">PayPal / Gumroad</button>
-              </div>
-            </article>
-
-            <article class="vd-card vd-card--featured">
-              <span class="vd-card-tag">5 Seats · Perpetual</span>
-              <h2 class="vd-h3">VergeDocs Studio Team</h2>
-              <div class="vd-price">
-                <span class="vd-price-num">$79</span>
-                <span class="vd-price-unit">one-time</span>
-              </div>
-              <p>Offline enterprise file inspection across project controls, legal, and operations staff.</p>
-              <ul class="vd-list">
-                <li>Up to 5 workstation activations across one organization</li>
-                <li>Full local export suite (CSV, JSON, Markdown, PDF)</li>
-                <li>Single invoice / receipt issued by VergeDocs</li>
-              </ul>
-              <div class="vd-btn-stack">
-                <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="suite-team-stripe" data-product-name="VergeDocs Studio Team (5 Seats)" data-product-price="$79 one-time">Buy with Card ($79)</button>
-                <button type="button" class="vd-btn vd-btn--outline" data-checkout-slot="suite-team-gumroad" data-product-name="VergeDocs Studio Team (PayPal / Gumroad)" data-product-price="$79 one-time">PayPal / Gumroad</button>
               </div>
             </article>
           </div>

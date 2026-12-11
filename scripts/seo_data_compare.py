@@ -344,8 +344,8 @@ curl -s -X POST http://127.0.0.1:8080/v1/extract -F "file=@pleading_2004.wpd" ""
                 "Yes. VergeDocs Open Core parses `.ods`, `.odt`, and `.odp` strictly in pure Python standard library with zero external binaries.",
             ),
         ],
-        "primary_cta": ("View Publisher Rescue", "/tools/publisher-rescue/"),
-        "secondary_cta": ("Deploy Airgap VPC", "/airgap/"),
+        "primary_cta": ("View Publisher Rescue ($49–$299)", "/tools/publisher-rescue/"),
+        "secondary_cta": ("Download Free Windows Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-PublisherRescue-1.0.0-win64.exe"),
         "related_links": [
             ("Publisher Oct 2026 EOL Migration Guide", "/guides/microsoft-publisher-october-2026-eol-migration/"),
             ("Convert WordPerfect Legal Archives", "/guides/convert-wordperfect-wpd-legal-archives/"),
@@ -465,8 +465,8 @@ print("Critical:", doc["metadata"]["critical_task_count"])
                 "Yes. One-time MSP licenses ($399 for up to 5 tenants or $625 for unlimited tenants) let MSPs standardize copier remediation across clients with zero recurring per-mailbox fees.",
             ),
         ],
-        "primary_cta": ("View Scan Relay ($99–$625)", "/tools/scan-relay/"),
-        "secondary_cta": ("Read 535 5.7.139 Fix Guide", "/guides/fix-microsoft-365-535-5-7-139-copier-scan/"),
+        "primary_cta": ("Open Scan Relay Wizard ($99–$625)", "/tools/scan-relay/"),
+        "secondary_cta": ("Download Free Windows Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe"),
         "related_links": [
             ("Fix M365 535 5.7.139 on Legacy Copiers", "/guides/fix-microsoft-365-535-5-7-139-copier-scan/"),
             ("VergeDocs Scan Relay Product Page", "/tools/scan-relay/"),

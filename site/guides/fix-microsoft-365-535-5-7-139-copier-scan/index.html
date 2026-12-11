@@ -107,13 +107,12 @@
           <li><a href="/solutions/">Solutions</a></li>
           <li><a href="/docs/">Docs</a></li>
           <li><a href="/security/">Security</a></li>
-          <li><a href="/roi/">ROI</a></li>
           <li><a href="/benchmarks/">Benchmarks</a></li>
+          <li><a href="/blog/">Blog</a></li>
         </ul>
       </nav>
       <div class="vd-nav-actions">
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
-        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
       </div>
       <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -129,15 +128,15 @@
         <li><a href="/solutions/">Solutions</a></li>
         <li><a href="/docs/">Docs</a></li>
         <li><a href="/security/">Security</a></li>
-        <li><a href="/roi/">ROI</a></li>
         <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/blog/">Blog</a></li>
+        <li><a href="/roi/">ROI</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
         <li><a href="/tools/scan-relay/">Scan Relay</a></li>
         <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
-        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
       </ul>
       <div class="vd-btn-row" style="margin-top:0;">
-        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
       </div>
     </div>
   </header>
@@ -150,8 +149,8 @@
         <h1 class="vd-h1">Fix Microsoft 365 <code>535 5.7.139</code> on legacy copiers and scanners.</h1>
         <p class="vd-lead">Exchange Online&#x27;s retirement of SMTP Basic Authentication breaks Scan-to-Email across older Ricoh, HP, Xerox, Konica Minolta, Brother, and Canon MFPs that cannot speak OAuth 2.0. Here is how to diagnose <code class="vd-inline-code">535 5.7.139</code> and restore scanning permanently with a local LAN-to-Microsoft-Graph relay.</p>
         <div class="vd-btn-row">
-          <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">View VergeDocs Scan Relay &rarr;</a>
-          <a class="vd-btn vd-btn--outline-light" href="/compare/vergedocs-vs-smtp2go-scan-relay/">Scan Relay vs SMTP2GO</a>
+          <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Open Scan Relay Wizard ($99–$625) &rarr;</a>
+          <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
         </div>
       </div>
     </section>
@@ -159,7 +158,7 @@
     <section class="vd-section">
       <div class="vd-container">
         <div class="vd-callout" style="margin-bottom:40px;max-width:860px;">
-          <strong>Root Cause:</strong> Error 535 5.7.139 Authentication unsuccessful, basic authentication is disabled occurs when a copier submits a plain username/password to smtp.office365.com:587 after Security Defaults, Conditional Access, or tenant SMTP AUTH retirement blocks Basic Auth.
+          <strong>Root Cause (Nov–Dec 2026 Double Pincer):</strong> Error 535 5.7.139 Authentication unsuccessful occurs when M365 disables SMTP Basic Auth, while enabling RejectDirectSend (GA Nov 2026) blocks Direct Send with 550 5.7.68 TenantInboundAttribution; Direct Send not allowed. Microsoft Entra High Volume Email (HVE) is internal-only with a hard 10 MB max message cap — VergeDocs Scan Relay solves all three locally over Microsoft Graph OAuth 2.0.
         </div>
 
         <div class="vd-section-head">
@@ -327,8 +326,8 @@ print(&quot;Relay accepted message&quot;)
           <h2 class="vd-h2">Run cleanly on your own hardware or private VPC.</h2>
           <p class="vd-lead">Need purchase-order invoicing, offline Ed25519 Airgap keys, or volume desktop licenses? Reach billing@vergedocs.com directly.</p>
           <div class="vd-btn-row" style="justify-content:center;">
-            <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">View VergeDocs Scan Relay</a>
-            <a class="vd-btn vd-btn--outline-light" href="/compare/vergedocs-vs-smtp2go-scan-relay/">Scan Relay vs SMTP2GO</a>
+            <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Open Scan Relay Wizard ($99–$625)</a>
+            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
           </div>
         </div>
       </div>
@@ -362,6 +361,7 @@ print(&quot;Relay accepted message&quot;)
         <div class="vd-footer-col">
           <h4>Solutions &amp; Directories</h4>
           <ul>
+            <li><a href="/blog/">Engineering Blog</a></li>
             <li><a href="/formats/">Format Directory</a></li>
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>

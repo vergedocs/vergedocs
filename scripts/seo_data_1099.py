@@ -429,19 +429,19 @@ def build_1099_entry(spec: dict) -> dict:
         "faqs": [
             (
                 f"Does VergeDocs upload taxpayer SSNs or EINs when validating {form_code} files?",
-                "Never. VergeDocs 1099 Converter runs 100% offline on your Windows workstation with zero outbound network requests. The MIT Open Core CLI and browser Playground also run locally and mask TINs by default.",
+                "Never. VergeDocs 1099 Converter runs 100% locally in your Mac or Windows browser (zero .exe required, offline WebCrypto Ed25519 unlock) or via our standalone offline Windows .exe — zero SSNs or TINs ever leave your computer.",
             ),
             (
-                "How does VergeDocs prevent penny variances between B-Records and C-Records?",
-                "VergeDocs parses 12-byte B-Record and 18-byte C-Record dollar fields strictly as exact integer cents — avoiding IEEE-754 floating-point math — and verifies Box-by-Box tie-outs before generating IRIS CSV or XML.",
+                "Why did IRS IRIS reject our CSV with 'Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits'?",
+                "Opening or saving a CSV in Excel strips leading zeros from Northeast ZIP codes (02138 -> 2138) and 9-digit TINs. Since IRS FIRE permanently closed on November 19, 2026 (TY 2026 1099-NEC due Feb 1, 2027), VergeDocs writes raw spec-locked Pub. 5717 IRIS CSVs and 100-row Portal ZIP batches directly with exact integer-cent B-to-C control tie-outs.",
             ),
             (
-                "What does VergeDocs 1099 Converter cost?",
-                "One-time perpetual licensing is $49 (Standard) or $149 (CPA Firm Unlimited) with zero per-recipient or per-form SaaS fees.",
+                "What does VergeDocs 1099 Converter cost compared to Yearli or Sovos?",
+                "One-time perpetual licensing is $49 (Standard, 1 seat) or $149 (Practice, 5 seats) — vs. Yearli up to $7.79/form peak ($1,947/yr for 250 forms) or Sovos $669+/yr — backed by a 30-day money-back guarantee.",
             ),
         ],
-        "primary_cta": ("Get 1099 Converter ($49 / $149)", "/tools/1099-converter/"),
-        "secondary_cta": ("Test FIRE in Playground", "/playground/"),
+        "primary_cta": ("Open Browser 1099 Converter ($49)", "/tools/1099-converter/"),
+        "secondary_cta": ("Download Free Windows Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe"),
         "related_links": [
             ("All 18 1099 & IRIS Rescue Guides", "/1099/"),
             ("IRS FIRE 1099 Format Spec", "/formats/irs-fire-1099/"),

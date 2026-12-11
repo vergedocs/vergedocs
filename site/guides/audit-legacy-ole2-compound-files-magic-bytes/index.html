@@ -107,13 +107,12 @@
           <li><a href="/solutions/">Solutions</a></li>
           <li><a href="/docs/">Docs</a></li>
           <li><a href="/security/">Security</a></li>
-          <li><a href="/roi/">ROI</a></li>
           <li><a href="/benchmarks/">Benchmarks</a></li>
+          <li><a href="/blog/">Blog</a></li>
         </ul>
       </nav>
       <div class="vd-nav-actions">
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
-        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
       </div>
       <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -129,15 +128,15 @@
         <li><a href="/solutions/">Solutions</a></li>
         <li><a href="/docs/">Docs</a></li>
         <li><a href="/security/">Security</a></li>
-        <li><a href="/roi/">ROI</a></li>
         <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/blog/">Blog</a></li>
+        <li><a href="/roi/">ROI</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
         <li><a href="/tools/scan-relay/">Scan Relay</a></li>
         <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
-        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
       </ul>
       <div class="vd-btn-row" style="margin-top:0;">
-        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
       </div>
     </div>
   </header>
@@ -148,10 +147,10 @@
         <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/guides/">Technical Guides</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Audit Legacy Ole2 Compound Files Magic Bytes</span></nav>
         <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Forensics &amp; IT Inventory · OLE2 &middot; 5 min engineering guide</span>
         <h1 class="vd-h1">Classify legacy binaries by magic header &amp; <code>OLE2</code> CLSID.</h1>
-        <p class="vd-lead">Decades-old file servers often contain files missing extensions or saved with wrong suffixes. Inspecting the first 20 bytes and OLE2 root CLSID cleanly routes <code class="vd-inline-code">.mpp</code>, <code class="vd-inline-code">.pub</code>, <code class="vd-inline-code">.msg</code>, <code class="vd-inline-code">.mdb</code>, <code class="vd-inline-code">.accdb</code>, and <code class="vd-inline-code">.wpd</code> files before extraction.</p>
+        <p class="vd-lead">Decades-old file servers often contain files missing extensions or saved with wrong suffixes. Inspecting the first 20 bytes and OLE2 root CLSID cleanly routes <code class="vd-inline-code">.mpp</code>, <code class="vd-inline-code">.pub</code>, <code class="vd-inline-code">.msg</code>, <code class="vd-inline-code">.mdb</code>, <code class="vd-inline-code">.accdb</code>, and <code class="vd-inline-code">.wpd</code> files — letting IT teams bulk-rescue retired Oct 2026 Microsoft Publisher <code class="vd-inline-code">.pub</code> archives offline with Publisher Rescue.</p>
         <div class="vd-btn-row">
-          <a class="vd-btn vd-btn--primary" href="/docs/">Read Technical Docs &rarr;</a>
-          <a class="vd-btn vd-btn--outline-light" href="/airgap/">Deploy Airgap VPC</a>
+          <a class="vd-btn vd-btn--primary" href="/tools/publisher-rescue/">View Publisher Rescue ($49–$299) &rarr;</a>
+          <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-PublisherRescue-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
         </div>
       </div>
     </section>
@@ -159,7 +158,7 @@
     <section class="vd-section">
       <div class="vd-container">
         <div class="vd-callout" style="margin-bottom:40px;max-width:860px;">
-          <strong>Deterministic Triage:</strong> Route files by byte-level magic signatures rather than trusting brittle filename extensions alone.
+          <strong>Deterministic Triage &amp; Publisher Rescue:</strong> Route files by byte-level magic signatures rather than trusting brittle filename extensions alone, then bulk-convert discovered .pub archives offline with VergeDocs Publisher Rescue ($49–$299 one-time).
         </div>
 
         <div class="vd-section-head">
@@ -271,23 +270,23 @@ vergedocs formats</code></pre>
         <div class="vd-grid-3">
           <article class="vd-card">
             <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">VergeDocs Publisher Rescue (Bulk .pub Converter)</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/tools/publisher-rescue/">Read reference &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
+            <h3 class="vd-h3">Microsoft Publisher (.pub) Format Spec</h3>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/formats/ms-publisher-pub/">Read reference &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Related Reference</span>
             <h3 class="vd-h3">Formats &amp; Specs Directory</h3>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/formats/">Read reference &rarr;</a>
-            </div>
-          </article>
-          <article class="vd-card">
-            <span class="vd-card-tag">Related Reference</span>
-            <h3 class="vd-h3">Security &amp; Trust Center</h3>
-            <div class="vd-card-links">
-              <a class="vd-link-arrow" href="/security/">Read reference &rarr;</a>
-            </div>
-          </article>
-          <article class="vd-card">
-            <span class="vd-card-tag">Related Reference</span>
-            <h3 class="vd-h3">Public Parser Benchmarks</h3>
-            <div class="vd-card-links">
-              <a class="vd-link-arrow" href="/benchmarks/">Read reference &rarr;</a>
             </div>
           </article>
         </div>
@@ -300,8 +299,8 @@ vergedocs formats</code></pre>
           <h2 class="vd-h2">Run cleanly on your own hardware or private VPC.</h2>
           <p class="vd-lead">Need purchase-order invoicing, offline Ed25519 Airgap keys, or volume desktop licenses? Reach billing@vergedocs.com directly.</p>
           <div class="vd-btn-row" style="justify-content:center;">
-            <a class="vd-btn vd-btn--primary" href="/docs/">Read Technical Docs</a>
-            <a class="vd-btn vd-btn--outline-light" href="/airgap/">Deploy Airgap VPC</a>
+            <a class="vd-btn vd-btn--primary" href="/tools/publisher-rescue/">View Publisher Rescue ($49–$299)</a>
+            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-PublisherRescue-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
           </div>
         </div>
       </div>
@@ -335,6 +334,7 @@ vergedocs formats</code></pre>
         <div class="vd-footer-col">
           <h4>Solutions &amp; Directories</h4>
           <ul>
+            <li><a href="/blog/">Engineering Blog</a></li>
             <li><a href="/formats/">Format Directory</a></li>
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>

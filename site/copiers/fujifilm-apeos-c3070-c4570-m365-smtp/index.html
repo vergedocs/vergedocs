@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fix Microsoft 365 535 5.7.139 on FUJIFILM Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII — VergeDocs Scan Relay</title>
-  <meta name="description" content="Step-by-step fix for Microsoft 365 SMTP Basic Auth error 535 5.7.139 on FUJIFILM (Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII). Keep scanning cleanly via a local LAN-to-Graph OAuth 2.0 relay without replacing hardware.">
+  <title>Fix Microsoft 365 535 5.7.139 &amp; 550 5.7.68 on FUJIFILM Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII — VergeDocs Scan Relay</title>
+  <meta name="description" content="Fix Microsoft 365 SMTP Basic Auth (535 5.7.139) and RejectDirectSend (550 5.7.68 TenantInboundAttribution) on FUJIFILM (Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII) via a local LAN-to-Graph OAuth 2.0 relay without Entra HVE&#x27;s 10 MB cap.">
   <link rel="canonical" href="https://vergedocs.com/copiers/fujifilm-apeos-c3070-c4570-m365-smtp/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-  <meta property="og:title" content="Fix Microsoft 365 535 5.7.139 on FUJIFILM Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII — VergeDocs Scan Relay">
-  <meta property="og:description" content="Step-by-step fix for Microsoft 365 SMTP Basic Auth error 535 5.7.139 on FUJIFILM (Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII). Keep scanning cleanly via a local LAN-to-Graph OAuth 2.0 relay without replacing hardware.">
+  <meta property="og:title" content="Fix Microsoft 365 535 5.7.139 &amp; 550 5.7.68 on FUJIFILM Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII — VergeDocs Scan Relay">
+  <meta property="og:description" content="Fix Microsoft 365 SMTP Basic Auth (535 5.7.139) and RejectDirectSend (550 5.7.68 TenantInboundAttribution) on FUJIFILM (Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII) via a local LAN-to-Graph OAuth 2.0 relay without Entra HVE&#x27;s 10 MB cap.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/copiers/fujifilm-apeos-c3070-c4570-m365-smtp/">
   <link rel="stylesheet" href="/assets/style.css">
@@ -17,8 +17,8 @@
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "Fix Microsoft 365 535 5.7.139 on FUJIFILM Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII — VergeDocs Scan Relay",
-  "description": "Step-by-step fix for Microsoft 365 SMTP Basic Auth error 535 5.7.139 on FUJIFILM (Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII). Keep scanning cleanly via a local LAN-to-Graph OAuth 2.0 relay without replacing hardware.",
+  "headline": "Fix Microsoft 365 535 5.7.139 & 550 5.7.68 on FUJIFILM Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII — VergeDocs Scan Relay",
+  "description": "Fix Microsoft 365 SMTP Basic Auth (535 5.7.139) and RejectDirectSend (550 5.7.68 TenantInboundAttribution) on FUJIFILM (Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII) via a local LAN-to-Graph OAuth 2.0 relay without Entra HVE's 10 MB cap.",
   "datePublished": "2026-12-09",
   "dateModified": "2026-12-09",
   "url": "https://vergedocs.com/copiers/fujifilm-apeos-c3070-c4570-m365-smtp/",
@@ -60,7 +60,7 @@
       "name": "What does VergeDocs Scan Relay cost?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "One-time perpetual licensing starts at $99 (Single Site), $249 (Multi-Site), $399 (MSP 5-Site Pack), and $625 (MSP Unlimited) — zero monthly per-copier fees."
+        "text": "One-time perpetual licensing starts at $99 (Single Site, 3 MFPs), $149 (Office, 15 MFPs), $290 (Multi-Site, 250 MFPs), and $625 (MSP Unlimited) — backed by a 30-day money-back guarantee and a free 10-scan Windows trial."
       }
     }
   ]
@@ -107,13 +107,12 @@
           <li><a href="/solutions/">Solutions</a></li>
           <li><a href="/docs/">Docs</a></li>
           <li><a href="/security/">Security</a></li>
-          <li><a href="/roi/">ROI</a></li>
           <li><a href="/benchmarks/">Benchmarks</a></li>
+          <li><a href="/blog/">Blog</a></li>
         </ul>
       </nav>
       <div class="vd-nav-actions">
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
-        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
       </div>
       <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -129,15 +128,15 @@
         <li><a href="/solutions/">Solutions</a></li>
         <li><a href="/docs/">Docs</a></li>
         <li><a href="/security/">Security</a></li>
-        <li><a href="/roi/">ROI</a></li>
         <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/blog/">Blog</a></li>
+        <li><a href="/roi/">ROI</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
         <li><a href="/tools/scan-relay/">Scan Relay</a></li>
         <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
-        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
       </ul>
       <div class="vd-btn-row" style="margin-top:0;">
-        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
       </div>
     </div>
   </header>
@@ -147,12 +146,12 @@
       <div class="vd-container vd-hero-grid">
         <div>
         <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/copiers/">Copier Scan Rescue</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">FUJIFILM Fix</span></nav>
-          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>FUJIFILM · M365 SMTP 535 5.7.139 Rescue</span>
-          <h1 class="vd-h1">Fix M365 <code>535 5.7.139</code> on FUJIFILM (Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII).</h1>
-          <p class="vd-lead">Microsoft 365&#x27;s retirement of SMTP Basic Authentication breaks Scan-to-Email on FUJIFILM Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII with <code class="vd-inline-code">016-772 / 016-781 SMTP Server Authentication Failed</code>. Instead of weakening Conditional Access or paying recurring cloud SMTP SaaS fees, point FUJIFILM <code class="vd-inline-code">CentreWare Internet Services</code> to a local VergeDocs Scan Relay on your LAN that forwards directly to Microsoft Graph over OAuth 2.0.</p>
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>FUJIFILM · M365 SMTP 535 5.7.139 &amp; 550 5.7.68 Rescue</span>
+          <h1 class="vd-h1">Fix M365 <code>535 5.7.139</code> &amp; <code>550 5.7.68</code> on FUJIFILM (Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII).</h1>
+          <p class="vd-lead">Microsoft 365&#x27;s Nov–Dec 2026 cutoffs—SMTP Basic Auth retirement (<code class="vd-inline-code">535 5.7.139</code>) and <code class="vd-inline-code">RejectDirectSend</code> GA (<code class="vd-inline-code">550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code>)—break Scan-to-Email on FUJIFILM Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII with <code class="vd-inline-code">016-772 / 016-781 SMTP Server Authentication Failed</code>, while Microsoft Entra High Volume Email (HVE) caps messages at 10 MB internal-only. Point FUJIFILM <code class="vd-inline-code">CentreWare Internet Services</code> to a local VergeDocs Scan Relay on your LAN that forwards directly to Microsoft Graph over OAuth 2.0.</p>
           <div class="vd-btn-row">
-            <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Get Scan Relay ($99–$625) &rarr;</a>
-            <a class="vd-btn vd-btn--outline-light" href="/compare/vergedocs-vs-smtp2go-scan-relay/">Scan Relay vs SMTP2GO</a>
+            <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Open Scan Relay Wizard ($99–$625) &rarr;</a>
+            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
           </div>
         </div>
 
@@ -200,21 +199,29 @@
               </tr>
               <tr>
                 <td><strong>Exchange Online Direct Send (Port 25)</strong></td>
-                <td>Requires static WAN IP, fails on ISP port 25 blocks, cannot deliver to external domains</td>
-                <td><span class="vd-pill-mono">Fragile / Internal Only</span></td>
+                <td>Blocked by RejectDirectSend (GA Nov 2026) with <code class="vd-inline-code">550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code>; static IP &amp; internal-only</td>
+                <td><span class="vd-pill-mono">Fails 550 5.7.68</span></td>
               </tr>
               <tr>
-                <td><strong>Third-Party Cloud SMTP Relay</strong></td>
-                <td>Recurring monthly SaaS billing + routes scanned PDFs through external servers</td>
+                <td><strong>Microsoft Entra High Volume Email (HVE)</strong></td>
+                <td>Hard 10 MB max message cap (breaks multi-page color scans), internal-only restriction, plus Azure billing</td>
+                <td><span class="vd-pill-mono">10 MB Cap / Internal Only</span></td>
+              </tr>
+              <tr>
+                <td><strong>Third-Party Cloud SMTP Relay (SMTP2GO / Mailgun)</strong></td>
+                <td>Recurring $150–$750/yr SaaS billing + routes scanned PDFs through external third-party mail servers</td>
                 <td><span class="vd-pill-mono">Monthly Fee + Off-LAN</span></td>
               </tr>
               <tr>
                 <td><strong>VergeDocs Scan Relay (Local LAN -&gt; MS Graph)</strong></td>
-                <td>Local SMTP :2525 on your LAN + Entra ID OAuth 2.0 Mail.Send direct to your M365 tenant</td>
+                <td>Local SMTP :2525 on your LAN + Entra ID OAuth 2.0 Mail.Send direct to M365 (internal + external, &gt;10 MB via upload sessions)</td>
                 <td><span class="vd-pill-mono">Recommended ($99 One-Time)</span></td>
               </tr>
             </tbody>
           </table>
+        </div>
+        <div class="vd-callout" style="margin-top:28px;">
+          <strong>Solves Both Nov&ndash;Dec 2026 Cutoffs (<code>535 5.7.139</code> + <code>550 5.7.68 RejectDirectSend</code>):</strong> Enabling <code>RejectDirectSend</code> (GA Nov 2026) bounces Direct Send with <code>550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code>, while Microsoft Entra High Volume Email (HVE) enforces an <strong>internal-only restriction and hard 10 MB max message cap</strong>. Generate your scoped Exchange Online RBAC PowerShell script in 30 seconds with the <a href="/tools/scan-relay/#fleet-diagnostic" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">interactive Scan Relay diagnostic wizard</a> or <a href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">download the free Windows trial (.exe)</a>.
         </div>
       </div>
     </section>
@@ -323,7 +330,7 @@ print(&quot;Local Scan Relay accepted test message.&quot;)
           </details>
           <details class="vd-faq-item">
             <summary>What does VergeDocs Scan Relay cost?</summary>
-            <div class="vd-faq-body"><p>One-time perpetual licensing starts at $99 (Single Site), $249 (Multi-Site), $399 (MSP 5-Site Pack), and $625 (MSP Unlimited) — zero monthly per-copier fees.</p></div>
+            <div class="vd-faq-body"><p>One-time perpetual licensing starts at $99 (Single Site, 3 MFPs), $149 (Office, 15 MFPs), $290 (Multi-Site, 250 MFPs), and $625 (MSP Unlimited) — backed by a 30-day money-back guarantee and a free 10-scan Windows trial.</p></div>
           </details>
         </div>
       </div>
@@ -362,12 +369,12 @@ print(&quot;Local Scan Relay accepted test message.&quot;)
     <section class="vd-section vd-section--cypress">
       <div class="vd-container">
         <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
-          <span class="vd-eyebrow">Zero Monthly Copier Relay Fees</span>
+          <span class="vd-eyebrow">Zero Monthly Copier Relay Fees · 30-Day Money-Back Guarantee</span>
           <h2 class="vd-h2">Keep your existing hardware fleet scanning to Microsoft 365.</h2>
-          <p class="vd-lead">One-time perpetual licensing starting at $99. Runs locally on Windows, Linux, or Docker with zero third-party mail cloud.</p>
+          <p class="vd-lead">One-time perpetual licensing ($99 Single Site, $149 Office, $290 Multi-Site, $625 MSP Unlimited). Runs locally on Windows, Linux, or Docker with a free 10-scan trial.</p>
           <div class="vd-btn-row" style="justify-content:center;">
-            <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Get Scan Relay ($99–$625)</a>
-            <a class="vd-btn vd-btn--outline-light" href="/compare/vergedocs-vs-smtp2go-scan-relay/">Scan Relay vs SMTP2GO</a>
+            <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Open Scan Relay Wizard ($99–$625)</a>
+            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
           </div>
         </div>
       </div>
@@ -401,6 +408,7 @@ print(&quot;Local Scan Relay accepted test message.&quot;)
         <div class="vd-footer-col">
           <h4>Solutions &amp; Directories</h4>
           <ul>
+            <li><a href="/blog/">Engineering Blog</a></li>
             <li><a href="/formats/">Format Directory</a></li>
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>

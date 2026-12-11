@@ -12,8 +12,8 @@ GUIDES: list[dict] = [
         "h1": "Fix Microsoft 365 <code>535 5.7.139</code> on legacy copiers and scanners.",
         "lead": "Exchange Online's retirement of SMTP Basic Authentication breaks Scan-to-Email across older Ricoh, HP, Xerox, Konica Minolta, Brother, and Canon MFPs that cannot speak OAuth 2.0. Here is how to diagnose `535 5.7.139` and restore scanning permanently with a local LAN-to-Microsoft-Graph relay.",
         "summary_box": (
-            "Root Cause",
-            "Error 535 5.7.139 Authentication unsuccessful, basic authentication is disabled occurs when a copier submits a plain username/password to smtp.office365.com:587 after Security Defaults, Conditional Access, or tenant SMTP AUTH retirement blocks Basic Auth.",
+            "Root Cause (Nov–Dec 2026 Double Pincer)",
+            "Error 535 5.7.139 Authentication unsuccessful occurs when M365 disables SMTP Basic Auth, while enabling RejectDirectSend (GA Nov 2026) blocks Direct Send with 550 5.7.68 TenantInboundAttribution; Direct Send not allowed. Microsoft Entra High Volume Email (HVE) is internal-only with a hard 10 MB max message cap — VergeDocs Scan Relay solves all three locally over Microsoft Graph OAuth 2.0.",
         ),
         "steps": [
             (
@@ -80,8 +80,8 @@ print("Relay accepted message")
                 "No. VergeDocs Scan Relay is licensed once perpetually ($99 Single Site, $249 Multi-Site, or $399–$625 for MSPs) with zero recurring cloud relay fees.",
             ),
         ],
-        "primary_cta": ("View VergeDocs Scan Relay", "/tools/scan-relay/"),
-        "secondary_cta": ("Scan Relay vs SMTP2GO", "/compare/vergedocs-vs-smtp2go-scan-relay/"),
+        "primary_cta": ("Open Scan Relay Wizard ($99–$625)", "/tools/scan-relay/"),
+        "secondary_cta": ("Download Free Windows Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe"),
         "related_links": [
             ("VergeDocs Scan Relay vs SMTP2GO", "/compare/vergedocs-vs-smtp2go-scan-relay/"),
             ("VergeDocs Scan Relay Product Page", "/tools/scan-relay/"),
@@ -164,7 +164,7 @@ print(f"Total: {len(rows)} | Succeeded: {len(rows)-len(failed)} | Failed: {len(f
             ),
         ],
         "primary_cta": ("View Publisher Rescue ($49–$299)", "/tools/publisher-rescue/"),
-        "secondary_cta": ("Publisher (.pub) Format Spec", "/formats/ms-publisher-pub/"),
+        "secondary_cta": ("Download Free Windows Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-PublisherRescue-1.0.0-win64.exe"),
         "related_links": [
             ("Microsoft Publisher (.pub) Format Spec", "/formats/ms-publisher-pub/"),
             ("VergeDocs vs LibreOffice Headless", "/compare/vergedocs-vs-libreoffice-headless/"),
@@ -247,8 +247,8 @@ print("Truncated ZIPs found:", len(bad_zips))
                 "Yes. It runs 100% offline on Windows with a perpetual one-time license ($49 Standard / $149 Firm Unlimited) and zero cloud phone-home.",
             ),
         ],
-        "primary_cta": ("View 1099 Converter ($49 / $149)", "/tools/1099-converter/"),
-        "secondary_cta": ("Test FIRE Sample in Playground", "/playground/"),
+        "primary_cta": ("Open Browser 1099 Converter ($49 / $149)", "/tools/1099-converter/"),
+        "secondary_cta": ("Download Free Windows Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe"),
         "related_links": [
             ("IRS FIRE 1099 Format Spec", "/formats/irs-fire-1099/"),
             ("VergeDocs 1099 Converter Page", "/tools/1099-converter/"),
@@ -1005,7 +1005,7 @@ print("Converted:", len(rows) - len(bad), "| Failed:", len(bad))
                 ),
             ],
             "primary_cta": ("Get Publisher Rescue ($49–$299)", "/tools/publisher-rescue/"),
-            "secondary_cta": ("Publisher (.pub) Format Spec", "/formats/ms-publisher-pub/"),
+            "secondary_cta": ("Download Free Windows Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-PublisherRescue-1.0.0-win64.exe"),
             "related_links": [
                 ("Publisher Oct 2026 EOL Master Playbook", "/guides/microsoft-publisher-october-2026-eol-migration/"),
                 ("Microsoft Publisher (.pub) Format Spec", "/formats/ms-publisher-pub/"),
@@ -1532,10 +1532,17 @@ OPENCORE_EXTS = {".xer", ".vsdx", ".ods", ".odt", ".odp", ".xps", ".oxps", ".eml
         "title": "Mask Taxpayer TINs & SSNs in IRS FIRE Files Before AI Indexing — VergeDocs",
         "description": "How VergeDocs Open Core automatically masks 9-digit SSNs and EINs (***-**-XXXX) when extracting IRS FIRE 1099 files for engineering audits and AI agents.",
         "h1": "Automatically mask 1099 <code>TIN</code> PII before LLM indexing.",
-        "lead": "Feeding raw tax batches into vector databases or agent prompts risks permanent SSN leakage. VergeDocs Open Core masks payee TINs (`***-**-6789` / `**-***6789`) by default while preserving Box 1 control tie-outs.",
-        "summary": ("Safe by Default", "Keep full unmasked SSNs strictly inside local 1099 Converter filings while masking TINs automatically in AI and CLI pipelines."),
+        "lead": "Feeding raw tax batches into vector databases or agent prompts risks permanent SSN leakage. VergeDocs Open Core masks payee TINs (`***-**-6789` / `**-***6789`) by default while preserving Box 1 control tie-outs — and when you need actual unmasked IRS IRIS CSV/ZIP filing after the Nov 19, 2026 FIRE closure, VergeDocs 1099 Converter runs 100% locally in your Mac or Windows browser.",
+        "summary": ("Safe by Default", "Keep full unmasked SSNs strictly inside local VergeDocs 1099 Converter filings (Mac/Windows browser or .exe, $49/$149 once) while masking TINs automatically in AI and CLI pipelines."),
         "code1": """pip install vergedocs\nvergedocs extract sample_fire_1099.txt --markdown | grep -E "\\*\\*\\*-\\*\\*" """,
         "code2": """from vergedocs import extract_file\ndoc = extract_file("sample_fire_1099.txt")\nprint("Control tie-out:", doc["metadata"]["control_tie_out_passed"])""",
+        "primary_cta": ("Open 1099 IRIS Converter ($49 / $149)", "/tools/1099-converter/"),
+        "secondary_cta": ("Download Free Windows Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe"),
+        "related_links": [
+            ("VergeDocs 1099 IRIS Converter (Mac & Windows)", "/tools/1099-converter/"),
+            ("All 18 IRS 1099 FIRE-to-IRIS Guides", "/1099/"),
+            ("IRS FIRE 1099 Format Spec", "/formats/irs-fire-1099/"),
+        ],
     },
     {
         "slug": "migrate-access-mdb-accdb-to-duckdb-parquet",
@@ -1569,8 +1576,8 @@ for tbl in doc["tables"]:
         "title": "Classify Legacy OLE2 Binaries (.mpp, .pub, .msg, .vsd) by Magic Bytes & CLSID — VergeDocs",
         "description": "Identify misnamed or extensionless OLE2 Compound Files (.mpp, .pub, .msg, .vsd) vs Jet/ACE (.mdb/.accdb) and WordPerfect (.wpd) during IT share audits.",
         "h1": "Classify legacy binaries by magic header &amp; <code>OLE2</code> CLSID.",
-        "lead": "Decades-old file servers often contain files missing extensions or saved with wrong suffixes. Inspecting the first 20 bytes and OLE2 root CLSID cleanly routes `.mpp`, `.pub`, `.msg`, `.mdb`, `.accdb`, and `.wpd` files before extraction.",
-        "summary": ("Deterministic Triage", "Route files by byte-level magic signatures rather than trusting brittle filename extensions alone."),
+        "lead": "Decades-old file servers often contain files missing extensions or saved with wrong suffixes. Inspecting the first 20 bytes and OLE2 root CLSID cleanly routes `.mpp`, `.pub`, `.msg`, `.mdb`, `.accdb`, and `.wpd` files — letting IT teams bulk-rescue retired Oct 2026 Microsoft Publisher `.pub` archives offline with Publisher Rescue.",
+        "summary": ("Deterministic Triage & Publisher Rescue", "Route files by byte-level magic signatures rather than trusting brittle filename extensions alone, then bulk-convert discovered .pub archives offline with VergeDocs Publisher Rescue ($49–$299 one-time)."),
         "code1": """python -c '
 from pathlib import Path
 for p in Path("archive").rglob("*"):
@@ -1583,6 +1590,13 @@ for p in Path("archive").rglob("*"):
 '""",
         "code2": """# Confirm Jet/ACE Access signatures at offset 0x04
 python -c 'print(open("db.accdb", "rb").read(20)[4:19])'""",
+        "primary_cta": ("View Publisher Rescue ($49–$299)", "/tools/publisher-rescue/"),
+        "secondary_cta": ("Download Free Windows Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-PublisherRescue-1.0.0-win64.exe"),
+        "related_links": [
+            ("VergeDocs Publisher Rescue (Bulk .pub Converter)", "/tools/publisher-rescue/"),
+            ("Microsoft Publisher (.pub) Format Spec", "/formats/ms-publisher-pub/"),
+            ("Formats & Specs Directory", "/formats/"),
+        ],
     },
     {
         "slug": "nodejs-typescript-legacy-document-extraction",
@@ -1663,12 +1677,15 @@ vergedocs formats""",
                     "See `/benchmarks/` for reproducible methodology and measured median/p95 timings.",
                 ),
             ],
-            "primary_cta": ("Read Technical Docs", "/docs/"),
-            "secondary_cta": ("Deploy Airgap VPC", "/airgap/"),
-            "related_links": [
-                ("Formats & Specs Directory", "/formats/"),
-                ("Security & Trust Center", "/security/"),
-                ("Public Parser Benchmarks", "/benchmarks/"),
-            ],
+            "primary_cta": _rag.get("primary_cta", ("Read Technical Docs", "/docs/")),
+            "secondary_cta": _rag.get("secondary_cta", ("Explore Free Tools & Pricing", "/pricing/")),
+            "related_links": _rag.get(
+                "related_links",
+                [
+                    ("Formats & Specs Directory", "/formats/"),
+                    ("Security & Trust Center", "/security/"),
+                    ("Public Parser Benchmarks", "/benchmarks/"),
+                ],
+            ),
         }
     )

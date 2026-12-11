@@ -44,23 +44,23 @@
       "name": "Does VergeDocs upload taxpayer SSNs or EINs when validating B-Record TIN / Name Control files?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Never. VergeDocs 1099 Converter runs 100% offline on your Windows workstation with zero outbound network requests. The MIT Open Core CLI and browser Playground also run locally and mask TINs by default."
+        "text": "Never. VergeDocs 1099 Converter runs 100% locally in your Mac or Windows browser (zero .exe required, offline WebCrypto Ed25519 unlock) or via our standalone offline Windows .exe — zero SSNs or TINs ever leave your computer."
       }
     },
     {
       "@type": "Question",
-      "name": "How does VergeDocs prevent penny variances between B-Records and C-Records?",
+      "name": "Why did IRS IRIS reject our CSV with 'Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits'?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "VergeDocs parses 12-byte B-Record and 18-byte C-Record dollar fields strictly as exact integer cents — avoiding IEEE-754 floating-point math — and verifies Box-by-Box tie-outs before generating IRIS CSV or XML."
+        "text": "Opening or saving a CSV in Excel strips leading zeros from Northeast ZIP codes (02138 -> 2138) and 9-digit TINs. Since IRS FIRE permanently closed on November 19, 2026 (TY 2026 1099-NEC due Feb 1, 2027), VergeDocs writes raw spec-locked Pub. 5717 IRIS CSVs and 100-row Portal ZIP batches directly with exact integer-cent B-to-C control tie-outs."
       }
     },
     {
       "@type": "Question",
-      "name": "What does VergeDocs 1099 Converter cost?",
+      "name": "What does VergeDocs 1099 Converter cost compared to Yearli or Sovos?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "One-time perpetual licensing is $49 (Standard) or $149 (CPA Firm Unlimited) with zero per-recipient or per-form SaaS fees."
+        "text": "One-time perpetual licensing is $49 (Standard, 1 seat) or $149 (Practice, 5 seats) — vs. Yearli up to $7.79/form peak ($1,947/yr for 250 forms) or Sovos $669+/yr — backed by a 30-day money-back guarantee."
       }
     }
   ]
@@ -107,13 +107,12 @@
           <li><a href="/solutions/">Solutions</a></li>
           <li><a href="/docs/">Docs</a></li>
           <li><a href="/security/">Security</a></li>
-          <li><a href="/roi/">ROI</a></li>
           <li><a href="/benchmarks/">Benchmarks</a></li>
+          <li><a href="/blog/">Blog</a></li>
         </ul>
       </nav>
       <div class="vd-nav-actions">
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
-        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
       </div>
       <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -129,15 +128,15 @@
         <li><a href="/solutions/">Solutions</a></li>
         <li><a href="/docs/">Docs</a></li>
         <li><a href="/security/">Security</a></li>
-        <li><a href="/roi/">ROI</a></li>
         <li><a href="/benchmarks/">Benchmarks</a></li>
+        <li><a href="/blog/">Blog</a></li>
+        <li><a href="/roi/">ROI</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
         <li><a href="/tools/scan-relay/">Scan Relay</a></li>
         <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
-        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
       </ul>
       <div class="vd-btn-row" style="margin-top:0;">
-        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
       </div>
     </div>
   </header>
@@ -151,8 +150,8 @@
           <h1 class="vd-h1">Fix IRS <code>B-Record</code> TIN, TIN Type &amp; Name Control rejections.</h1>
           <p class="vd-lead">IRIS validates every recipient&#x27;s 9-digit TIN, TIN Type indicator (<code class="vd-inline-code">1</code> for EIN, <code class="vd-inline-code">2</code> for SSN/ITIN/ATIN), and 4-character Name Control immediately upon upload. Swapping <code class="vd-inline-code">1</code> and <code class="vd-inline-code">2</code> or losing a leading zero on an SSN triggers instant recipient-level rejection.</p>
           <div class="vd-btn-row">
-            <a class="vd-btn vd-btn--primary" href="/tools/1099-converter/">Get 1099 Converter ($49 / $149) &rarr;</a>
-            <a class="vd-btn vd-btn--outline-light" href="/playground/">Test FIRE in Playground</a>
+            <a class="vd-btn vd-btn--primary" href="/tools/1099-converter/">Open Browser 1099 Converter ($49) &rarr;</a>
+            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
           </div>
         </div>
 
@@ -215,6 +214,9 @@
         <div class="vd-callout" style="margin-top:28px;">
           <strong>Common Filing Pitfall:</strong> Putting an LLC&#x27;s SSN with TIN Type <code class="vd-inline-code">1</code>, or stripping hyphens inconsistently so a 9-digit TIN becomes 8 digits, immediately fails IRIS schema validation.
         </div>
+        <div class="vd-callout" style="margin-top:16px;">
+          <strong>IRS FIRE Closed Nov 19, 2026 (TY 2026 1099-NEC Due Feb 1, 2027):</strong> Stop Excel from triggering <code>"Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits"</code> and skip Yearli's <strong>$7.79/form</strong> peak pricing or Sovos <strong>$669+/yr</strong>. <a href="/tools/1099-converter/" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">VergeDocs 1099 Converter ($49 / $149 once)</a> unlocks <strong>100% browser-native on Mac &amp; Windows</strong> (zero <code>.exe</code> required, WebCrypto Ed25519 offline) or runs via our standalone <a href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">free Windows trial (.exe)</a>.
+        </div>
       </div>
     </section>
 
@@ -245,15 +247,15 @@ vergedocs extract fire_batch.txt --json --out audit.json</code></pre>
         <div class="vd-faq-list">
           <details class="vd-faq-item" open>
             <summary>Does VergeDocs upload taxpayer SSNs or EINs when validating B-Record TIN / Name Control files?</summary>
-            <div class="vd-faq-body"><p>Never. VergeDocs 1099 Converter runs 100% offline on your Windows workstation with zero outbound network requests. The MIT Open Core CLI and browser Playground also run locally and mask TINs by default.</p></div>
+            <div class="vd-faq-body"><p>Never. VergeDocs 1099 Converter runs 100% locally in your Mac or Windows browser (zero .exe required, offline WebCrypto Ed25519 unlock) or via our standalone offline Windows .exe — zero SSNs or TINs ever leave your computer.</p></div>
           </details>
           <details class="vd-faq-item">
-            <summary>How does VergeDocs prevent penny variances between B-Records and C-Records?</summary>
-            <div class="vd-faq-body"><p>VergeDocs parses 12-byte B-Record and 18-byte C-Record dollar fields strictly as exact integer cents — avoiding IEEE-754 floating-point math — and verifies Box-by-Box tie-outs before generating IRIS CSV or XML.</p></div>
+            <summary>Why did IRS IRIS reject our CSV with &#x27;Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits&#x27;?</summary>
+            <div class="vd-faq-body"><p>Opening or saving a CSV in Excel strips leading zeros from Northeast ZIP codes (02138 -&gt; 2138) and 9-digit TINs. Since IRS FIRE permanently closed on November 19, 2026 (TY 2026 1099-NEC due Feb 1, 2027), VergeDocs writes raw spec-locked Pub. 5717 IRIS CSVs and 100-row Portal ZIP batches directly with exact integer-cent B-to-C control tie-outs.</p></div>
           </details>
           <details class="vd-faq-item">
-            <summary>What does VergeDocs 1099 Converter cost?</summary>
-            <div class="vd-faq-body"><p>One-time perpetual licensing is $49 (Standard) or $149 (CPA Firm Unlimited) with zero per-recipient or per-form SaaS fees.</p></div>
+            <summary>What does VergeDocs 1099 Converter cost compared to Yearli or Sovos?</summary>
+            <div class="vd-faq-body"><p>One-time perpetual licensing is $49 (Standard, 1 seat) or $149 (Practice, 5 seats) — vs. Yearli up to $7.79/form peak ($1,947/yr for 250 forms) or Sovos $669+/yr — backed by a 30-day money-back guarantee.</p></div>
           </details>
         </div>
       </div>
@@ -292,12 +294,12 @@ vergedocs extract fire_batch.txt --json --out audit.json</code></pre>
     <section class="vd-section vd-section--cypress">
       <div class="vd-container">
         <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
-          <span class="vd-eyebrow">100% Offline Desktop Conversion</span>
+          <span class="vd-eyebrow">100% Offline Mac &amp; Windows Browser + .exe · 30-Day Money-Back Guarantee</span>
           <h2 class="vd-h2">Never upload taxpayer SSNs to third-party conversion websites.</h2>
-          <p class="vd-lead">Convert fixed-width 750-byte Pub. 1220 batches into validated IRIS CSV/XML locally for a flat $49 or $149 one-time fee.</p>
+          <p class="vd-lead">IRS FIRE closed Nov 19, 2026. Convert fixed-width 750-byte Pub. 1220 batches into validated 100-row IRIS CSV/ZIP locally in your browser (zero .exe required) or Windows app for $49 / $149 once — vs. Yearli $7.79/form peak or Sovos $669+/yr.</p>
           <div class="vd-btn-row" style="justify-content:center;">
-            <a class="vd-btn vd-btn--primary" href="/tools/1099-converter/">Get 1099 Converter ($49 / $149)</a>
-            <a class="vd-btn vd-btn--outline-light" href="/playground/">Test FIRE in Playground</a>
+            <a class="vd-btn vd-btn--primary" href="/tools/1099-converter/">Open Browser 1099 Converter ($49)</a>
+            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
           </div>
         </div>
       </div>
@@ -331,6 +333,7 @@ vergedocs extract fire_batch.txt --json --out audit.json</code></pre>
         <div class="vd-footer-col">
           <h4>Solutions &amp; Directories</h4>
           <ul>
+            <li><a href="/blog/">Engineering Blog</a></li>
             <li><a href="/formats/">Format Directory</a></li>
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>

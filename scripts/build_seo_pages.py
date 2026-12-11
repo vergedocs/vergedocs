@@ -95,8 +95,8 @@ def render_header(active_path: str = "") -> str:
         ("/solutions/", "Solutions"),
         ("/docs/", "Docs"),
         ("/security/", "Security"),
-        ("/roi/", "ROI"),
         ("/benchmarks/", "Benchmarks"),
+        ("/blog/", "Blog"),
     ]
     desktop_links = "\n".join(
         f'          <li><a href="{href}"{" aria-current=\"page\"" if href == active_path else ""}>{esc(label)}</a></li>'
@@ -106,9 +106,10 @@ def render_header(active_path: str = "") -> str:
         [("/", "Home")]
         + nav_items
         + [
+            ("/roi/", "ROI"),
+            ("/tools/1099-converter/", "1099 Converter"),
             ("/tools/scan-relay/", "Scan Relay"),
             ("/tools/publisher-rescue/", "Publisher Rescue"),
-            ("/tools/1099-converter/", "1099 Converter"),
         ]
     )
     mobile_links = "\n".join(
@@ -127,8 +128,7 @@ def render_header(active_path: str = "") -> str:
         </ul>
       </nav>
       <div class="vd-nav-actions">
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
-        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
       </div>
       <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -141,8 +141,7 @@ def render_header(active_path: str = "") -> str:
 {mobile_links}
       </ul>
       <div class="vd-btn-row" style="margin-top:0;">
-        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">View Pricing</a>
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/airgap/">Deploy Airgap</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
       </div>
     </div>
   </header>"""
@@ -517,11 +516,11 @@ def build_hub_page() -> str:
     </section>
 
 {render_bottom_cta(
-    eyebrow="Test Locally or Deploy Offline",
-    heading="Try client-side parsing in your browser or launch VergeDocs Airgap.",
-    lead="Inspect Primavera .xer, IRS FIRE 1099, and .eml threads locally with zero uploads, or deploy vergedocs/airgap inside your private VPC.",
-    primary_cta=("Try Live Playground", "/playground/"),
-    secondary_cta=("Deploy Airgap VPC", "/airgap/"),
+    eyebrow="Offline Desktop Suite & Live Playground",
+    heading="Open legacy formats locally with VergeDocs Suite or test in the browser.",
+    lead="Inspect 19 proprietary enterprise formats 100% offline with VergeDocs Suite ($29–$79 one-time, 30-day money-back guarantee), or test .xer, IRS FIRE 1099, and .eml locally in the Live Playground.",
+    primary_cta=("Explore VergeDocs Suite & Tools", "/pricing/#suite"),
+    secondary_cta=("Download Suite Free Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-Suite-1.0.0-win64.exe"),
 )}"""
 
     return render_document(
@@ -582,7 +581,7 @@ def build_format_page(fmt: dict) -> str:
           <span class="vd-eyebrow">Interactive Format Inspector</span>
           <h2 class="vd-h2">Inspect live {esc(fmt['short_name'])} extraction output.</h2>
           <p class="vd-lead">
-            Preview structured metadata, table schemas, and RAG-ready Markdown output for {esc(fmt['ext'])} locally in your browser.
+            Preview structured metadata, table schemas, and RAG-ready Markdown output for {esc(fmt['ext'])} locally in your browser &mdash; or open the full <a href="/playground/" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">zero-upload Live Playground</a>.
           </p>
         </div>
         <div class="vd-format-widget" data-format="{esc(widget_ext)}"></div>
@@ -633,9 +632,9 @@ def build_format_page(fmt: dict) -> str:
 {render_faqs_section(fmt['faqs'])}
 {render_related_section(fmt['related_links'])}
 {render_bottom_cta(
-    eyebrow="Honest Deployment Boundaries",
-    heading="Run locally in Open Core, ephemerally in Cloud API, or 100% offline in Airgap VPC.",
-    lead="VergeDocs clearly separates zero-retention cloud requests from zero-egress self-hosted Docker containers verified with offline Ed25519 keys.",
+    eyebrow="100% Local Offline Execution",
+    heading="Inspect and export legacy enterprise files offline — zero cloud uploads.",
+    lead="Start with a free offline Windows trial or browser preview. One-time perpetual licenses backed by our 30-day money-back guarantee.",
     primary_cta=fmt["primary_cta"],
     secondary_cta=fmt["secondary_cta"],
 )}"""
@@ -1212,17 +1211,18 @@ def build_solution_page(sol: dict) -> str:
 
 def build_copiers_hub_page() -> str:
     canonical_path = "/copiers/"
-    title = f"Fix M365 SMTP 535 5.7.139 on {len(COPIERS)} Copier & MFP Models — VergeDocs Scan Relay"
+    title = f"Fix M365 SMTP 535 5.7.139 & 550 5.7.68 on {len(COPIERS)} Copier Models — VergeDocs Scan Relay"
     description = (
-        "Model-specific guides to fix Microsoft 365 Basic Auth retirement error 535 5.7.139 across Ricoh, Canon, HP, "
-        "Xerox, Konica Minolta, Brother, Kyocera, Sharp, Toshiba, Lexmark, and Epson MFPs using a local Graph OAuth 2.0 relay."
+        "Model-specific guides to fix Microsoft 365 Basic Auth retirement (535 5.7.139) and RejectDirectSend "
+        "(550 5.7.68 TenantInboundAttribution) across Ricoh, Canon, HP, Xerox, Konica Minolta, Brother, Kyocera, "
+        "Sharp, Toshiba, Lexmark, and Epson MFPs using a local Graph OAuth 2.0 relay."
     )
     crumbs = [("Home", "/"), ("Copier Scan Rescue", None)]
     cards = "\n".join(
         f"""          <article class="vd-card">
             <div class="vd-card-meta-row">
               <span class="vd-pill-mono">{esc(c['brand'])}</span>
-              <span class="vd-pill-muted">535 5.7.139 Fix</span>
+              <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">{esc(c['brand'])} {esc(c['models'])}</h3>
             <p>{esc(c['symptom'])}</p>
@@ -1235,20 +1235,23 @@ def build_copiers_hub_page() -> str:
     body_html = f"""    <section class="vd-hero vd-hero--compact">
       <div class="vd-container">
 {render_breadcrumbs(crumbs)}
-        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>M365 SMTP Basic Auth Rescue &middot; {len(COPIERS)} Model Guides</span>
-        <h1 class="vd-h1">Fix Microsoft 365 <code>535 5.7.139</code> across every office copier fleet.</h1>
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>M365 Basic Auth (Dec 2026) &amp; RejectDirectSend (Nov 2026) &middot; {len(COPIERS)} Model Guides</span>
+        <h1 class="vd-h1">Fix Microsoft 365 <code>535 5.7.139</code> &amp; <code>550 5.7.68</code> across every office copier fleet.</h1>
         <p class="vd-lead">
-          Select your copier manufacturer and series below for exact web-console navigation, M365 SMTP vs. Microsoft Graph OAuth 2.0 diagnostics, and zero-subscription local Scan Relay setup.
+          Microsoft 365's Nov&ndash;Dec 2026 double pincer&mdash;SMTP Basic Auth retirement (<code>535 5.7.139</code>) and <code>RejectDirectSend</code> GA (<code>550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code>)&mdash;breaks Scan-to-Email across legacy MFPs, while Microsoft Entra High Volume Email (HVE) enforces an internal-only restriction and hard <strong>10 MB max message cap</strong>. Use our <a href="/tools/scan-relay/#fleet-diagnostic" style="color:var(--vd-emerald);text-decoration:underline;">interactive M365 diagnostic &amp; PowerShell wizard</a> or select your model below.
         </p>
         <div class="vd-btn-row">
-          <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Get Scan Relay ($99–$625) &rarr;</a>
-          <a class="vd-btn vd-btn--outline-light" href="/solutions/msp-copier-scan-relay/">MSP Fleet Architecture</a>
+          <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Open Scan Relay Wizard ($99&ndash;$625) &rarr;</a>
+          <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
         </div>
       </div>
     </section>
 
     <section class="vd-section">
       <div class="vd-container">
+        <div class="vd-callout" style="margin-bottom:32px;">
+          <strong>Nov&ndash;Dec 2026 M365 Outage Alert:</strong> Both <code>535 5.7.139 Authentication unsuccessful</code> and <code>550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code> (<code>Set-OrganizationConfig -RejectDirectSend $true</code>) are solved permanently by pointing your LAN copiers to local <strong>VergeDocs Scan Relay</strong> (Microsoft Graph OAuth 2.0 over HTTPS 443)&mdash;delivering to internal &amp; external recipients past Entra HVE's <strong>10 MB max message cap</strong> with zero $5,000&ndash;$15,000 hardware swap.
+        </div>
         <div class="vd-grid-3">
 {cards}
         </div>
@@ -1256,11 +1259,11 @@ def build_copiers_hub_page() -> str:
     </section>
 
 {render_bottom_cta(
-    eyebrow="One-Time Perpetual License",
+    eyebrow="One-Time Perpetual License · 30-Day Money-Back Guarantee",
     heading="Restore Scan-to-Email in 10 minutes with zero monthly SaaS fees.",
-    lead="Single Site ($99), Multi-Site ($249), MSP 5-Pack ($399), or MSP Unlimited ($625) — runs strictly on your LAN.",
-    primary_cta=("View Scan Relay Licenses", "/tools/scan-relay/"),
-    secondary_cta=("Scan Relay vs SMTP2GO", "/compare/vergedocs-vs-smtp2go-scan-relay/"),
+    lead="Single Site ($99, 3 MFPs), Office ($149, 15 MFPs), Multi-Site ($290, 250 MFPs), or MSP Unlimited ($625) — runs strictly on your LAN with free 10-scan Windows trial.",
+    primary_cta=("Open Scan Relay Diagnostic Wizard", "/tools/scan-relay/"),
+    secondary_cta=("Download Free Windows Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe"),
 )}"""
     return render_document(
         title=title,
@@ -1360,6 +1363,9 @@ def build_copier_page(copier: dict) -> str:
             </tbody>
           </table>
         </div>
+        <div class="vd-callout" style="margin-top:28px;">
+          <strong>Solves Both Nov&ndash;Dec 2026 Cutoffs (<code>535 5.7.139</code> + <code>550 5.7.68 RejectDirectSend</code>):</strong> Enabling <code>RejectDirectSend</code> (GA Nov 2026) bounces Direct Send with <code>550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code>, while Microsoft Entra High Volume Email (HVE) enforces an <strong>internal-only restriction and hard 10 MB max message cap</strong>. Generate your scoped Exchange Online RBAC PowerShell script in 30 seconds with the <a href="/tools/scan-relay/#fleet-diagnostic" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">interactive Scan Relay diagnostic wizard</a> or <a href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">download the free Windows trial (.exe)</a>.
+        </div>
       </div>
     </section>
 
@@ -1378,9 +1384,9 @@ def build_copier_page(copier: dict) -> str:
 {render_faqs_section(copier['faqs'])}
 {render_related_section(copier['related_links'])}
 {render_bottom_cta(
-    eyebrow="Zero Monthly Copier Relay Fees",
+    eyebrow="Zero Monthly Copier Relay Fees · 30-Day Money-Back Guarantee",
     heading="Keep your existing hardware fleet scanning to Microsoft 365.",
-    lead="One-time perpetual licensing starting at $99. Runs locally on Windows, Linux, or Docker with zero third-party mail cloud.",
+    lead="One-time perpetual licensing ($99 Single Site, $149 Office, $290 Multi-Site, $625 MSP Unlimited). Runs locally on Windows, Linux, or Docker with a free 10-scan trial.",
     primary_cta=copier["primary_cta"],
     secondary_cta=copier["secondary_cta"],
 )}"""
@@ -1404,8 +1410,8 @@ def build_1099_hub_page() -> str:
     canonical_path = "/1099/"
     title = f"IRS 1099 FIRE-to-IRIS Mappings & Rejection Guides ({len(GUIDES_1099)}) — VergeDocs"
     description = (
-        "Complete field-mapping and error-resolution directory for converting IRS Publication 1220 750-byte FIRE files "
-        "across Forms 1099-NEC, MISC, INT, DIV, R, K, B, S, C, Q into IRS IRIS CSV/XML offline."
+        "IRS FIRE closed Nov 19, 2026 (TY 2026 1099-NEC due Feb 1, 2027). Complete field-mapping and rejection guides "
+        "for converting IRS Publication 1220 750-byte FIRE files into IRS IRIS CSV/XML offline on Mac & Windows."
     )
     crumbs = [("Home", "/"), ("IRS 1099 FIRE-to-IRIS", None)]
     cards = "\n".join(
@@ -1425,20 +1431,23 @@ def build_1099_hub_page() -> str:
     body_html = f"""    <section class="vd-hero vd-hero--compact">
       <div class="vd-container">
 {render_breadcrumbs(crumbs)}
-        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>IRS Pub. 1220 FIRE &rarr; IRIS &middot; {len(GUIDES_1099)} Guides</span>
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>IRS FIRE Closed Nov 19, 2026 &middot; TY 2026 1099-NEC Due Feb 1, 2027 &middot; {len(GUIDES_1099)} Guides</span>
         <h1 class="vd-h1">IRS 1099 FIRE-to-IRIS Form Mappings &amp; Rejection Rescue.</h1>
         <p class="vd-lead">
-          Validate 750-byte Publication 1220 files, diagnose TCC/TIN/Name-Control and cent-scaling rejections, and convert offline to IRS IRIS CSV/XML with zero SSN cloud uploads.
+          <strong>IRS FIRE permanently closed November 19, 2026</strong> (TY 2026 1099-NEC due <strong>Feb 1, 2027</strong>). Validate 750-byte Publication 1220 files, eliminate Excel's exact IRIS rejection (<code>"Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits"</code>), and unlock unlimited unmasked 100-row IRIS CSV/ZIP export <strong>100% natively in your Mac or Windows browser</strong> (zero <code>.exe</code> required) or via the offline Windows app&mdash;<strong>$49 / $149 once</strong> instead of Yearli's <strong>$7.79/form</strong> peak fees or Sovos <strong>$669+/yr</strong>.
         </p>
         <div class="vd-btn-row">
-          <a class="vd-btn vd-btn--primary" href="/tools/1099-converter/">Get 1099 Converter ($49 / $149) &rarr;</a>
-          <a class="vd-btn vd-btn--outline-light" href="/playground/">Test Synthetic FIRE Sample</a>
+          <a class="vd-btn vd-btn--primary" href="/tools/1099-converter/">Open Browser 1099 Converter ($49 / $149) &rarr;</a>
+          <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
         </div>
       </div>
     </section>
 
     <section class="vd-section">
       <div class="vd-container">
+        <div class="vd-callout" style="margin-bottom:32px;">
+          <strong>IRS FIRE Retired Nov 19, 2026 &middot; Mac &amp; Windows Browser-Native Unlock:</strong> Opening CSVs in Excel strips leading zeros from Northeast ZIPs and triggers <code>"Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits"</code>. Convert directly in browser RAM (zero <code>.exe</code> install, zero SSN uploads) or via Windows <code>.exe</code> for <strong>$49 Standard / $149 Practice one-time</strong> vs. Yearli up to <strong>$7.79/form</strong> peak ($1,947/yr for 250 forms) or Sovos <strong>$669+/yr</strong>.
+        </div>
         <div class="vd-grid-3">
 {cards}
         </div>
@@ -1446,11 +1455,11 @@ def build_1099_hub_page() -> str:
     </section>
 
 {render_bottom_cta(
-    eyebrow="Zero Taxpayer PII Cloud Uploads",
-    heading="Convert unlimited 1099 filings locally on your workstation.",
-    lead="$49 Standard or $149 CPA Firm Unlimited one-time license. Preserves 0xxxx ZIP codes, 9-digit TINs, and exact C-Record tie-outs.",
-    primary_cta=("Get 1099 Converter", "/tools/1099-converter/"),
-    secondary_cta=("Test FIRE in Playground", "/playground/"),
+    eyebrow="Zero Taxpayer PII Cloud Uploads · 30-Day Money-Back Guarantee",
+    heading="Convert unlimited 1099 filings locally on Mac or Windows.",
+    lead="$49 Standard or $149 Practice one-time license (vs. Yearli $7.79/form peak or Sovos $669+/yr). Unlock 100% locally in your browser (zero .exe required) or download the Windows trial.",
+    primary_cta=("Open Browser 1099 Converter ($49)", "/tools/1099-converter/"),
+    secondary_cta=("Download Free Windows Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe"),
 )}"""
     return render_document(
         title=title,
@@ -1528,6 +1537,9 @@ def build_1099_page(item: dict) -> str:
         <div class="vd-callout" style="margin-top:28px;">
           <strong>Common Filing Pitfall:</strong> {render_inline_code(item['pitfall'])}
         </div>
+        <div class="vd-callout" style="margin-top:16px;">
+          <strong>IRS FIRE Closed Nov 19, 2026 (TY 2026 1099-NEC Due Feb 1, 2027):</strong> Stop Excel from triggering <code>"Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits"</code> and skip Yearli's <strong>$7.79/form</strong> peak pricing or Sovos <strong>$669+/yr</strong>. <a href="/tools/1099-converter/" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">VergeDocs 1099 Converter ($49 / $149 once)</a> unlocks <strong>100% browser-native on Mac &amp; Windows</strong> (zero <code>.exe</code> required, WebCrypto Ed25519 offline) or runs via our standalone <a href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">free Windows trial (.exe)</a>.
+        </div>
       </div>
     </section>
 
@@ -1550,9 +1562,9 @@ def build_1099_page(item: dict) -> str:
 {render_faqs_section(item['faqs'])}
 {render_related_section(item['related_links'])}
 {render_bottom_cta(
-    eyebrow="100% Offline Desktop Conversion",
+    eyebrow="100% Offline Mac & Windows Browser + .exe · 30-Day Money-Back Guarantee",
     heading="Never upload taxpayer SSNs to third-party conversion websites.",
-    lead="Convert fixed-width 750-byte Pub. 1220 batches into validated IRIS CSV/XML locally for a flat $49 or $149 one-time fee.",
+    lead="IRS FIRE closed Nov 19, 2026. Convert fixed-width 750-byte Pub. 1220 batches into validated 100-row IRIS CSV/ZIP locally in your browser (zero .exe required) or Windows app for $49 / $149 once — vs. Yearli $7.79/form peak or Sovos $669+/yr.",
     primary_cta=item["primary_cta"],
     secondary_cta=item["secondary_cta"],
 )}"""

@@ -19,6 +19,18 @@
     DC: 1, PR: 1, VI: 1, GU: 1, AS: 1, MP: 1, FM: 1, MH: 1, PW: 1, AA: 1, AE: 1, AP: 1
   };
 
+  /* Unified VergeDocs 1099 Converter offline Ed25519 public key (raw 32 bytes, base64url).
+   * Exact parity with billing-server/license_issuer.py & tools/1099-converter/license_gate.py.
+   */
+  var LICENSE_1099_PUBLIC_KEY_B64URL = "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM";
+  var LICENSE_1099_STORAGE_KEY = "vergedocs_1099_license_v1";
+  var LICENSE_1099_PREFIX = "vd_1099_v1";
+  var LICENSE_1099_PRODUCT_ID = "1099-converter";
+  var LICENSE_1099_VALID_TIERS = { standard: 1, firm: 1 };
+  var LICENSE_CLOCK_SKEW_MS = 300 * 1000;
+  var FREE_PREVIEW_PAYEE_LIMIT = 3;
+  var IRIS_PORTAL_MAX_PER_FILE = 100;
+
   /* Official IRS Publication 1220 A-Record Type of Return Codes (Pos 26-27) */
   var RETURN_TYPE_LABELS = {
     "NE": "1099-NEC",
@@ -37,6 +49,186 @@
   /* All 18 Pub. 1220 payment amount / control total slot codes */
   var B_AMOUNT_CODES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F", "G", "H", "J"];
 
+  /* Exact IRS Pub. 1220 B-record 1-based FATCA Filing Requirement Indicator byte position per form */
+  var FORM_FATCA_POSITION = {
+    "1099-MISC": 548,
+    "1099-DIV": 587,
+    "1099-INT": 600,
+    "1099-B": 619
+  };
+
+  /* Form-specific Pub. 5717 IRIS Taxpayer Portal box column definitions (all 7 supported 1099 forms) */
+  var FORM_BOX_DEFINITIONS = {
+    "1099-NEC": [
+      ["1", "Box 1 Nonemployee Compensation"],
+      ["4", "Box 4 Federal Income Tax Withheld"]
+    ],
+    "1099-MISC": [
+      ["1", "Box 1 Rents"],
+      ["2", "Box 2 Royalties"],
+      ["3", "Box 3 Other Income"],
+      ["4", "Box 4 Federal Income Tax Withheld"],
+      ["5", "Box 5 Fishing Boat Proceeds"],
+      ["6", "Box 6 Medical and Health Care Payments"],
+      ["8", "Box 8 Substitute Payments in Lieu of Dividends or Interest"],
+      ["A", "Box 9 Crop Insurance Proceeds"],
+      ["B", "Excess Golden Parachute Payments"],
+      ["C", "Box 10 Gross Proceeds Paid to an Attorney"],
+      ["D", "Box 12 Section 409A Deferrals"],
+      ["E", "Box 11 Fish Purchased for Resale"],
+      ["G", "Box 15 Nonqualified Deferred Compensation"]
+    ],
+    "1099-INT": [
+      ["1", "Box 1 Interest Income"],
+      ["2", "Box 2 Early Withdrawal Penalty"],
+      ["3", "Box 3 Interest on US Savings Bonds and Treasury Obligations"],
+      ["4", "Box 4 Federal Income Tax Withheld"],
+      ["5", "Box 5 Investment Expenses"],
+      ["6", "Box 6 Foreign Tax Paid"],
+      ["8", "Box 8 Tax-Exempt Interest"],
+      ["9", "Box 9 Specified Private Activity Bond Interest"],
+      ["A", "Box 10 Market Discount"],
+      ["B", "Box 11 Bond Premium"],
+      ["E", "Box 12 Bond Premium on Treasury Obligations"],
+      ["D", "Box 13 Bond Premium on Tax-Exempt Bond"]
+    ],
+    "1099-DIV": [
+      ["1", "Box 1a Total Ordinary Dividends"],
+      ["2", "Box 1b Qualified Dividends"],
+      ["3", "Box 2a Total Capital Gain Distribution"],
+      ["6", "Box 2b Unrecaptured Sec 1250 Gain"],
+      ["7", "Box 2c Section 1202 Gain"],
+      ["8", "Box 2d Collectibles 28 Pct Gain"],
+      ["H", "Box 2e Section 897 Ordinary Dividends"],
+      ["J", "Box 2f Section 897 Capital Gain"],
+      ["9", "Box 3 Nondividend Distributions"],
+      ["A", "Box 4 Federal Income Tax Withheld"],
+      ["5", "Box 5 Section 199A Dividends"],
+      ["B", "Box 6 Investment Expenses"],
+      ["C", "Box 7 Foreign Tax Paid"],
+      ["D", "Box 9 Cash Liquidation Distributions"],
+      ["E", "Box 10 Noncash Liquidation Distributions"],
+      ["F", "Box 12 Exempt-Interest Dividends"],
+      ["G", "Box 13 Specified Private Activity Bond Interest Dividends"]
+    ],
+    "1099-R": [
+      ["1", "Box 1 Gross Distribution"],
+      ["2", "Box 2a Taxable Amount"],
+      ["3", "Box 3 Capital Gain"],
+      ["4", "Box 4 Federal Income Tax Withheld"],
+      ["5", "Box 5 Employee Contributions"],
+      ["6", "Box 6 Net Unrealized Appreciation"],
+      ["8", "Box 8 Other"],
+      ["9", "Box 9b Total Employee Contributions"],
+      ["A", "Traditional IRA/SEP/SIMPLE or Roth Conversion"],
+      ["B", "Box 10 Amount Allocable to IRR Within 5 Years"]
+    ],
+    "1099-K": [
+      ["1", "Box 1a Gross Amount of Payment Card/Third Party Network Transactions"],
+      ["2", "Box 1b Card Not Present Transactions"],
+      ["4", "Box 4 Federal Income Tax Withheld"],
+      ["5", "Box 5a January"],
+      ["6", "Box 5b February"],
+      ["7", "Box 5c March"],
+      ["8", "Box 5d April"],
+      ["9", "Box 5e May"],
+      ["A", "Box 5f June"],
+      ["B", "Box 5g July"],
+      ["C", "Box 5h August"],
+      ["D", "Box 5i September"],
+      ["E", "Box 5j October"],
+      ["F", "Box 5k November"],
+      ["G", "Box 5l December"]
+    ],
+    "1099-B": [
+      ["2", "Box 1d Proceeds"],
+      ["3", "Box 1e Cost or Other Basis"],
+      ["4", "Box 4 Federal Income Tax Withheld"],
+      ["5", "Box 1g Wash Sale Loss Disallowed"],
+      ["7", "Box 13 Bartering"],
+      ["9", "Box 8 Realized Profit/Loss on Closed Contracts"],
+      ["A", "Box 9 Unrealized Profit/Loss Prior Year"],
+      ["B", "Box 10 Unrealized Profit/Loss Current Year"],
+      ["C", "Box 11 Aggregate Profit/Loss on Contracts"],
+      ["D", "Box 1f Accrued Market Discount"]
+    ]
+  };
+
+  /* Official IRS Pub. 5717 IRIS Taxpayer Portal CSV header columns */
+  var IRIS_CSV_BASE_HEADERS = [
+    "Tax Year",
+    "Form Type",
+    "Corrected",
+    "Payer TIN Type",
+    "Payer TIN",
+    "Payer Business or Entity Name Line 1",
+    "Payer Business or Entity Name Line 2",
+    "Payer First Name",
+    "Payer Middle Name",
+    "Payer Last Name",
+    "Payer Suffix",
+    "Payer Address",
+    "Payer City",
+    "Payer State",
+    "Payer ZIP Code",
+    "Payer Phone",
+    "Recipient TIN Type",
+    "Recipient TIN",
+    "Recipient Name Control",
+    "Recipient Business or Entity Name Line 1",
+    "Recipient Business or Entity Name Line 2",
+    "Recipient First Name",
+    "Recipient Middle Name",
+    "Recipient Last Name",
+    "Recipient Suffix",
+    "Foreign Country Indicator",
+    "Recipient Address",
+    "Recipient City",
+    "Recipient State",
+    "Recipient ZIP Code",
+    "Account Number"
+  ];
+
+  var IRIS_CSV_EXTRA_HEADERS_DEFAULT = [
+    "Direct Sales Indicator",
+    "Second TIN Notice",
+    "FATCA Filing Requirement",
+    "State Income Tax Withheld",
+    "Local Income Tax Withheld",
+    "Combined Fed State Code"
+  ];
+
+  var IRIS_CSV_EXTRA_HEADERS_1099R = [
+    "Box 7 Distribution Code",
+    "Box 2b Taxable Amount Not Determined",
+    "Box 7 IRA/SEP/SIMPLE",
+    "Box 2b Total Distribution",
+    "Second TIN Notice",
+    "State Income Tax Withheld",
+    "Local Income Tax Withheld",
+    "Combined Fed State Code"
+  ];
+
+  var IRIS_CSV_EXTRA_HEADERS_1099K = [
+    "Filer Type Indicator",
+    "Payment Type Indicator",
+    "Second TIN Notice",
+    "State Income Tax Withheld",
+    "Local Income Tax Withheld",
+    "Combined Fed State Code"
+  ];
+
+  var NAME_SUFFIXES = {
+    JR: 1, SR: 1, II: 1, III: 1, IV: 1, V: 1, PHD: 1, MD: 1, ESQ: 1, CPA: 1
+  };
+
+  var BUSINESS_ENTITY_TOKENS = {
+    LLC: 1, INC: 1, CORP: 1, CORPORATION: 1, LTD: 1, LP: 1, LLP: 1, PLLC: 1, PC: 1, PA: 1,
+    CO: 1, COMPANY: 1, HOLDINGS: 1, GROUP: 1, SERVICES: 1, PARTNERS: 1, TRUST: 1,
+    BANK: 1, ASSOCIATION: 1, ENTERPRISES: 1, SYSTEMS: 1, SOLUTIONS: 1, LABS: 1,
+    CAPITAL: 1, PROPERTIES: 1, MANAGEMENT: 1, FUND: 1, FOUNDATION: 1, INSTITUTE: 1
+  };
+
   /* Per-form [primaryCode, withholdingCode, primaryHeader, withholdingHeader] */
   var FORM_AMOUNT_META = {
     "1099-NEC":  ["1", "4", "Box 1 Nonemployee Compensation", "Box 4 Federal Income Tax Withheld"],
@@ -45,7 +237,7 @@
     "1099-DIV":  ["1", "A", "Box 1a Total Ordinary Dividends", "Box 4 Federal Income Tax Withheld"],
     "1099-B":    ["2", "4", "Box 1d Proceeds", "Box 4 Federal Income Tax Withheld"],
     "1099-R":    ["1", "4", "Box 1 Gross Distribution", "Box 4 Federal Income Tax Withheld"],
-    "1099-K":    ["1", "4", "Box 1a Gross Payment Card/Third Party Network Transactions", "Box 4 Federal Income Tax Withheld"],
+    "1099-K":    ["1", "4", "Box 1a Gross Amount of Payment Card/Third Party Network Transactions", "Box 4 Federal Income Tax Withheld"],
     "1099-G":    ["1", "4", "Box 1 Unemployment Compensation", "Box 4 Federal Income Tax Withheld"],
     "1099-C":    ["2", "4", "Box 2 Amount of Debt Discharged", "Box 4 Federal Income Tax Withheld"],
     "1099-S":    ["2", "4", "Box 2 Gross Proceeds", "Box 4 Federal Income Tax Withheld"],
@@ -348,12 +540,606 @@
   }
 
   function maskTin(rawTin, tinType) {
-    var clean = String(rawTin || "").replace(/[^0-9]/g, "");
-    if (clean.length !== 9) {
-      return "INVALID (" + clean.length + " digits)";
+    var cleaned = String(rawTin || "").trim();
+    if (!cleaned) return "";
+    var digits = cleaned.replace(/[^0-9]/g, "");
+    if (digits.length <= 4) {
+      return "***-**-****";
     }
-    var last4 = clean.slice(5);
-    return tinType === "1" ? "**-***" + last4 : "***-**-" + last4;
+    var last4 = digits.slice(-4);
+    if (tinType === "1") return "**-***" + last4;
+    if (tinType === "2") return "***-**-" + last4;
+    return "***-**-" + last4;
+  }
+
+  function formatCentsPlain(cents) {
+    var n = Number(cents) || 0;
+    var neg = n < 0;
+    var abs = Math.abs(Math.round(n));
+    var dollars = Math.floor(abs / 100);
+    var rem = abs % 100;
+    return (neg ? "-" : "") + dollars + "." + (rem < 10 ? "0" : "") + rem;
+  }
+
+  function encodeUtf8Bytes(str) {
+    var s = String(str == null ? "" : str);
+    if (typeof TextEncoder !== "undefined") {
+      return new TextEncoder().encode(s);
+    }
+    var out = [];
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if (c < 0x80) {
+        out.push(c);
+      } else if (c < 0x800) {
+        out.push(0xC0 | (c >> 6), 0x80 | (c & 0x3F));
+      } else {
+        out.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 0x3F), 0x80 | (c & 0x3F));
+      }
+    }
+    return new Uint8Array(out);
+  }
+
+  function decodeUtf8Bytes(bytes) {
+    if (typeof TextDecoder !== "undefined") {
+      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    }
+    var s = "";
+    for (var i = 0; i < bytes.length; i++) {
+      s += String.fromCharCode(bytes[i]);
+    }
+    return decodeURIComponent(escape(s));
+  }
+
+  function b64urlToBytes(segment) {
+    if (typeof segment !== "string" || !segment || !/^[A-Za-z0-9_-]+$/.test(segment)) {
+      throw new Error("Invalid base64url segment.");
+    }
+    var b64 = segment.replace(/-/g, "+").replace(/_/g, "/");
+    var pad = (4 - (b64.length % 4)) % 4;
+    if (pad) b64 += new Array(pad + 1).join("=");
+    var bin = atob(b64);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) {
+      out[i] = bin.charCodeAt(i) & 0xFF;
+    }
+    return out;
+  }
+
+  function parseStrictIsoMs(rawVal) {
+    if (typeof rawVal !== "string" || !rawVal.trim()) return NaN;
+    var s = rawVal.trim();
+    if (!/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(s)) {
+      return NaN;
+    }
+    return Date.parse(s);
+  }
+
+  /* =========================================================================
+   * Zero-Dependency Browser WebCrypto Ed25519 Offline License Verifier
+   * ========================================================================= */
+  function verify1099LicenseOffline(token) {
+    return Promise.resolve().then(function () {
+      if (typeof token !== "string" || !token.trim()) {
+        return { valid: false, code: "license_missing", message: "Paste a vd_1099_v1 license key to unlock." };
+      }
+      var trimmed = token.trim();
+      var parts = trimmed.split(".");
+      if (parts.length !== 3 || parts[0] !== LICENSE_1099_PREFIX) {
+        return {
+          valid: false,
+          code: "license_malformed",
+          message: "Invalid license key format. Expected vd_1099_v1.<payload>.<signature>."
+        };
+      }
+      var prefix = parts[0];
+      var payloadB64 = parts[1];
+      var sigB64 = parts[2];
+
+      if (typeof crypto === "undefined" || !crypto.subtle || typeof crypto.subtle.importKey !== "function") {
+        return {
+          valid: false,
+          code: "webcrypto_unavailable",
+          message: "Browser WebCrypto API requires HTTPS or localhost. Open on https://vergedocs.com or use the offline desktop app."
+        };
+      }
+
+      var pubKeyBytes;
+      var sigBytes;
+      var payloadBytes;
+      try {
+        pubKeyBytes = b64urlToBytes(LICENSE_1099_PUBLIC_KEY_B64URL);
+        sigBytes = b64urlToBytes(sigB64);
+        payloadBytes = b64urlToBytes(payloadB64);
+      } catch (e) {
+        return { valid: false, code: "license_malformed", message: "License key contains invalid base64url characters." };
+      }
+
+      if (pubKeyBytes.length !== 32 || sigBytes.length !== 64) {
+        return { valid: false, code: "license_malformed", message: "Invalid Ed25519 key or signature length." };
+      }
+
+      var signingInput = encodeUtf8Bytes(prefix + "." + payloadB64);
+      return crypto.subtle.importKey("raw", pubKeyBytes, { name: "Ed25519" }, false, ["verify"])
+        .then(function (cryptoKey) {
+          return crypto.subtle.verify("Ed25519", cryptoKey, sigBytes, signingInput);
+        })
+        .then(function (sigOk) {
+          if (!sigOk) {
+            return {
+              valid: false,
+              code: "license_invalid_signature",
+              message: "Offline Ed25519 signature verification failed — key is tampered or invalid."
+            };
+          }
+
+          var payload;
+          try {
+            payload = JSON.parse(decodeUtf8Bytes(payloadBytes));
+          } catch (_) {
+            return { valid: false, code: "license_malformed", message: "License payload JSON could not be decoded." };
+          }
+          if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+            return { valid: false, code: "license_malformed", message: "License payload must be a JSON object." };
+          }
+
+          var product = String(payload.product || "").trim();
+          if (product !== LICENSE_1099_PRODUCT_ID) {
+            return {
+              valid: false,
+              code: "license_wrong_product",
+              message: "License key is for product '" + (product || "unknown") + "', not '1099-converter'."
+            };
+          }
+
+          var org = String(payload.org || "").trim();
+          if (!org) {
+            return { valid: false, code: "license_malformed", message: "License payload is missing organization name." };
+          }
+
+          var tier = String(payload.tier || "standard").trim().toLowerCase();
+          if (!LICENSE_1099_VALID_TIERS[tier]) {
+            return { valid: false, code: "license_malformed", message: "Unsupported license tier '" + tier + "'." };
+          }
+
+          var seats = payload.seats !== undefined ? payload.seats : (tier === "firm" ? 5 : 1);
+          if (typeof seats !== "number" || Math.floor(seats) !== seats || seats <= 0) {
+            return { valid: false, code: "license_malformed", message: "License seat count must be a positive integer." };
+          }
+
+          var nowMs = Date.now();
+          var issuedMs = parseStrictIsoMs(payload.issued_at);
+          if (isNaN(issuedMs)) {
+            return { valid: false, code: "license_malformed", message: "License payload has missing or invalid issued_at timestamp." };
+          }
+          if (issuedMs > nowMs + LICENSE_CLOCK_SKEW_MS) {
+            return { valid: false, code: "license_not_yet_valid", message: "License issued_at timestamp is in the future." };
+          }
+
+          var expiresAt = null;
+          if (payload.expires_at !== null && payload.expires_at !== undefined && payload.expires_at !== "") {
+            var expMs = parseStrictIsoMs(payload.expires_at);
+            if (isNaN(expMs)) {
+              return { valid: false, code: "license_malformed", message: "License payload has invalid expires_at timestamp." };
+            }
+            if (expMs < nowMs - LICENSE_CLOCK_SKEW_MS) {
+              return { valid: false, code: "license_expired", message: "License expired on " + String(payload.expires_at) + "." };
+            }
+            expiresAt = String(payload.expires_at);
+          }
+
+          return {
+            valid: true,
+            code: "ok",
+            token: trimmed,
+            product: product,
+            org: org,
+            tier: tier,
+            tierLabel: tier === "firm" ? "Practice" : "Standard",
+            seats: seats,
+            licenseId: String(payload.license_id || ""),
+            issuedAt: String(payload.issued_at),
+            expiresAt: expiresAt
+          };
+        })
+        .catch(function (err) {
+          var name = err && err.name ? err.name : "";
+          if (name === "NotSupportedError") {
+            return {
+              valid: false,
+              code: "ed25519_unsupported",
+              message: "This browser does not support WebCrypto Ed25519. Use Chrome 113+, Edge 113+, Firefox 129+, Safari 17+, or the offline desktop app."
+            };
+          }
+          return {
+            valid: false,
+            code: "license_verify_error",
+            message: "Offline Ed25519 signature verification failed."
+          };
+        });
+    });
+  }
+
+  function loadSaved1099LicenseToken() {
+    try {
+      return window.localStorage ? (window.localStorage.getItem(LICENSE_1099_STORAGE_KEY) || "") : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function save1099LicenseToken(token) {
+    try {
+      if (window.localStorage) window.localStorage.setItem(LICENSE_1099_STORAGE_KEY, token);
+    } catch (_) {}
+  }
+
+  function clearSaved1099LicenseToken() {
+    try {
+      if (window.localStorage) window.localStorage.removeItem(LICENSE_1099_STORAGE_KEY);
+    } catch (_) {}
+  }
+
+  /* =========================================================================
+   * Zero-Dependency Pure-JS PKZIP 2.0 Builder (STORE + IEEE 802.3 CRC-32)
+   * ========================================================================= */
+  var CRC32_TABLE = null;
+
+  function getCrc32Table() {
+    if (CRC32_TABLE) return CRC32_TABLE;
+    var tbl = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) {
+        c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      }
+      tbl[n] = c >>> 0;
+    }
+    CRC32_TABLE = tbl;
+    return tbl;
+  }
+
+  function crc32Bytes(u8) {
+    var tbl = getCrc32Table();
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < u8.length; i++) {
+      crc = tbl[(crc ^ u8[i]) & 0xFF] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function getDosDateTime(dt) {
+    var d = dt || new Date();
+    var year = Math.max(1980, d.getFullYear());
+    var dosTime = ((d.getHours() & 0x1F) << 11) | ((d.getMinutes() & 0x3F) << 5) | ((d.getSeconds() >> 1) & 0x1F);
+    var dosDate = (((year - 1980) & 0x7F) << 9) | (((d.getMonth() + 1) & 0x0F) << 5) | (d.getDate() & 0x1F);
+    return { time: dosTime & 0xFFFF, date: dosDate & 0xFFFF };
+  }
+
+  function buildZipStore(entries) {
+    var nowDos = getDosDateTime(new Date());
+    var prepared = [];
+    var localTotal = 0;
+    var cdTotal = 0;
+
+    for (var i = 0; i < entries.length; i++) {
+      var nameBytes = encodeUtf8Bytes(entries[i].name);
+      var dataBytes = entries[i].data instanceof Uint8Array
+        ? entries[i].data
+        : encodeUtf8Bytes(String(entries[i].data == null ? "" : entries[i].data));
+      var crc = crc32Bytes(dataBytes);
+      prepared.push({
+        nameBytes: nameBytes,
+        dataBytes: dataBytes,
+        crc: crc,
+        localOffset: localTotal
+      });
+      localTotal += 30 + nameBytes.length + dataBytes.length;
+      cdTotal += 46 + nameBytes.length;
+    }
+
+    var totalSize = localTotal + cdTotal + 22;
+    var out = new Uint8Array(totalSize);
+    var view = new DataView(out.buffer);
+    var pos = 0;
+
+    for (var j = 0; j < prepared.length; j++) {
+      var e = prepared[j];
+      view.setUint32(pos, 0x04034B50, true);
+      view.setUint16(pos + 4, 20, true);
+      view.setUint16(pos + 6, 0x0800, true); // UTF-8 filename flag
+      view.setUint16(pos + 8, 0, true);      // STORE (method 0)
+      view.setUint16(pos + 10, nowDos.time, true);
+      view.setUint16(pos + 12, nowDos.date, true);
+      view.setUint32(pos + 14, e.crc, true);
+      view.setUint32(pos + 18, e.dataBytes.length, true);
+      view.setUint32(pos + 22, e.dataBytes.length, true);
+      view.setUint16(pos + 26, e.nameBytes.length, true);
+      view.setUint16(pos + 28, 0, true);
+      out.set(e.nameBytes, pos + 30);
+      out.set(e.dataBytes, pos + 30 + e.nameBytes.length);
+      pos += 30 + e.nameBytes.length + e.dataBytes.length;
+    }
+
+    var cdOffset = pos;
+    for (var m = 0; m < prepared.length; m++) {
+      var c = prepared[m];
+      view.setUint32(pos, 0x02014B50, true);
+      view.setUint16(pos + 4, 20, true);
+      view.setUint16(pos + 6, 20, true);
+      view.setUint16(pos + 8, 0x0800, true);
+      view.setUint16(pos + 10, 0, true);
+      view.setUint16(pos + 12, nowDos.time, true);
+      view.setUint16(pos + 14, nowDos.date, true);
+      view.setUint32(pos + 16, c.crc, true);
+      view.setUint32(pos + 20, c.dataBytes.length, true);
+      view.setUint32(pos + 24, c.dataBytes.length, true);
+      view.setUint16(pos + 28, c.nameBytes.length, true);
+      view.setUint16(pos + 30, 0, true);
+      view.setUint16(pos + 32, 0, true);
+      view.setUint16(pos + 34, 0, true);
+      view.setUint16(pos + 36, 0, true);
+      view.setUint32(pos + 38, 0, true);
+      view.setUint32(pos + 42, c.localOffset, true);
+      out.set(c.nameBytes, pos + 46);
+      pos += 46 + c.nameBytes.length;
+    }
+
+    view.setUint32(pos, 0x06054B50, true);
+    view.setUint16(pos + 4, 0, true);
+    view.setUint16(pos + 6, 0, true);
+    view.setUint16(pos + 8, prepared.length, true);
+    view.setUint16(pos + 10, prepared.length, true);
+    view.setUint32(pos + 12, cdTotal, true);
+    view.setUint32(pos + 16, cdOffset, true);
+    view.setUint16(pos + 20, 0, true);
+
+    return out;
+  }
+
+  /* =========================================================================
+   * Pub. 5717 Entity vs. Individual Name Splitting & IRIS CSV Formatting
+   * ========================================================================= */
+  function splitPersonName(fullName) {
+    var cleaned = String(fullName || "").trim().replace(/\s+/g, " ");
+    if (!cleaned) return { first: "", middle: "", last: "", suffix: "" };
+
+    var commaIdx = cleaned.indexOf(",");
+    if (commaIdx !== -1) {
+      var lastPart = cleaned.slice(0, commaIdx).trim();
+      var rest = cleaned.slice(commaIdx + 1).trim();
+      var restTokens = rest ? rest.split(" ") : [];
+      var suffix = "";
+      if (restTokens.length >= 2) {
+        var maybeSuf = restTokens[restTokens.length - 1].replace(/\.+$/, "").toUpperCase();
+        if (NAME_SUFFIXES[maybeSuf]) {
+          suffix = restTokens.pop().replace(/\.+$/, "");
+        }
+      }
+      return {
+        first: restTokens[0] || "",
+        middle: restTokens.length > 1 ? restTokens.slice(1).join(" ") : "",
+        last: lastPart,
+        suffix: suffix
+      };
+    }
+
+    var tokens = cleaned.split(" ");
+    var suf = "";
+    if (tokens.length >= 3) {
+      var tail = tokens[tokens.length - 1].replace(/\.+$/, "").toUpperCase();
+      if (NAME_SUFFIXES[tail]) {
+        suf = tokens.pop().replace(/\.+$/, "");
+      }
+    }
+    if (tokens.length === 1) return { first: tokens[0], middle: "", last: "", suffix: suf };
+    if (tokens.length === 2) return { first: tokens[0], middle: "", last: tokens[1], suffix: suf };
+    if (tokens.length === 3) return { first: tokens[0], middle: tokens[1], last: tokens[2], suffix: suf };
+    return { first: tokens[0], middle: tokens[1], last: tokens.slice(2).join(" "), suffix: suf };
+  }
+
+  function inferPayerTinType(payerTin, payerName) {
+    var tin = String(payerTin || "").trim();
+    if (/^\d{9}$/.test(tin)) {
+      var einOk = validateTin(tin, "1").valid;
+      var ssnOk = validateTin(tin, "2").valid;
+      if (!einOk && ssnOk) {
+        var words = String(payerName || "").toUpperCase().split(/\s+/);
+        var hasBiz = words.some(function (w) {
+          return !!BUSINESS_ENTITY_TOKENS[w.replace(/[.,]+$/, "")];
+        });
+        if (!hasBiz) return "SSN";
+      }
+    }
+    return "EIN";
+  }
+
+  function formatPayerIrisFields(payee, maskTins) {
+    var tinType = inferPayerTinType(payee.payerTinRaw, payee.payerName);
+    var tinCode = tinType === "SSN" ? "2" : "1";
+    var tinOut = maskTins ? maskTin(payee.payerTinRaw, tinCode) : (payee.payerTinRaw || "");
+    if (tinType === "SSN") {
+      var nm = splitPersonName(payee.payerName);
+      return {
+        tinType: "SSN",
+        tin: tinOut,
+        biz1: "",
+        biz2: "",
+        first: nm.first,
+        middle: nm.middle,
+        last: nm.last,
+        suffix: nm.suffix
+      };
+    }
+    return {
+      tinType: "EIN",
+      tin: tinOut,
+      biz1: payee.payerName || "",
+      biz2: payee.payerName2 || "",
+      first: "",
+      middle: "",
+      last: "",
+      suffix: ""
+    };
+  }
+
+  function formatRecipientIrisFields(payee, maskTins) {
+    var ttype = String(payee.tinType || "").trim();
+    var tinLabel = TIN_TYPE_LABELS[ttype] || (ttype || "UNKNOWN");
+    var tinOut = maskTins ? maskTin(payee.rawTin, ttype) : (payee.rawTin || "");
+    if (ttype === "2") {
+      var nm = splitPersonName(payee.name);
+      return {
+        tinType: tinLabel,
+        tin: tinOut,
+        biz1: "",
+        biz2: "",
+        first: nm.first,
+        middle: nm.middle,
+        last: nm.last,
+        suffix: nm.suffix
+      };
+    }
+    return {
+      tinType: tinLabel,
+      tin: tinOut,
+      biz1: payee.name || "",
+      biz2: payee.name2 || "",
+      first: "",
+      middle: "",
+      last: "",
+      suffix: ""
+    };
+  }
+
+  function selectBoxColumnsForForms(formTypes) {
+    var unique = [];
+    (formTypes || []).forEach(function (ft) {
+      if (ft && unique.indexOf(ft) === -1) unique.push(ft);
+    });
+    if (unique.length === 1 && FORM_BOX_DEFINITIONS[unique[0]]) {
+      return FORM_BOX_DEFINITIONS[unique[0]];
+    }
+    var seenCodes = [];
+    unique.forEach(function (ft) {
+      var defs = FORM_BOX_DEFINITIONS[ft];
+      if (defs) {
+        defs.forEach(function (pair) {
+          if (seenCodes.indexOf(pair[0]) === -1) seenCodes.push(pair[0]);
+        });
+      }
+    });
+    if (!seenCodes.length) seenCodes = ["1", "4"];
+    return seenCodes.map(function (c) { return [c, "Payment Amount Code " + c]; });
+  }
+
+  function selectIrisExtraHeaders(formTypes) {
+    var unique = [];
+    (formTypes || []).forEach(function (ft) {
+      if (ft && unique.indexOf(ft) === -1) unique.push(ft);
+    });
+    if (unique.length === 1 && unique[0] === "1099-R") return IRIS_CSV_EXTRA_HEADERS_1099R;
+    if (unique.length === 1 && unique[0] === "1099-K") return IRIS_CSV_EXTRA_HEADERS_1099K;
+    var hasR = unique.indexOf("1099-R") !== -1;
+    var hasK = unique.indexOf("1099-K") !== -1;
+    if (!hasR && !hasK) return IRIS_CSV_EXTRA_HEADERS_DEFAULT;
+    var cols = ["Direct Sales Indicator", "FATCA Filing Requirement"];
+    if (hasR) {
+      cols.push(
+        "Box 7 Distribution Code",
+        "Box 2b Taxable Amount Not Determined",
+        "Box 7 IRA/SEP/SIMPLE",
+        "Box 2b Total Distribution"
+      );
+    }
+    if (hasK) {
+      cols.push("Filer Type Indicator", "Payment Type Indicator");
+    }
+    cols.push(
+      "Second TIN Notice",
+      "State Income Tax Withheld",
+      "Local Income Tax Withheld",
+      "Combined Fed State Code"
+    );
+    return cols;
+  }
+
+  function buildIrisCsvRow(payee, boxColumns, extraHeaders, maskTins, defaultTaxYear) {
+    var payerF = formatPayerIrisFields(payee, maskTins);
+    var recF = formatRecipientIrisFields(payee, maskTins);
+    var corrChar = String(payee.correctedInd || "").trim().toUpperCase();
+    var correctedYN = (corrChar === "G" || corrChar === "C") ? "Y" : "N";
+
+    var row = [
+      payee.taxYear || defaultTaxYear || "2026",
+      payee.formType,
+      correctedYN,
+      payerF.tinType,
+      payerF.tin,
+      payerF.biz1,
+      payerF.biz2,
+      payerF.first,
+      payerF.middle,
+      payerF.last,
+      payerF.suffix,
+      payee.payerAddr || "",
+      payee.payerCity || "",
+      payee.payerState || "",
+      payee.payerZip || "",
+      payee.payerPhone || "",
+      recF.tinType,
+      recF.tin,
+      payee.nameControl || "",
+      recF.biz1,
+      recF.biz2,
+      recF.first,
+      recF.middle,
+      recF.last,
+      recF.suffix,
+      payee.foreignInd || "",
+      payee.addr || "",
+      payee.city || "",
+      payee.state || "",
+      payee.zip || "",
+      payee.acct || ""
+    ];
+
+    var rowBoxCents = 0;
+    for (var i = 0; i < boxColumns.length; i++) {
+      var code = boxColumns[i][0];
+      var valCents = (payee.amountsCents && payee.amountsCents[code]) || 0;
+      if (valCents !== 0) {
+        rowBoxCents += valCents;
+        row.push(formatCentsPlain(valCents));
+      } else {
+        /* Pub. 5717: emit blank "" for unused/zero-dollar optional boxes instead of "0.00" */
+        row.push("");
+      }
+    }
+
+    var isR = payee.formType === "1099-R";
+    var isK = payee.formType === "1099-K";
+    var extraMap = {
+      "Direct Sales Indicator": (!isR && !isK && payee.directSalesInd === "1") ? "X" : "",
+      "FATCA Filing Requirement": (!isR && !isK && payee.fatcaInd === "1") ? "X" : "",
+      "Box 7 Distribution Code": isR ? (payee.distributionCode || "") : "",
+      "Box 2b Taxable Amount Not Determined": (isR && payee.taxableAmountNotDetermined === "1") ? "Y" : "",
+      "Box 7 IRA/SEP/SIMPLE": (isR && payee.iraSepSimpleInd === "1") ? "Y" : "",
+      "Box 2b Total Distribution": (isR && payee.totalDistributionInd === "1") ? "Y" : "",
+      "Filer Type Indicator": isK ? (payee.filerTypeInd || "") : "",
+      "Payment Type Indicator": isK ? (payee.paymentTypeInd || "") : "",
+      "Second TIN Notice": payee.secondTinNotice === "2" ? "X" : "",
+      "State Income Tax Withheld": payee.stateTaxCents ? formatCentsPlain(payee.stateTaxCents) : "",
+      "Local Income Tax Withheld": payee.localTaxCents ? formatCentsPlain(payee.localTaxCents) : "",
+      "Combined Fed State Code": payee.combinedFedStateCode || ""
+    };
+
+    for (var j = 0; j < extraHeaders.length; j++) {
+      var h = extraHeaders[j];
+      row.push(Object.prototype.hasOwnProperty.call(extraMap, h) ? extraMap[h] : "");
+    }
+
+    return { row: row, boxCents: rowBoxCents };
   }
 
   function zeroSlotMap() {
@@ -436,11 +1222,14 @@
           formType: formType,
           returnCode: retCode,
           payerTin: slice1(line, 12, 9).trim(),
+          payerNameControl: slice1(line, 21, 4).trim(),
           payerName: pName || ("Payer #" + (payerGroups.length + 1)),
+          payerName2: slice1(line, 93, 40).trim(),
           payerAddr: slice1(line, 134, 40).trim(),
           payerCity: slice1(line, 174, 40).trim(),
           payerState: slice1(line, 214, 2).trim().toUpperCase(),
           payerZip: slice1(line, 216, 9).trim(),
+          payerPhone: slice1(line, 225, 15).trim(),
           payees: [],
           sumSlotsCents: zeroSlotMap(),
           sumBox1Cents: 0,
@@ -457,11 +1246,14 @@
             formType: "1099-NEC",
             returnCode: "NE",
             payerTin: "",
+            payerNameControl: "",
             payerName: "Missing A-Record Payer",
+            payerName2: "",
             payerAddr: "",
             payerCity: "",
             payerState: "",
             payerZip: "",
+            payerPhone: "",
             payees: [],
             sumSlotsCents: zeroSlotMap(),
             sumBox1Cents: 0,
@@ -473,6 +1265,8 @@
         }
 
         var bTaxYear = slice1(line, 2, 4).trim() || currentGroup.taxYear || taxYear || "2026";
+        var correctedInd = slice1(line, 6, 1).trim();
+        var nameControl = slice1(line, 7, 4).trim();
         var tinType = slice1(line, 11, 1).trim();
         var rawTin = slice1(line, 12, 9).trim();
         var acct = slice1(line, 21, 20).trim();
@@ -508,6 +1302,38 @@
         var state = slice1(line, 488, 2).trim().toUpperCase();
         var zip = slice1(line, 490, 9).trim();
         var seq = slice1(line, 500, 8).trim() || String(lineIdx + 1);
+        var secondTinNotice = slice1(line, 544, 1).trim();
+
+        var directSalesInd = "";
+        var fatcaInd = "";
+        var distributionCode = "";
+        var taxableAmountNotDetermined = "";
+        var iraSepSimpleInd = "";
+        var totalDistributionInd = "";
+        var filerTypeInd = "";
+        var paymentTypeInd = "";
+
+        if (currentGroup.formType === "1099-R") {
+          distributionCode = slice1(line, 545, 2).trim();
+          taxableAmountNotDetermined = slice1(line, 547, 1).trim();
+          iraSepSimpleInd = slice1(line, 548, 1).trim();
+          totalDistributionInd = slice1(line, 549, 1).trim();
+        } else if (currentGroup.formType === "1099-K") {
+          filerTypeInd = slice1(line, 547, 1).trim();
+          paymentTypeInd = slice1(line, 548, 1).trim();
+        } else {
+          if (currentGroup.formType === "1099-NEC" || currentGroup.formType === "1099-MISC") {
+            directSalesInd = slice1(line, 547, 1).trim();
+          }
+          var fatcaPos = FORM_FATCA_POSITION[currentGroup.formType];
+          if (fatcaPos) {
+            fatcaInd = slice1(line, fatcaPos, 1).trim();
+          }
+        }
+
+        var stateTaxParsed = parseFireAmountCents(slice1(line, 723, 12), false);
+        var localTaxParsed = parseFireAmountCents(slice1(line, 735, 12), false);
+        var combinedFedStateCode = slice1(line, 747, 2).trim();
 
         sumBox1 += primaryCents;
         sumBox4 += whCents;
@@ -527,14 +1353,18 @@
           rowNum: payees.length + 1,
           seq: seq.replace(/^0+/, "") || String(payees.length + 1),
           taxYear: bTaxYear,
+          correctedInd: correctedInd,
+          nameControl: nameControl,
           payerIndex: currentGroup.index,
           payerTinRaw: currentGroup.payerTin,
           payerName: currentGroup.payerName,
+          payerName2: currentGroup.payerName2,
           payerTinMasked: currentGroup.payerTin ? maskTin(currentGroup.payerTin, "1") : "",
           payerAddr: currentGroup.payerAddr,
           payerCity: currentGroup.payerCity,
           payerState: currentGroup.payerState,
           payerZip: currentGroup.payerZip,
+          payerPhone: currentGroup.payerPhone,
           formType: currentGroup.formType,
           acct: acct,
           name: displayName,
@@ -542,6 +1372,7 @@
           foreignInd: foreignInd,
           tinType: tinType,
           tinTypeLabel: TIN_TYPE_LABELS[tinType] || "UNKNOWN",
+          rawTin: rawTin,
           maskedTin: maskTin(rawTin, tinType),
           tinValid: tinCheck.valid,
           tinReason: tinCheck.reason,
@@ -555,6 +1386,18 @@
           withholdingCode: whCode,
           box1Cents: primaryCents,
           box4Cents: whCents,
+          secondTinNotice: secondTinNotice,
+          directSalesInd: directSalesInd,
+          fatcaInd: fatcaInd,
+          distributionCode: distributionCode,
+          taxableAmountNotDetermined: taxableAmountNotDetermined,
+          iraSepSimpleInd: iraSepSimpleInd,
+          totalDistributionInd: totalDistributionInd,
+          filerTypeInd: filerTypeInd,
+          paymentTypeInd: paymentTypeInd,
+          stateTaxCents: stateTaxParsed.valid ? stateTaxParsed.cents : 0,
+          localTaxCents: localTaxParsed.valid ? localTaxParsed.cents : 0,
+          combinedFedStateCode: combinedFedStateCode,
           errors: errors
         };
         currentGroup.payees.push(payeeObj);
@@ -691,7 +1534,7 @@
     });
     var batchCount = 0;
     Object.keys(irisBuckets).forEach(function (k) {
-      batchCount += Math.ceil(irisBuckets[k] / 100);
+      batchCount += Math.ceil(irisBuckets[k] / IRIS_PORTAL_MAX_PER_FILE);
     });
 
     return {
@@ -725,64 +1568,171 @@
     };
   }
 
-  function buildMaskedIrisCsv(parsed) {
-    /* Official IRS Pub 5717 IRIS Taxpayer Portal CSV header naming (form-specific boxes, blank "" if unused) */
-    var singleForm = parsed.formTypes && parsed.formTypes.length === 1 ? parsed.formTypes[0] : "";
-    var formMeta = FORM_AMOUNT_META[singleForm] || ["1", "4", "Primary Box Amount", "Box 4 Federal Income Tax Withheld"];
-    var primaryHeader = formMeta[2];
-    var whHeader = formMeta[3];
-
-    var headers = [
-      "Tax Year",
-      "Form Type",
-      "Payer TIN (Masked)",
-      "Payer Name",
-      "Payer Street Address",
-      "Payer City",
-      "Payer State",
-      "Payer ZIP Code",
-      "Recipient TIN Type",
-      "Recipient TIN (Masked Preview)",
-      "Recipient Name Line 1",
-      "Recipient Name Line 2",
-      "Foreign Country Indicator",
-      "Recipient Street Address",
-      "Recipient City",
-      "Recipient State",
-      "Recipient ZIP Code",
-      "Account Number",
-      primaryHeader,
-      whHeader,
-      "Pre-Flight Audit Status"
-    ];
-    var previewRows = parsed.payees.slice(0, 5).map(function (p) {
-      return [
-        p.taxYear || parsed.taxYear,
-        p.formType,
-        p.payerTinMasked,
-        p.payerName,
-        p.payerAddr,
-        p.payerCity,
-        p.payerState,
-        p.payerZip,
-        p.tinTypeLabel,
-        p.maskedTin,
-        p.name,
-        p.name2,
-        p.foreignInd || "",
-        p.addr,
-        p.city,
-        p.state,
-        p.zip,
-        p.acct,
-        p.box1Cents !== 0 ? (p.box1Cents / 100).toFixed(2) : "",
-        p.box4Cents !== 0 ? (p.box4Cents / 100).toFixed(2) : "",
-        p.errors.length ? "ERROR: " + p.errors.join("; ") : "PASS"
-      ];
+  function buildIrisCsv(parsed, opts) {
+    var options = opts || {};
+    var maskTins = options.maskTins !== false;
+    var maxPayees = typeof options.maxPayees === "number" ? options.maxPayees : null;
+    var slice = maxPayees !== null ? parsed.payees.slice(0, Math.max(0, maxPayees)) : parsed.payees;
+    var formTypes = [];
+    slice.forEach(function (p) {
+      if (p.formType && formTypes.indexOf(p.formType) === -1) formTypes.push(p.formType);
     });
-    return [headers.map(csvCell).join(",")].concat(
-      previewRows.map(function (row) { return row.map(csvCell).join(","); })
-    ).join("\n");
+    if (!formTypes.length && parsed.formTypes) formTypes = parsed.formTypes;
+
+    var boxColumns = selectBoxColumnsForForms(formTypes);
+    var extraHeaders = selectIrisExtraHeaders(formTypes);
+    var headers = IRIS_CSV_BASE_HEADERS
+      .concat(boxColumns.map(function (b) { return b[1]; }))
+      .concat(extraHeaders);
+
+    var lines = [headers.map(csvCell).join(",")];
+    for (var i = 0; i < slice.length; i++) {
+      var built = buildIrisCsvRow(slice[i], boxColumns, extraHeaders, maskTins, parsed.taxYear);
+      lines.push(built.row.map(csvCell).join(","));
+    }
+    return lines.join("\n") + "\n";
+  }
+
+  function buildMaskedIrisCsv(parsed) {
+    /* Free Preview export: strictly capped at 3 payees with masked TINs (exact desktop trial parity) */
+    return buildIrisCsv(parsed, { maskTins: true, maxPayees: FREE_PREVIEW_PAYEE_LIMIT });
+  }
+
+  function formSlug(formType) {
+    return String(formType || "1099").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "1099";
+  }
+
+  function padNum(n, width) {
+    var s = String(n);
+    while (s.length < width) s = "0" + s;
+    return s;
+  }
+
+  function buildIrisPortalBatchesZip(parsed) {
+    /* Strictly bucket by (tax_year, payer_tin, form_type) and split into <=100-row Pub. 5717 IRIS Portal CSVs */
+    var bucketOrder = [];
+    var buckets = {};
+    var formBucketCounts = {};
+
+    parsed.payees.forEach(function (p) {
+      var effYear = (p.taxYear || parsed.taxYear || "2026").trim();
+      var pTin = (p.payerTinRaw || "").trim();
+      var ft = (p.formType || "UNKNOWN").trim().toUpperCase();
+      var bKey = effYear + "|" + pTin + "|" + ft;
+      if (!Object.prototype.hasOwnProperty.call(buckets, bKey)) {
+        buckets[bKey] = { taxYear: effYear, payerTin: pTin, formType: ft, payees: [] };
+        bucketOrder.push(bKey);
+        formBucketCounts[ft] = (formBucketCounts[ft] || 0) + 1;
+      }
+      buckets[bKey].payees.push(p);
+    });
+
+    var zipEntries = [];
+    var batchEntries = [];
+    var formsSummary = {};
+    var grandTotalCents = 0;
+    var formGroupSeq = {};
+
+    bucketOrder.forEach(function (bKey) {
+      var bucket = buckets[bKey];
+      var ft = bucket.formType;
+      var slug = formSlug(ft);
+      var rows = bucket.payees;
+      var chunkCount = Math.ceil(rows.length / IRIS_PORTAL_MAX_PER_FILE);
+      formGroupSeq[ft] = (formGroupSeq[ft] || 0) + 1;
+      var grpSeq = formGroupSeq[ft];
+      var multiBucket = (formBucketCounts[ft] || 1) > 1;
+      var boxColumns = selectBoxColumnsForForms([ft]);
+      var extraHeaders = selectIrisExtraHeaders([ft]);
+      var headers = IRIS_CSV_BASE_HEADERS
+        .concat(boxColumns.map(function (b) { return b[1]; }))
+        .concat(extraHeaders);
+
+      if (!formsSummary[ft]) {
+        formsSummary[ft] = {
+          return_count: 0,
+          batch_count: 0,
+          files: [],
+          total_box_amount_cents: 0
+        };
+      }
+
+      for (var cIdx = 0; cIdx < chunkCount; cIdx++) {
+        var chunk = rows.slice(cIdx * IRIS_PORTAL_MAX_PER_FILE, (cIdx + 1) * IRIS_PORTAL_MAX_PER_FILE);
+        var batchNum = cIdx + 1;
+        var fname;
+        if (multiBucket) {
+          var safeYear = bucket.taxYear.replace(/[^0-9A-Za-z]/g, "") || "yr";
+          fname = "iris_" + slug + "_" + safeYear + "_p" + padNum(grpSeq, 2) + "_batch_" + padNum(batchNum, 3) + ".csv";
+        } else {
+          fname = "iris_" + slug + "_batch_" + padNum(batchNum, 3) + ".csv";
+        }
+
+        var csvLines = [headers.map(csvCell).join(",")];
+        var batchBoxCents = 0;
+        for (var r = 0; r < chunk.length; r++) {
+          var built = buildIrisCsvRow(chunk[r], boxColumns, extraHeaders, false, bucket.taxYear);
+          batchBoxCents += built.boxCents;
+          csvLines.push(built.row.map(csvCell).join(","));
+        }
+        var csvText = csvLines.join("\n") + "\n";
+
+        zipEntries.push({ name: fname, data: encodeUtf8Bytes(csvText) });
+        formsSummary[ft].files.push(fname);
+        formsSummary[ft].return_count += chunk.length;
+        formsSummary[ft].batch_count += 1;
+        formsSummary[ft].total_box_amount_cents += batchBoxCents;
+        grandTotalCents += batchBoxCents;
+
+        batchEntries.push({
+          filename: fname,
+          form_type: ft,
+          tax_year: bucket.taxYear,
+          payer_tin: bucket.payerTin,
+          payer_name: chunk[0].payerName,
+          batch_index: batchNum,
+          batch_count_for_form: chunkCount,
+          row_count: chunk.length,
+          total_box_amount_cents: batchBoxCents,
+          total_box_amount_usd: formatCentsPlain(batchBoxCents)
+        });
+      }
+    });
+
+    Object.keys(formsSummary).forEach(function (ft) {
+      formsSummary[ft].total_box_amount_usd = formatCentsPlain(formsSummary[ft].total_box_amount_cents);
+    });
+
+    var manifest = {
+      product: "VergeDocs 1099 Converter",
+      engine: "browser-offline-ed25519",
+      source_file: parsed.filename,
+      target_tax_year: parsed.taxYear,
+      iris_portal_limit_per_file: IRIS_PORTAL_MAX_PER_FILE,
+      tins_masked: false,
+      total_returns: parsed.payees.length,
+      total_batches: batchEntries.length,
+      total_box_amount_cents: grandTotalCents,
+      total_box_amount_usd: formatCentsPlain(grandTotalCents),
+      forms: formsSummary,
+      batches: batchEntries
+    };
+
+    zipEntries.push({
+      name: "batch_manifest.json",
+      data: encodeUtf8Bytes(JSON.stringify(manifest, null, 2) + "\n")
+    });
+
+    var baseStem = String(parsed.filename || "iris_batches").replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_-]+/g, "_");
+    var zipFilename = (baseStem || "vergedocs_iris") + "_iris_portal_batches.zip";
+
+    return {
+      zipBytes: buildZipStore(zipEntries),
+      filename: zipFilename,
+      totalBatches: batchEntries.length,
+      totalReturns: parsed.payees.length,
+      manifest: manifest
+    };
   }
 
   function init1099Validator() {
@@ -796,11 +1746,88 @@
     var kpiMount = root.querySelector("[data-w1-kpis]");
     var auditMount = root.querySelector("[data-w1-audit]");
     var tbodyMount = root.querySelector("[data-w1-tbody]");
+    var previewTitle = root.querySelector("[data-w1-preview-title]");
     var previewNote = root.querySelector("[data-w1-preview-note]");
+    var tinHeaderEl = root.querySelector("[data-w1-tin-th]");
     var downloadBtn = root.querySelector("[data-w1-download-csv]");
+    var downloadZipBtn = root.querySelector("[data-w1-download-zip]");
+    var unlockCtaLink = root.querySelector("[data-w1-unlock-cta]");
     var timingEl = root.querySelector("[data-w1-timing]");
 
+    var licBanner = root.querySelector("[data-w1-license-banner]");
+    var licBadgeText = root.querySelector("[data-w1-license-badge-text]");
+    var licClearBtn = root.querySelector("[data-w1-license-clear]");
+    var licDetails = root.querySelector("[data-w1-license-details]");
+    var licInput = root.querySelector("[data-w1-license-input]");
+    var licApplyBtn = root.querySelector("[data-w1-license-apply]");
+    var licMsg = root.querySelector("[data-w1-license-msg]");
+
     var currentParsed = null;
+    var activeLicense = null;
+
+    function setLicenseMessage(tone, text) {
+      if (!licMsg) return;
+      licMsg.className = "vd-w1-lic-msg" + (tone ? " vd-w1-lic-msg--" + tone : "");
+      licMsg.textContent = text;
+    }
+
+    function updateLicenseUi() {
+      var unlocked = !!(activeLicense && activeLicense.valid);
+
+      if (licBanner) {
+        licBanner.classList.toggle("is-unlocked", unlocked);
+        licBanner.setAttribute("data-license-state", unlocked ? "licensed" : "preview");
+      }
+      if (licBadgeText) {
+        if (unlocked) {
+          licBadgeText.textContent =
+            "Unlocked (" + activeLicense.tierLabel + " · " + activeLicense.org +
+            ") — Unlimited unmasked Pub. 5717 IRIS CSV & 100-row Portal ZIP batches enabled locally (Offline Ed25519 Verified)";
+        } else {
+          licBadgeText.textContent =
+            "Free Browser Preview (3 masked payees) — Paste vd_1099_v1 license key to unlock unlimited unmasked IRIS CSV + 100-row Portal ZIP batches right in your browser (Mac & Windows)";
+        }
+      }
+      if (licClearBtn) {
+        licClearBtn.hidden = !unlocked;
+      }
+      if (unlockCtaLink) {
+        unlockCtaLink.hidden = unlocked;
+      }
+      if (tinHeaderEl) {
+        tinHeaderEl.textContent = unlocked ? "Recipient TIN" : "Masked TIN";
+      }
+      if (previewTitle) {
+        previewTitle.textContent = unlocked
+          ? "Unmasked Payee Preview (Full Export Unlocked)"
+          : "Masked-TIN Payee Preview (First 3 Rows)";
+      }
+
+      if (currentParsed) {
+        renderParsed(currentParsed);
+      }
+    }
+
+    function applyLicenseToken(rawToken, persist) {
+      if (licApplyBtn) licApplyBtn.disabled = true;
+      return verify1099LicenseOffline(rawToken).then(function (res) {
+        if (licApplyBtn) licApplyBtn.disabled = false;
+        if (res.valid) {
+          activeLicense = res;
+          if (persist) save1099LicenseToken(res.token);
+          if (licInput) licInput.value = "";
+          if (licDetails) licDetails.open = false;
+          setLicenseMessage("pass", "Verified offline via Ed25519 for " + res.org + " (" + res.tierLabel + "). Zero network requests made.");
+          updateLicenseUi();
+        } else {
+          activeLicense = null;
+          if (!persist) clearSaved1099LicenseToken();
+          setLicenseMessage("fail", res.message || "Invalid license key.");
+          updateLicenseUi();
+        }
+        return res;
+      });
+    }
 
     function renderAuditCard(tone, pill, title, detail) {
       return [
@@ -816,6 +1843,7 @@
 
     function renderParsed(parsed) {
       currentParsed = parsed;
+      var unlocked = !!(activeLicense && activeLicense.valid);
 
       if (fileStatus) {
         if (parsed.isInvalidFile) {
@@ -848,7 +1876,7 @@
           '<div class="vd-w1-kpi">',
             '<span class="vd-w1-kpi-label">IRIS 100-Row Batches</span>',
             '<span class="vd-w1-kpi-val">' + esc(parsed.batchCount) + (parsed.batchCount === 1 ? " Batch" : " Batches") + '</span>',
-            '<span class="vd-w1-kpi-sub">' + (parsed.isInvalidFile ? 'Blocked until valid FIRE file' : 'Auto-split at 100 rows / CSV') + '</span>',
+            '<span class="vd-w1-kpi-sub">' + (parsed.isInvalidFile ? 'Blocked until valid FIRE file' : (unlocked ? 'Ready for unmasked ZIP export' : 'Auto-split at 100 rows / CSV')) + '</span>',
           '</div>'
         ].join("");
       }
@@ -907,20 +1935,22 @@
       }
 
       if (tbodyMount) {
-        var first5 = parsed.payees.slice(0, 5);
-        if (!first5.length) {
+        var previewCap = unlocked ? 10 : FREE_PREVIEW_PAYEE_LIMIT;
+        var rowsToShow = parsed.payees.slice(0, previewCap);
+        if (!rowsToShow.length) {
           tbodyMount.innerHTML = '<tr class="is-row-error"><td colspan="6"><strong>INVALID FILE — NOT A VALID 750-BYTE IRS FIRE FILE.</strong> No valid Payee B-Records detected.</td></tr>';
         } else {
-          tbodyMount.innerHTML = first5.map(function (p) {
+          tbodyMount.innerHTML = rowsToShow.map(function (p) {
             var hasErr = p.errors.length > 0;
             var statusHtml = hasErr
               ? '<span class="vd-w1-status-pill vd-w1-status-pill--fail">' + esc(p.errors[0]) + '</span>'
               : '<span class="vd-w1-status-pill vd-w1-status-pill--pass">PASS</span>';
+            var tinDisplay = unlocked ? (p.rawTin || "(blank)") : p.maskedTin;
             return [
               '<tr' + (hasErr ? ' class="is-row-error"' : '') + '>',
                 '<td><code>#' + esc(p.rowNum) + '</code></td>',
                 '<td class="vd-w1-cell-wrap"><strong>' + esc(p.name) + '</strong><br><span style="font-size:0.76rem;color:var(--vd-ink-muted);">' + esc(p.acct || p.formType) + '</span></td>',
-                '<td><code>' + esc(p.maskedTin) + '</code></td>',
+                '<td><code>' + esc(tinDisplay) + '</code></td>',
                 '<td><code>' + esc(p.state || "--") + ' ' + esc(p.zip) + '</code></td>',
                 '<td><code>' + esc(formatMoneyCents(p.box1Cents)) + '</code></td>',
                 '<td>' + statusHtml + '</td>',
@@ -931,14 +1961,33 @@
       }
 
       if (previewNote) {
-        var shown = Math.min(5, parsed.payees.length);
-        previewNote.textContent = parsed.isInvalidFile
-          ? "Validation failed (" + parsed.non750Count + " non-750-byte line(s), " + parsed.payees.length + " B-record(s))"
-          : "Showing first " + shown + " of " + parsed.payees.length + " payees (TINs masked in browser preview)";
+        var cap = unlocked ? 10 : FREE_PREVIEW_PAYEE_LIMIT;
+        var shown = Math.min(cap, parsed.payees.length);
+        if (parsed.isInvalidFile) {
+          previewNote.textContent = "Validation failed (" + parsed.non750Count + " non-750-byte line(s), " + parsed.payees.length + " B-record(s))";
+        } else if (unlocked) {
+          previewNote.textContent = "Showing " + shown + " of " + parsed.payees.length + " payees (unmasked — all " + parsed.payees.length + " included in CSV & ZIP)";
+        } else {
+          previewNote.textContent = "Showing first " + shown + " of " + parsed.payees.length + " payees (capped at 3 masked payees in Free Browser Preview)";
+        }
       }
 
+      var hasValidPayees = !parsed.isInvalidFile && parsed.payees.length > 0;
       if (downloadBtn) {
-        downloadBtn.disabled = parsed.isInvalidFile || parsed.payees.length === 0;
+        downloadBtn.disabled = !hasValidPayees;
+        downloadBtn.textContent = unlocked
+          ? ("Download Unmasked IRIS CSV (" + parsed.payees.length + " Payees)")
+          : "Download Preview CSV (3 Masked)";
+      }
+
+      if (downloadZipBtn) {
+        downloadZipBtn.disabled = !unlocked || !hasValidPayees;
+        downloadZipBtn.setAttribute("aria-disabled", (!unlocked || !hasValidPayees) ? "true" : "false");
+        downloadZipBtn.classList.toggle("vd-btn--pine", unlocked);
+        downloadZipBtn.classList.toggle("vd-btn--outline", !unlocked);
+        downloadZipBtn.textContent = unlocked
+          ? ("Download 100-Row Portal ZIP (" + parsed.batchCount + (parsed.batchCount === 1 ? " Batch)" : " Batches)"))
+          : "100-Row Portal ZIP (License Key Required)";
       }
 
       if (timingEl) {
@@ -998,16 +2047,62 @@
       });
     }
 
+    if (licApplyBtn) {
+      licApplyBtn.addEventListener("click", function () {
+        applyLicenseToken(licInput ? licInput.value : "", true);
+      });
+    }
+
+    if (licInput) {
+      licInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          applyLicenseToken(licInput.value, true);
+        }
+      });
+    }
+
+    if (licClearBtn) {
+      licClearBtn.addEventListener("click", function () {
+        activeLicense = null;
+        clearSaved1099LicenseToken();
+        setLicenseMessage("", "License key removed from this browser. Reverted to Free Browser Preview.");
+        updateLicenseUi();
+      });
+    }
+
     if (downloadBtn) {
       downloadBtn.addEventListener("click", function () {
         if (!currentParsed || currentParsed.isInvalidFile || !currentParsed.payees.length) return;
-        var csv = buildMaskedIrisCsv(currentParsed);
-        triggerLocalDownload("vergedocs_iris_preview_masked.csv", csv, "text/csv;charset=utf-8");
+        if (activeLicense && activeLicense.valid) {
+          var fullCsv = buildIrisCsv(currentParsed, { maskTins: false, maxPayees: null });
+          var stem = String(currentParsed.filename || "vergedocs_iris").replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_-]+/g, "_");
+          triggerLocalDownload((stem || "vergedocs_iris") + "_iris_unmasked.csv", fullCsv, "text/csv;charset=utf-8");
+        } else {
+          var csv = buildMaskedIrisCsv(currentParsed);
+          triggerLocalDownload("vergedocs_iris_preview_masked.csv", csv, "text/csv;charset=utf-8");
+        }
+      });
+    }
+
+    if (downloadZipBtn) {
+      downloadZipBtn.addEventListener("click", function () {
+        if (!activeLicense || !activeLicense.valid) return;
+        if (!currentParsed || currentParsed.isInvalidFile || !currentParsed.payees.length) return;
+        var builtZip = buildIrisPortalBatchesZip(currentParsed);
+        triggerLocalDownload(builtZip.filename, builtZip.zipBytes, "application/zip");
       });
     }
 
     // Hydrate immediately with realistic TY2026 sample so buyers see live audit on arrival
     loadSample();
+    updateLicenseUi();
+
+    // Auto-restore saved offline license key if present in localStorage
+    var savedToken = loadSaved1099LicenseToken();
+    if (savedToken) {
+      applyLicenseToken(savedToken, false);
+    }
   }
 
   /* =========================================================================
