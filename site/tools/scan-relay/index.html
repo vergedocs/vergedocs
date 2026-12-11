@@ -9,6 +9,335 @@
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
+  <style>
+    /* Scoped styles for Live M365 Scan-to-Email DNS Checker */
+    .vd-dns-form {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 12px;
+    }
+
+    .vd-dns-input-wrap {
+      flex: 1 1 280px;
+      min-width: 0;
+    }
+
+    .vd-dns-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .vd-dns-privacy {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--vd-ink-muted);
+      line-height: 1.5;
+    }
+
+    .vd-dns-status {
+      margin: 0;
+      font-size: 0.84rem;
+      line-height: 1.45;
+      color: var(--vd-ink-muted);
+      min-height: 1.25em;
+    }
+
+    .vd-dns-status--ok {
+      color: #0E5A3C;
+      font-weight: 600;
+    }
+
+    .vd-dns-status--loading {
+      color: var(--vd-steel);
+      font-weight: 500;
+    }
+
+    .vd-dns-status--error {
+      color: #B42318;
+      font-weight: 600;
+    }
+
+    .vd-dns-results {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      padding-top: 4px;
+    }
+
+    .vd-dns-results[hidden] {
+      display: none;
+    }
+
+    .vd-dns-verdict {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 20px;
+      border-radius: var(--vd-radius-md);
+      border: 1px solid var(--vd-border);
+      background: var(--vd-mineral);
+    }
+
+    .vd-dns-verdict--fail {
+      border-color: #F5B8B3;
+      background: #FFF6F5;
+    }
+
+    .vd-dns-verdict--warn {
+      border-color: #F4D08A;
+      background: #FFFBF0;
+    }
+
+    .vd-dns-verdict-main {
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+
+    .vd-dns-verdict-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .vd-dns-domain-chip,
+    .vd-dns-mode-chip {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--vd-font-mono);
+      font-size: 0.74rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .vd-dns-domain-chip {
+      background: var(--vd-pine);
+      color: var(--vd-mineral);
+      font-weight: 600;
+    }
+
+    .vd-dns-mode-chip {
+      background: var(--vd-surface);
+      color: var(--vd-ink-muted);
+      border: 1px solid var(--vd-border);
+    }
+
+    .vd-dns-verdict-title {
+      font-size: 1.04rem;
+      font-weight: 650;
+      color: var(--vd-pine);
+      margin: 0 0 6px;
+      overflow-wrap: anywhere;
+    }
+
+    .vd-dns-verdict-summary {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--vd-ink-muted);
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+    }
+
+    .vd-dns-verdict-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .vd-dns-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .vd-dns-card {
+      background: var(--vd-surface);
+      border: 1px solid var(--vd-border);
+      border-radius: var(--vd-radius-md);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .vd-dns-card--fail {
+      border-color: #F5B8B3;
+      background: #FFFAFA;
+    }
+
+    .vd-dns-card--warn {
+      border-color: #F4D08A;
+      background: #FFFDF6;
+    }
+
+    .vd-dns-card--pass {
+      border-color: #B7E4CE;
+      background: #F4FBF7;
+    }
+
+    .vd-dns-card-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .vd-dns-card-label {
+      font-family: var(--vd-font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--vd-ink-muted);
+    }
+
+    .vd-dns-card-title {
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: var(--vd-pine);
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .vd-dns-card-detail {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--vd-ink-muted);
+      line-height: 1.52;
+      overflow-wrap: anywhere;
+    }
+
+    .vd-dns-record-code {
+      display: block;
+      margin-top: auto;
+      padding: 8px 10px;
+      border-radius: var(--vd-radius-sm);
+      background: #EFF4F1;
+      border: 1px solid #D5E0DA;
+      color: var(--vd-pine);
+      font-family: var(--vd-font-mono);
+      font-size: 0.75rem;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .vd-dns-remediation {
+      background: var(--vd-mineral);
+      border: 1px solid var(--vd-border);
+      border-radius: var(--vd-radius-md);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .vd-dns-section-label {
+      font-family: var(--vd-font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--vd-steel);
+    }
+
+    .vd-dns-rem-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .vd-dns-rem-card {
+      background: var(--vd-surface);
+      border: 1px solid var(--vd-border);
+      border-radius: var(--vd-radius-sm);
+      padding: 14px 15px;
+      min-width: 0;
+    }
+
+    .vd-dns-rem-card--recommended {
+      border-color: #A8DEC2;
+      background: #F3FBF7;
+    }
+
+    .vd-dns-rem-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 8px;
+      font-size: 0.88rem;
+      color: var(--vd-pine);
+    }
+
+    .vd-dns-rem-card p {
+      margin: 0;
+      font-size: 0.82rem;
+      color: var(--vd-ink-muted);
+      line-height: 1.5;
+    }
+
+    .vd-dns-cta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding-top: 4px;
+    }
+
+    .vd-dns-details-body {
+      padding: 14px 16px 16px;
+      border-top: 1px solid #E3EAE6;
+    }
+
+    .vd-dns-md-pre {
+      border-radius: var(--vd-radius-sm);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    @media (max-width: 900px) {
+      .vd-dns-grid,
+      .vd-dns-rem-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .vd-dns-actions,
+      .vd-dns-verdict-actions,
+      .vd-dns-cta-bar {
+        width: 100%;
+      }
+
+      .vd-dns-actions .vd-btn,
+      .vd-dns-verdict-actions .vd-btn,
+      .vd-dns-cta-bar .vd-btn {
+        flex: 1 1 100%;
+        justify-content: center;
+      }
+
+      .vd-dns-verdict,
+      .vd-dns-remediation {
+        padding: 15px;
+      }
+    }
+  </style>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -118,6 +447,60 @@
 [VergeDocs Scan Relay on Local Server / VM]
    --&gt; Modern OAuth 2.0 / Microsoft Graph API (HTTPS :443)
 [Your Microsoft 365 Tenant (Internal &amp; External Delivery)]</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="m365-dns-check" class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Free Live Diagnostic &middot; Shareable With Clients</span>
+          <h2 class="vd-h2">Check any domain for M365 <code>550 5.7.68</code> Direct Send &amp; SPF/DMARC breaks.</h2>
+          <p class="vd-lead">
+            Inspect public Exchange Online MX, SPF lookup limits, and DMARC enforcement in seconds to see why legacy copiers fail and export a clean Markdown ticket report.
+          </p>
+        </div>
+
+        <div class="vd-w1-shell" data-m365-dns>
+          <div class="vd-w1-head">
+            <div>
+              <span class="vd-w1-head-eyebrow">Public DNS over HTTPS &middot; Instant Ticket Summary</span>
+              <h3 class="vd-w1-head-title">Live M365 Scan-to-Email DNS Check (MX &middot; SPF &middot; DMARC &middot; Direct Send Risk)</h3>
+            </div>
+            <span class="vd-badge-emerald">Public DNS Only &middot; Zero Credentials</span>
+          </div>
+
+          <div class="vd-w1-body">
+            <form class="vd-dns-form" data-dns-form novalidate>
+              <div class="vd-field vd-dns-input-wrap">
+                <label for="vd-dns-domain">Microsoft 365 Domain Name</label>
+                <input
+                  id="vd-dns-domain"
+                  name="domain"
+                  type="text"
+                  class="vd-input"
+                  placeholder="e.g., contoso.com"
+                  autocomplete="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  inputmode="url"
+                  data-dns-input
+                >
+              </div>
+              <div class="vd-dns-actions">
+                <button type="submit" class="vd-btn vd-btn--pine" data-dns-submit>Check Domain DNS</button>
+                <button type="button" class="vd-btn vd-btn--outline" data-dns-sample>Load Sample M365 Domain</button>
+              </div>
+            </form>
+
+            <p class="vd-dns-privacy">
+              Queries public DNS (MX/SPF/DMARC) via Cloudflare DoH &mdash; zero passwords or tenant secrets sent.
+            </p>
+
+            <p class="vd-dns-status" data-dns-status role="status" aria-live="polite"></p>
+
+            <div class="vd-dns-results" data-dns-results hidden></div>
+          </div>
         </div>
       </div>
     </section>
@@ -559,5 +942,6 @@
 
   <script src="/assets/app.js" defer></script>
   <script src="/assets/wave1-tools.js" defer></script>
+  <script src="/assets/m365-dns-checker.js" defer></script>
 </body>
 </html>

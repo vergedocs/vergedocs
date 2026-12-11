@@ -9,6 +9,135 @@
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
+  <style>
+    /* Scoped styles for Browser-Native .pub Folder Auditor & Exporter */
+    .vd-pub-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .vd-pub-format-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      background: var(--vd-mineral);
+      border: 1px solid var(--vd-border);
+      border-radius: var(--vd-radius-sm);
+      max-width: 100%;
+      flex-wrap: wrap;
+    }
+    .vd-pub-format-btn {
+      background: transparent;
+      border: none;
+      border-radius: 4px;
+      padding: 6px 11px;
+      font-family: var(--vd-font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--vd-ink-muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .vd-pub-format-btn:hover:not(:disabled) {
+      color: var(--vd-pine);
+      background: rgba(46, 90, 68, 0.08);
+    }
+    .vd-pub-format-btn.is-active {
+      background: var(--vd-pine);
+      color: var(--vd-emerald);
+    }
+    .vd-pub-format-btn.is-locked,
+    .vd-pub-format-btn:disabled {
+      opacity: 0.56;
+      cursor: not-allowed;
+    }
+    .vd-pub-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-family: var(--vd-font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .vd-pub-pill--ok {
+      background: #E8F6EF;
+      color: #0E5A3C;
+    }
+    .vd-pub-pill--fail {
+      background: #FEECEC;
+      color: #B42318;
+    }
+    .vd-pub-table tbody tr[data-pub-row-idx] {
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    .vd-pub-table tbody tr[data-pub-row-idx]:hover {
+      background: #F4F8F6;
+    }
+    .vd-pub-table tbody tr.is-row-selected {
+      background: #EDF6F1;
+    }
+    .vd-pub-subbar-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 0.8rem;
+      color: var(--vd-ink-muted);
+    }
+    .vd-pub-link-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      color: var(--vd-steel);
+      font-family: var(--vd-font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .vd-pub-link-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .vd-pub-notice {
+      padding: 10px 14px;
+      border-radius: var(--vd-radius-sm);
+      font-size: 0.82rem;
+      line-height: 1.45;
+      border: 1px solid var(--vd-border);
+      background: var(--vd-mineral);
+      color: var(--vd-pine);
+    }
+    .vd-pub-notice.is-warn {
+      border-color: #F4D08A;
+      background: #FFFBF0;
+      color: #7A4B00;
+    }
+    .vd-pub-notice.is-ok {
+      border-color: #A8DEC2;
+      background: #F3FBF7;
+      color: #0E5A3C;
+    }
+    @media (max-width: 760px) {
+      .vd-pub-format-bar {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .vd-pub-format-btn {
+        flex: 1 1 auto;
+        text-align: center;
+        padding: 7px 6px;
+      }
+    }
+  </style>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -162,53 +291,115 @@ Outputs:
     <section id="pub-inspector" class="vd-section">
       <div class="vd-container">
         <div class="vd-section-head">
-          <span class="vd-eyebrow">Live Zero-Upload Binary Inspector &middot; 0 Bytes Uploaded</span>
-          <h2 class="vd-h2">Inspect a legacy <code>.pub</code> file locally before batch migration.</h2>
+          <span class="vd-eyebrow">Live Browser Converter &amp; Folder Auditor &middot; Mac &amp; Windows &middot; 0 Bytes Uploaded</span>
+          <h2 class="vd-h2">Audit an entire <code>.pub</code> folder and convert offline right in your browser.</h2>
           <p class="vd-lead">
-            Verify that VergeDocs parses Microsoft Publisher OLE2 compound binary containers directly inside your browser — inspecting Quill story text, Escher layout streams, embedded imagery, and Oct 2026 EOL readiness with zero cloud upload.
+            Select a folder or drop legacy <code>.pub</code> files to generate a free <strong>Oct 2026 MS Publisher EOL Migration Audit Report</strong> (unlimited files) and convert straight to PDF, DOCX, and PPTX locally in browser RAM &mdash; works on macOS, Windows, and Chromebooks with zero installer and zero cloud upload.
           </p>
         </div>
 
-        <div class="vd-w1-shell" data-w1-pub>
+        <div class="vd-w1-shell" data-pub-browser-engine>
           <div class="vd-w1-head">
             <div>
-              <span class="vd-w1-head-eyebrow">Pure-JS OLE2 CFBF Parser &middot; Zero Network Requests</span>
-              <h3 class="vd-w1-head-title">Microsoft Publisher (.pub) Local Inspector</h3>
+              <span class="vd-w1-head-eyebrow">Pure-JS OLE2 Parser &amp; Exporter &middot; Zero Network Requests</span>
+              <h3 class="vd-w1-head-title">Publisher (.pub) Folder EOL Auditor &amp; Browser Converter</h3>
             </div>
-            <span class="vd-badge-emerald">0 Bytes Uploaded &middot; Local RAM</span>
+            <span class="vd-badge-emerald">0 Bytes Uploaded &middot; Mac &amp; Windows</span>
           </div>
 
           <div class="vd-w1-body">
-            <div class="vd-w1-drop" data-w1-drop>
+            <div class="vd-w1-drop" data-pub-drop>
               <div class="vd-w1-drop-info">
-                <span class="vd-w1-drop-title">Drop a local Microsoft Publisher <code>.pub</code> file here</span>
-                <span class="vd-w1-drop-sub" data-w1-file-status>Ready — click Load Sample Legacy .pub Brochure or select a local file</span>
+                <span class="vd-w1-drop-title">Drop <code>.pub</code> files here or select an entire archive folder</span>
+                <span class="vd-w1-drop-sub" data-pub-file-status>Ready &mdash; click Load Sample .pub Archive, choose files, or select an entire folder</span>
               </div>
               <div class="vd-w1-drop-actions">
-                <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-w1-sample>Load Sample Legacy .pub Brochure</button>
+                <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-pub-sample>Load Sample .pub Archive</button>
                 <label class="vd-btn vd-btn--outline vd-btn--sm" style="cursor:pointer;">
-                  Choose Local .pub
-                  <input type="file" accept=".pub" class="sr-only" data-w1-file>
+                  Choose .pub Files
+                  <input type="file" accept=".pub" multiple class="sr-only" data-pub-files>
+                </label>
+                <label class="vd-btn vd-btn--outline vd-btn--sm" style="cursor:pointer;">
+                  Select Folder
+                  <input type="file" webkitdirectory multiple class="sr-only" data-pub-folder>
                 </label>
               </div>
             </div>
 
-            <div class="vd-w1-kpis" data-w1-kpis></div>
+            <div class="vd-w1-lic-wrap">
+              <div class="vd-w1-lic-banner" data-pub-license-banner data-license-state="trial">
+                <div class="vd-w1-lic-banner-main">
+                  <span class="vd-w1-lic-dot" aria-hidden="true"></span>
+                  <span data-pub-license-badge-text>Free Browser Trial (Unlimited EOL Audit + up to 3 .pub &rarr; PDF) &mdash; Paste a vd_pub_v1 license key to unlock unlimited bulk PDF, DOCX &amp; PPTX ZIP export on Mac &amp; Windows</span>
+                </div>
+                <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-pub-license-clear hidden>Remove Key</button>
+              </div>
+
+              <details class="vd-w1-advanced" data-pub-license-details>
+                <summary><span>Already have a <code>vd_pub_v1</code> license key? Unlock unlimited Mac &amp; Windows browser export</span></summary>
+                <div class="vd-w1-lic-details-body">
+                  <div class="vd-w1-lic-row">
+                    <input type="text" class="vd-w1-lic-input" data-pub-license-input placeholder="Paste vd_pub_v1.&lt;payload&gt;.&lt;signature&gt; license key" autocomplete="off" spellcheck="false" aria-label="VergeDocs Publisher Rescue license key">
+                    <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-pub-license-apply>Verify &amp; Unlock Offline</button>
+                  </div>
+                  <div class="vd-w1-lic-msg" data-pub-license-msg role="status" aria-live="polite">
+                    Verified 100% offline in your browser via native WebCrypto Ed25519 &mdash; zero network calls, zero files uploaded.
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <div class="vd-w1-kpis" data-pub-kpis></div>
 
             <div>
-              <div class="vd-w1-subbar" style="margin-bottom:12px;">
-                <div class="vd-fw-tabs" role="tablist" aria-label="Publisher inspection views">
-                  <button type="button" class="vd-fw-tab is-active" role="tab" aria-selected="true" data-w1-pub-tab="text">Extracted Text Preview</button>
-                  <button type="button" class="vd-fw-tab" role="tab" aria-selected="false" data-w1-pub-tab="streams">OLE2 Stream Manifest</button>
+              <div class="vd-pub-toolbar">
+                <div class="vd-fw-tabs" role="tablist" aria-label="Publisher workspace views">
+                  <button type="button" class="vd-fw-tab is-active" role="tab" aria-selected="true" data-pub-view-tab="inventory">Folder Inventory</button>
+                  <button type="button" class="vd-fw-tab" role="tab" aria-selected="false" data-pub-view-tab="text">Extracted Text</button>
+                  <button type="button" class="vd-fw-tab" role="tab" aria-selected="false" data-pub-view-tab="streams">OLE2 Streams</button>
                 </div>
-                <span style="font-size:0.8rem;color:var(--vd-ink-muted);">Oct 2026 Microsoft Publisher EOL archival check</span>
+
+                <div class="vd-pub-format-bar" role="group" aria-label="Export target format">
+                  <button type="button" class="vd-pub-format-btn is-active" aria-pressed="true" data-pub-format="pdf">PDF</button>
+                  <button type="button" class="vd-pub-format-btn is-locked" aria-pressed="false" aria-disabled="true" disabled data-pub-format="docx">DOCX</button>
+                  <button type="button" class="vd-pub-format-btn is-locked" aria-pressed="false" aria-disabled="true" disabled data-pub-format="pptx">PPTX</button>
+                  <button type="button" class="vd-pub-format-btn is-locked" aria-pressed="false" aria-disabled="true" disabled data-pub-format="all">All 3 (ZIP)</button>
+                </div>
               </div>
 
-              <div data-w1-pub-panel="text">
-                <div class="vd-w1-story-box" data-w1-story></div>
+              <div data-pub-panel="inventory">
+                <div class="vd-w1-subbar" style="margin-bottom:8px;">
+                  <span class="vd-w1-sublabel">Oct 2026 EOL Archive Inventory (Click any row to inspect)</span>
+                  <span class="vd-pub-subbar-right">
+                    <button type="button" class="vd-pub-link-btn" data-pub-download-audit-csv>Download CSV Inventory (Free)</button>
+                  </span>
+                </div>
+                <div class="vd-table-wrap">
+                  <table class="vd-w1-table vd-pub-table">
+                    <thead>
+                      <tr>
+                        <th>File Path</th>
+                        <th>Size</th>
+                        <th>OLE2 Status</th>
+                        <th>Pages / Words</th>
+                        <th>Complexity</th>
+                        <th>Migration Readiness</th>
+                      </tr>
+                    </thead>
+                    <tbody data-pub-inventory-tbody></tbody>
+                  </table>
+                </div>
               </div>
 
-              <div data-w1-pub-panel="streams" hidden>
+              <div data-pub-panel="text" hidden>
+                <div class="vd-w1-subbar" style="margin-bottom:8px;">
+                  <span class="vd-w1-sublabel">Selected Document Text Preview</span>
+                  <span style="font-size:0.8rem;color:var(--vd-ink-muted);" data-pub-selected-label>No file selected</span>
+                </div>
+                <div class="vd-w1-story-box" data-pub-story></div>
+              </div>
+
+              <div data-pub-panel="streams" hidden>
                 <div class="vd-table-wrap">
                   <table class="vd-w1-table">
                     <thead>
@@ -219,17 +410,20 @@ Outputs:
                         <th>Size</th>
                       </tr>
                     </thead>
-                    <tbody data-w1-streams-tbody></tbody>
+                    <tbody data-pub-streams-tbody></tbody>
                   </table>
                 </div>
               </div>
             </div>
 
+            <div class="vd-pub-notice" data-pub-export-notice role="status" aria-live="polite" hidden></div>
+
             <div class="vd-w1-footer">
-              <span class="vd-w1-footer-meta" data-w1-timing>Inspected locally in browser RAM &middot; 0 bytes uploaded</span>
+              <span class="vd-w1-footer-meta" data-pub-timing>Audited locally in browser RAM &middot; 0 bytes uploaded</span>
               <div class="vd-w1-footer-actions">
-                <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-w1-download-txt>Download Extracted Text (.txt)</button>
-                <a class="vd-btn vd-btn--pine vd-btn--sm" href="#publisher-pricing">Batch-Convert Folders ($49)</a>
+                <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-pub-download-audit-html>Download EOL Audit Report (.html)</button>
+                <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-pub-convert-btn>Convert &amp; Download</button>
+                <a class="vd-btn vd-btn--outline vd-btn--sm" href="#publisher-pricing" data-pub-unlock-cta>Unlock Unlimited ($49)</a>
               </div>
             </div>
           </div>
@@ -471,5 +665,6 @@ Outputs:
   <script src="/assets/app.js" defer></script>
   <script src="/assets/playground.js" defer></script>
   <script src="/assets/wave1-tools.js" defer></script>
+  <script src="/assets/pub-browser-engine.js" defer></script>
 </body>
 </html>

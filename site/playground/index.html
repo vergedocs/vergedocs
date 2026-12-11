@@ -146,6 +146,108 @@
     .vd-pg-upgrade-copy strong { display: block; font-size: 0.98rem; color: var(--vd-mineral); margin-bottom: 4px; }
     .vd-pg-upgrade-copy span { font-size: 0.88rem; color: var(--vd-silver); }
     .vd-pg-upgrade-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .vd-sb-card {
+      margin-top: 28px; background: var(--vd-surface); border: 1px solid var(--vd-border);
+      border-radius: var(--vd-radius-lg); overflow: hidden; box-shadow: var(--vd-shadow-sm);
+    }
+    .vd-sb-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 18px 24px; background: var(--vd-pine); color: var(--vd-mineral);
+      border-bottom: 1px solid var(--vd-border-dark);
+    }
+    .vd-sb-head-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .vd-sb-eyebrow {
+      font-family: var(--vd-font-mono); font-size: 0.72rem; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.06em; color: var(--vd-emerald);
+    }
+    .vd-sb-title { margin: 0; font-size: 1.12rem; font-weight: 650; color: var(--vd-mineral); }
+    .vd-sb-body { padding: 22px 24px 24px; display: flex; flex-direction: column; gap: 18px; }
+    .vd-sb-sub { margin: 0; font-size: 0.9rem; color: var(--vd-ink-muted); max-width: 72ch; }
+    .vd-sb-dropzone {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 16px 20px; border: 1.5px dashed var(--vd-border); border-radius: var(--vd-radius-md);
+      background: var(--vd-mineral); transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .vd-sb-dropzone.is-dragover { border-color: var(--vd-emerald); background: rgba(52, 211, 153, 0.09); }
+    .vd-sb-drop-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 260px; }
+    .vd-sb-drop-title { font-size: 0.92rem; font-weight: 600; color: var(--vd-pine); }
+    .vd-sb-drop-hint { font-size: 0.82rem; color: var(--vd-ink-muted); }
+    .vd-sb-drop-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .vd-sb-lic-wrap { display: flex; flex-direction: column; gap: 10px; }
+    .vd-sb-lic-banner {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 16px; border-radius: var(--vd-radius-md);
+      border: 1px solid #F4D08A; background: #FFFBF0; color: var(--vd-pine);
+      font-size: 0.84rem; line-height: 1.45;
+    }
+    .vd-sb-lic-banner.is-unlocked { border-color: #A8DEC2; background: #F3FBF7; }
+    .vd-sb-lic-main { display: flex; align-items: flex-start; gap: 10px; min-width: 0; flex: 1 1 260px; }
+    .vd-sb-lic-dot {
+      width: 9px; height: 9px; border-radius: 999px; background: #D97706; flex-shrink: 0; margin-top: 6px;
+    }
+    .vd-sb-lic-banner.is-unlocked .vd-sb-lic-dot { background: #10B981; }
+    .vd-sb-lic-details {
+      background: var(--vd-mineral); border: 1px solid var(--vd-border); border-radius: var(--vd-radius-md);
+      overflow: hidden;
+    }
+    .vd-sb-lic-details summary {
+      padding: 12px 16px; font-size: 0.86rem; font-weight: 600; color: var(--vd-pine);
+      cursor: pointer; user-select: none; list-style: none; display: flex; align-items: center;
+      justify-content: space-between; gap: 10px;
+    }
+    .vd-sb-lic-details summary::-webkit-details-marker { display: none; }
+    .vd-sb-lic-details summary::after {
+      content: "Expand"; font-family: var(--vd-font-mono); font-size: 0.72rem; color: var(--vd-steel); flex-shrink: 0;
+    }
+    .vd-sb-lic-details[open] summary::after { content: "Hide"; }
+    .vd-sb-lic-details-body {
+      padding: 14px 16px 16px; border-top: 1px solid #E3EAE6; background: var(--vd-surface);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .vd-sb-lic-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .vd-sb-lic-input {
+      flex: 1 1 280px; min-width: 0; width: 100%; padding: 9px 12px;
+      border: 1px solid var(--vd-border); border-radius: var(--vd-radius-sm);
+      background: var(--vd-surface); color: var(--vd-ink);
+      font-family: var(--vd-font-mono); font-size: 0.82rem;
+    }
+    .vd-sb-lic-input:focus { outline: none; border-color: var(--vd-steel); box-shadow: 0 0 0 3px rgba(46, 90, 68, 0.16); }
+    .vd-sb-lic-msg { font-size: 0.8rem; color: var(--vd-ink-muted); min-height: 1.2em; word-break: break-word; }
+    .vd-sb-lic-msg--pass { color: #0E5A3C; font-weight: 600; }
+    .vd-sb-lic-msg--fail { color: #B42318; font-weight: 600; }
+    .vd-sb-empty {
+      padding: 18px 20px; border-radius: var(--vd-radius-md); background: var(--vd-mineral);
+      border: 1px solid var(--vd-border); font-size: 0.86rem; color: var(--vd-ink-muted);
+    }
+    .vd-sb-table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--vd-border); border-radius: var(--vd-radius-md); }
+    .vd-sb-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 0.84rem; background: var(--vd-surface); }
+    .vd-sb-table th, .vd-sb-table td {
+      padding: 10px 14px; text-align: left; border-bottom: 1px solid #E6ECE9; vertical-align: middle;
+    }
+    .vd-sb-table th {
+      background: var(--vd-mineral); font-family: var(--vd-font-mono); font-size: 0.72rem;
+      text-transform: uppercase; letter-spacing: 0.05em; color: var(--vd-steel); white-space: nowrap;
+    }
+    .vd-sb-table tr:last-child td { border-bottom: none; }
+    .vd-sb-row-locked { background: #FFFDF7; color: var(--vd-ink-muted); }
+    .vd-sb-fname { font-size: 0.8rem; color: var(--vd-pine); white-space: nowrap; }
+    .vd-sb-pill {
+      display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px;
+      font-family: var(--vd-font-mono); font-size: 0.72rem; font-weight: 600; white-space: nowrap;
+    }
+    .vd-sb-pill--ready { background: #E9F8F1; color: #0E5A3C; border: 1px solid #A8DEC2; }
+    .vd-sb-pill--locked { background: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; }
+    .vd-sb-cap-note {
+      padding: 12px 16px; border-radius: var(--vd-radius-md); background: var(--vd-mineral);
+      border: 1px solid var(--vd-border); font-size: 0.84rem; color: var(--vd-pine); line-height: 1.5;
+    }
+    .vd-sb-inline-link { color: var(--vd-steel); font-weight: 600; text-decoration: underline; }
+    .vd-sb-footer {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      padding-top: 6px; border-top: 1px solid #E6ECE9;
+    }
+    .vd-sb-footer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .vd-sb-pricing-cta { font-size: 0.84rem; font-weight: 600; color: var(--vd-steel); text-decoration: underline; }
     @media (max-width: 760px) {
       .vd-pg-hero { padding: 32px 0 36px; }
       .vd-pg-workspace { padding: 24px 0 48px; }
@@ -155,6 +257,10 @@
       .vd-pg-tab { flex: 1 1 auto; padding: 7px 8px; font-size: 0.78rem; }
       .vd-pg-tables-body { padding: 16px; }
       .vd-pg-code-surface { padding: 16px; font-size: 0.76rem; max-height: 400px; }
+      .vd-sb-head, .vd-sb-body { padding: 16px; }
+      .vd-sb-dropzone { padding: 14px; }
+      .vd-sb-drop-actions, .vd-sb-footer-actions { width: 100%; }
+      .vd-sb-drop-actions .vd-btn, .vd-sb-footer-actions .vd-btn, .vd-sb-lic-row .vd-btn { flex: 1 1 100%; text-align: center; justify-content: center; }
     }
   </style>
 </head>
@@ -370,6 +476,92 @@
           <pre><code data-raw-mount></code></pre>
         </details>
 
+        <!-- Multi-File Offline Batch Workbench + Pure-JS PKZIP 2.0 Exporter -->
+        <section class="vd-sb-card" id="batch-export" aria-label="Batch Multi-File Export" data-suite-batch-root>
+          <div class="vd-sb-head">
+            <div class="vd-sb-head-copy">
+              <span class="vd-sb-eyebrow">VergeDocs Suite &middot; Pure-JS PKZIP 2.0 &middot; WebCrypto Ed25519</span>
+              <h2 class="vd-sb-title">Batch Multi-File Export (Zero Upload &mdash; Mac, Linux &amp; Windows)</h2>
+            </div>
+            <span class="vd-pg-timing-pill" data-sb-summary>0 files queued &middot; 0 B uploaded</span>
+          </div>
+
+          <div class="vd-sb-body">
+            <p class="vd-sb-sub">
+              Queue multiple enterprise files (<code>.xer</code>, <code>.vsdx</code>, <code>.ods</code>, <code>.rtf</code>, <code>.eml</code>, <code>.msg</code>, <code>.mpp</code>, <code>.pub</code>, <code>.wpd</code>, <code>.mdb</code>, <code>.xps</code>, <code>.txt</code>/<code>.fire</code>) and export Structured Markdown, RAG Chunks JSON, and <code>batch-manifest.json</code> into one local <code>.zip</code> &mdash; zero <code>.exe</code> download and zero network calls.
+            </p>
+
+            <div class="vd-sb-dropzone" data-sb-dropzone>
+              <div class="vd-sb-drop-copy">
+                <span class="vd-sb-drop-title">Drop multiple local files here or load a 7-file mixed batch</span>
+                <span class="vd-sb-drop-hint">Free Trial exports up to 5 files per ZIP. Unlock unlimited files with an offline <code>vd_suite_v1</code> key.</span>
+              </div>
+              <div class="vd-sb-drop-actions">
+                <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-sb-load-sample>Load 7-File Mixed Sample Batch</button>
+                <label class="vd-btn vd-btn--outline vd-btn--sm" style="cursor:pointer;">
+                  Add Local Files
+                  <input type="file" multiple class="sr-only" data-sb-file-input accept=".xer,.vsdx,.ods,.rtf,.eml,.msg,.mpp,.mpt,.pub,.wpd,.mdb,.accdb,.xps,.oxps,.txt,.fire,.1099,.dat,.csv,.tsv">
+                </label>
+              </div>
+            </div>
+
+            <div class="vd-sb-empty" data-sb-empty>
+              No files queued yet. Click <strong>Load 7-File Mixed Sample Batch</strong> to test offline parsing &amp; PKZIP 2.0 export immediately, or drop local files above.
+            </div>
+
+            <div class="vd-sb-table-wrap" data-sb-table-wrap hidden>
+              <table class="vd-sb-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Filename</th>
+                    <th>Format</th>
+                    <th>Size</th>
+                    <th>Chunks</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody data-sb-tbody></tbody>
+              </table>
+            </div>
+
+            <div class="vd-sb-cap-note" data-sb-cap-note hidden></div>
+
+            <div class="vd-sb-lic-wrap">
+              <div class="vd-sb-lic-banner" data-sb-license-banner data-license-state="trial">
+                <div class="vd-sb-lic-main">
+                  <span class="vd-sb-lic-dot" aria-hidden="true"></span>
+                  <span data-sb-license-badge-text>Free Browser Trial (up to 5 files per batch ZIP) — Paste a vd_suite_v1 key to unlock unlimited Mac, Linux &amp; Windows browser batch export</span>
+                </div>
+                <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-sb-license-clear hidden>Remove Key</button>
+              </div>
+
+              <details class="vd-sb-lic-details" data-sb-license-details>
+                <summary><span>Already have a <code>vd_suite_v1</code> key? Unlock unlimited Mac &amp; Windows browser batch export</span></summary>
+                <div class="vd-sb-lic-details-body">
+                  <div class="vd-sb-lic-row">
+                    <input type="text" class="vd-sb-lic-input" data-sb-license-input placeholder="Paste vd_suite_v1.<payload>.<signature> license key" autocomplete="off" spellcheck="false" aria-label="VergeDocs Suite license key">
+                    <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-sb-license-apply>Verify &amp; Unlock Offline</button>
+                  </div>
+                  <div class="vd-sb-lic-msg" data-sb-license-msg role="status" aria-live="polite">
+                    Verified 100% offline in your browser via native WebCrypto Ed25519 &mdash; zero network calls, zero file uploads.
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <div class="vd-sb-footer">
+              <div class="vd-sb-footer-actions">
+                <button type="button" class="vd-btn vd-btn--primary vd-btn--sm" data-sb-export-zip disabled>Export Batch ZIP</button>
+                <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-sb-clear disabled>Clear Batch</button>
+              </div>
+              <a class="vd-sb-pricing-cta" href="/pricing/#suite" data-sb-pricing-link>$29 Solo / $79 Team one-time &mdash; zero .exe required &rarr;</a>
+            </div>
+
+            <div class="sr-only" aria-live="polite" data-sb-status></div>
+          </div>
+        </section>
+
         <aside class="vd-pg-upgrade" aria-label="Airgap VPC and CLI options">
           <div class="vd-pg-upgrade-copy">
             <strong>Deploy the same deterministic engine inside your private VPC or CI pipeline.</strong>
@@ -464,5 +656,6 @@
 
   <script src="/assets/app.js" defer></script>
   <script src="/assets/playground.js" defer></script>
+  <script src="/assets/suite-browser-unlock.js" defer></script>
 </body>
 </html>
