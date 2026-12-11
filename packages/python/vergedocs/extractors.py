@@ -978,20 +978,20 @@ def extract_rtf(data: bytes, **_: Any) -> dict[str, Any]:
                 if not st.skip:
                     out_events.append(("par", None))
                 i += 1
-            elif nxt.isalpha():
+            elif nxt.isascii() and nxt.isalpha():
                 _flush_hex()
                 j = i
-                while j < n and text[j].isalpha():
+                while j < n and text[j].isascii() and text[j].isalpha():
                     j += 1
                 word = text[i:j]
-                # Optional signed numeric parameter
+                # Optional signed numeric parameter (bounded ASCII digits)
                 k = j
                 if k < n and text[k] == "-":
                     k += 1
-                while k < n and text[k].isdigit():
+                while k < n and text[k].isascii() and text[k].isdigit():
                     k += 1
                 param_str = text[j:k]
-                param = int(param_str) if param_str and param_str != "-" else None
+                param = int(param_str) if param_str and param_str != "-" and len(param_str) <= 12 else None
                 # Single delimiter space is consumed
                 if k < n and text[k] == " ":
                     k += 1
