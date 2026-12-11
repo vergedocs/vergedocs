@@ -20,7 +20,7 @@ Homepage = "https://vergedocs.com/tools/scan-relay/"
 vergedocs-scan-relay = "cli:main"
 
 [tool.setuptools]
-py-modules = ["smtp_relay", "graph_sender", "license_gate", "admin_ui", "dlq", "copier_templates", "cli"]
+py-modules = ["config", "smtp_relay", "graph_sender", "license_gate", "admin_ui", "dlq", "copier_templates", "cli"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

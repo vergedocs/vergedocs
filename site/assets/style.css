@@ -229,8 +229,15 @@ code, pre {
 
 .vd-section--dark .vd-eyebrow,
 .vd-hero .vd-eyebrow,
-.vd-section--cypress .vd-eyebrow {
+.vd-section--cypress .vd-eyebrow,
+.vd-cta-band .vd-eyebrow {
   color: var(--vd-emerald);
+}
+
+pre[tabindex="0"]:focus-visible,
+.vd-table-wrap[tabindex="0"]:focus-visible {
+  outline: 2px solid var(--vd-emerald);
+  outline-offset: 2px;
 }
 
 .vd-eyebrow-dot {

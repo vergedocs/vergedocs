@@ -3259,7 +3259,7 @@
             '<h3 class="vd-pg-table-title">' + escapeHtml(tbl.name) + "</h3>" +
             '<span class="vd-pg-table-sub">' + tbl.rows.length + " rows · " + tbl.columns.length + " columns</span>" +
           "</div></div>" +
-          '<div class="vd-table-wrap"><table class="vd-table vd-pg-table"><thead><tr>' +
+          '<div class="vd-table-wrap" tabindex="0"><table class="vd-table vd-pg-table"><thead><tr>' +
             tbl.columns.map(function (c) { return "<th>" + escapeHtml(c) + "</th>"; }).join("") +
           "</tr></thead><tbody>" + rowsHtml + "</tbody></table></div>" +
         "</div>"

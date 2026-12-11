@@ -119,9 +119,22 @@ class StripeRestClient:
                 body = encoded_pairs.encode("utf-8")
                 headers["Content-Type"] = "application/x-www-form-urlencoded"
 
+        parsed_url = urllib.parse.urlparse(url)
+        if parsed_url.scheme.lower() != "https" or not parsed_url.netloc:
+            raise StripeApiError(
+                f"Refusing non-HTTPS Stripe API URL scheme: {parsed_url.scheme!r}"
+            )
         req = urllib.request.Request(url, data=body, method=method.upper(), headers=headers)
+        opener = urllib.request.OpenerDirector()
+        for handler in (
+            urllib.request.HTTPSHandler(),
+            urllib.request.HTTPDefaultErrorHandler(),
+            urllib.request.HTTPErrorProcessor(),
+            urllib.request.UnknownHandler(),
+        ):
+            opener.add_handler(handler)
         try:
-            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
+            with opener.open(req, timeout=self._timeout) as resp:
                 raw = resp.read().decode("utf-8")
                 return json.loads(raw) if raw.strip() else {}
         except urllib.error.HTTPError as exc:

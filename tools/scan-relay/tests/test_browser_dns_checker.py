@@ -414,3 +414,65 @@ def test_desktop_and_mobile_qa_and_page_preservation(site_url: str, viewport: di
         assert page_errors == [], f"Page errors at {viewport}: {page_errors}"
 
         browser.close()
+
+
+def test_scan_relay_configurator_rbac_150mb_and_tier_routing(site_url: str) -> None:
+    """Verify Codex #15 & #29 fixes: Mail.ReadWrite + 150 MB RBAC script, real Object ID/LAN IP, and 251+ -> MSP Unlimited."""
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        context = browser.new_context(viewport={"width": 1280, "height": 800})
+        page = context.new_page()
+
+        console_errors: list[str] = []
+        page_errors: list[str] = []
+        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: page_errors.append(str(e)))
+
+        page.goto(f"{site_url}/tools/scan-relay/", wait_until="networkidle")
+
+        # 1. Enter real Enterprise Object ID, Application Client ID, LAN Bind IP, and Copier Subnet
+        page.fill("#vd-scan-ip", "192.168.50.10")
+        page.fill("#vd-scan-allowed-ips", "192.168.50.0/24")
+        page.fill("#vd-scan-sender", "scans@clinic-alpha.example")
+        page.fill("#vd-scan-appid", "aaaaaaaa-1111-2222-3333-444444444444")
+        page.fill("#vd-scan-objid", "bbbbbbbb-5555-6666-7777-888888888888")
+
+        ps_out = page.locator("[data-w1-code-out]").inner_text()
+        assert "Application Mail.Send" in ps_out
+        assert "Application Mail.ReadWrite" in ps_out
+        assert "Set-Mailbox -Identity $SenderMailbox -MaxSendSize 150MB" in ps_out
+        assert "bbbbbbbb-5555-6666-7777-888888888888" in ps_out
+        assert "aaaaaaaa-1111-2222-3333-444444444444" in ps_out
+        assert page.locator("[data-w1-bind-warn]").is_hidden()
+
+        # Loopback 127.0.0.1 shows warning
+        page.fill("#vd-scan-ip", "127.0.0.1")
+        assert page.locator("[data-w1-bind-warn]").is_visible()
+        page.fill("#vd-scan-ip", "192.168.50.10")
+
+        # Switch to relay.json tab -> 150 MB ceiling + custom LAN IP + subnet
+        page.click("[data-w1-scan-tab='config']")
+        cfg_json = json.loads(page.locator("[data-w1-code-out]").inner_text())
+        assert cfg_json["smtp"]["host"] == "192.168.50.10"
+        assert cfg_json["smtp"]["max_message_bytes"] == 157286400
+        assert "192.168.50.0/24" in cfg_json["smtp"]["allowed_ips"]
+        assert cfg_json["graph"]["default_sender"] == "scans@clinic-alpha.example"
+        assert cfg_json["graph"]["secret_expiry_warn_days"] == 30
+
+        # 2. Tier routing: 16-250 (single org) -> Multi-Site ($290); 251+ -> MSP Unlimited ($625)!
+        page.click("[data-w1-fleet='16-250']")
+        assert "Multi-Site ($290 one-time)" in page.locator("[data-w1-rec-name]").inner_text()
+
+        page.click("[data-w1-fleet='251+']")
+        assert "MSP Unlimited ($625 one-time)" in page.locator("[data-w1-rec-name]").inner_text()
+
+        # Switching to 1-3 + MSP client ownership also routes to MSP Unlimited ($625)
+        page.click("[data-w1-fleet='1-3']")
+        assert "Single Site ($99 one-time)" in page.locator("[data-w1-rec-name]").inner_text()
+        page.select_option("#vd-scan-ownership", "msp_clients")
+        assert "MSP Unlimited ($625 one-time)" in page.locator("[data-w1-rec-name]").inner_text()
+
+        assert console_errors == []
+        assert page_errors == []
+        browser.close()
+

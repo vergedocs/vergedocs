@@ -14,6 +14,7 @@ Copyright (c) 2026 VergeDocs. All rights reserved.
 
 from __future__ import annotations
 
+import datetime as _dt
 import hmac
 import json
 import secrets
@@ -23,14 +24,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Optional
 from urllib.parse import parse_qs, urlparse
 
+from config import evaluate_secret_expiries
 from copier_templates import generate_all_copier_templates, generate_copier_template
 from dlq import DeadLetterQueue
 from graph_sender import (
     GraphConfig,
     GraphMailSender,
     GraphSenderError,
+    HttpTransport,
     RelayMessage,
     ScanAttachment,
+    TenantRoute,
+    dispatch_expiry_webhook,
+    normalize_domain,
 )
 from license_gate import PURCHASE_URL, SUPPORT_EMAIL, TIERS
 from smtp_relay import SmtpRelayServer
@@ -178,6 +184,28 @@ DASHBOARD_HTML = f"""<!doctype html>
   }}
   .banner-text strong {{
     color: var(--white);
+  }}
+  .banner-warn {{
+    background: #FFFBEB;
+    color: #92400E;
+    border: 1px solid #F59E0B;
+  }}
+  .banner-warn .banner-text {{
+    color: #92400E;
+  }}
+  .banner-warn .banner-text strong {{
+    color: #78350F;
+  }}
+  .banner-danger {{
+    background: #FEF2F2;
+    color: #991B1B;
+    border: 1px solid #DC2626;
+  }}
+  .banner-danger .banner-text {{
+    color: #991B1B;
+  }}
+  .banner-danger .banner-text strong {{
+    color: #7F1D1D;
   }}
   .tabs {{
     display: inline-flex;
@@ -424,6 +452,11 @@ DASHBOARD_HTML = f"""<!doctype html>
     <button class="btn btn-emerald" id="btn-manage-license" type="button">Manage License</button>
   </div>
 
+  <div class="banner banner-warn" id="secret-expiry-banner" style="display:none;" role="alert">
+    <div class="banner-text" id="secret-expiry-banner-text"></div>
+    <button class="btn btn-secondary" id="btn-open-entra-expiry" type="button">Review Entra Secrets</button>
+  </div>
+
   <nav class="tabs" role="tablist">
     <button class="tab-btn active" data-tab="overview" type="button">Overview</button>
     <button class="tab-btn" data-tab="copiers" type="button">Copier Allowlist</button>
@@ -572,12 +605,12 @@ DASHBOARD_HTML = f"""<!doctype html>
   <section id="panel-entra" class="panel">
     <div class="card">
       <h2>Microsoft 365 Entra ID Setup (5 Minutes)</h2>
-      <p class="desc">Replaces retired Exchange Online SMTP Basic Auth (<code>535 5.7.139</code>) with OAuth 2.0 Client Credentials and Microsoft Graph <code>Mail.Send</code>.</p>
+      <p class="desc">Replaces retired Exchange Online SMTP Basic Auth (<code>535 5.7.139</code>) and Direct Send (<code>550 5.7.68</code>) with OAuth 2.0 Client Credentials and RBAC-scoped Microsoft Graph <code>Mail.Send</code> + <code>Mail.ReadWrite</code> (for &gt;3 MB scans up to 150 MB).</p>
       <ol class="steps">
         <li><strong>1. Register App</strong>Entra Admin Center &rarr; App registrations &rarr; New registration (Single tenant).</li>
-        <li><strong>2. Add Mail.Send</strong>API permissions &rarr; Microsoft Graph &rarr; Application &rarr; <code>Mail.Send</code>.</li>
-        <li><strong>3. Grant Consent</strong>Click <em>Grant admin consent</em> and create a Client Secret under Certificates &amp; secrets.</li>
-        <li><strong>4. Save &amp; Verify</strong>Paste Tenant ID, Client ID, Secret, and Default Sender UPN below.</li>
+        <li><strong>2. Add Mail.Send + Mail.ReadWrite</strong>API permissions &rarr; Microsoft Graph &rarr; Application &rarr; <code>Mail.Send</code> &amp; <code>Mail.ReadWrite</code>.</li>
+        <li><strong>3. Scope via Exchange RBAC</strong>Lock both roles strictly to your single scanner mailbox + run <code>Set-Mailbox -MaxSendSize 150MB</code>.</li>
+        <li><strong>4. Save &amp; Track Expiry</strong>Paste Tenant ID, Client ID, Secret, Sender UPN, and Secret Expiration Date below.</li>
       </ol>
       <div class="row">
         <div>
@@ -599,6 +632,16 @@ DASHBOARD_HTML = f"""<!doctype html>
           <input id="entra-sender" type="email" placeholder="scans@yourdomain.com" />
         </div>
       </div>
+      <div class="row">
+        <div>
+          <label for="entra-secret-expires">Client Secret Expiration Date (30-Day Alert)</label>
+          <input id="entra-secret-expires" type="text" placeholder="YYYY-MM-DD (e.g., 2027-06-30)" />
+        </div>
+        <div>
+          <label for="entra-alert-webhook">Optional Expiry Alert Webhook (HTTPS Teams/Slack/PSA)</label>
+          <input id="entra-alert-webhook" type="text" placeholder="https://hooks.example.com/..." />
+        </div>
+      </div>
       <label class="checkbox-row">
         <input id="entra-force-sender" type="checkbox" />
         Always send as Default Sender Mailbox (overrides copier <code>MAIL FROM</code>)
@@ -610,8 +653,22 @@ DASHBOARD_HTML = f"""<!doctype html>
       <div class="actions">
         <button class="btn btn-primary" id="btn-save-graph" type="button">Save Entra Settings</button>
         <button class="btn btn-secondary" id="btn-test-graph-entra" type="button">Test Graph Token</button>
+        <button class="btn btn-secondary" id="btn-check-expiry-webhook" type="button">Test Expiry Alert</button>
       </div>
       <div id="entra-msg" class="status-msg"></div>
+    </div>
+
+    <div class="card">
+      <h2>Multi-Tenant Sender-Domain Routing (MSP)</h2>
+      <p class="desc">Map client sender domains (e.g. <code>clienta.com</code>) to isolated Microsoft 365 tenants on one relay host. Each tenant gets its own isolated OAuth 2.0 token cache and 30-day secret-expiry monitoring.</p>
+      <table>
+        <thead>
+          <tr><th>Sender Domain</th><th>Default Sender</th><th>Tenant ID</th><th>Secret Stored</th><th>Secret Expires</th></tr>
+        </thead>
+        <tbody id="tenants-tbody">
+          <tr><td colspan="5" style="color:var(--muted);">No multi-tenant routes configured (using default tenant).</td></tr>
+        </tbody>
+      </table>
     </div>
   </section>
 
@@ -701,6 +758,33 @@ async function refreshStatus() {{
     document.getElementById('license-banner-text').innerHTML =
       '<strong>' + esc(lic.tier_label) + ':</strong> ' + esc(lic.banner);
 
+    const exp = data.secret_expiry || {{}};
+    const expBanner = document.getElementById('secret-expiry-banner');
+    if (exp && exp.warning) {{
+      expBanner.style.display = 'flex';
+      expBanner.className = 'banner ' + (exp.expired ? 'banner-danger' : 'banner-warn');
+      document.getElementById('secret-expiry-banner-text').innerHTML =
+        '<strong>' + (exp.expired ? 'Entra Secret Expired: ' : 'Entra Secret Expiring Soon: ') + '</strong>' + esc(exp.message || '');
+    }} else {{
+      expBanner.style.display = 'none';
+    }}
+
+    const tenantsTbody = document.getElementById('tenants-tbody');
+    const tenantRoutes = (graph && graph.tenant_routes) || [];
+    if (!tenantRoutes.length) {{
+      tenantsTbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);">No multi-tenant routes configured (using default tenant).</td></tr>';
+    }} else {{
+      tenantsTbody.innerHTML = tenantRoutes.map(tr =>
+        '<tr>' +
+        '<td><code>' + esc(tr.sender_domain) + '</code></td>' +
+        '<td>' + esc(tr.default_sender || '—') + '</td>' +
+        '<td><code>' + esc(tr.tenant_id || '—') + '</code></td>' +
+        '<td>' + (tr.has_client_secret ? '<span class="badge badge-ok">Stored</span>' : '<span class="badge badge-warn">Missing</span>') + '</td>' +
+        '<td>' + esc(tr.secret_expires_at || 'Untracked') + '</td>' +
+        '</tr>'
+      ).join('');
+    }}
+
     document.getElementById('kpi-delivered').textContent = s.total_delivered;
     document.getElementById('kpi-attachments').textContent = s.total_attachments + ' attachments (' + Math.round(s.total_bytes_relayed / 1024) + ' KB)';
     const rejected = s.total_failed + s.total_rejected_ip + s.total_rejected_auth + s.total_rejected_license + s.total_rejected_size;
@@ -735,6 +819,8 @@ async function refreshStatus() {{
       document.getElementById('entra-tenant').value = graph.tenant_id || '';
       document.getElementById('entra-client').value = graph.client_id || '';
       document.getElementById('entra-sender').value = graph.default_sender || '';
+      document.getElementById('entra-secret-expires').value = graph.secret_expires_at || '';
+      document.getElementById('entra-alert-webhook').value = graph.alert_webhook_url || '';
       document.getElementById('entra-force-sender').checked = !!graph.force_default_sender;
       document.getElementById('entra-save-sent').checked = !!graph.save_to_sent_items;
       if (graph.default_sender && !document.getElementById('test-recipient').value) {{
@@ -780,12 +866,24 @@ async function saveGraphConfig() {{
     client_id: document.getElementById('entra-client').value.trim(),
     client_secret: document.getElementById('entra-secret').value,
     default_sender: document.getElementById('entra-sender').value.trim(),
+    secret_expires_at: document.getElementById('entra-secret-expires').value.trim(),
+    alert_webhook_url: document.getElementById('entra-alert-webhook').value.trim(),
     force_default_sender: document.getElementById('entra-force-sender').checked,
     save_to_sent_items: document.getElementById('entra-save-sent').checked
   }};
   const r = await postJson('/api/config/graph', payload);
   if (r.data.ok) document.getElementById('entra-secret').value = '';
   showMsg('entra-msg', !!r.data.ok, r.data.message || r.data.error || 'Saved.');
+  refreshStatus();
+}}
+
+async function checkExpiryWebhook() {{
+  showMsg('entra-msg', true, 'Checking Entra secret expiration & alert webhook...');
+  const r = await postJson('/api/alerts/check-expiry', {{ send_webhook: true }});
+  const msg = (r.data.webhook && r.data.webhook.reason)
+    ? ((r.data.secret_expiry && r.data.secret_expiry.message ? r.data.secret_expiry.message + ' — ' : '') + r.data.webhook.reason)
+    : (r.data.message || r.data.error || 'Checked.');
+  showMsg('entra-msg', !!r.data.ok, msg);
   refreshStatus();
 }}
 
@@ -861,6 +959,7 @@ async function purgeDlq() {{
 }}
 
 document.getElementById('btn-manage-license').addEventListener('click', () => selectTab('license'));
+document.getElementById('btn-open-entra-expiry').addEventListener('click', () => selectTab('entra'));
 document.querySelectorAll('.tab-btn').forEach(btn => {{
   btn.addEventListener('click', () => selectTab(btn.dataset.tab));
 }});
@@ -874,6 +973,7 @@ document.getElementById('btn-refresh-dlq').addEventListener('click', refreshDlq)
 document.getElementById('btn-purge-dlq').addEventListener('click', purgeDlq);
 document.getElementById('btn-save-graph').addEventListener('click', saveGraphConfig);
 document.getElementById('btn-test-graph-entra').addEventListener('click', () => testGraphToken('entra-msg'));
+document.getElementById('btn-check-expiry-webhook').addEventListener('click', checkExpiryWebhook);
 document.getElementById('btn-activate-license').addEventListener('click', activateLicense);
 document.getElementById('dlq-tbody').addEventListener('click', (evt) => {{
   const btn = evt.target.closest('.dlq-retry-btn');
@@ -903,6 +1003,8 @@ class AdminServer:
         dlq: Optional[DeadLetterQueue] = None,
         on_config_saved: Optional[Callable[[], None]] = None,
         on_license_updated: Optional[Callable[[str], None]] = None,
+        now_fn: Optional[Callable[[], _dt.datetime]] = None,
+        webhook_transport: Optional[HttpTransport] = None,
     ) -> None:
         self.relay_server = relay_server
         self.graph_sender = graph_sender
@@ -913,6 +1015,8 @@ class AdminServer:
             relay_server.dlq = self.dlq
         self._on_config_saved = on_config_saved
         self._on_license_updated = on_license_updated
+        self._now_fn = now_fn
+        self._webhook_transport = webhook_transport
         self._csrf_token = secrets.token_urlsafe(32)
         self._httpd: Optional[ThreadingHTTPServer] = None
         self._thread: Optional[threading.Thread] = None
@@ -943,9 +1047,56 @@ class AdminServer:
     def allowed_origins(self) -> set[str]:
         return {f"http://{h}" for h in self.allowed_hosts()}
 
+    def _evaluate_secret_expiry(self) -> dict[str, Any]:
+        now_dt = self._now_fn() if self._now_fn is not None else None
+        return evaluate_secret_expiries(self.graph_sender.config, now=now_dt)
+
+    def build_health_payload(self) -> dict[str, Any]:
+        smtp_cfg = self.relay_server.config
+        graph_cfg = self.graph_sender.config
+        expiry = self._evaluate_secret_expiry()
+        dlq_summary = self.dlq.summary()
+        stats = self.relay_server.stats.snapshot()
+        health_status = "ok"
+        if expiry.get("expired"):
+            health_status = "expired"
+        elif expiry.get("warning"):
+            health_status = "warning"
+        return {
+            "ok": True,
+            "status": health_status,
+            "version": APP_VERSION,
+            "uptime_seconds": stats["uptime_seconds"],
+            "smtp": {
+                "host": smtp_cfg.host,
+                "port": self.relay_server.bound_port,
+                "max_message_bytes": smtp_cfg.max_message_bytes,
+            },
+            "graph_configured": graph_cfg.is_configured(),
+            "tenant_route_count": len(graph_cfg.tenant_routes),
+            "secret_expiry": expiry,
+            "dlq_pending": dlq_summary["pending_count"],
+        }
+
     def build_status_payload(self) -> dict[str, Any]:
         smtp_cfg = self.relay_server.config
         graph_cfg = self.graph_sender.config
+        expiry = self._evaluate_secret_expiry()
+        redacted_routes = [
+            {
+                "sender_domain": route.sender_domain or domain,
+                "tenant_id": route.tenant_id,
+                "client_id": route.client_id,
+                "has_client_secret": bool(route.client_secret),
+                "default_sender": route.default_sender,
+                "force_default_sender": route.force_default_sender,
+                "save_to_sent_items": route.save_to_sent_items,
+                "secret_expires_at": route.secret_expires_at,
+                "label": route.label,
+                "configured": route.is_configured(),
+            }
+            for domain, route in sorted(graph_cfg.tenant_routes.items())
+        ]
         return {
             "version": APP_VERSION,
             "smtp": {
@@ -964,8 +1115,13 @@ class AdminServer:
                 "default_sender": graph_cfg.default_sender,
                 "force_default_sender": graph_cfg.force_default_sender,
                 "save_to_sent_items": graph_cfg.save_to_sent_items,
+                "secret_expires_at": graph_cfg.secret_expires_at,
+                "secret_expiry_warn_days": graph_cfg.secret_expiry_warn_days,
+                "alert_webhook_url": graph_cfg.alert_webhook_url,
                 "configured": graph_cfg.is_configured(),
+                "tenant_routes": redacted_routes,
             },
+            "secret_expiry": expiry,
             "license": self.relay_server.license_gate.status_dict(),
             "stats": self.relay_server.stats.snapshot(),
             "dlq": self.dlq.summary(),
@@ -1080,6 +1236,10 @@ class AdminServer:
                     self.wfile.write(body)
                     return
 
+                if path == "/api/health":
+                    self._send_json(HTTPStatus.OK, admin.build_health_payload())
+                    return
+
                 if path == "/api/status":
                     self._send_json(HTTPStatus.OK, admin.build_status_payload())
                     return
@@ -1157,11 +1317,23 @@ class AdminServer:
                     elif isinstance(auth_pass, str) and auth_pass:
                         new_pass = auth_pass
 
+                    raw_max_bytes = data.get("max_message_bytes")
+                    max_bytes_val: Optional[int] = None
+                    if raw_max_bytes is not None:
+                        if isinstance(raw_max_bytes, bool) or not isinstance(raw_max_bytes, int):
+                            self._send_json(
+                                HTTPStatus.BAD_REQUEST,
+                                {"ok": False, "error": "max_message_bytes must be an integer."},
+                            )
+                            return
+                        max_bytes_val = raw_max_bytes
+
                     try:
                         cleaned = admin.relay_server.update_allowlist_and_auth(
                             [str(x) for x in raw_ips],
                             auth_username=str(auth_user) if auth_user is not None else None,
                             auth_password=new_pass,
+                            max_message_bytes=max_bytes_val,
                         )
                     except ValueError as exc:
                         self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"Invalid IP/CIDR entry: {exc}"})
@@ -1174,6 +1346,7 @@ class AdminServer:
                         {
                             "ok": True,
                             "allowed_ips": cleaned,
+                            "max_message_bytes": admin.relay_server.config.max_message_bytes,
                             "message": f"Saved {len(cleaned)} allowlist entry(ies).",
                         },
                     )
@@ -1182,6 +1355,16 @@ class AdminServer:
                 if path == "/api/config/graph":
                     cur = admin.graph_sender.config
                     new_secret = str(data.get("client_secret", "")) or cur.client_secret
+                    new_warn_days = cur.secret_expiry_warn_days
+                    if "secret_expiry_warn_days" in data:
+                        raw_warn = data.get("secret_expiry_warn_days")
+                        if isinstance(raw_warn, bool) or not isinstance(raw_warn, int) or raw_warn < 1:
+                            self._send_json(
+                                HTTPStatus.BAD_REQUEST,
+                                {"ok": False, "error": "secret_expiry_warn_days must be an integer >= 1."},
+                            )
+                            return
+                        new_warn_days = raw_warn
                     updated = GraphConfig(
                         tenant_id=str(data.get("tenant_id", cur.tenant_id)).strip(),
                         client_id=str(data.get("client_id", cur.client_id)).strip(),
@@ -1195,13 +1378,113 @@ class AdminServer:
                         inline_attachment_limit_bytes=cur.inline_attachment_limit_bytes,
                         upload_chunk_bytes=cur.upload_chunk_bytes,
                         max_attachment_bytes=cur.max_attachment_bytes,
+                        secret_expires_at=str(data.get("secret_expires_at", cur.secret_expires_at)).strip(),
+                        secret_expiry_warn_days=new_warn_days,
+                        alert_webhook_url=str(data.get("alert_webhook_url", cur.alert_webhook_url)).strip(),
+                        tenant_routes=dict(cur.tenant_routes),
                     )
                     admin.graph_sender.update_config(updated)
                     if admin._on_config_saved:
                         admin._on_config_saved()
                     self._send_json(
                         HTTPStatus.OK,
-                        {"ok": True, "message": "Microsoft 365 Entra configuration saved."},
+                        {
+                            "ok": True,
+                            "secret_expiry": admin._evaluate_secret_expiry(),
+                            "message": "Microsoft 365 Entra configuration saved.",
+                        },
+                    )
+                    return
+
+                if path == "/api/config/tenants":
+                    cur = admin.graph_sender.config
+                    action = str(data.get("action", "upsert")).strip().lower()
+                    domain = normalize_domain(str(data.get("sender_domain", "")))
+                    if not domain or "." not in domain:
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"ok": False, "error": "Valid sender_domain (e.g. clienta.com) is required."},
+                        )
+                        return
+                    next_routes = dict(cur.tenant_routes)
+                    if action == "delete":
+                        removed = next_routes.pop(domain, None) is not None
+                        msg = f"Removed tenant route for {domain}." if removed else f"No tenant route found for {domain}."
+                    else:
+                        existing = next_routes.get(domain)
+                        secret_val = str(data.get("client_secret", "")) or (
+                            existing.client_secret if existing else ""
+                        )
+                        save_sent_raw = data.get("save_to_sent_items", existing.save_to_sent_items if existing else None)
+                        next_routes[domain] = TenantRoute(
+                            sender_domain=domain,
+                            tenant_id=str(data.get("tenant_id", existing.tenant_id if existing else "")).strip(),
+                            client_id=str(data.get("client_id", existing.client_id if existing else "")).strip(),
+                            client_secret=secret_val,
+                            default_sender=str(data.get("default_sender", existing.default_sender if existing else "")).strip(),
+                            force_default_sender=bool(
+                                data.get("force_default_sender", existing.force_default_sender if existing else False)
+                            ),
+                            save_to_sent_items=None if save_sent_raw is None else bool(save_sent_raw),
+                            secret_expires_at=str(
+                                data.get("secret_expires_at", existing.secret_expires_at if existing else "")
+                            ).strip(),
+                            label=str(data.get("label", existing.label if existing else "")).strip(),
+                        )
+                        msg = f"Saved multi-tenant route for {domain}."
+                    updated = GraphConfig(
+                        tenant_id=cur.tenant_id,
+                        client_id=cur.client_id,
+                        client_secret=cur.client_secret,
+                        default_sender=cur.default_sender,
+                        force_default_sender=cur.force_default_sender,
+                        save_to_sent_items=cur.save_to_sent_items,
+                        timeout_seconds=cur.timeout_seconds,
+                        max_retries=cur.max_retries,
+                        base_backoff_seconds=cur.base_backoff_seconds,
+                        inline_attachment_limit_bytes=cur.inline_attachment_limit_bytes,
+                        upload_chunk_bytes=cur.upload_chunk_bytes,
+                        max_attachment_bytes=cur.max_attachment_bytes,
+                        secret_expires_at=cur.secret_expires_at,
+                        secret_expiry_warn_days=cur.secret_expiry_warn_days,
+                        alert_webhook_url=cur.alert_webhook_url,
+                        tenant_routes=next_routes,
+                    )
+                    admin.graph_sender.update_config(updated)
+                    if admin._on_config_saved:
+                        admin._on_config_saved()
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "tenant_route_count": len(next_routes),
+                            "secret_expiry": admin._evaluate_secret_expiry(),
+                            "message": msg,
+                        },
+                    )
+                    return
+
+                if path == "/api/alerts/check-expiry":
+                    evaluation = admin._evaluate_secret_expiry()
+                    send_webhook = bool(data.get("send_webhook", True))
+                    webhook_res: Optional[dict[str, Any]] = None
+                    if send_webhook and evaluation.get("warning") and admin.graph_sender.config.alert_webhook_url:
+                        webhook_res = dispatch_expiry_webhook(
+                            admin.graph_sender.config.alert_webhook_url,
+                            evaluation,
+                            transport=admin._webhook_transport,
+                        )
+                    elif send_webhook and not evaluation.get("warning"):
+                        webhook_res = {"ok": True, "sent": False, "reason": "No expiring secrets within warning window."}
+                    elif send_webhook:
+                        webhook_res = {"ok": True, "sent": False, "reason": "No alert_webhook_url configured."}
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True if webhook_res is None else bool(webhook_res.get("ok", True)),
+                            "secret_expiry": evaluation,
+                            "webhook": webhook_res,
+                        },
                     )
                     return
 

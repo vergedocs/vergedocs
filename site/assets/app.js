@@ -267,11 +267,122 @@
   });
 
   /* 5. Early Access & Airgap Evaluation Lead Capture Modal
-   *    POSTs JSON to /api/waitlist with automatic graceful fallback to
-   *    prefilled mailto:billing@vergedocs.com + instant confirmation state.
+   *    POSTs JSON to /api/waitlist with strict stored===true contract,
+   *    monotonic modalRequestId race protection, and graceful fallback
+   *    to prefilled mailto:billing@vergedocs.com.
    */
   var modalEl = null;
   var currentSlotState = { slot: "", product: "", price: "" };
+  var modalRequestSeq = 0;
+  var activeModalRequestId = 0;
+
+  var LEAD_CAPTURE_SLOTS = {
+    "cloud-free": true,
+    "airgap-eval-request": true
+  };
+
+  var PURCHASE_LABEL_RE = /\b(?:buy|purchase|subscribe|pay\b|paypal|gumroad|checkout|direct\s+invoice|start\s+\w+\s+license)\b/i;
+  var HONEST_WAITLIST_LABEL_RE = /\b(?:reserve|notify|lock|request|join\s+priority)\b/i;
+
+  function getLiveCheckoutUrl(slot) {
+    if (!slot || !window.VERGEDOCS_CHECKOUT_URLS) return "";
+    var raw = window.VERGEDOCS_CHECKOUT_URLS[slot];
+    if (typeof raw !== "string") return "";
+    var trimmed = raw.trim();
+    if (!trimmed) return "";
+    try {
+      var parsed = new URL(trimmed);
+      if (parsed.protocol !== "https:") return "";
+      var host = (parsed.hostname || "").toLowerCase();
+      if (!parsed.pathname || parsed.pathname === "/") return "";
+      var isStripeHost =
+        host === "buy.stripe.com" ||
+        host === "checkout.stripe.com" ||
+        host === "invoice.stripe.com";
+      var isGumroadHost = host === "gumroad.com" || host.slice(-12) === ".gumroad.com";
+      if (!isStripeHost && !isGumroadHost) return "";
+      return parsed.href;
+    } catch (_err) {
+      return "";
+    }
+  }
+
+  function buildHonestPrelaunchLabel(slot, originalLabel) {
+    var lowerSlot = String(slot || "").toLowerCase();
+    if (
+      lowerSlot.slice(-8) === "-gumroad" ||
+      /\b(?:paypal|gumroad)\b/i.test(originalLabel || "")
+    ) {
+      return "Notify Me at Launch";
+    }
+    return "Reserve Launch Access (Early Jan)";
+  }
+
+  function convertButtonToCheckoutLink(btn, liveUrl, labelText) {
+    if (!btn || !btn.parentNode) return btn;
+    var link = document.createElement("a");
+    for (var i = 0; i < btn.attributes.length; i += 1) {
+      var attr = btn.attributes[i];
+      var name = attr.name.toLowerCase();
+      if (name === "type" || name === "disabled") continue;
+      link.setAttribute(attr.name, attr.value);
+    }
+    link.setAttribute("href", liveUrl);
+    link.setAttribute("rel", "noopener noreferrer");
+    link.setAttribute("data-checkout-mode", "live");
+    link.removeAttribute("title");
+    link.textContent = labelText;
+    btn.parentNode.replaceChild(link, btn);
+    return link;
+  }
+
+  function syncCheckoutSlots(root) {
+    var scope = root && typeof root.querySelectorAll === "function" ? root : document;
+    var nodes = scope.querySelectorAll("[data-checkout-slot]");
+    nodes.forEach(function (el) {
+      var slot = el.getAttribute("data-checkout-slot") || "";
+      if (!slot) return;
+      var originalLabel = el.getAttribute("data-original-label");
+      if (!originalLabel) {
+        originalLabel = (el.textContent || "").replace(/\s+/g, " ").trim();
+        el.setAttribute("data-original-label", originalLabel);
+      }
+      var liveUrl = getLiveCheckoutUrl(slot);
+      if (liveUrl) {
+        if (el.tagName === "BUTTON") {
+          convertButtonToCheckoutLink(el, liveUrl, originalLabel);
+          return;
+        }
+        el.textContent = originalLabel;
+        el.setAttribute("data-checkout-mode", "live");
+        el.removeAttribute("title");
+        if (el.tagName === "A") {
+          el.setAttribute("href", liveUrl);
+          el.setAttribute("rel", "noopener noreferrer");
+        }
+        return;
+      }
+
+      el.setAttribute("data-checkout-mode", "waitlist");
+      if (el.tagName === "A") {
+        el.setAttribute("href", "#reserve-launch-access");
+        el.removeAttribute("rel");
+      }
+      if (
+        !LEAD_CAPTURE_SLOTS[slot] &&
+        PURCHASE_LABEL_RE.test(originalLabel) &&
+        !HONEST_WAITLIST_LABEL_RE.test(originalLabel)
+      ) {
+        el.textContent = buildHonestPrelaunchLabel(slot, originalLabel);
+        el.setAttribute(
+          "title",
+          "Direct checkout opens early January 2027 — click to reserve launch access"
+        );
+      }
+    });
+  }
+
+  window.VergeDocsSyncCheckoutSlots = syncCheckoutSlots;
 
   function buildMailtoHref(state, email, company) {
     var subject = encodeURIComponent(
@@ -381,19 +492,20 @@
       }
     });
 
-    function showResult(mode, email, company) {
+    function showResult(mode, email, company, slotState) {
+      var st = slotState || currentSlotState;
       form.hidden = true;
       resultEl.hidden = false;
-      var href = buildMailtoHref(currentSlotState, email, company);
+      var href = buildMailtoHref(st, email, company);
       resultMailto.setAttribute("href", href);
       var doneBtn = resultEl.querySelector("[data-modal-close]");
       var orgSuffix = company ? " · " + company : "";
-      var priceSuffix = currentSlotState.price ? " (" + currentSlotState.price + ")" : "";
+      var priceSuffix = st.price ? " (" + st.price + ")" : "";
       if (mode === "recorded") {
         resultBadge.textContent = "Priority Launch Rate Locked";
         resultMsg.textContent =
           "You're on the Day-1 priority list — we'll email " + email + orgSuffix +
-          " the hour direct checkout opens for " + currentSlotState.product + priceSuffix +
+          " the hour direct checkout opens for " + st.product + priceSuffix +
           " with your instant offline license delivery link.";
         resultMailto.hidden = true;
         resultCopy.hidden = true;
@@ -401,7 +513,7 @@
       } else {
         resultBadge.textContent = "Direct Request Ready";
         resultMsg.textContent =
-          "Your request for " + currentSlotState.product + " (" + email + orgSuffix +
+          "Your request for " + st.product + " (" + email + orgSuffix +
           ") is prepared. Click below to send it directly to billing@vergedocs.com for immediate provisioning.";
         resultMailto.hidden = false;
         resultMailto.textContent = "Email billing@vergedocs.com";
@@ -425,6 +537,14 @@
         return;
       }
 
+      var requestId = ++modalRequestSeq;
+      activeModalRequestId = requestId;
+      var submittedState = {
+        slot: currentSlotState.slot,
+        product: currentSlotState.product,
+        price: currentSlotState.price
+      };
+
       var prevLabel = submitBtn.textContent;
       submitBtn.disabled = true;
       submitBtn.textContent = "Locking in...";
@@ -432,16 +552,16 @@
       var payload = {
         email: email,
         company: company,
-        slot: currentSlotState.slot,
-        product: currentSlotState.product,
-        price: currentSlotState.price,
+        slot: submittedState.slot,
+        product: submittedState.product,
+        price: submittedState.price,
         page: window.location.pathname
       };
 
       if (typeof window.fetch !== "function") {
         submitBtn.disabled = false;
         submitBtn.textContent = prevLabel;
-        showResult("fallback", email, company);
+        showResult("fallback", email, company, submittedState);
         return;
       }
 
@@ -458,28 +578,34 @@
           return res.json();
         })
         .then(function (data) {
+          if (requestId !== activeModalRequestId) return;
           submitBtn.disabled = false;
           submitBtn.textContent = prevLabel;
-          if (data && data.ok && data.stored !== false) {
-            showResult("recorded", email, company);
+          if (data && data.ok === true && data.stored === true) {
+            showResult("recorded", email, company, submittedState);
           } else {
-            showResult("fallback", email, company);
+            showResult("fallback", email, company, submittedState);
           }
         })
         .catch(function () {
+          if (requestId !== activeModalRequestId) return;
           submitBtn.disabled = false;
           submitBtn.textContent = prevLabel;
-          showResult("fallback", email, company);
+          showResult("fallback", email, company, submittedState);
         });
     });
 
     wrap.addEventListener("click", function (e) {
       if (e.target === wrap || e.target.hasAttribute("data-modal-close")) {
+        activeModalRequestId = ++modalRequestSeq;
         wrap.classList.remove("is-open");
       }
     });
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") wrap.classList.remove("is-open");
+      if (e.key === "Escape" && wrap.classList.contains("is-open")) {
+        activeModalRequestId = ++modalRequestSeq;
+        wrap.classList.remove("is-open");
+      }
     });
 
     modalEl = wrap;
@@ -493,6 +619,8 @@
     var contextNote = (opts && opts.contextNote) || "";
     var isAirgap = slot.indexOf("airgap") === 0;
 
+    // Invalidate any in-flight request from a previous modal/SKU before switching state
+    activeModalRequestId = ++modalRequestSeq;
     currentSlotState = { slot: slot, product: product, price: price };
     var modal = ensureModal();
     modal.querySelector("[data-modal-eyebrow]").textContent = isAirgap
@@ -537,15 +665,25 @@
 
   window.VergeDocsOpenWaitlist = openWaitlistModal;
 
+  /* Relabel empty pre-LLC checkout slots honestly at runtime & upgrade populated slots to real links */
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () {
+      syncCheckoutSlots(document);
+    });
+  } else {
+    syncCheckoutSlots(document);
+  }
+
   /* Delegated click handler so both static and dynamically rendered post-tool CTAs open cleanly */
   document.addEventListener("click", function (e) {
     var el = e.target && e.target.closest ? e.target.closest("[data-checkout-slot], [data-waitlist-slot]") : null;
     if (!el) return;
     var slot = el.getAttribute("data-checkout-slot") || el.getAttribute("data-waitlist-slot");
-    var liveUrl = (window.VERGEDOCS_CHECKOUT_URLS && window.VERGEDOCS_CHECKOUT_URLS[slot]) || "";
+    var liveUrl = getLiveCheckoutUrl(slot);
     if (liveUrl) {
       if (el.tagName === "A") {
         el.setAttribute("href", liveUrl);
+        el.setAttribute("rel", "noopener noreferrer");
         return;
       }
       window.location.href = liveUrl;

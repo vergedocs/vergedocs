@@ -350,13 +350,13 @@
           <div class="vd-code-head">
             <span>Local Pre-Flight Scan Preview (0 Bytes Uploaded)</span>
           </div>
-          <pre><code>File:     ty2026_1099nec_upload.csv (UTF-8)
+          <pre tabindex="0"><code>File:     ty2026_1099nec_upload.csv (UTF-8)
 Rows:     104 payees  [BLOCKING: exceeds 100-row IRIS CSV cap]
 Row 2:    Recipient_ZIP = "2138"  -> pad leading zero -> "02138"
-Row 3:    Recipient_TIN = "48219034" -> 8 digits (Excel stripped 0)
+Row 3:    Recipient_TIN = "****9034 (8 digits)" -> Excel stripped 0
 Row 4:    Box1_Amount   = "$4,850.00" -> strip "$" and ","
 Row 6:    FATCA_Check   = "TRUE" -> use "X" or leave blank
-Result:   0 SSNs left browser · Compliance Report ready</code></pre>
+Result:   0 SSNs left browser · TINs masked in Compliance Report</code></pre>
         </div>
       </div>
     </section>
@@ -367,7 +367,7 @@ Result:   0 SSNs left browser · Compliance Report ready</code></pre>
           <span class="vd-eyebrow">100% Client-Side CSV Auditor &middot; Zero Server Upload</span>
           <h2 class="vd-h2">Drop any IRS IRIS 1099 CSV for an instant line-by-line audit.</h2>
           <p class="vd-lead">
-            Inspects raw file bytes, encoding, headers, 9-digit TINs, Northeast ZIP leading zeros, state codes, monetary formatting, FATCA flags, duplicate sequences, and the 100-row IRIS Taxpayer Portal batch cap completely offline.
+            Inspects raw file bytes, encoding, official IRS TY2025/2026 IRIS template headers (distinguishing TIN Type from Taxpayer ID Number), dashed or raw 9-digit TINs, Northeast ZIP leading zeros, state codes, monetary formatting, FATCA flags, duplicate sequences, and the 100-row IRIS Taxpayer Portal batch cap completely offline &mdash; with <strong>automatic TIN/SSN masking</strong> in all on-screen issues and downloadable Compliance Reports.
           </p>
         </div>
 
@@ -418,9 +418,9 @@ Result:   0 SSNs left browser · Compliance Report ready</code></pre>
             </div>
 
             <div class="vd-w1-footer">
-              <span class="vd-w1-footer-meta" data-iris-timing>100% client-side in browser RAM &middot; 0 network bytes sent</span>
+              <span class="vd-w1-footer-meta" data-iris-timing>100% client-side in browser RAM &middot; 0 network bytes sent &middot; TINs masked</span>
               <div class="vd-w1-footer-actions">
-                <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-iris-download-report disabled>Download Compliance Check Report</button>
+                <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-iris-download-report disabled>Download Masked Compliance Report</button>
                 <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/1099-converter/">Auto-Fix in 1099 Converter &rarr;</a>
                 <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-waitlist-slot="1099-standard-stripe" data-product-name="VergeDocs 1099 IRIS Converter — Standard" data-product-price="$49 one-time" data-context-note="From IRS IRIS CSV Pre-Flight Audit">Lock $49 Launch Price</button>
               </div>

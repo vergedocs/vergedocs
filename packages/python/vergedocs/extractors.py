@@ -25,6 +25,7 @@ import io
 import re
 import time
 import xml.etree.ElementTree as ET
+from xml.parsers import expat
 import zipfile
 from dataclasses import dataclass
 from decimal import Decimal
@@ -73,6 +74,61 @@ def _decode_text(data: bytes) -> str:
         except UnicodeDecodeError:
             continue
     return data.decode("utf-8", errors="replace")
+
+
+def _safe_xml_fromstring(raw: bytes | str, fmt: str = "XML") -> ET.Element:
+    """Parse XML strictly in memory with parser-level DTD / XXE / entity rejection across all encodings."""
+
+    class _UnsafeXmlError(Exception):
+        pass
+
+    def _forbid_dtd(*_args: Any, **_kwargs: Any) -> None:
+        raise _UnsafeXmlError(f"XML DTD/ENTITY declarations are rejected in {fmt} for security.")
+
+    tb = ET.TreeBuilder()
+    if isinstance(raw, str):
+        payload = raw.encode("utf-8")
+        parser = expat.ParserCreate(encoding="utf-8", namespace_separator="}")
+    else:
+        payload = raw
+        parser = expat.ParserCreate(namespace_separator="}")
+    parser.buffer_text = True
+    parser.StartDoctypeDeclHandler = _forbid_dtd
+    parser.EntityDeclHandler = _forbid_dtd
+    parser.UnparsedEntityDeclHandler = _forbid_dtd
+    parser.ExternalEntityRefHandler = _forbid_dtd
+    parser.NotationDeclHandler = _forbid_dtd
+
+    def _clark(name: str) -> str:
+        if "}" in name:
+            ns, local = name.rsplit("}", 1)
+            return f"{{{ns}}}{local}"
+        return name
+
+    def _start(tag: str, attrs: dict[str, str]) -> None:
+        tb.start(_clark(tag), {_clark(k): v for k, v in attrs.items()})
+
+    def _end(tag: str) -> None:
+        tb.end(_clark(tag))
+
+    parser.StartElementHandler = _start
+    parser.EndElementHandler = _end
+    parser.CharacterDataHandler = tb.data
+
+    try:
+        parser.Parse(payload, True)
+        root = tb.close()
+    except _UnsafeXmlError as exc:
+        raise ExtractionError("unsafe_xml", str(exc), status_code=422) from exc
+    except expat.ExpatError as exc:
+        raise ExtractionError(
+            "parse_error",
+            f"Malformed XML inside {fmt} container: {exc}",
+            status_code=422,
+        ) from exc
+    if root is None:
+        raise ExtractionError("parse_error", f"Empty XML document inside {fmt} container.", status_code=422)
+    return root
 
 
 def _local_name(tag: str) -> str:
@@ -400,7 +456,7 @@ def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
         rels_map: dict[str, str] = {}
         rels_path = "visio/pages/_rels/pages.xml.rels"
         if rels_path in names:
-            rels_root = ET.fromstring(zf.read(rels_path))
+            rels_root = _safe_xml_fromstring(zf.read(rels_path), "VSDX")
             for rel in rels_root:
                 if _local_name(rel.tag) == "Relationship":
                     rid = rel.attrib.get("Id", "")
@@ -410,7 +466,7 @@ def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
                     rels_map[rid] = target
 
         if "visio/pages/pages.xml" in names:
-            pages_root = ET.fromstring(zf.read("visio/pages/pages.xml"))
+            pages_root = _safe_xml_fromstring(zf.read("visio/pages/pages.xml"), "VSDX")
             for elem in pages_root.iter():
                 if _local_name(elem.tag) == "Page":
                     pid = elem.attrib.get("ID", "")
@@ -441,7 +497,7 @@ def extract_vsdx(data: bytes, **_: Any) -> dict[str, Any]:
         md_parts: list[str] = ["# Visio Diagram (VSDX)"]
 
         for pid, pname, target in page_entries:
-            page_root = ET.fromstring(zf.read(target))
+            page_root = _safe_xml_fromstring(zf.read(target), "VSDX")
             shapes_by_id: dict[str, dict[str, Any]] = {}
 
             def _walk_shapes(container: ET.Element, parent_id: str = "") -> None:
@@ -568,15 +624,16 @@ def _odf_extract_meta(zf: zipfile.ZipFile) -> dict[str, str]:
     if "meta.xml" not in zf.namelist():
         return meta
     try:
-        root = ET.fromstring(zf.read("meta.xml"))
+        root = _safe_xml_fromstring(zf.read("meta.xml"), "ODF")
         for elem in root.iter():
             lname = _local_name(elem.tag)
             if lname in {"title", "subject", "creator", "initial-creator", "creation-date", "date"}:
                 val = "".join(elem.itertext()).strip()
                 if val:
                     meta[lname] = val
-    except ET.ParseError:
-        pass
+    except ExtractionError as exc:
+        if exc.code == "unsafe_xml":
+            raise
     return meta
 
 
@@ -651,7 +708,7 @@ def extract_ods(data: bytes, **_: Any) -> dict[str, Any]:
         if "content.xml" not in zf.namelist():
             raise ExtractionError("parse_error", "ODS archive missing content.xml.")
         meta = _odf_extract_meta(zf)
-        root = ET.fromstring(zf.read("content.xml"))
+        root = _safe_xml_fromstring(zf.read("content.xml"), "ODF")
 
     tables: list[dict[str, Any]] = []
     md_parts: list[str] = ["# OpenDocument Spreadsheet (ODS)"]
@@ -682,7 +739,7 @@ def extract_odt(data: bytes, **_: Any) -> dict[str, Any]:
         if "content.xml" not in zf.namelist():
             raise ExtractionError("parse_error", "ODT archive missing content.xml.")
         meta = _odf_extract_meta(zf)
-        root = ET.fromstring(zf.read("content.xml"))
+        root = _safe_xml_fromstring(zf.read("content.xml"), "ODF")
 
     office_text = None
     for elem in root.iter():
@@ -744,7 +801,7 @@ def extract_odp(data: bytes, **_: Any) -> dict[str, Any]:
         if "content.xml" not in zf.namelist():
             raise ExtractionError("parse_error", "ODP archive missing content.xml.")
         meta = _odf_extract_meta(zf)
-        root = ET.fromstring(zf.read("content.xml"))
+        root = _safe_xml_fromstring(zf.read("content.xml"), "ODF")
 
     md_parts: list[str] = ["# OpenDocument Presentation (ODP)"]
     tables: list[dict[str, Any]] = []
@@ -1513,19 +1570,20 @@ def extract_docx(data: bytes, **_: Any) -> dict[str, Any]:
     with _open_zip(data, "docx") as zf:
         if "word/document.xml" not in zf.namelist():
             raise ExtractionError("parse_error", "DOCX archive missing word/document.xml.")
-        root = ET.fromstring(zf.read("word/document.xml"))
+        root = _safe_xml_fromstring(zf.read("word/document.xml"), "DOCX")
         core_meta: dict[str, str] = {}
         if "docProps/core.xml" in zf.namelist():
             try:
-                core_root = ET.fromstring(zf.read("docProps/core.xml"))
+                core_root = _safe_xml_fromstring(zf.read("docProps/core.xml"), "DOCX")
                 for el in core_root.iter():
                     ln = _local_name(el.tag)
                     if ln in {"title", "subject", "creator", "created", "modified"}:
                         val = "".join(el.itertext()).strip()
                         if val:
                             core_meta[ln] = val
-            except ET.ParseError:
-                pass
+            except ExtractionError as exc:
+                if exc.code == "unsafe_xml":
+                    raise
 
     body = None
     for elem in root.iter():
@@ -1615,14 +1673,14 @@ def extract_xlsx(data: bytes, **_: Any) -> dict[str, Any]:
         names = set(zf.namelist())
         shared_strings: list[str] = []
         if "xl/sharedStrings.xml" in names:
-            ss_root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+            ss_root = _safe_xml_fromstring(zf.read("xl/sharedStrings.xml"), "XLSX")
             for si in ss_root:
                 if _local_name(si.tag) == "si":
                     shared_strings.append("".join(si.itertext()))
 
         rels_map: dict[str, str] = {}
         if "xl/_rels/workbook.xml.rels" in names:
-            rels_root = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+            rels_root = _safe_xml_fromstring(zf.read("xl/_rels/workbook.xml.rels"), "XLSX")
             for rel in rels_root:
                 if _local_name(rel.tag) == "Relationship":
                     target = rel.attrib.get("Target", "").lstrip("/")
@@ -1632,7 +1690,7 @@ def extract_xlsx(data: bytes, **_: Any) -> dict[str, Any]:
 
         sheets: list[tuple[str, str]] = []
         if "xl/workbook.xml" in names:
-            wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
+            wb_root = _safe_xml_fromstring(zf.read("xl/workbook.xml"), "XLSX")
             for elem in wb_root.iter():
                 if _local_name(elem.tag) == "sheet":
                     sname = elem.attrib.get("name", "Sheet")
@@ -1655,7 +1713,7 @@ def extract_xlsx(data: bytes, **_: Any) -> dict[str, Any]:
         md_parts: list[str] = ["# Excel Workbook (XLSX)"]
 
         for sheet_name, sheet_path in sheets:
-            s_root = ET.fromstring(zf.read(sheet_path))
+            s_root = _safe_xml_fromstring(zf.read(sheet_path), "XLSX")
             parsed_rows: list[list[str]] = []
             max_cols = 0
 
@@ -1746,7 +1804,7 @@ def extract_xps(data: bytes, **_: Any) -> dict[str, Any]:
         page_summaries: list[list[str]] = []
 
         for page_num, fpage in enumerate(fpage_files, start=1):
-            root = ET.fromstring(zf.read(fpage))
+            root = _safe_xml_fromstring(zf.read(fpage), "XPS")
             glyph_items: list[tuple[float, float, str]] = []
             for elem in root.iter():
                 if _local_name(elem.tag) == "Glyphs":

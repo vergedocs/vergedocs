@@ -68,6 +68,7 @@ FORM_FATCA_POSITION: dict[str, int] = {
 }
 
 # IRS Pub. 1220 A-Record Type of Return codes (pos 26-27, stripped uppercase)
+# Supported for full IRIS CSV / Exchange XML export:
 RETURN_TYPE_MAP: dict[str, str] = {
     "NE": "1099-NEC",
     "A": "1099-MISC",
@@ -78,7 +79,73 @@ RETURN_TYPE_MAP: dict[str, str] = {
     "B": "1099-B",
 }
 
+# Full IRS Pub. 1220 p.56 Type of Return recognition table (includes recognized but unsupported forms
+# so legacy files like 1098 ['3'] or 1099-G ['F'] are accurately identified and blocked from lossy export).
+RECOGNIZED_RETURN_TYPE_MAP: dict[str, str] = {
+    **RETURN_TYPE_MAP,
+    "3": "1098",
+    "F": "1099-G",
+    "5": "1099-C",
+    "S": "1099-S",
+    "7": "1099-PATR",
+    "2": "1098-E",
+    "8": "1098-T",
+    "4": "1099-A",
+    "D": "1099-OID",
+    "Q": "1099-Q",
+    "M": "1099-SA",
+    "W": "W-2G",
+}
+
 FORM_TO_RETURN_TYPE: dict[str, str] = {form: code for code, form in RETURN_TYPE_MAP.items()}
+
+# Official IRS Pub. 1220 Part A, Section 12, Table 1: Participating CF/SF States (32 jurisdictions; MO code 29 removed)
+CFSF_CODE_TO_STATE: dict[str, str] = {
+    "01": "AL",
+    "04": "AZ",
+    "05": "AR",
+    "06": "CA",
+    "07": "CO",
+    "08": "CT",
+    "10": "DE",
+    "11": "DC",
+    "13": "GA",
+    "15": "HI",
+    "16": "ID",
+    "18": "IN",
+    "20": "KS",
+    "22": "LA",
+    "23": "ME",
+    "24": "MD",
+    "25": "MA",
+    "26": "MI",
+    "27": "MN",
+    "28": "MS",
+    "30": "MT",
+    "31": "NE",
+    "34": "NJ",
+    "35": "NM",
+    "37": "NC",
+    "38": "ND",
+    "39": "OH",
+    "40": "OK",
+    "42": "PA",
+    "44": "RI",
+    "45": "SC",
+    "55": "WI",
+}
+
+CFSF_STATE_TO_CODE: dict[str, str] = {st: code for code, st in CFSF_CODE_TO_STATE.items()}
+CFSF_PARTICIPATING_STATES: frozenset[str] = frozenset(CFSF_CODE_TO_STATE.values())
+
+# Non-CF/SF US states with personal state income tax / direct 1099 filing mandates (MO removed from CF/SF)
+NON_CFSF_DIRECT_FILING_STATES: frozenset[str] = frozenset(
+    {"IA", "IL", "KY", "MO", "NY", "OR", "UT", "VA", "VT", "WV"}
+)
+# Non-CF/SF US states without broad personal income tax (still not in CF/SF; verify withholding/local rules)
+NON_CFSF_NO_INCOME_TAX_STATES: frozenset[str] = frozenset(
+    {"AK", "FL", "NH", "NV", "SD", "TN", "TX", "WA", "WY"}
+)
 
 # Official IRS 2-digit EIN campus prefixes
 VALID_EIN_PREFIXES: frozenset[str] = frozenset(
@@ -100,101 +167,140 @@ VALID_ITIN_MIDDLE_DIGITS: frozenset[int] = frozenset(
     set(range(50, 66)) | set(range(70, 89)) | {90, 91, 92} | set(range(94, 100))
 )
 
-# Form-specific mapping from Pub. 1220 Amount Code -> (IRIS CSV Column Header, Short Box Label)
+# Form-specific mapping from Pub. 1220 Amount Code -> (Official IRS Pub. 5717 IRIS CSV Column Header, Short Box Label)
+# Verified against IRS Pub. 1220 p.65 & IRS IRIS Template Formatting Guidelines (TY2025/TY2026).
 FORM_BOX_DEFINITIONS: dict[str, dict[str, tuple[str, str]]] = {
     "1099-NEC": {
-        "1": ("Box 1 Nonemployee Compensation", "Box 1 (Nonemployee Compensation)"),
-        "4": ("Box 4 Federal Income Tax Withheld", "Box 4 (Federal Tax Withheld)"),
+        "1": ("Box 1 - Nonemployee Compensation", "Box 1 (Nonemployee Compensation)"),
+        "3": ("Box 3 - Excess golden parachute payments", "Box 3 (Excess Golden Parachute Payments)"),
+        "4": ("Box 4 - Federal income tax withheld", "Box 4 (Federal Tax Withheld)"),
     },
     "1099-MISC": {
-        "1": ("Box 1 Rents", "Box 1 (Rents)"),
-        "2": ("Box 2 Royalties", "Box 2 (Royalties)"),
-        "3": ("Box 3 Other Income", "Box 3 (Other Income)"),
-        "4": ("Box 4 Federal Income Tax Withheld", "Box 4 (Federal Tax Withheld)"),
-        "5": ("Box 5 Fishing Boat Proceeds", "Box 5 (Fishing Boat Proceeds)"),
-        "6": ("Box 6 Medical and Health Care Payments", "Box 6 (Medical/Health Payments)"),
-        "8": ("Box 8 Substitute Payments in Lieu of Dividends or Interest", "Box 8 (Substitute Payments)"),
-        "A": ("Box 9 Crop Insurance Proceeds", "Box 9 (Crop Insurance)"),
-        "B": ("Excess Golden Parachute Payments", "Excess Golden Parachute Payments"),
-        "C": ("Box 10 Gross Proceeds Paid to an Attorney", "Box 10 (Attorney Proceeds)"),
-        "D": ("Box 12 Section 409A Deferrals", "Box 12 (Section 409A Deferrals)"),
-        "E": ("Box 11 Fish Purchased for Resale", "Box 11 (Fish Purchased for Resale)"),
-        "G": ("Box 15 Nonqualified Deferred Compensation", "Box 15 (Nonqualified Deferred Comp)"),
+        "1": ("Box 1 - Rents", "Box 1 (Rents)"),
+        "2": ("Box 2 - Royalties", "Box 2 (Royalties)"),
+        "3": ("Box 3 - Other income", "Box 3 (Other Income)"),
+        "4": ("Box 4 - Federal income tax withheld", "Box 4 (Federal Tax Withheld)"),
+        "5": ("Box 5 - Fishing boat proceeds", "Box 5 (Fishing Boat Proceeds)"),
+        "6": ("Box 6 - Medical and health care payments", "Box 6 (Medical/Health Payments)"),
+        "8": ("Box 8 - Substitute payments in lieu of dividends or interest", "Box 8 (Substitute Payments)"),
+        "A": ("Box 9 - Crop insurance proceeds", "Box 9 (Crop Insurance)"),
+        "C": ("Box 10 - Gross proceeds paid to an attorney", "Box 10 (Attorney Proceeds)"),
+        "F": ("Box 11 - Fish purchased for resale", "Box 11 (Fish Purchased for Resale)"),
+        "D": ("Box 12 - Section 409A deferrals", "Box 12 (Section 409A Deferrals)"),
+        "E": ("Box 15 - Nonqualified deferred compensation", "Box 15 (Nonqualified Deferred Comp / Sec. 409A)"),
     },
     "1099-INT": {
-        "1": ("Box 1 Interest Income", "Box 1 (Interest Income)"),
-        "2": ("Box 2 Early Withdrawal Penalty", "Box 2 (Early Withdrawal Penalty)"),
-        "3": ("Box 3 Interest on US Savings Bonds and Treasury Obligations", "Box 3 (US Savings Bonds/Treasury)"),
-        "4": ("Box 4 Federal Income Tax Withheld", "Box 4 (Federal Tax Withheld)"),
-        "5": ("Box 5 Investment Expenses", "Box 5 (Investment Expenses)"),
-        "6": ("Box 6 Foreign Tax Paid", "Box 6 (Foreign Tax Paid)"),
-        "8": ("Box 8 Tax-Exempt Interest", "Box 8 (Tax-Exempt Interest)"),
-        "9": ("Box 9 Specified Private Activity Bond Interest", "Box 9 (Private Activity Bond Interest)"),
-        "A": ("Box 10 Market Discount", "Box 10 (Market Discount)"),
-        "B": ("Box 11 Bond Premium", "Box 11 (Bond Premium)"),
-        "E": ("Box 12 Bond Premium on Treasury Obligations", "Box 12 (Treasury Bond Premium)"),
-        "D": ("Box 13 Bond Premium on Tax-Exempt Bond", "Box 13 (Tax-Exempt Bond Premium)"),
+        "1": ("Box 1 - Interest Income", "Box 1 (Interest Income)"),
+        "2": ("Box 2 - Early withdrawal penalty", "Box 2 (Early Withdrawal Penalty)"),
+        "3": ("Box 3 - Interest on U.S. Savings Bonds and Treasury obligations", "Box 3 (US Savings Bonds/Treasury)"),
+        "4": ("Box 4 - Federal income tax withheld", "Box 4 (Federal Tax Withheld)"),
+        "5": ("Box 5 - Investment expenses", "Box 5 (Investment Expenses)"),
+        "6": ("Box 6 - Foreign tax paid", "Box 6 (Foreign Tax Paid)"),
+        "8": ("Box 8 - Tax-exempt interest", "Box 8 (Tax-Exempt Interest)"),
+        "9": ("Box 9 - Specified private activity bond interest", "Box 9 (Private Activity Bond Interest)"),
+        "A": ("Box 10 - Market discount", "Box 10 (Market Discount)"),
+        "B": ("Box 11 - Bond premium", "Box 11 (Bond Premium)"),
+        "E": ("Box 12 - Bond premium on Treasury obligations", "Box 12 (Treasury Bond Premium)"),
+        "D": ("Box 13 - Bond premium on tax-exempt bond", "Box 13 (Tax-Exempt Bond Premium)"),
     },
     "1099-DIV": {
-        "1": ("Box 1a Total Ordinary Dividends", "Box 1a (Ordinary Dividends)"),
-        "2": ("Box 1b Qualified Dividends", "Box 1b (Qualified Dividends)"),
-        "3": ("Box 2a Total Capital Gain Distribution", "Box 2a (Capital Gain Distribution)"),
-        "6": ("Box 2b Unrecaptured Sec 1250 Gain", "Box 2b (Sec 1250 Gain)"),
-        "7": ("Box 2c Section 1202 Gain", "Box 2c (Sec 1202 Gain)"),
-        "8": ("Box 2d Collectibles 28 Pct Gain", "Box 2d (Collectibles Gain)"),
-        "H": ("Box 2e Section 897 Ordinary Dividends", "Box 2e (Sec 897 Ordinary Dividends)"),
-        "J": ("Box 2f Section 897 Capital Gain", "Box 2f (Sec 897 Capital Gain)"),
-        "9": ("Box 3 Nondividend Distributions", "Box 3 (Nondividend Distributions)"),
-        "A": ("Box 4 Federal Income Tax Withheld", "Box 4 (Federal Tax Withheld)"),
-        "5": ("Box 5 Section 199A Dividends", "Box 5 (Sec 199A Dividends)"),
-        "B": ("Box 6 Investment Expenses", "Box 6 (Investment Expenses)"),
-        "C": ("Box 7 Foreign Tax Paid", "Box 7 (Foreign Tax Paid)"),
-        "D": ("Box 9 Cash Liquidation Distributions", "Box 9 (Cash Liquidation)"),
-        "E": ("Box 10 Noncash Liquidation Distributions", "Box 10 (Noncash Liquidation)"),
-        "F": ("Box 12 Exempt-Interest Dividends", "Box 12 (Exempt-Interest Dividends)"),
-        "G": ("Box 13 Specified Private Activity Bond Interest Dividends", "Box 13 (Private Activity Dividends)"),
+        "1": ("Box 1a - Total ordinary dividends", "Box 1a (Ordinary Dividends)"),
+        "2": ("Box 1b - Qualified dividends", "Box 1b (Qualified Dividends)"),
+        "3": ("Box 2a - Total capital gain distribution", "Box 2a (Capital Gain Distribution)"),
+        "6": ("Box 2b - Unrecap. Sec. 1250 gain", "Box 2b (Sec 1250 Gain)"),
+        "7": ("Box 2c - Section 1202 gain", "Box 2c (Sec 1202 Gain)"),
+        "8": ("Box 2d - Collectibles (28%) gain", "Box 2d (Collectibles Gain)"),
+        "H": ("Box 2e - Section 897 ordinary dividends", "Box 2e (Sec 897 Ordinary Dividends)"),
+        "J": ("Box 2f - Section 897 capital gain", "Box 2f (Sec 897 Capital Gain)"),
+        "9": ("Box 3 - Nondividend distributions", "Box 3 (Nondividend Distributions)"),
+        "A": ("Box 4 - Federal income tax withheld", "Box 4 (Federal Tax Withheld)"),
+        "5": ("Box 5 - Section 199A dividends", "Box 5 (Sec 199A Dividends)"),
+        "B": ("Box 6 - Investment expenses", "Box 6 (Investment Expenses)"),
+        "C": ("Box 7 - Foreign tax paid", "Box 7 (Foreign Tax Paid)"),
+        "D": ("Box 9 - Cash liquidation distributions", "Box 9 (Cash Liquidation)"),
+        "E": ("Box 10 - Noncash liquidation distributions", "Box 10 (Noncash Liquidation)"),
+        "F": ("Box 12 - Exempt-interest dividends", "Box 12 (Exempt-Interest Dividends)"),
+        "G": ("Box 13 - Specified private activity bond interest dividends", "Box 13 (Private Activity Dividends)"),
     },
     "1099-R": {
-        "1": ("Box 1 Gross Distribution", "Box 1 (Gross Distribution)"),
-        "2": ("Box 2a Taxable Amount", "Box 2a (Taxable Amount)"),
-        "3": ("Box 3 Capital Gain", "Box 3 (Capital Gain)"),
-        "4": ("Box 4 Federal Income Tax Withheld", "Box 4 (Federal Tax Withheld)"),
-        "5": ("Box 5 Employee Contributions", "Box 5 (Employee Contributions)"),
-        "6": ("Box 6 Net Unrealized Appreciation", "Box 6 (Net Unrealized Appreciation)"),
-        "8": ("Box 8 Other", "Box 8 (Other)"),
-        "9": ("Box 9b Total Employee Contributions", "Box 9b (Total Employee Contributions)"),
+        "1": ("Box 1 - Gross distribution", "Box 1 (Gross Distribution)"),
+        "2": ("Box 2a - Taxable amount", "Box 2a (Taxable Amount)"),
+        "3": ("Box 3 - Capital gain (included in box 2a)", "Box 3 (Capital Gain)"),
+        "4": ("Box 4 - Federal income tax withheld", "Box 4 (Federal Tax Withheld)"),
+        "5": ("Box 5 - Employee contributions/Designated Roth contributions or insurance premiums", "Box 5 (Employee Contributions)"),
+        "6": ("Box 6 - Net unrealized appreciation in employer's securities", "Box 6 (Net Unrealized Appreciation)"),
+        "8": ("Box 8 - Other/Amount", "Box 8 (Other)"),
+        "9": ("Box 9b - Total employee contributions", "Box 9b (Total Employee Contributions)"),
         "A": ("Traditional IRA/SEP/SIMPLE or Roth Conversion", "Traditional IRA/SEP/SIMPLE or Roth Conversion"),
-        "B": ("Box 10 Amount Allocable to IRR Within 5 Years", "Box 10 (Amount Allocable to IRR)"),
+        "B": ("Box 10 - Amount allocable to IRR within 5 years", "Box 10 (Amount Allocable to IRR)"),
     },
     "1099-K": {
-        "1": ("Box 1a Gross Amount of Payment Card/Third Party Network Transactions", "Box 1a (Gross Payment Transactions)"),
-        "2": ("Box 1b Card Not Present Transactions", "Box 1b (Card Not Present)"),
-        "4": ("Box 4 Federal Income Tax Withheld", "Box 4 (Federal Tax Withheld)"),
-        "5": ("Box 5a January", "Box 5a (January)"),
-        "6": ("Box 5b February", "Box 5b (February)"),
-        "7": ("Box 5c March", "Box 5c (March)"),
-        "8": ("Box 5d April", "Box 5d (April)"),
-        "9": ("Box 5e May", "Box 5e (May)"),
-        "A": ("Box 5f June", "Box 5f (June)"),
-        "B": ("Box 5g July", "Box 5g (July)"),
-        "C": ("Box 5h August", "Box 5h (August)"),
-        "D": ("Box 5i September", "Box 5i (September)"),
-        "E": ("Box 5j October", "Box 5j (October)"),
-        "F": ("Box 5k November", "Box 5k (November)"),
-        "G": ("Box 5l December", "Box 5l (December)"),
+        "1": ("Box 1a - Gross amount of payment card/third party network transactions", "Box 1a (Gross Payment Transactions)"),
+        "2": ("Box 1b - Card Not Present transactions", "Box 1b (Card Not Present)"),
+        "4": ("Box 4 - Federal income tax withheld", "Box 4 (Federal Tax Withheld)"),
+        "5": ("Box 5a - January", "Box 5a (January)"),
+        "6": ("Box 5b - February", "Box 5b (February)"),
+        "7": ("Box 5c - March", "Box 5c (March)"),
+        "8": ("Box 5d - April", "Box 5d (April)"),
+        "9": ("Box 5e - May", "Box 5e (May)"),
+        "A": ("Box 5f - June", "Box 5f (June)"),
+        "B": ("Box 5g - July", "Box 5g (July)"),
+        "C": ("Box 5h - August", "Box 5h (August)"),
+        "D": ("Box 5i - September", "Box 5i (September)"),
+        "E": ("Box 5j - October", "Box 5j (October)"),
+        "F": ("Box 5k - November", "Box 5k (November)"),
+        "G": ("Box 5l - December", "Box 5l (December)"),
     },
     "1099-B": {
-        "2": ("Box 1d Proceeds", "Box 1d (Proceeds)"),
-        "3": ("Box 1e Cost or Other Basis", "Box 1e (Cost or Other Basis)"),
-        "4": ("Box 4 Federal Income Tax Withheld", "Box 4 (Federal Tax Withheld)"),
-        "5": ("Box 1g Wash Sale Loss Disallowed", "Box 1g (Wash Sale Loss Disallowed)"),
-        "7": ("Box 13 Bartering", "Box 13 (Bartering)"),
-        "9": ("Box 8 Realized Profit/Loss on Closed Contracts", "Box 8 (Closed Contracts Profit/Loss)"),
-        "A": ("Box 9 Unrealized Profit/Loss Prior Year", "Box 9 (Unrealized Prior Year)"),
-        "B": ("Box 10 Unrealized Profit/Loss Current Year", "Box 10 (Unrealized Current Year)"),
-        "C": ("Box 11 Aggregate Profit/Loss on Contracts", "Box 11 (Aggregate Profit/Loss)"),
-        "D": ("Box 1f Accrued Market Discount", "Box 1f (Accrued Market Discount)"),
+        "2": ("Box 1d - Proceeds", "Box 1d (Proceeds)"),
+        "3": ("Box 1e - Cost or other basis", "Box 1e (Cost or Other Basis)"),
+        "4": ("Box 4 - Federal income tax withheld", "Box 4 (Federal Tax Withheld)"),
+        "5": ("Box 1g - Wash sale loss disallowed", "Box 1g (Wash Sale Loss Disallowed)"),
+        "7": ("Box 13 - Bartering", "Box 13 (Bartering)"),
+        "9": ("Box 8 - Profit or (loss) realized in 2025 on closed contracts", "Box 8 (Closed Contracts Profit/Loss)"),
+        "A": ("Box 9 - Unrealized profit or (loss) on open contracts\u201412/31/2024", "Box 9 (Unrealized Prior Year)"),
+        "B": ("Box 10 - Unrealized profit or (loss) on open contracts\u201412/31/2025", "Box 10 (Unrealized Current Year)"),
+        "C": ("Box 11 - Aggregate profit or (loss) on contracts", "Box 11 (Aggregate Profit/Loss)"),
+        "D": ("Box 1f - Accrued market discount", "Box 1f (Accrued Market Discount)"),
     },
+}
+
+# Prior-year-only Pub. 1220 amount codes that are NOT valid in current TY2025/TY2026 IRIS filing:
+# - 1099-MISC Code 'B' (Excess golden parachute moved to 1099-NEC Box 3 starting TY2025)
+# - 1099-MISC Code 'G' (Prior-year Nonemployee compensation, TY2019 & prior only)
+PRIOR_YEAR_ONLY_AMOUNT_CODES: dict[str, dict[str, tuple[int, str]]] = {
+    "1099-MISC": {
+        "B": (2024, "Excess golden parachute payments moved to Form 1099-NEC Box 3 starting Tax Year 2025."),
+        "G": (2019, "1099-MISC Amount Code G (Nonemployee Compensation) is only valid for Tax Year 2019 and prior."),
+    },
+}
+
+# Legacy summary CSV box labels (preserved strictly for --legacy-summary-csv backward compatibility)
+LEGACY_FORM_BOX_DEFINITIONS: dict[str, dict[str, str]] = {
+    "1099-NEC": {
+        "1": "Box 1 Nonemployee Compensation",
+        "3": "Box 3 Excess Golden Parachute Payments",
+        "4": "Box 4 Federal Income Tax Withheld",
+    },
+    "1099-MISC": {
+        "1": "Box 1 Rents",
+        "2": "Box 2 Royalties",
+        "3": "Box 3 Other Income",
+        "4": "Box 4 Federal Income Tax Withheld",
+        "5": "Box 5 Fishing Boat Proceeds",
+        "6": "Box 6 Medical and Health Care Payments",
+        "8": "Box 8 Substitute Payments in Lieu of Dividends or Interest",
+        "A": "Box 9 Crop Insurance Proceeds",
+        "C": "Box 10 Gross Proceeds Paid to an Attorney",
+        "F": "Box 11 Fish Purchased for Resale",
+        "D": "Box 12 Section 409A Deferrals",
+        "E": "Box 15 Nonqualified Deferred Compensation",
+    },
+    "1099-INT": {k: v[0].replace(" - ", " ") for k, v in FORM_BOX_DEFINITIONS["1099-INT"].items()},
+    "1099-DIV": {k: v[0].replace(" - ", " ") for k, v in FORM_BOX_DEFINITIONS["1099-DIV"].items()},
+    "1099-R": {k: v[0].replace(" - ", " ") for k, v in FORM_BOX_DEFINITIONS["1099-R"].items()},
+    "1099-K": {k: v[0].replace(" - ", " ") for k, v in FORM_BOX_DEFINITIONS["1099-K"].items()},
+    "1099-B": {k: v[0].replace(" - ", " ") for k, v in FORM_BOX_DEFINITIONS["1099-B"].items()},
 }
 
 TIN_TYPE_LABELS: dict[str, str] = {
@@ -346,7 +452,7 @@ def split_person_name(full_name: str) -> tuple[str, str, str, str]:
 def infer_payer_tin_type(payer: PayerRecord) -> str:
     """Infer Pub. 5717 Payer TIN Type ('EIN' vs 'SSN') from Payer A-record TIN and name."""
     tin = (payer.payer_tin or "").strip()
-    if len(tin) == 9 and tin.isdigit():
+    if len(tin) == 9 and tin.isascii() and tin.isdigit():
         ein_ok, _, _ = validate_tin(tin, "1", strict=True)
         ssn_ok, _, _ = validate_tin(tin, "2", strict=True)
         if not ein_ok and ssn_ok:
@@ -356,15 +462,57 @@ def infer_payer_tin_type(payer: PayerRecord) -> str:
     return "EIN"
 
 
-def format_payer_iris_fields(payer: PayerRecord, *, mask_tins: bool = False) -> dict[str, str]:
+def format_iris_tin(raw_tin: str, tin_type_label: str, *, mask_tins: bool = False) -> str:
+    """Format a TIN for official IRS Pub. 5717 IRIS Taxpayer Portal CSV upload.
+
+    - Masked: '**-***XXXX' (EIN/QI-EIN), '***-**-XXXX' (SSN/ITIN/ATIN), '*****XXXX' (other).
+    - Unmasked: 'XX-XXXXXXX' for EIN/QI-EIN, 'XXX-XX-XXXX' for SSN/ITIN/ATIN, raw 9 digits for UND.
+      Non-9-digit values are preserved as-is so downstream sanitization handles malformed inputs safely.
+    """
+    cleaned = (raw_tin or "").strip()
+    if not cleaned:
+        return ""
+    label = (tin_type_label or "").strip().upper()
+    if mask_tins:
+        if label in {"EIN", "QI-EIN", "1"}:
+            return mask_tin(cleaned, "1")
+        if label in {"SSN", "ITIN", "ATIN", "2"}:
+            return mask_tin(cleaned, "2")
+        return mask_tin(cleaned, "")
+    if len(cleaned) == 9 and cleaned.isascii() and cleaned.isdigit():
+        if label in {"EIN", "QI-EIN", "1"}:
+            return f"{cleaned[:2]}-{cleaned[2:]}"
+        if label in {"SSN", "ITIN", "ATIN", "2"}:
+            return f"{cleaned[:3]}-{cleaned[3:5]}-{cleaned[5:]}"
+        return cleaned
+    return cleaned
+
+
+def is_corrected_payee(payee: PayeeRecord) -> bool:
+    """Return True if the B-record carries a Pub. 1220 Correction Indicator ('G' or 'C')."""
+    return (payee.corrected_indicator or "").strip().upper() in {"G", "C"}
+
+
+def format_payer_iris_fields(
+    payer: PayerRecord,
+    *,
+    mask_tins: bool = False,
+    hyphenate_tin: bool = False,
+) -> dict[str, str]:
     """Build official Pub. 5717 IRIS Payer entity/individual fields."""
     tin_type = infer_payer_tin_type(payer)
     tin_code = "2" if tin_type == "SSN" else "1"
-    tin_out = mask_tin(payer.payer_tin, tin_code) if mask_tins else payer.payer_tin
+    if mask_tins:
+        tin_out = mask_tin(payer.payer_tin, tin_code)
+    elif hyphenate_tin:
+        tin_out = format_iris_tin(payer.payer_tin, tin_type, mask_tins=False)
+    else:
+        tin_out = payer.payer_tin
     if tin_type == "SSN":
         first, middle, last, suffix = split_person_name(payer.payer_name_1)
         return {
             "tin_type": "SSN",
+            "name_type": "I",
             "tin": tin_out,
             "business_name_1": "",
             "business_name_2": "",
@@ -375,6 +523,7 @@ def format_payer_iris_fields(payer: PayerRecord, *, mask_tins: bool = False) -> 
         }
     return {
         "tin_type": "EIN",
+        "name_type": "B",
         "tin": tin_out,
         "business_name_1": payer.payer_name_1,
         "business_name_2": payer.payer_name_2,
@@ -385,15 +534,37 @@ def format_payer_iris_fields(payer: PayerRecord, *, mask_tins: bool = False) -> 
     }
 
 
-def format_recipient_iris_fields(payee: PayeeRecord, *, mask_tins: bool = False) -> dict[str, str]:
+def format_recipient_iris_fields(
+    payee: PayeeRecord,
+    *,
+    mask_tins: bool = False,
+    hyphenate_tin: bool = False,
+) -> dict[str, str]:
     """Build official Pub. 5717 IRIS Recipient entity/individual fields."""
     ttype = (payee.tin_type or "").strip()
-    tin_label = TIN_TYPE_LABELS.get(ttype, ttype or "UNKNOWN")
-    tin_out = mask_tin(payee.payee_tin, ttype) if mask_tins else payee.payee_tin
+    tin_digits = (payee.payee_tin or "").strip()
+    if ttype == "2":
+        if len(tin_digits) == 9 and tin_digits.isascii() and tin_digits.isdigit() and int(tin_digits[:3]) >= 900:
+            tin_label = "ITIN" if hyphenate_tin else "SSN"
+        else:
+            tin_label = "SSN"
+    elif ttype == "1":
+        tin_label = "EIN"
+    else:
+        tin_label = "UND" if hyphenate_tin else TIN_TYPE_LABELS.get(ttype, ttype or "UNKNOWN")
+
+    if mask_tins:
+        tin_out = mask_tin(payee.payee_tin, ttype)
+    elif hyphenate_tin:
+        tin_out = format_iris_tin(payee.payee_tin, tin_label, mask_tins=False)
+    else:
+        tin_out = payee.payee_tin
+
     if ttype == "2":
         first, middle, last, suffix = split_person_name(payee.payee_name_1)
         return {
             "tin_type": tin_label,
+            "name_type": "I",
             "tin": tin_out,
             "business_name_1": "",
             "business_name_2": "",
@@ -404,6 +575,7 @@ def format_recipient_iris_fields(payee: PayeeRecord, *, mask_tins: bool = False)
         }
     return {
         "tin_type": tin_label,
+        "name_type": "B",
         "tin": tin_out,
         "business_name_1": payee.payee_name_1,
         "business_name_2": payee.payee_name_2,
@@ -425,7 +597,7 @@ def validate_tin(
     Returns (is_valid, error_code, detail_message).
     """
     tin = (raw_tin or "").strip()
-    if len(tin) != 9 or not tin.isdigit():
+    if len(tin) != 9 or not (tin.isascii() and tin.isdigit()):
         return (
             False,
             "invalid_tin_format",
@@ -530,11 +702,15 @@ def _parse_int_field(
                 )
             )
         return 0
+    if stripped.startswith("+"):
+        rest_pos = stripped[1:].strip()
+        if rest_pos and rest_pos.isascii() and rest_pos.isdigit():
+            return int(rest_pos)
     if allow_negative and stripped.startswith("-"):
         rest = stripped[1:].strip()
-        if rest and rest.isdigit():
+        if rest and rest.isascii() and rest.isdigit():
             return -int(rest)
-    if not stripped.isdigit():
+    if not (stripped.isascii() and stripped.isdigit()):
         errors.append(
             ValidationIssue(
                 line=line_number,
@@ -663,6 +839,14 @@ class PayeeRecord:
     total_distribution_indicator: str = ""
     filer_type_indicator: str = ""
     payment_type_indicator: str = ""
+    number_of_payment_transactions: str = ""
+    merchant_category_code: str = ""
+    pse_name: str = ""
+    pse_phone: str = ""
+    date_sold_or_disposed: str = ""
+    cusip_number: str = ""
+    property_description: str = ""
+    date_acquired: str = ""
 
 
 @dataclass
@@ -861,8 +1045,9 @@ _CP1252_1TO1_TABLE: tuple[str, ...] = tuple(
     for b in range(256)
 )
 
-_RE_CSV_NUMERIC = re.compile(r"^-?\d+(?:\.\d+)?$")
+_RE_CSV_NUMERIC = re.compile(r"\A-?\d+(?:\.\d+)?\Z")
 _CSV_FORMULA_PREFIXES = ("=", "+", "-", "@")
+_RE_CSV_LEADING_WS_CTRL = re.compile(r"\A[\s\x00-\x1f\ufeff]+")
 
 
 def decode_fire_bytes(raw_bytes: bytes) -> str:
@@ -886,10 +1071,10 @@ def sanitize_csv_cell(value: str) -> str:
     if _RE_CSV_NUMERIC.match(value):
         return value
     first = value[0]
-    if first in ("=", "+", "-", "@", "\t", "\r"):
+    if first in ("=", "+", "-", "@", "\t", "\r", "\n"):
         return "'" + value
-    stripped = value.lstrip(" \t\r\n")
-    if stripped and stripped[0] in _CSV_FORMULA_PREFIXES and not _RE_CSV_NUMERIC.match(stripped):
+    stripped = _RE_CSV_LEADING_WS_CTRL.sub("", value)
+    if stripped and stripped[0] in _CSV_FORMULA_PREFIXES:
         return "'" + value
     return value
 
@@ -1088,16 +1273,23 @@ def parse_fire_text(
                     )
                 )
             raw_return_type = _slice1(line, 26, 27).strip().upper()
-            form_type = RETURN_TYPE_MAP.get(raw_return_type, f"UNKNOWN({raw_return_type or 'BLANK'})")
+            form_type = RECOGNIZED_RETURN_TYPE_MAP.get(
+                raw_return_type, f"UNKNOWN({raw_return_type or 'BLANK'})"
+            )
             if raw_return_type not in RETURN_TYPE_MAP:
                 supported_desc = ", ".join(f"{k} ({v})" for k, v in RETURN_TYPE_MAP.items())
+                recognized_note = (
+                    f" (recognized Pub. 1220 form {form_type}, not supported for IRIS CSV export)"
+                    if raw_return_type in RECOGNIZED_RETURN_TYPE_MAP
+                    else ""
+                )
                 errors.append(
                     ValidationIssue(
                         line=line_no,
                         record_type="A",
                         code="unsupported_return_type",
                         message=(
-                            f"Unsupported A-record Type of Return {raw_return_type!r} at pos 26-27. "
+                            f"Unsupported A-record Type of Return {raw_return_type!r} at pos 26-27{recognized_note}. "
                             f"Supported codes: {supported_desc}."
                         ),
                         byte_start=26,
@@ -1261,6 +1453,14 @@ def parse_fire_text(
             total_dist = ""
             filer_type_ind = ""
             payment_type_ind = ""
+            num_payment_tx = ""
+            merchant_cat_code = ""
+            pse_name = ""
+            pse_phone = ""
+            date_sold = ""
+            cusip_num = ""
+            prop_desc = ""
+            date_acq = ""
 
             if ft == "1099-R":
                 dist_code = _slice1(line, 545, 546).strip()
@@ -1268,12 +1468,26 @@ def parse_fire_text(
                 ira_sep_simple = _slice1(line, 548, 548).strip()
                 total_dist = _slice1(line, 549, 549).strip()
             elif ft == "1099-K":
-                # IRS Pub. 1220 1099-K: pos 547 = Type of Filer Indicator, pos 548 = Type of Payment Indicator
+                # IRS Pub. 1220 1099-K: pos 547 = Filer Type, 548 = Payment Type,
+                # 549-561 = Number of Payment Transactions, 605-608 = MCC, 609-648 = PSE Name, 649-663 = PSE Phone
                 filer_type_ind = _slice1(line, 547, 547).strip()
                 payment_type_ind = _slice1(line, 548, 548).strip()
+                raw_tx_cnt = _slice1(line, 549, 561).strip()
+                if raw_tx_cnt.isascii() and raw_tx_cnt.isdigit():
+                    num_payment_tx = str(int(raw_tx_cnt)) if int(raw_tx_cnt) > 0 else ""
+                else:
+                    num_payment_tx = raw_tx_cnt
+                merchant_cat_code = _slice1(line, 605, 608).strip()
+                pse_name = _slice1(line, 609, 648).strip()
+                pse_phone = _slice1(line, 649, 663).strip()
             else:
                 if ft in {"1099-NEC", "1099-MISC"}:
                     direct_sales_ind = _slice1(line, 547, 547).strip()
+                if ft == "1099-B":
+                    date_sold = _slice1(line, 548, 555).strip()
+                    cusip_num = _slice1(line, 556, 568).strip()
+                    prop_desc = _slice1(line, 569, 607).strip()
+                    date_acq = _slice1(line, 608, 615).strip()
                 fatca_pos = FORM_FATCA_POSITION.get(ft)
                 if fatca_pos is not None:
                     fatca_ind = _slice1(line, fatca_pos, fatca_pos).strip()
@@ -1310,6 +1524,14 @@ def parse_fire_text(
                 total_distribution_indicator=total_dist,
                 filer_type_indicator=filer_type_ind,
                 payment_type_indicator=payment_type_ind,
+                number_of_payment_transactions=num_payment_tx,
+                merchant_category_code=merchant_cat_code,
+                pse_name=pse_name,
+                pse_phone=pse_phone,
+                date_sold_or_disposed=date_sold,
+                cusip_number=cusip_num,
+                property_description=prop_desc,
+                date_acquired=date_acq,
             )
             current_group.payees.append(payee)
 
@@ -1735,7 +1957,8 @@ def parse_fire_text(
     f_payer_match = True
     f_payee_match = True
     if end_record is not None:
-        if end_record.payer_count != actual_total_payers:
+        # IRS Pub. 1220 p.141: F-record pos 2-9 (Number of A Records) may be all zeros when not used.
+        if end_record.payer_count != 0 and end_record.payer_count != actual_total_payers:
             f_payer_match = False
             errors.append(
                 ValidationIssue(
@@ -1806,30 +2029,312 @@ def parse_fire_file(file_path: str | Path, *, strict_tin: bool | None = None) ->
     return parse_fire_text(raw_text, source_name=path.name, strict_tin=strict_tin)
 
 
-def _select_box_columns(payer_groups: Iterable[PayerGroup]) -> list[tuple[str, str]]:
-    """Determine ordered (amount_code, csv_column_header) pairs for IRIS CSV export."""
-    form_types = []
-    for g in payer_groups:
-        if g.payer.form_type not in form_types:
-            form_types.append(g.payer.form_type)
+# ---------------------------------------------------------------------------
+# Official IRS Pub. 5717 IRIS Taxpayer Portal CSV Schemas (TY2025 / TY2026)
+# Verified verbatim against irs.gov/pub/irs-efile/ty2025-template-formatting-guidelines.zip
+# ---------------------------------------------------------------------------
 
-    if len(form_types) == 1 and form_types[0] in FORM_BOX_DEFINITIONS:
-        defs = FORM_BOX_DEFINITIONS[form_types[0]]
-        return [(code, header) for code, (header, _label) in defs.items()]
+CORRECTED_QUARANTINE_FILENAME = "corrected_records_use_iris_urid_or_a2a.csv"
 
-    # Multi-form batch: preserve every box code used across forms with canonical headers
-    seen_codes: list[str] = []
-    for g in payer_groups:
-        defs = FORM_BOX_DEFINITIONS.get(g.payer.form_type, {})
-        for code in defs:
-            if code not in seen_codes:
-                seen_codes.append(code)
-    if not seen_codes:
-        seen_codes = ["1", "4"]
-    return [(code, f"Payment Amount Code {code}") for code in seen_codes]
+IRIS_PORTAL_PAYER_HEADERS: tuple[str, ...] = (
+    "Form Type",
+    "Tax Year",
+    "Payer TIN Type",
+    "Payer Taxpayer ID Number",
+    "Payer Name Type",
+    "Payer Business or Entity Name Line 1",
+    "Payer Business or Entity Name Line 2",
+    "Payer First Name",
+    "Payer Middle Name",
+    "Payer Last Name (Surname)",
+    "Payer Suffix",
+    "Payer Country",
+    "Payer Address Line 1",
+    "Payer Address Line 2",
+    "Payer City/Town",
+    "Payer State/Province/Territory",
+    "Payer ZIP/Postal Code",
+    "Payer Phone Type",
+    "Payer Phone",
+)
 
+IRIS_PORTAL_RECIPIENT_HEADERS: tuple[str, ...] = (
+    "Recipient TIN Type",
+    "Recipient Taxpayer ID Number",
+    "Recipient Name Type",
+    "Recipient Business or Entity Name Line 1",
+    "Recipient Business or Entity Name Line 2",
+    "Recipient First Name",
+    "Recipient Middle Name",
+    "Recipient Last Name (Surname)",
+    "Recipient Suffix",
+    "Recipient Country",
+    "Recipient Address Line 1",
+    "Recipient Address Line 2",
+    "Recipient City/Town",
+    "Recipient State/Province/Territory",
+    "Recipient ZIP/Postal Code",
+)
 
-# Official IRS Pub. 5717 IRIS Taxpayer Portal CSV header columns
+IRIS_PORTAL_1099K_FILER_HEADERS: tuple[str, ...] = (
+    "Form Type",
+    "Tax Year",
+    "Filer TIN Type",
+    "Filer Taxpayer ID Number",
+    "Filer Name Type",
+    "Filer Business or Entity Name Line 1",
+    "Filer Business or Entity Name Line 2",
+    "Filer First Name",
+    "Filer Middle Name",
+    "Filer Last Name (Surname)",
+    "Filer Suffix",
+    "Filer Country",
+    "Filer Address Line 1",
+    "Filer Address Line 2",
+    "Filer City/Town",
+    "Filer State/Province/Territory",
+    "Filer ZIP/Postal Code",
+    "Filer Phone Type",
+    "Filer Phone",
+)
+
+IRIS_PORTAL_1099K_PAYEE_HEADERS: tuple[str, ...] = (
+    "Payee TIN Type",
+    "Payee Taxpayer ID Number",
+    "Payee Name Type",
+    "Payee Business or Entity Name Line 1",
+    "Payee Business or Entity Name Line 2",
+    "Payee First Name",
+    "Payee Middle Name",
+    "Payee Last Name (Surname)",
+    "Payee Suffix",
+    "Payee Country",
+    "Payee Address Line 1",
+    "Payee Address Line 2",
+    "Payee City/Town",
+    "Payee State/Province/Territory",
+    "Payee ZIP/Postal Code",
+)
+
+IRIS_PORTAL_STATE_HEADERS: tuple[str, ...] = (
+    "Combined Federal/State Filing (CF/SF) Check all states that apply.",
+    "State 1",
+    "State 1 - State Tax Withheld",
+    "State 1 - State/Payer state number",
+    "State 1 - State income",
+    "State 1 - Local income tax withheld",
+    "State 1 - Special Data Entries",
+    "State 2",
+    "State 2 - State Tax Withheld",
+    "State 2 - State/Payer state number",
+    "State 2 - State income",
+    "State 2 - Local income tax withheld",
+    "State 2 - Special Data Entries",
+)
+
+# Exact 54-column IRS IRIS Taxpayer Portal Form 1099-NEC CSV headers (Cols A..BB)
+IRIS_PORTAL_1099NEC_HEADERS: tuple[str, ...] = (
+    IRIS_PORTAL_PAYER_HEADERS
+    + IRIS_PORTAL_RECIPIENT_HEADERS
+    + (
+        "Office Code",
+        "Form Account Number",
+        "2nd TIN Notice",
+        "Box 1 - Nonemployee Compensation",
+        "Box 2 - Payer made direct sales totaling $5,000 or more of consumer products to a recipient for resale",
+        "Box 3 - Excess golden parachute payments",
+        "Box 4 - Federal income tax withheld",
+    )
+    + IRIS_PORTAL_STATE_HEADERS
+)
+
+# Exact 64-column IRS IRIS Taxpayer Portal Form 1099-MISC CSV headers (Cols A..BL)
+IRIS_PORTAL_1099MISC_HEADERS: tuple[str, ...] = (
+    IRIS_PORTAL_PAYER_HEADERS
+    + IRIS_PORTAL_RECIPIENT_HEADERS
+    + (
+        "Office Code",
+        "Form Account Number",
+        "FATCA Filing Requirements",
+        "2nd TIN Notice",
+        "Box 1 - Rents",
+        "Box 2 - Royalties",
+        "Box 3 - Other income",
+        "Box 4 - Federal income tax withheld",
+        "Box 5 - Fishing boat proceeds",
+        "Box 6 - Medical and health care payments",
+        "Box 7 - Direct sales of $5,000 or more of consumer products to a recipient for resale",
+        "Box 8 - Substitute payments in lieu of dividends or interest",
+        "Box 9 - Crop insurance proceeds",
+        "Box 10 - Gross proceeds paid to an attorney",
+        "Box 11 - Fish purchased for resale",
+        "Box 12 - Section 409A deferrals",
+        "Box 15 - Nonqualified deferred compensation",
+    )
+    + IRIS_PORTAL_STATE_HEADERS
+)
+
+# Exact 66-column IRS IRIS Taxpayer Portal Form 1099-INT CSV headers (Cols A..BN)
+IRIS_PORTAL_1099INT_HEADERS: tuple[str, ...] = (
+    IRIS_PORTAL_PAYER_HEADERS
+    + IRIS_PORTAL_RECIPIENT_HEADERS
+    + (
+        "Office Code",
+        "Form Account Number",
+        "FATCA Filing Requirements",
+        "2nd TIN Notice",
+        "Payer\u2019s RTN",
+        "Box 1 - Interest Income",
+        "Box 2 - Early withdrawal penalty",
+        "Box 3 - Interest on U.S. Savings Bonds and Treasury obligations",
+        "Box 4 - Federal income tax withheld",
+        "Box 5 - Investment expenses",
+        "Box 6 - Foreign tax paid",
+        "Box 7 - Foreign country or U.S. territory",
+        "Box 8 - Tax-exempt interest",
+        "Box 9 - Specified private activity bond interest",
+        "Box 10 - Market discount",
+        "Box 11 - Bond premium",
+        "Box 12 - Bond premium on Treasury obligations",
+        "Box 13 - Bond premium on tax-exempt bond",
+        "Box 14 - Tax-exempt and tax credit bond CUSIP no.",
+    )
+    + IRIS_PORTAL_STATE_HEADERS
+)
+
+# Exact 69-column IRS IRIS Taxpayer Portal Form 1099-DIV CSV headers (Cols A..BQ)
+IRIS_PORTAL_1099DIV_HEADERS: tuple[str, ...] = (
+    IRIS_PORTAL_PAYER_HEADERS
+    + IRIS_PORTAL_RECIPIENT_HEADERS
+    + (
+        "Office Code",
+        "Form Account Number",
+        "FATCA Filing Requirements",
+        "2nd TIN Notice",
+        "Box 1a - Total ordinary dividends",
+        "Box 1b - Qualified dividends",
+        "Box 2a - Total capital gain distribution",
+        "Box 2b - Unrecap. Sec. 1250 gain",
+        "Box 2c - Section 1202 gain",
+        "Box 2d - Collectibles (28%) gain",
+        "Box 2e - Section 897 ordinary dividends",
+        "Box 2f - Section 897 capital gain",
+        "Box 3 - Nondividend distributions",
+        "Box 4 - Federal income tax withheld",
+        "Box 5 - Section 199A dividends",
+        "Box 6 - Investment expenses",
+        "Box 7 - Foreign tax paid",
+        "Box 8 - Foreign country or U.S. possession",
+        "Box 9 - Cash liquidation distributions",
+        "Box 10 - Noncash liquidation distributions",
+        "Box 12 - Exempt-interest dividends",
+        "Box 13 - Specified private activity bond interest dividends",
+    )
+    + IRIS_PORTAL_STATE_HEADERS
+)
+
+# Exact 67-column IRS IRIS Taxpayer Portal Form 1099-R CSV headers (Cols A..BO)
+IRIS_PORTAL_1099R_HEADERS: tuple[str, ...] = (
+    IRIS_PORTAL_PAYER_HEADERS
+    + IRIS_PORTAL_RECIPIENT_HEADERS
+    + (
+        "Office Code",
+        "Form Account Number",
+        "FATCA Filing Requirements",
+        "Box 1 - Gross distribution",
+        "Box 2a - Taxable amount",
+        "Box 2b - Taxable amount not determined",
+        "Box 2b - Total distribution",
+        "Box 3 - Capital gain (included in box 2a)",
+        "Box 4 - Federal income tax withheld",
+        "Box 5 - Employee contributions/Designated Roth contributions or insurance premiums",
+        "Box 6 - Net unrealized appreciation in employer's securities",
+        "Box 7 - Distribution code(s)",
+        "IRA/SEP/SIMPLE",
+        "Box 8 - Other/Amount",
+        "Box 8 - Other/Percentage",
+        "Box 9a - Your percentage of total distribution",
+        "Box 9b - Total employee contributions",
+        "Box 10 - Amount allocable to IRR within 5 years",
+        "Box 11 - 1st year of designated Roth contributions",
+        "Box 13 - Date of Payment",
+    )
+    + IRIS_PORTAL_STATE_HEADERS
+)
+
+# Exact 72-column IRS IRIS Taxpayer Portal Form 1099-K CSV headers (Cols A..BT)
+IRIS_PORTAL_1099K_HEADERS: tuple[str, ...] = (
+    IRIS_PORTAL_1099K_FILER_HEADERS
+    + IRIS_PORTAL_1099K_PAYEE_HEADERS
+    + (
+        "Office Code",
+        "Form Account Number",
+        "2nd TIN Notice",
+        "Check to indicate if FILER is a (an)",
+        "Check to indicate transactions reported are",
+        "Payment Settlement Entity (PSE) Name Line 1",
+        "Domestic or International Payment Settlement Entity (PSE) Phone Number",
+        "Payment Settlement Entity (PSE) Phone Number International Number",
+        "Box 1a - Gross amount of payment card/third party network transactions",
+        "Box 1b - Card Not Present transactions",
+        "Box 2 - Merchant category code",
+        "Box 3 - Number of payment transactions",
+        "Box 4 - Federal income tax withheld",
+        "Box 5a - January",
+        "Box 5b - February",
+        "Box 5c - March",
+        "Box 5d - April",
+        "Box 5e - May",
+        "Box 5f - June",
+        "Box 5g - July",
+        "Box 5h - August",
+        "Box 5i - September",
+        "Box 5j - October",
+        "Box 5k - November",
+        "Box 5l - December",
+    )
+    + IRIS_PORTAL_STATE_HEADERS
+)
+
+# Official IRS IRIS Taxpayer Portal Form 1099-B CSV headers (Regulated + Securities/Bartering fields)
+IRIS_PORTAL_1099B_HEADERS: tuple[str, ...] = (
+    IRIS_PORTAL_PAYER_HEADERS
+    + IRIS_PORTAL_RECIPIENT_HEADERS
+    + (
+        "Office Code",
+        "Form Account Number",
+        "FATCA Filing Requirements",
+        "2nd TIN Notice",
+        "1099-B Form Type",
+        "CUSIP Number",
+        "Box 1a - Description of property",
+        "Box 1b - Date acquired",
+        "Box 1c - Date sold or disposed",
+        "Box 1d - Proceeds",
+        "Box 1e - Cost or other basis",
+        "Box 1f - Accrued market discount",
+        "Box 1g - Wash sale loss disallowed",
+        "Box 4 - Federal income tax withheld",
+        "Box 8 - Profit or (loss) realized in 2025 on closed contracts",
+        "Box 9 - Unrealized profit or (loss) on open contracts\u201412/31/2024",
+        "Box 10 - Unrealized profit or (loss) on open contracts\u201412/31/2025",
+        "Box 11 - Aggregate profit or (loss) on contracts",
+        "Box 13 - Bartering",
+    )
+    + IRIS_PORTAL_STATE_HEADERS
+)
+
+IRIS_PORTAL_TEMPLATE_HEADERS: dict[str, tuple[str, ...]] = {
+    "1099-NEC": IRIS_PORTAL_1099NEC_HEADERS,
+    "1099-MISC": IRIS_PORTAL_1099MISC_HEADERS,
+    "1099-INT": IRIS_PORTAL_1099INT_HEADERS,
+    "1099-DIV": IRIS_PORTAL_1099DIV_HEADERS,
+    "1099-R": IRIS_PORTAL_1099R_HEADERS,
+    "1099-K": IRIS_PORTAL_1099K_HEADERS,
+    "1099-B": IRIS_PORTAL_1099B_HEADERS,
+}
+
+# Legacy summary CSV header columns (kept strictly for --legacy-summary-csv backward compatibility)
 IRIS_CSV_BASE_HEADERS: tuple[str, ...] = (
     "Tax Year",
     "Form Type",
@@ -1907,8 +2412,37 @@ IRIS_CSV_EXTRA_HEADERS_MIXED_1099R: tuple[str, ...] = (
 )
 
 
+def _select_box_columns(
+    payer_groups: Iterable[PayerGroup],
+    *,
+    legacy: bool = False,
+) -> list[tuple[str, str]]:
+    """Determine ordered (amount_code, csv_column_header) pairs for CSV export."""
+    form_types = []
+    for g in payer_groups:
+        if g.payer.form_type not in form_types:
+            form_types.append(g.payer.form_type)
+
+    if len(form_types) == 1 and form_types[0] in FORM_BOX_DEFINITIONS:
+        if legacy:
+            ldefs = LEGACY_FORM_BOX_DEFINITIONS[form_types[0]]
+            return [(code, hdr) for code, hdr in ldefs.items()]
+        defs = FORM_BOX_DEFINITIONS[form_types[0]]
+        return [(code, header) for code, (header, _label) in defs.items()]
+
+    seen_codes: list[str] = []
+    for g in payer_groups:
+        defs = FORM_BOX_DEFINITIONS.get(g.payer.form_type, {})
+        for code in defs:
+            if code not in seen_codes:
+                seen_codes.append(code)
+    if not seen_codes:
+        seen_codes = ["1", "4"]
+    return [(code, f"Payment Amount Code {code}") for code in seen_codes]
+
+
 def select_iris_extra_headers(form_types: Iterable[str]) -> tuple[str, ...]:
-    """Select exact Pub. 5717 IRIS CSV trailing indicator headers for single- or multi-form sets."""
+    """Select trailing indicator headers for legacy summary CSV exports."""
     ft_set = {ft for ft in form_types if ft}
     if ft_set == {"1099-R"}:
         return IRIS_CSV_EXTRA_HEADERS_1099R
@@ -1941,6 +2475,283 @@ def select_iris_extra_headers(form_types: Iterable[str]) -> tuple[str, ...]:
     return tuple(cols)
 
 
+def get_iris_portal_headers(form_types: Iterable[str]) -> tuple[str, ...]:
+    """Return exact official IRS Pub. 5717 IRIS Taxpayer Portal CSV headers for form_types."""
+    unique: list[str] = []
+    for ft in form_types:
+        if ft and ft not in unique:
+            unique.append(ft)
+    if len(unique) == 1 and unique[0] in IRIS_PORTAL_TEMPLATE_HEADERS:
+        return IRIS_PORTAL_TEMPLATE_HEADERS[unique[0]]
+
+    # Multi-form unified IRIS Portal layout (use --iris-batches to emit exact per-form IRS CSVs)
+    seen_codes: list[str] = []
+    for ft in unique:
+        for code in FORM_BOX_DEFINITIONS.get(ft, {}):
+            if code not in seen_codes:
+                seen_codes.append(code)
+    if not seen_codes:
+        seen_codes = ["1", "4"]
+
+    middle: list[str] = [
+        "Office Code",
+        "Form Account Number",
+        "FATCA Filing Requirements",
+        "2nd TIN Notice",
+        "Direct Sales Indicator",
+    ]
+    middle.extend(f"Payment Amount Code {code}" for code in seen_codes)
+    if "1099-R" in unique:
+        middle.extend(
+            [
+                "Box 7 - Distribution code(s)",
+                "Box 2b - Taxable amount not determined",
+                "IRA/SEP/SIMPLE",
+                "Box 2b - Total distribution",
+            ]
+        )
+    if "1099-K" in unique:
+        middle.extend(
+            [
+                "Check to indicate if FILER is a (an)",
+                "Check to indicate transactions reported are",
+                "Box 2 - Merchant category code",
+                "Box 3 - Number of payment transactions",
+            ]
+        )
+    return IRIS_PORTAL_PAYER_HEADERS + IRIS_PORTAL_RECIPIENT_HEADERS + tuple(middle) + IRIS_PORTAL_STATE_HEADERS
+
+
+def _format_fire_yyyymmdd_to_iris_date(raw: str) -> str:
+    s = (raw or "").strip()
+    if len(s) == 8 and s.isdigit():
+        return f"{s[4:6]}/{s[6:8]}/{s[0:4]}"
+    return s
+
+
+def _map_1099k_filer_type_to_iris(code: str) -> str:
+    c = (code or "").strip().upper()
+    if c == "1":
+        return "P"
+    if c == "2":
+        return "E"
+    return c
+
+
+def _map_1099k_payment_type_to_iris(code: str) -> str:
+    c = (code or "").strip().upper()
+    if c == "1":
+        return "P"
+    if c == "2":
+        return "T"
+    return c
+
+
+def _infer_1099b_form_type(payee: PayeeRecord) -> str:
+    if any(payee.amounts_cents.get(c, 0) != 0 for c in ("9", "A", "B", "C")):
+        return "R"
+    if payee.amounts_cents.get("7", 0) != 0 and payee.amounts_cents.get("2", 0) == 0:
+        return "B"
+    return "S"
+
+
+def _resolve_cfsf_and_state1(payee: PayeeRecord) -> tuple[str, str]:
+    """Resolve official IRIS CF/SF 2-letter state list and State 1 2-letter abbreviation."""
+    cfs_code = (payee.combined_fed_state_code or "").strip()
+    cfs_state = CFSF_CODE_TO_STATE.get(cfs_code, "")
+    has_state_data = bool(
+        payee.state_tax_withheld_cents
+        or payee.local_tax_withheld_cents
+        or cfs_state
+    )
+    if not has_state_data:
+        return cfs_state, ""
+    if cfs_state:
+        return cfs_state, cfs_state
+    if not payee.foreign_country_indicator.strip():
+        st = (payee.payee_state or "").strip().upper()
+        if len(st) == 2 and st.isalpha():
+            return "", st
+    return "", ""
+
+
+def build_iris_portal_csv_row(
+    payer: PayerRecord,
+    payee: PayeeRecord,
+    headers: Iterable[str],
+    *,
+    mask_tins: bool = False,
+    default_tax_year: str = "2026",
+) -> tuple[list[str], int]:
+    """Build one exact official IRS Pub. 5717 IRIS Taxpayer Portal CSV row.
+
+    Returns ``(row_values, row_box_sum_cents)``.
+    """
+    payer_fields = format_payer_iris_fields(payer, mask_tins=mask_tins, hyphenate_tin=True)
+    rec_fields = format_recipient_iris_fields(payee, mask_tins=mask_tins, hyphenate_tin=True)
+    ft = payer.form_type
+    tax_year = payee.payment_year or payer.payment_year or default_tax_year
+    payer_is_foreign = bool(payer.foreign_entity_indicator.strip())
+    rec_is_foreign = bool(payee.foreign_country_indicator.strip())
+    payer_country = "" if payer_is_foreign else "US"
+    rec_country = "" if rec_is_foreign else "US"
+    payer_phone_clean = payer.payer_phone.strip()
+    payer_phone_type = ("I" if payer_is_foreign else "D") if payer_phone_clean else ""
+
+    cfsf_states, state1 = _resolve_cfsf_and_state1(payee)
+    state1_tax = format_cents(payee.state_tax_withheld_cents) if payee.state_tax_withheld_cents else ""
+    local1_tax = format_cents(payee.local_tax_withheld_cents) if payee.local_tax_withheld_cents else ""
+
+    # Compute exact form box sum in cents across active Pub. 1220 definitions for this form
+    defs = FORM_BOX_DEFINITIONS.get(ft, {})
+    row_box_cents = 0
+    box_values_by_header: dict[str, str] = {}
+    box_values_by_code: dict[str, str] = {}
+    for code, (hdr, _lbl) in defs.items():
+        val_cents = payee.amounts_cents.get(code, 0)
+        if val_cents != 0:
+            row_box_cents += val_cents
+            formatted = format_cents(val_cents)
+            box_values_by_header[hdr] = formatted
+            box_values_by_code[code] = formatted
+        else:
+            box_values_by_header[hdr] = ""
+            box_values_by_code[code] = ""
+
+    is_r = ft == "1099-R"
+    is_k = ft == "1099-K"
+    is_b = ft == "1099-B"
+
+    values: dict[str, str] = {
+        "Form Type": ft,
+        "Tax Year": tax_year,
+        # Payer (standard forms)
+        "Payer TIN Type": payer_fields["tin_type"],
+        "Payer Taxpayer ID Number": payer_fields["tin"],
+        "Payer Name Type": payer_fields["name_type"],
+        "Payer Business or Entity Name Line 1": payer_fields["business_name_1"],
+        "Payer Business or Entity Name Line 2": payer_fields["business_name_2"],
+        "Payer First Name": payer_fields["first_name"],
+        "Payer Middle Name": payer_fields["middle_name"],
+        "Payer Last Name (Surname)": payer_fields["last_name"],
+        "Payer Suffix": payer_fields["suffix"],
+        "Payer Country": payer_country,
+        "Payer Address Line 1": payer.payer_address,
+        "Payer Address Line 2": "",
+        "Payer City/Town": payer.payer_city,
+        "Payer State/Province/Territory": payer.payer_state,
+        "Payer ZIP/Postal Code": payer.payer_zip,
+        "Payer Phone Type": payer_phone_type,
+        "Payer Phone": payer_phone_clean,
+        # Filer (1099-K)
+        "Filer TIN Type": payer_fields["tin_type"],
+        "Filer Taxpayer ID Number": payer_fields["tin"],
+        "Filer Name Type": payer_fields["name_type"],
+        "Filer Business or Entity Name Line 1": payer_fields["business_name_1"],
+        "Filer Business or Entity Name Line 2": payer_fields["business_name_2"],
+        "Filer First Name": payer_fields["first_name"],
+        "Filer Middle Name": payer_fields["middle_name"],
+        "Filer Last Name (Surname)": payer_fields["last_name"],
+        "Filer Suffix": payer_fields["suffix"],
+        "Filer Country": payer_country,
+        "Filer Address Line 1": payer.payer_address,
+        "Filer Address Line 2": "",
+        "Filer City/Town": payer.payer_city,
+        "Filer State/Province/Territory": payer.payer_state,
+        "Filer ZIP/Postal Code": payer.payer_zip,
+        "Filer Phone Type": payer_phone_type,
+        "Filer Phone": payer_phone_clean,
+        # Recipient (standard forms)
+        "Recipient TIN Type": rec_fields["tin_type"],
+        "Recipient Taxpayer ID Number": rec_fields["tin"],
+        "Recipient Name Type": rec_fields["name_type"],
+        "Recipient Business or Entity Name Line 1": rec_fields["business_name_1"],
+        "Recipient Business or Entity Name Line 2": rec_fields["business_name_2"],
+        "Recipient First Name": rec_fields["first_name"],
+        "Recipient Middle Name": rec_fields["middle_name"],
+        "Recipient Last Name (Surname)": rec_fields["last_name"],
+        "Recipient Suffix": rec_fields["suffix"],
+        "Recipient Country": rec_country,
+        "Recipient Address Line 1": payee.payee_address,
+        "Recipient Address Line 2": "",
+        "Recipient City/Town": payee.payee_city,
+        "Recipient State/Province/Territory": payee.payee_state,
+        "Recipient ZIP/Postal Code": payee.payee_zip,
+        # Payee (1099-K)
+        "Payee TIN Type": rec_fields["tin_type"],
+        "Payee Taxpayer ID Number": rec_fields["tin"],
+        "Payee Name Type": rec_fields["name_type"],
+        "Payee Business or Entity Name Line 1": rec_fields["business_name_1"],
+        "Payee Business or Entity Name Line 2": rec_fields["business_name_2"],
+        "Payee First Name": rec_fields["first_name"],
+        "Payee Middle Name": rec_fields["middle_name"],
+        "Payee Last Name (Surname)": rec_fields["last_name"],
+        "Payee Suffix": rec_fields["suffix"],
+        "Payee Country": rec_country,
+        "Payee Address Line 1": payee.payee_address,
+        "Payee Address Line 2": "",
+        "Payee City/Town": payee.payee_city,
+        "Payee State/Province/Territory": payee.payee_state,
+        "Payee ZIP/Postal Code": payee.payee_zip,
+        # Shared metadata & checkboxes
+        "Office Code": payee.office_code,
+        "Form Account Number": payee.account_number,
+        "2nd TIN Notice": "Y" if payee.second_tin_notice == "2" else "N",
+        "FATCA Filing Requirements": "Y" if (not is_r and not is_k and payee.fatca_indicator == "1") else "N",
+        "Direct Sales Indicator": "Y" if (ft in {"1099-NEC", "1099-MISC"} and payee.direct_sales_indicator == "1") else "N",
+        # 1099-NEC Box 2 Direct Sales checkbox
+        "Box 2 - Payer made direct sales totaling $5,000 or more of consumer products to a recipient for resale": (
+            "Y" if (ft == "1099-NEC" and payee.direct_sales_indicator == "1") else "N"
+        ),
+        # 1099-MISC Box 7 Direct Sales checkbox
+        "Box 7 - Direct sales of $5,000 or more of consumer products to a recipient for resale": (
+            "Y" if (ft == "1099-MISC" and payee.direct_sales_indicator == "1") else "N"
+        ),
+        # 1099-R indicators
+        "Box 2b - Taxable amount not determined": "Y" if (is_r and payee.taxable_amount_not_determined == "1") else "N",
+        "Box 2b - Total distribution": "Y" if (is_r and payee.total_distribution_indicator == "1") else "N",
+        "Box 7 - Distribution code(s)": payee.distribution_code if is_r else "",
+        "IRA/SEP/SIMPLE": "Y" if (is_r and payee.ira_sep_simple_indicator == "1") else "N",
+        # 1099-K indicators & nonmonetary fields
+        "Check to indicate if FILER is a (an)": _map_1099k_filer_type_to_iris(payee.filer_type_indicator) if is_k else "",
+        "Check to indicate transactions reported are": _map_1099k_payment_type_to_iris(payee.payment_type_indicator) if is_k else "",
+        "Payment Settlement Entity (PSE) Name Line 1": (payee.pse_name[:35] if is_k else ""),
+        "Domestic or International Payment Settlement Entity (PSE) Phone Number": (
+            ("I" if payer_is_foreign else "D") if (is_k and payee.pse_phone) else ""
+        ),
+        "Payment Settlement Entity (PSE) Phone Number International Number": payee.pse_phone if is_k else "",
+        "Box 2 - Merchant category code": payee.merchant_category_code if is_k else "",
+        "Box 3 - Number of payment transactions": payee.number_of_payment_transactions if is_k else "",
+        # 1099-B nonmonetary fields
+        "1099-B Form Type": _infer_1099b_form_type(payee) if is_b else "",
+        "CUSIP Number": payee.cusip_number[:9] if is_b else "",
+        "Box 1a - Description of property": payee.property_description if is_b else "",
+        "Box 1b - Date acquired": _format_fire_yyyymmdd_to_iris_date(payee.date_acquired) if is_b else "",
+        "Box 1c - Date sold or disposed": _format_fire_yyyymmdd_to_iris_date(payee.date_sold_or_disposed) if is_b else "",
+        # State & CF/SF columns
+        "Combined Federal/State Filing (CF/SF) Check all states that apply.": cfsf_states,
+        "State 1": state1,
+        "State 1 - State Tax Withheld": state1_tax,
+        "State 1 - State/Payer state number": "",
+        "State 1 - State income": "",
+        "State 1 - Local income tax withheld": local1_tax,
+        "State 1 - Special Data Entries": "",
+        "State 2": "",
+        "State 2 - State Tax Withheld": "",
+        "State 2 - State/Payer state number": "",
+        "State 2 - State income": "",
+        "State 2 - Local income tax withheld": "",
+        "State 2 - Special Data Entries": "",
+    }
+    values.update(box_values_by_header)
+    for code, formatted in box_values_by_code.items():
+        values[f"Payment Amount Code {code}"] = formatted
+
+    header_list = list(headers)
+    row = [values.get(col, "") for col in header_list]
+    return row, row_box_cents
+
+
 def build_iris_csv_row(
     payer: PayerRecord,
     payee: PayeeRecord,
@@ -1953,15 +2764,16 @@ def build_iris_csv_row(
     include_mixed_1099r_cols: bool = False,
     extra_headers: Iterable[str] | None = None,
 ) -> tuple[list[str], int]:
-    """Build one official IRS Pub. 5717 IRIS CSV row and return (row_values, row_box_sum_cents)."""
-    payer_fields = format_payer_iris_fields(payer, mask_tins=mask_tins)
-    rec_fields = format_recipient_iris_fields(payee, mask_tins=mask_tins)
-    corrected_yn = "Y" if payee.corrected_indicator.strip().upper() in {"G", "C"} else "N"
+    """Build one legacy summary CSV row (--legacy-summary-csv) and return (row_values, row_box_sum_cents)."""
+    payer_fields = format_payer_iris_fields(payer, mask_tins=mask_tins, hyphenate_tin=False)
+    rec_fields = format_recipient_iris_fields(payee, mask_tins=mask_tins, hyphenate_tin=False)
+    corr_code = payee.corrected_indicator.strip().upper()
+    corrected_val = corr_code if corr_code in {"G", "C"} else "N"
 
     row: list[str] = [
         payee.payment_year or payer.payment_year or default_tax_year,
         payer.form_type,
-        corrected_yn,
+        corrected_val,
         payer_fields["tin_type"],
         payer_fields["tin"],
         payer_fields["business_name_1"],
@@ -1999,7 +2811,6 @@ def build_iris_csv_row(
             row_box_cents += val_cents
             row.append(format_cents(val_cents))
         else:
-            # Pub. 5717: emit blank "" for unused/zero-dollar optional boxes instead of "0.00"
             row.append("")
 
     is_1099r_row = payer.form_type == "1099-R"
@@ -2034,36 +2845,154 @@ def build_iris_csv_row(
     return row, row_box_cents
 
 
+def render_corrected_quarantine_csv(
+    records: FireParseResult | Iterable[tuple[PayerRecord, PayeeRecord]],
+    *,
+    mask_tins: bool = False,
+    default_tax_year: str = "2026",
+) -> tuple[str, int]:
+    """Render quarantined Corrected ('G'/'C') B-records into a standalone CPA report CSV.
+
+    IRS IRIS Taxpayer Portal strictly forbids uploading Corrected 1099s via CSV — they must
+    be corrected in-portal using the original return's URID or submitted via IRS A2A XML.
+    Preserves the exact Pub. 1220 correction indicator ('G' vs 'C').
+    """
+    pairs = records.all_payees if isinstance(records, FireParseResult) else list(records)
+    corrected_pairs = [(p, b) for p, b in pairs if is_corrected_payee(b)]
+
+    headers = [
+        "Source Line",
+        "Correction Code",
+        "Action Required",
+        "Form Type",
+        "Tax Year",
+        "Payer TIN Type",
+        "Payer Taxpayer ID Number",
+        "Payer Name",
+        "Recipient TIN Type",
+        "Recipient Taxpayer ID Number",
+        "Recipient Name",
+        "Form Account Number",
+        "Recipient State/Province/Territory",
+        "Recipient ZIP/Postal Code",
+        "Primary Box Amount",
+        "Federal Income Tax Withheld",
+        "State Tax Withheld",
+        "All Populated Boxes",
+    ]
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
+    writer.writerow(headers)
+
+    for payer, payee in corrected_pairs:
+        pf = format_payer_iris_fields(payer, mask_tins=mask_tins, hyphenate_tin=True)
+        rf = format_recipient_iris_fields(payee, mask_tins=mask_tins, hyphenate_tin=True)
+        corr_code = payee.corrected_indicator.strip().upper()
+        p_code, w_code = FORM_PRIMARY_WITHHOLDING_CODES.get(payer.form_type, ("1", "4"))
+        p_amt = format_cents(payee.amounts_cents.get(p_code, 0)) if payee.amounts_cents.get(p_code, 0) else ""
+        w_amt = format_cents(payee.amounts_cents.get(w_code, 0)) if payee.amounts_cents.get(w_code, 0) else ""
+        st_amt = format_cents(payee.state_tax_withheld_cents) if payee.state_tax_withheld_cents else ""
+        defs = FORM_BOX_DEFINITIONS.get(payer.form_type, {})
+        populated = "; ".join(
+            f"{defs.get(c, (f'Code {c}', f'Code {c}'))[1]}={format_cents(v)}"
+            for c, v in payee.amounts_cents.items()
+            if v != 0
+        )
+        row = [
+            str(payee.line_number),
+            corr_code,
+            "QUARANTINED: IRS IRIS Portal forbids CSV corrections — correct in-portal via Original URID or IRS A2A XML",
+            payer.form_type,
+            payee.payment_year or payer.payment_year or default_tax_year,
+            pf["tin_type"],
+            pf["tin"],
+            payer.payer_name_1,
+            rf["tin_type"],
+            rf["tin"],
+            payee.payee_name_1,
+            payee.account_number,
+            payee.payee_state,
+            payee.payee_zip,
+            p_amt,
+            w_amt,
+            st_amt,
+            populated,
+        ]
+        writer.writerow([sanitize_csv_cell(cell) for cell in row])
+
+    return buf.getvalue(), len(corrected_pairs)
+
+
 def render_iris_csv(
     result: FireParseResult,
     *,
     max_payees: int | None = None,
     mask_tins: bool = False,
+    csv_format: str = "iris",
+    exclude_corrected: bool = False,
 ) -> tuple[str, int]:
     """Render an IRS IRIS Taxpayer Portal (Pub. 5717) CSV string in memory.
 
-    Returns (csv_text, exported_payee_count).
-    Preserves all leading zeros on TINs, ZIP codes, and account numbers.
+    - ``csv_format="iris"`` (DEFAULT): exact official IRS IRIS Taxpayer Portal CSV template
+      (54 columns for Form 1099-NEC, 64 for 1099-MISC, 66 for 1099-INT, 69 for 1099-DIV,
+      67 for 1099-R, 72 for 1099-K, official 1099-B) with hyphenated TINs and leading zeros preserved.
+    - ``csv_format="legacy"``: compact legacy summary CSV layout (--legacy-summary-csv).
+    - ``exclude_corrected=True``: excludes 'G'/'C' corrected records from the portal CSV upload batch.
+
+    Returns ``(csv_text, exported_payee_count)``.
     """
-    box_columns = _select_box_columns(result.payer_groups)
-    form_types = {g.payer.form_type for g in result.payer_groups}
-    extra_headers = select_iris_extra_headers(form_types)
-    headers = list(IRIS_CSV_BASE_HEADERS) + [hdr for _code, hdr in box_columns] + list(extra_headers)
+    if csv_format not in {"iris", "legacy"}:
+        raise ValueError(f"Unsupported csv_format: {csv_format!r}. Expected 'iris' or 'legacy'.")
+
+    pairs = result.all_payees
+    if exclude_corrected:
+        pairs = [(p, b) for p, b in pairs if not is_corrected_payee(b)]
+
+    if csv_format == "legacy":
+        box_columns = _select_box_columns(result.payer_groups, legacy=True)
+        form_types = {g.payer.form_type for g in result.payer_groups}
+        extra_headers = select_iris_extra_headers(form_types)
+        headers = list(IRIS_CSV_BASE_HEADERS) + [hdr for _code, hdr in box_columns] + list(extra_headers)
+
+        buf = io.StringIO()
+        writer = csv.writer(buf, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
+        writer.writerow(headers)
+
+        exported = 0
+        for payer, payee in pairs:
+            if max_payees is not None and exported >= max_payees:
+                break
+            row, _ = build_iris_csv_row(
+                payer,
+                payee,
+                box_columns,
+                mask_tins=mask_tins,
+                extra_headers=extra_headers,
+            )
+            writer.writerow([sanitize_csv_cell(cell) for cell in row])
+            exported += 1
+        return buf.getvalue(), exported
+
+    # Default: Official IRS Pub. 5717 IRIS Taxpayer Portal CSV template
+    form_types_ordered: list[str] = []
+    for g in result.payer_groups:
+        if g.payer.form_type not in form_types_ordered:
+            form_types_ordered.append(g.payer.form_type)
+    portal_headers = get_iris_portal_headers(form_types_ordered or ["1099-NEC"])
 
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
-    writer.writerow(headers)
+    writer.writerow(list(portal_headers))
 
     exported = 0
-    for payer, payee in result.all_payees:
+    for payer, payee in pairs:
         if max_payees is not None and exported >= max_payees:
             break
-        row, _ = build_iris_csv_row(
+        row, _ = build_iris_portal_csv_row(
             payer,
             payee,
-            box_columns,
+            portal_headers,
             mask_tins=mask_tins,
-            extra_headers=extra_headers,
         )
         writer.writerow([sanitize_csv_cell(cell) for cell in row])
         exported += 1
@@ -2077,10 +3006,27 @@ def write_iris_csv(
     *,
     max_payees: int | None = None,
     mask_tins: bool = False,
+    csv_format: str = "iris",
+    exclude_corrected: bool = False,
+    quarantine_output_path: str | Path | None = None,
 ) -> int:
-    """Write IRS IRIS CSV directly to output_path without creating intermediate temp files."""
-    csv_text, exported = render_iris_csv(result, max_payees=max_payees, mask_tins=mask_tins)
+    """Write IRS IRIS CSV directly to output_path without creating intermediate temp files.
+
+    When ``exclude_corrected=True`` and corrected ('G'/'C') records exist, optionally writes
+    the quarantined records report to ``quarantine_output_path``.
+    """
+    csv_text, exported = render_iris_csv(
+        result,
+        max_payees=max_payees,
+        mask_tins=mask_tins,
+        csv_format=csv_format,
+        exclude_corrected=exclude_corrected,
+    )
     Path(output_path).write_text(csv_text, encoding="utf-8", newline="")
+    if exclude_corrected and quarantine_output_path is not None:
+        q_csv, q_count = render_corrected_quarantine_csv(result, mask_tins=mask_tins)
+        if q_count > 0:
+            Path(quarantine_output_path).write_text(q_csv, encoding="utf-8", newline="")
     return exported
 
 

@@ -279,10 +279,10 @@ def test_corpus_fire_parse_and_tie_out():
 @pytest.mark.parametrize(
     ("ret_code", "expected_form", "amount_codes", "wh_code", "expected_col"),
     [
-        ("NE", "1099-NEC", "14", "4", "Box 1 Nonemployee Compensation"),
-        ("A ", "1099-MISC", "134", "4", "Box 1 Rents"),
-        ("6 ", "1099-INT", "14", "4", "Box 1 Interest Income"),
-        ("1 ", "1099-DIV", "12A", "A", "Box 1a Total Ordinary Dividends"),
+        ("NE", "1099-NEC", "14", "4", "Box 1 - Nonemployee Compensation"),
+        ("A ", "1099-MISC", "134", "4", "Box 1 - Rents"),
+        ("6 ", "1099-INT", "14", "4", "Box 1 - Interest Income"),
+        ("1 ", "1099-DIV", "12A", "A", "Box 1a - Total ordinary dividends"),
     ],
 )
 def test_all_four_form_types_and_box4_tie_out(ret_code, expected_form, amount_codes, wh_code, expected_col):
@@ -334,15 +334,15 @@ def test_all_four_form_types_and_box4_tie_out(ret_code, expected_form, amount_co
     assert count == 2
     rows = list(csv.DictReader(io.StringIO(csv_text)))
     assert rows[0]["Form Type"] == expected_form
-    assert rows[0]["Recipient TIN"] == "001112222"
+    assert rows[0]["Recipient Taxpayer ID Number"] == "001-11-2222"
     assert rows[0]["Recipient First Name"] == "ALICE"
-    assert rows[0]["Recipient Last Name"] == "CARTER"
-    assert rows[0]["Recipient ZIP Code"] == "02108"
-    assert rows[0]["Account Number"] == "00001234"
+    assert rows[0]["Recipient Last Name (Surname)"] == "CARTER"
+    assert rows[0]["Recipient ZIP/Postal Code"] == "02108"
+    assert rows[0]["Form Account Number"] == "00001234"
     assert rows[0][expected_col] == "1500.50"
-    assert rows[0]["Box 4 Federal Income Tax Withheld"] == "360.12"
+    assert rows[0]["Box 4 - Federal income tax withheld"] == "360.12"
     assert rows[1]["Recipient Business or Entity Name Line 1"] == "BEACON LABS LLC"
-    assert rows[1]["Recipient ZIP Code"] == "07030"
+    assert rows[1]["Recipient ZIP/Postal Code"] == "07030"
 
 
 def test_748_byte_crlf_and_continuous_750_stream_variants():
@@ -384,17 +384,17 @@ def test_free_preview_caps_at_3_payees_and_masks_tins():
     assert exported == 3
     rows = list(csv.DictReader(io.StringIO(csv_text)))
     assert len(rows) == 3
-    assert rows[0]["Recipient ZIP Code"] == "02108"
-    assert rows[1]["Recipient ZIP Code"] == "07030"
-    assert rows[2]["Recipient ZIP Code"] == "06103"
+    assert rows[0]["Recipient ZIP/Postal Code"] == "02108"
+    assert rows[1]["Recipient ZIP/Postal Code"] == "07030"
+    assert rows[2]["Recipient ZIP/Postal Code"] == "06103"
 
     # Zero raw 9-digit TINs anywhere in CSV or sanitized JSON report
     assert "000000002" not in csv_text
     assert "000000101" not in csv_text
     assert "000000102" not in csv_text
     assert "000000103" not in csv_text
-    assert rows[0]["Recipient TIN"] == "**-***0101"
-    assert rows[0]["Payer TIN"] == "**-***0002"
+    assert rows[0]["Recipient Taxpayer ID Number"] == "**-***0101"
+    assert rows[0]["Payer Taxpayer ID Number"] == "**-***0002"
 
     report = result.to_reconciliation_dict(
         mask_tins=True,
@@ -438,11 +438,11 @@ def test_ed25519_license_full_unlock_and_security():
     assert exported == 25
     rows = list(csv.DictReader(io.StringIO(csv_text)))
     assert len(rows) == 25
-    assert rows[0]["Payer TIN"] == "000000002"
-    assert rows[0]["Recipient TIN"] == "000000101"
-    assert rows[24]["Recipient TIN"] == "000000125"
-    assert rows[0]["Recipient ZIP Code"] == "02108"
-    assert rows[1]["Recipient ZIP Code"] == "07030"
+    assert rows[0]["Payer Taxpayer ID Number"] == "00-0000002"
+    assert rows[0]["Recipient Taxpayer ID Number"] == "00-0000101"
+    assert rows[24]["Recipient Taxpayer ID Number"] == "00-0000125"
+    assert rows[0]["Recipient ZIP/Postal Code"] == "02108"
+    assert rows[1]["Recipient ZIP/Postal Code"] == "07030"
 
     # Practice/Firm license enables batch
     firm_token = issue_license(priv_pem, org="Summit CPA Group", tier="firm", seats=10)
@@ -572,9 +572,9 @@ def test_cli_convert_preview_licensed_strict_and_batch(tmp_path, monkeypatch, ca
     with full_csv.open(encoding="utf-8") as fh:
         full_rows = list(csv.DictReader(fh))
     assert len(full_rows) == 25
-    assert full_rows[0]["Recipient TIN"] == "000000101"
-    assert full_rows[0]["Recipient ZIP Code"] == "02108"
-    assert full_rows[1]["Recipient ZIP Code"] == "07030"
+    assert full_rows[0]["Recipient Taxpayer ID Number"] == "00-0000101"
+    assert full_rows[0]["Recipient ZIP/Postal Code"] == "02108"
+    assert full_rows[1]["Recipient ZIP/Postal Code"] == "07030"
 
     # (d) --strict aborts without writing CSV on mismatch
     bad_fire = tmp_path / "bad.txt"
@@ -688,7 +688,7 @@ def test_local_web_ui_loopback_and_api():
             assert fdata["license"]["mode"] == "licensed"
             assert fdata["report"]["export"]["payees_exported"] == 25
             assert len(fdata["preview_rows"]) == 25
-            assert "000000101" in fdata["csv"]
+            assert "00-0000101" in fdata["csv"]
             assert "02108" in fdata["csv"]
     finally:
         server.shutdown()
@@ -724,13 +724,13 @@ def test_zero_leftover_temp_files(tmp_path):
 @pytest.mark.parametrize(
     ("ret_code", "expected_form", "amount_codes", "amounts_cents", "expected_col"),
     [
-        ("NE", "1099-NEC", "14", {"1": 125000, "4": 30000}, "Box 1 Nonemployee Compensation"),
-        ("A ", "1099-MISC", "134", {"1": 240000, "3": 50000, "4": 12000}, "Box 1 Rents"),
-        ("6 ", "1099-INT", "14", {"1": 45050, "4": 10000}, "Box 1 Interest Income"),
-        ("1 ", "1099-DIV", "12A", {"1": 89000, "2": 45000, "A": 5000}, "Box 1a Total Ordinary Dividends"),
-        ("9 ", "1099-R", "124", {"1": 520000, "2": 480000, "4": 96000}, "Box 1 Gross Distribution"),
-        ("MC", "1099-K", "1245", {"1": 310050, "2": 210000, "4": 0, "5": 25000}, "Box 1a Gross Amount of Payment Card/Third Party Network Transactions"),
-        ("B ", "1099-B", "234", {"2": 185000, "3": 140000, "4": 0}, "Box 1d Proceeds"),
+        ("NE", "1099-NEC", "14", {"1": 125000, "4": 30000}, "Box 1 - Nonemployee Compensation"),
+        ("A ", "1099-MISC", "134", {"1": 240000, "3": 50000, "4": 12000}, "Box 1 - Rents"),
+        ("6 ", "1099-INT", "14", {"1": 45050, "4": 10000}, "Box 1 - Interest Income"),
+        ("1 ", "1099-DIV", "12A", {"1": 89000, "2": 45000, "A": 5000}, "Box 1a - Total ordinary dividends"),
+        ("9 ", "1099-R", "124", {"1": 520000, "2": 480000, "4": 96000}, "Box 1 - Gross distribution"),
+        ("MC", "1099-K", "1245", {"1": 310050, "2": 210000, "4": 0, "5": 25000}, "Box 1a - Gross amount of payment card/third party network transactions"),
+        ("B ", "1099-B", "234", {"2": 185000, "3": 140000, "4": 0}, "Box 1d - Proceeds"),
     ],
 )
 def test_all_seven_forms_bidirectional_fire_csv_and_xml_roundtrip(

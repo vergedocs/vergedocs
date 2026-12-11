@@ -31,19 +31,62 @@
   var FREE_PREVIEW_PAYEE_LIMIT = 3;
   var IRIS_PORTAL_MAX_PER_FILE = 100;
 
-  /* Official IRS Publication 1220 A-Record Type of Return Codes (Pos 26-27) */
+  /* Official IRS Publication 1220 p.56 A-Record Type of Return Codes (Pos 26-27).
+   * RETURN_TYPE_LABELS lists forms supported for full IRIS CSV export;
+   * RECOGNIZED_RETURN_TYPE_LABELS identifies additional Pub. 1220 forms so they are named accurately & blocked from lossy export.
+   */
   var RETURN_TYPE_LABELS = {
     "NE": "1099-NEC",
     "A": "1099-MISC",
     "6": "1099-INT",
     "1": "1099-DIV",
-    "B": "1099-B",
     "9": "1099-R",
-    "S": "1099-S",
     "MC": "1099-K",
-    "3": "1099-G",
+    "B": "1099-B"
+  };
+
+  var RECOGNIZED_RETURN_TYPE_LABELS = {
+    "NE": "1099-NEC",
+    "A": "1099-MISC",
+    "6": "1099-INT",
+    "1": "1099-DIV",
+    "9": "1099-R",
+    "MC": "1099-K",
+    "B": "1099-B",
+    "3": "1098",
+    "F": "1099-G",
     "5": "1099-C",
-    "7": "1099-PATR"
+    "S": "1099-S",
+    "7": "1099-PATR",
+    "2": "1098-E",
+    "8": "1098-T",
+    "4": "1099-A",
+    "D": "1099-OID",
+    "Q": "1099-Q",
+    "M": "1099-SA",
+    "W": "W-2G"
+  };
+
+  /* Official IRS Pub. 1220 Part A, Section 12, Table 1: Participating CF/SF States (32 jurisdictions; MO code 29 removed) */
+  var CFSF_CODE_TO_STATE = {
+    "01": "AL", "04": "AZ", "05": "AR", "06": "CA", "07": "CO", "08": "CT",
+    "10": "DE", "11": "DC", "13": "GA", "15": "HI", "16": "ID", "18": "IN",
+    "20": "KS", "22": "LA", "23": "ME", "24": "MD", "25": "MA", "26": "MI",
+    "27": "MN", "28": "MS", "30": "MT", "31": "NE", "34": "NJ", "35": "NM",
+    "37": "NC", "38": "ND", "39": "OH", "40": "OK", "42": "PA", "44": "RI",
+    "45": "SC", "55": "WI"
+  };
+
+  var CFSF_PARTICIPATING_STATES = {};
+  Object.keys(CFSF_CODE_TO_STATE).forEach(function (k) {
+    CFSF_PARTICIPATING_STATES[CFSF_CODE_TO_STATE[k]] = 1;
+  });
+
+  var NON_CFSF_DIRECT_FILING_STATES = {
+    IA: 1, IL: 1, KY: 1, MO: 1, NY: 1, OR: 1, UT: 1, VA: 1, VT: 1, WV: 1
+  };
+  var NON_CFSF_NO_INCOME_TAX_STATES = {
+    AK: 1, FL: 1, NH: 1, NV: 1, SD: 1, TN: 1, TX: 1, WA: 1, WY: 1
   };
 
   /* All 18 Pub. 1220 payment amount / control total slot codes */
@@ -57,104 +100,386 @@
     "1099-B": 619
   };
 
-  /* Form-specific Pub. 5717 IRIS Taxpayer Portal box column definitions (all 7 supported 1099 forms) */
+  /* Form-specific Pub. 1220 p.65 & Pub. 5717 IRIS Taxpayer Portal box column definitions (all 7 supported 1099 forms).
+   * Entries: [amountCode, officialIrisHeader, shortBoxLabel]
+   */
   var FORM_BOX_DEFINITIONS = {
     "1099-NEC": [
-      ["1", "Box 1 Nonemployee Compensation"],
-      ["4", "Box 4 Federal Income Tax Withheld"]
+      ["1", "Box 1 - Nonemployee Compensation", "Box 1 (Nonemployee Compensation)"],
+      ["3", "Box 3 - Excess golden parachute payments", "Box 3 (Excess Golden Parachute Payments)"],
+      ["4", "Box 4 - Federal income tax withheld", "Box 4 (Federal Tax Withheld)"]
     ],
     "1099-MISC": [
-      ["1", "Box 1 Rents"],
-      ["2", "Box 2 Royalties"],
-      ["3", "Box 3 Other Income"],
-      ["4", "Box 4 Federal Income Tax Withheld"],
-      ["5", "Box 5 Fishing Boat Proceeds"],
-      ["6", "Box 6 Medical and Health Care Payments"],
-      ["8", "Box 8 Substitute Payments in Lieu of Dividends or Interest"],
-      ["A", "Box 9 Crop Insurance Proceeds"],
-      ["B", "Excess Golden Parachute Payments"],
-      ["C", "Box 10 Gross Proceeds Paid to an Attorney"],
-      ["D", "Box 12 Section 409A Deferrals"],
-      ["E", "Box 11 Fish Purchased for Resale"],
-      ["G", "Box 15 Nonqualified Deferred Compensation"]
+      ["1", "Box 1 - Rents", "Box 1 (Rents)"],
+      ["2", "Box 2 - Royalties", "Box 2 (Royalties)"],
+      ["3", "Box 3 - Other income", "Box 3 (Other Income)"],
+      ["4", "Box 4 - Federal income tax withheld", "Box 4 (Federal Tax Withheld)"],
+      ["5", "Box 5 - Fishing boat proceeds", "Box 5 (Fishing Boat Proceeds)"],
+      ["6", "Box 6 - Medical and health care payments", "Box 6 (Medical/Health Payments)"],
+      ["8", "Box 8 - Substitute payments in lieu of dividends or interest", "Box 8 (Substitute Payments)"],
+      ["A", "Box 9 - Crop insurance proceeds", "Box 9 (Crop Insurance)"],
+      ["C", "Box 10 - Gross proceeds paid to an attorney", "Box 10 (Attorney Proceeds)"],
+      ["F", "Box 11 - Fish purchased for resale", "Box 11 (Fish Purchased for Resale)"],
+      ["D", "Box 12 - Section 409A deferrals", "Box 12 (Section 409A Deferrals)"],
+      ["E", "Box 15 - Nonqualified deferred compensation", "Box 15 (Nonqualified Deferred Comp / Sec. 409A)"]
     ],
     "1099-INT": [
-      ["1", "Box 1 Interest Income"],
-      ["2", "Box 2 Early Withdrawal Penalty"],
-      ["3", "Box 3 Interest on US Savings Bonds and Treasury Obligations"],
-      ["4", "Box 4 Federal Income Tax Withheld"],
-      ["5", "Box 5 Investment Expenses"],
-      ["6", "Box 6 Foreign Tax Paid"],
-      ["8", "Box 8 Tax-Exempt Interest"],
-      ["9", "Box 9 Specified Private Activity Bond Interest"],
-      ["A", "Box 10 Market Discount"],
-      ["B", "Box 11 Bond Premium"],
-      ["E", "Box 12 Bond Premium on Treasury Obligations"],
-      ["D", "Box 13 Bond Premium on Tax-Exempt Bond"]
+      ["1", "Box 1 - Interest Income", "Box 1 (Interest Income)"],
+      ["2", "Box 2 - Early withdrawal penalty", "Box 2 (Early Withdrawal Penalty)"],
+      ["3", "Box 3 - Interest on U.S. Savings Bonds and Treasury obligations", "Box 3 (US Savings Bonds/Treasury)"],
+      ["4", "Box 4 - Federal income tax withheld", "Box 4 (Federal Tax Withheld)"],
+      ["5", "Box 5 - Investment expenses", "Box 5 (Investment Expenses)"],
+      ["6", "Box 6 - Foreign tax paid", "Box 6 (Foreign Tax Paid)"],
+      ["8", "Box 8 - Tax-exempt interest", "Box 8 (Tax-Exempt Interest)"],
+      ["9", "Box 9 - Specified private activity bond interest", "Box 9 (Private Activity Bond Interest)"],
+      ["A", "Box 10 - Market discount", "Box 10 (Market Discount)"],
+      ["B", "Box 11 - Bond premium", "Box 11 (Bond Premium)"],
+      ["E", "Box 12 - Bond premium on Treasury obligations", "Box 12 (Treasury Bond Premium)"],
+      ["D", "Box 13 - Bond premium on tax-exempt bond", "Box 13 (Tax-Exempt Bond Premium)"]
     ],
     "1099-DIV": [
-      ["1", "Box 1a Total Ordinary Dividends"],
-      ["2", "Box 1b Qualified Dividends"],
-      ["3", "Box 2a Total Capital Gain Distribution"],
-      ["6", "Box 2b Unrecaptured Sec 1250 Gain"],
-      ["7", "Box 2c Section 1202 Gain"],
-      ["8", "Box 2d Collectibles 28 Pct Gain"],
-      ["H", "Box 2e Section 897 Ordinary Dividends"],
-      ["J", "Box 2f Section 897 Capital Gain"],
-      ["9", "Box 3 Nondividend Distributions"],
-      ["A", "Box 4 Federal Income Tax Withheld"],
-      ["5", "Box 5 Section 199A Dividends"],
-      ["B", "Box 6 Investment Expenses"],
-      ["C", "Box 7 Foreign Tax Paid"],
-      ["D", "Box 9 Cash Liquidation Distributions"],
-      ["E", "Box 10 Noncash Liquidation Distributions"],
-      ["F", "Box 12 Exempt-Interest Dividends"],
-      ["G", "Box 13 Specified Private Activity Bond Interest Dividends"]
+      ["1", "Box 1a - Total ordinary dividends", "Box 1a (Ordinary Dividends)"],
+      ["2", "Box 1b - Qualified dividends", "Box 1b (Qualified Dividends)"],
+      ["3", "Box 2a - Total capital gain distribution", "Box 2a (Capital Gain Distribution)"],
+      ["6", "Box 2b - Unrecap. Sec. 1250 gain", "Box 2b (Sec 1250 Gain)"],
+      ["7", "Box 2c - Section 1202 gain", "Box 2c (Sec 1202 Gain)"],
+      ["8", "Box 2d - Collectibles (28%) gain", "Box 2d (Collectibles Gain)"],
+      ["H", "Box 2e - Section 897 ordinary dividends", "Box 2e (Sec 897 Ordinary Dividends)"],
+      ["J", "Box 2f - Section 897 capital gain", "Box 2f (Sec 897 Capital Gain)"],
+      ["9", "Box 3 - Nondividend distributions", "Box 3 (Nondividend Distributions)"],
+      ["A", "Box 4 - Federal income tax withheld", "Box 4 (Federal Tax Withheld)"],
+      ["5", "Box 5 - Section 199A dividends", "Box 5 (Sec 199A Dividends)"],
+      ["B", "Box 6 - Investment expenses", "Box 6 (Investment Expenses)"],
+      ["C", "Box 7 - Foreign tax paid", "Box 7 (Foreign Tax Paid)"],
+      ["D", "Box 9 - Cash liquidation distributions", "Box 9 (Cash Liquidation)"],
+      ["E", "Box 10 - Noncash liquidation distributions", "Box 10 (Noncash Liquidation)"],
+      ["F", "Box 12 - Exempt-interest dividends", "Box 12 (Exempt-Interest Dividends)"],
+      ["G", "Box 13 - Specified private activity bond interest dividends", "Box 13 (Private Activity Dividends)"]
     ],
     "1099-R": [
-      ["1", "Box 1 Gross Distribution"],
-      ["2", "Box 2a Taxable Amount"],
-      ["3", "Box 3 Capital Gain"],
-      ["4", "Box 4 Federal Income Tax Withheld"],
-      ["5", "Box 5 Employee Contributions"],
-      ["6", "Box 6 Net Unrealized Appreciation"],
-      ["8", "Box 8 Other"],
-      ["9", "Box 9b Total Employee Contributions"],
-      ["A", "Traditional IRA/SEP/SIMPLE or Roth Conversion"],
-      ["B", "Box 10 Amount Allocable to IRR Within 5 Years"]
+      ["1", "Box 1 - Gross distribution", "Box 1 (Gross Distribution)"],
+      ["2", "Box 2a - Taxable amount", "Box 2a (Taxable Amount)"],
+      ["3", "Box 3 - Capital gain (included in box 2a)", "Box 3 (Capital Gain)"],
+      ["4", "Box 4 - Federal income tax withheld", "Box 4 (Federal Tax Withheld)"],
+      ["5", "Box 5 - Employee contributions/Designated Roth contributions or insurance premiums", "Box 5 (Employee Contributions)"],
+      ["6", "Box 6 - Net unrealized appreciation in employer's securities", "Box 6 (Net Unrealized Appreciation)"],
+      ["8", "Box 8 - Other/Amount", "Box 8 (Other)"],
+      ["9", "Box 9b - Total employee contributions", "Box 9b (Total Employee Contributions)"],
+      ["A", "Traditional IRA/SEP/SIMPLE or Roth Conversion", "Traditional IRA/SEP/SIMPLE or Roth Conversion"],
+      ["B", "Box 10 - Amount allocable to IRR within 5 years", "Box 10 (Amount Allocable to IRR)"]
     ],
     "1099-K": [
-      ["1", "Box 1a Gross Amount of Payment Card/Third Party Network Transactions"],
-      ["2", "Box 1b Card Not Present Transactions"],
-      ["4", "Box 4 Federal Income Tax Withheld"],
-      ["5", "Box 5a January"],
-      ["6", "Box 5b February"],
-      ["7", "Box 5c March"],
-      ["8", "Box 5d April"],
-      ["9", "Box 5e May"],
-      ["A", "Box 5f June"],
-      ["B", "Box 5g July"],
-      ["C", "Box 5h August"],
-      ["D", "Box 5i September"],
-      ["E", "Box 5j October"],
-      ["F", "Box 5k November"],
-      ["G", "Box 5l December"]
+      ["1", "Box 1a - Gross amount of payment card/third party network transactions", "Box 1a (Gross Payment Transactions)"],
+      ["2", "Box 1b - Card Not Present transactions", "Box 1b (Card Not Present)"],
+      ["4", "Box 4 - Federal income tax withheld", "Box 4 (Federal Tax Withheld)"],
+      ["5", "Box 5a - January", "Box 5a (January)"],
+      ["6", "Box 5b - February", "Box 5b (February)"],
+      ["7", "Box 5c - March", "Box 5c (March)"],
+      ["8", "Box 5d - April", "Box 5d (April)"],
+      ["9", "Box 5e - May", "Box 5e (May)"],
+      ["A", "Box 5f - June", "Box 5f (June)"],
+      ["B", "Box 5g - July", "Box 5g (July)"],
+      ["C", "Box 5h - August", "Box 5h (August)"],
+      ["D", "Box 5i - September", "Box 5i (September)"],
+      ["E", "Box 5j - October", "Box 5j (October)"],
+      ["F", "Box 5k - November", "Box 5k (November)"],
+      ["G", "Box 5l - December", "Box 5l (December)"]
     ],
     "1099-B": [
-      ["2", "Box 1d Proceeds"],
-      ["3", "Box 1e Cost or Other Basis"],
-      ["4", "Box 4 Federal Income Tax Withheld"],
-      ["5", "Box 1g Wash Sale Loss Disallowed"],
-      ["7", "Box 13 Bartering"],
-      ["9", "Box 8 Realized Profit/Loss on Closed Contracts"],
-      ["A", "Box 9 Unrealized Profit/Loss Prior Year"],
-      ["B", "Box 10 Unrealized Profit/Loss Current Year"],
-      ["C", "Box 11 Aggregate Profit/Loss on Contracts"],
-      ["D", "Box 1f Accrued Market Discount"]
+      ["2", "Box 1d - Proceeds", "Box 1d (Proceeds)"],
+      ["3", "Box 1e - Cost or other basis", "Box 1e (Cost or Other Basis)"],
+      ["4", "Box 4 - Federal income tax withheld", "Box 4 (Federal Tax Withheld)"],
+      ["5", "Box 1g - Wash sale loss disallowed", "Box 1g (Wash Sale Loss Disallowed)"],
+      ["7", "Box 13 - Bartering", "Box 13 (Bartering)"],
+      ["9", "Box 8 - Profit or (loss) realized in 2025 on closed contracts", "Box 8 (Closed Contracts Profit/Loss)"],
+      ["A", "Box 9 - Unrealized profit or (loss) on open contracts\u201412/31/2024", "Box 9 (Unrealized Prior Year)"],
+      ["B", "Box 10 - Unrealized profit or (loss) on open contracts\u201412/31/2025", "Box 10 (Unrealized Current Year)"],
+      ["C", "Box 11 - Aggregate profit or (loss) on contracts", "Box 11 (Aggregate Profit/Loss)"],
+      ["D", "Box 1f - Accrued market discount", "Box 1f (Accrued Market Discount)"]
     ]
   };
 
-  /* Official IRS Pub. 5717 IRIS Taxpayer Portal CSV header columns */
+  var PRIOR_YEAR_ONLY_AMOUNT_CODES = {
+    "1099-MISC": {
+      "B": [2024, "Excess golden parachute payments moved to Form 1099-NEC Box 3 starting Tax Year 2025."],
+      "G": [2019, "1099-MISC Amount Code G (Nonemployee Compensation) is only valid for Tax Year 2019 and prior."]
+    }
+  };
+
+  var CORRECTED_QUARANTINE_FILENAME = "corrected_records_use_iris_urid_or_a2a.csv";
+
+  /* Exact Official IRS Pub. 5717 IRIS Taxpayer Portal CSV Schemas (TY2025 / TY2026) */
+  var IRIS_PORTAL_PAYER_HEADERS = [
+    "Form Type",
+    "Tax Year",
+    "Payer TIN Type",
+    "Payer Taxpayer ID Number",
+    "Payer Name Type",
+    "Payer Business or Entity Name Line 1",
+    "Payer Business or Entity Name Line 2",
+    "Payer First Name",
+    "Payer Middle Name",
+    "Payer Last Name (Surname)",
+    "Payer Suffix",
+    "Payer Country",
+    "Payer Address Line 1",
+    "Payer Address Line 2",
+    "Payer City/Town",
+    "Payer State/Province/Territory",
+    "Payer ZIP/Postal Code",
+    "Payer Phone Type",
+    "Payer Phone"
+  ];
+
+  var IRIS_PORTAL_RECIPIENT_HEADERS = [
+    "Recipient TIN Type",
+    "Recipient Taxpayer ID Number",
+    "Recipient Name Type",
+    "Recipient Business or Entity Name Line 1",
+    "Recipient Business or Entity Name Line 2",
+    "Recipient First Name",
+    "Recipient Middle Name",
+    "Recipient Last Name (Surname)",
+    "Recipient Suffix",
+    "Recipient Country",
+    "Recipient Address Line 1",
+    "Recipient Address Line 2",
+    "Recipient City/Town",
+    "Recipient State/Province/Territory",
+    "Recipient ZIP/Postal Code"
+  ];
+
+  var IRIS_PORTAL_1099K_FILER_HEADERS = [
+    "Form Type",
+    "Tax Year",
+    "Filer TIN Type",
+    "Filer Taxpayer ID Number",
+    "Filer Name Type",
+    "Filer Business or Entity Name Line 1",
+    "Filer Business or Entity Name Line 2",
+    "Filer First Name",
+    "Filer Middle Name",
+    "Filer Last Name (Surname)",
+    "Filer Suffix",
+    "Filer Country",
+    "Filer Address Line 1",
+    "Filer Address Line 2",
+    "Filer City/Town",
+    "Filer State/Province/Territory",
+    "Filer ZIP/Postal Code",
+    "Filer Phone Type",
+    "Filer Phone"
+  ];
+
+  var IRIS_PORTAL_1099K_PAYEE_HEADERS = [
+    "Payee TIN Type",
+    "Payee Taxpayer ID Number",
+    "Payee Name Type",
+    "Payee Business or Entity Name Line 1",
+    "Payee Business or Entity Name Line 2",
+    "Payee First Name",
+    "Payee Middle Name",
+    "Payee Last Name (Surname)",
+    "Payee Suffix",
+    "Payee Country",
+    "Payee Address Line 1",
+    "Payee Address Line 2",
+    "Payee City/Town",
+    "Payee State/Province/Territory",
+    "Payee ZIP/Postal Code"
+  ];
+
+  var IRIS_PORTAL_STATE_HEADERS = [
+    "Combined Federal/State Filing (CF/SF) Check all states that apply.",
+    "State 1",
+    "State 1 - State Tax Withheld",
+    "State 1 - State/Payer state number",
+    "State 1 - State income",
+    "State 1 - Local income tax withheld",
+    "State 1 - Special Data Entries",
+    "State 2",
+    "State 2 - State Tax Withheld",
+    "State 2 - State/Payer state number",
+    "State 2 - State income",
+    "State 2 - Local income tax withheld",
+    "State 2 - Special Data Entries"
+  ];
+
+  var IRIS_PORTAL_TEMPLATE_HEADERS = {
+    "1099-NEC": IRIS_PORTAL_PAYER_HEADERS.concat(
+      IRIS_PORTAL_RECIPIENT_HEADERS,
+      [
+        "Office Code",
+        "Form Account Number",
+        "2nd TIN Notice",
+        "Box 1 - Nonemployee Compensation",
+        "Box 2 - Payer made direct sales totaling $5,000 or more of consumer products to a recipient for resale",
+        "Box 3 - Excess golden parachute payments",
+        "Box 4 - Federal income tax withheld"
+      ],
+      IRIS_PORTAL_STATE_HEADERS
+    ),
+    "1099-MISC": IRIS_PORTAL_PAYER_HEADERS.concat(
+      IRIS_PORTAL_RECIPIENT_HEADERS,
+      [
+        "Office Code",
+        "Form Account Number",
+        "FATCA Filing Requirements",
+        "2nd TIN Notice",
+        "Box 1 - Rents",
+        "Box 2 - Royalties",
+        "Box 3 - Other income",
+        "Box 4 - Federal income tax withheld",
+        "Box 5 - Fishing boat proceeds",
+        "Box 6 - Medical and health care payments",
+        "Box 7 - Direct sales of $5,000 or more of consumer products to a recipient for resale",
+        "Box 8 - Substitute payments in lieu of dividends or interest",
+        "Box 9 - Crop insurance proceeds",
+        "Box 10 - Gross proceeds paid to an attorney",
+        "Box 11 - Fish purchased for resale",
+        "Box 12 - Section 409A deferrals",
+        "Box 15 - Nonqualified deferred compensation"
+      ],
+      IRIS_PORTAL_STATE_HEADERS
+    ),
+    "1099-INT": IRIS_PORTAL_PAYER_HEADERS.concat(
+      IRIS_PORTAL_RECIPIENT_HEADERS,
+      [
+        "Office Code",
+        "Form Account Number",
+        "FATCA Filing Requirements",
+        "2nd TIN Notice",
+        "Payer\u2019s RTN",
+        "Box 1 - Interest Income",
+        "Box 2 - Early withdrawal penalty",
+        "Box 3 - Interest on U.S. Savings Bonds and Treasury obligations",
+        "Box 4 - Federal income tax withheld",
+        "Box 5 - Investment expenses",
+        "Box 6 - Foreign tax paid",
+        "Box 7 - Foreign country or U.S. territory",
+        "Box 8 - Tax-exempt interest",
+        "Box 9 - Specified private activity bond interest",
+        "Box 10 - Market discount",
+        "Box 11 - Bond premium",
+        "Box 12 - Bond premium on Treasury obligations",
+        "Box 13 - Bond premium on tax-exempt bond",
+        "Box 14 - Tax-exempt and tax credit bond CUSIP no."
+      ],
+      IRIS_PORTAL_STATE_HEADERS
+    ),
+    "1099-DIV": IRIS_PORTAL_PAYER_HEADERS.concat(
+      IRIS_PORTAL_RECIPIENT_HEADERS,
+      [
+        "Office Code",
+        "Form Account Number",
+        "FATCA Filing Requirements",
+        "2nd TIN Notice",
+        "Box 1a - Total ordinary dividends",
+        "Box 1b - Qualified dividends",
+        "Box 2a - Total capital gain distribution",
+        "Box 2b - Unrecap. Sec. 1250 gain",
+        "Box 2c - Section 1202 gain",
+        "Box 2d - Collectibles (28%) gain",
+        "Box 2e - Section 897 ordinary dividends",
+        "Box 2f - Section 897 capital gain",
+        "Box 3 - Nondividend distributions",
+        "Box 4 - Federal income tax withheld",
+        "Box 5 - Section 199A dividends",
+        "Box 6 - Investment expenses",
+        "Box 7 - Foreign tax paid",
+        "Box 8 - Foreign country or U.S. possession",
+        "Box 9 - Cash liquidation distributions",
+        "Box 10 - Noncash liquidation distributions",
+        "Box 12 - Exempt-interest dividends",
+        "Box 13 - Specified private activity bond interest dividends"
+      ],
+      IRIS_PORTAL_STATE_HEADERS
+    ),
+    "1099-R": IRIS_PORTAL_PAYER_HEADERS.concat(
+      IRIS_PORTAL_RECIPIENT_HEADERS,
+      [
+        "Office Code",
+        "Form Account Number",
+        "FATCA Filing Requirements",
+        "Box 1 - Gross distribution",
+        "Box 2a - Taxable amount",
+        "Box 2b - Taxable amount not determined",
+        "Box 2b - Total distribution",
+        "Box 3 - Capital gain (included in box 2a)",
+        "Box 4 - Federal income tax withheld",
+        "Box 5 - Employee contributions/Designated Roth contributions or insurance premiums",
+        "Box 6 - Net unrealized appreciation in employer's securities",
+        "Box 7 - Distribution code(s)",
+        "IRA/SEP/SIMPLE",
+        "Box 8 - Other/Amount",
+        "Box 8 - Other/Percentage",
+        "Box 9a - Your percentage of total distribution",
+        "Box 9b - Total employee contributions",
+        "Box 10 - Amount allocable to IRR within 5 years",
+        "Box 11 - 1st year of designated Roth contributions",
+        "Box 13 - Date of Payment"
+      ],
+      IRIS_PORTAL_STATE_HEADERS
+    ),
+    "1099-K": IRIS_PORTAL_1099K_FILER_HEADERS.concat(
+      IRIS_PORTAL_1099K_PAYEE_HEADERS,
+      [
+        "Office Code",
+        "Form Account Number",
+        "2nd TIN Notice",
+        "Check to indicate if FILER is a (an)",
+        "Check to indicate transactions reported are",
+        "Payment Settlement Entity (PSE) Name Line 1",
+        "Domestic or International Payment Settlement Entity (PSE) Phone Number",
+        "Payment Settlement Entity (PSE) Phone Number International Number",
+        "Box 1a - Gross amount of payment card/third party network transactions",
+        "Box 1b - Card Not Present transactions",
+        "Box 2 - Merchant category code",
+        "Box 3 - Number of payment transactions",
+        "Box 4 - Federal income tax withheld",
+        "Box 5a - January",
+        "Box 5b - February",
+        "Box 5c - March",
+        "Box 5d - April",
+        "Box 5e - May",
+        "Box 5f - June",
+        "Box 5g - July",
+        "Box 5h - August",
+        "Box 5i - September",
+        "Box 5j - October",
+        "Box 5k - November",
+        "Box 5l - December"
+      ],
+      IRIS_PORTAL_STATE_HEADERS
+    ),
+    "1099-B": IRIS_PORTAL_PAYER_HEADERS.concat(
+      IRIS_PORTAL_RECIPIENT_HEADERS,
+      [
+        "Office Code",
+        "Form Account Number",
+        "FATCA Filing Requirements",
+        "2nd TIN Notice",
+        "1099-B Form Type",
+        "CUSIP Number",
+        "Box 1a - Description of property",
+        "Box 1b - Date acquired",
+        "Box 1c - Date sold or disposed",
+        "Box 1d - Proceeds",
+        "Box 1e - Cost or other basis",
+        "Box 1f - Accrued market discount",
+        "Box 1g - Wash sale loss disallowed",
+        "Box 4 - Federal income tax withheld",
+        "Box 8 - Profit or (loss) realized in 2025 on closed contracts",
+        "Box 9 - Unrealized profit or (loss) on open contracts\u201412/31/2024",
+        "Box 10 - Unrealized profit or (loss) on open contracts\u201412/31/2025",
+        "Box 11 - Aggregate profit or (loss) on contracts",
+        "Box 13 - Bartering"
+      ],
+      IRIS_PORTAL_STATE_HEADERS
+    )
+  };
+
+  /* Legacy summary CSV header columns (kept strictly for legacy summary exports) */
   var IRIS_CSV_BASE_HEADERS = [
     "Tax Year",
     "Form Type",
@@ -231,17 +556,18 @@
 
   /* Per-form [primaryCode, withholdingCode, primaryHeader, withholdingHeader] */
   var FORM_AMOUNT_META = {
-    "1099-NEC":  ["1", "4", "Box 1 Nonemployee Compensation", "Box 4 Federal Income Tax Withheld"],
-    "1099-MISC": ["1", "4", "Box 1 Rents", "Box 4 Federal Income Tax Withheld"],
-    "1099-INT":  ["1", "4", "Box 1 Interest Income", "Box 4 Federal Income Tax Withheld"],
-    "1099-DIV":  ["1", "A", "Box 1a Total Ordinary Dividends", "Box 4 Federal Income Tax Withheld"],
-    "1099-B":    ["2", "4", "Box 1d Proceeds", "Box 4 Federal Income Tax Withheld"],
-    "1099-R":    ["1", "4", "Box 1 Gross Distribution", "Box 4 Federal Income Tax Withheld"],
-    "1099-K":    ["1", "4", "Box 1a Gross Amount of Payment Card/Third Party Network Transactions", "Box 4 Federal Income Tax Withheld"],
-    "1099-G":    ["1", "4", "Box 1 Unemployment Compensation", "Box 4 Federal Income Tax Withheld"],
-    "1099-C":    ["2", "4", "Box 2 Amount of Debt Discharged", "Box 4 Federal Income Tax Withheld"],
-    "1099-S":    ["2", "4", "Box 2 Gross Proceeds", "Box 4 Federal Income Tax Withheld"],
-    "1099-PATR": ["1", "4", "Box 1 Patronage Dividends", "Box 4 Federal Income Tax Withheld"]
+    "1099-NEC":  ["1", "4", "Box 1 - Nonemployee Compensation", "Box 4 - Federal income tax withheld"],
+    "1099-MISC": ["1", "4", "Box 1 - Rents", "Box 4 - Federal income tax withheld"],
+    "1099-INT":  ["1", "4", "Box 1 - Interest Income", "Box 4 - Federal income tax withheld"],
+    "1099-DIV":  ["1", "A", "Box 1a - Total ordinary dividends", "Box 4 - Federal income tax withheld"],
+    "1099-B":    ["2", "4", "Box 1d - Proceeds", "Box 4 - Federal income tax withheld"],
+    "1099-R":    ["1", "4", "Box 1 - Gross distribution", "Box 4 - Federal income tax withheld"],
+    "1099-K":    ["1", "4", "Box 1a - Gross amount of payment card/third party network transactions", "Box 4 - Federal income tax withheld"],
+    "1098":      ["1", "4", "Box 1 - Mortgage interest received", "Federal income tax withheld"],
+    "1099-G":    ["1", "4", "Box 1 - Unemployment compensation", "Box 4 - Federal income tax withheld"],
+    "1099-C":    ["2", "4", "Box 2 - Amount of debt discharged", "Federal income tax withheld"],
+    "1099-S":    ["2", "4", "Box 2 - Gross proceeds", "Federal income tax withheld"],
+    "1099-PATR": ["1", "4", "Box 1 - Patronage dividends", "Box 4 - Federal income tax withheld"]
   };
 
   /* Official IRS 2-digit EIN campus prefixes */
@@ -398,15 +724,15 @@
      */
     var payees = [
       { tinType: "1", tin: "990014821", acct: "VEND-1042", ctrl: "NORT", name: "NORTHSTAR CIVIL SURVEY LLC", name2: "", addr: "410 CONGRESS ST STE 400", city: "BOSTON", state: "MA", zip: "02108", box1: 4850000, box4: 0 },
-      { tinType: "2", tin: "800128842", acct: "CONT-2019", ctrl: "VANC", name: "ELENA VANCE CONSULTING", name2: "", addr: "84 FEDERAL ST", city: "HOBOKEN", state: "NJ", zip: "07030", box1: 1940050, box4: 465612 },
+      { tinType: "2", tin: "800128842", acct: "CONT-2019", ctrl: "CONT", name: "CONTRACTOR ONE CONSULTING", name2: "", addr: "84 FEDERAL ST", city: "HOBOKEN", state: "NJ", zip: "07030", box1: 1940050, box4: 465612 },
       { tinType: "1", tin: "99004128",  acct: "VEND-1088", ctrl: "CASC", name: "CASCADE FIELD SURVEYING LLC", name2: "", addr: "1120 NW FLANDERS ST", city: "PORTLAND", state: "OR", zip: "97209", box1: 3125000, box4: 0 },
-      { tinType: "2", tin: "800245179", acct: "CONT-2084", ctrl: "CHEN", name: "MARCUS CHEN STRUCTURAL PE", name2: "", addr: "19 STATE ST", city: "HARTFORD", state: "CT", zip: "06103", box1: 1485000, box4: 0 },
+      { tinType: "2", tin: "800245179", acct: "CONT-2084", ctrl: "CONT", name: "CONTRACTOR TWO STRUCTURAL PE", name2: "", addr: "19 STATE ST", city: "HARTFORD", state: "CT", zip: "06103", box1: 1485000, box4: 0 },
       { tinType: "1", tin: "990035904", acct: "VEND-1155", ctrl: "HARB", name: "HARBORVIEW ELECTRICAL SUPPLY", name2: "", addr: "225 WATER ST", city: "NEWARK", state: "XX", zip: "07102", box1: 6280000, box4: 0 },
       { tinType: "1", tin: "990051203", acct: "VEND-1190", ctrl: "PINE", name: "PINECREST GEOTECH SERVICES INC", name2: "", addr: "88 COMMERCIAL ST", city: "PORTLAND", state: "ME", zip: "04101", box1: 2745000, box4: 0 },
-      { tinType: "2", tin: "800319402", acct: "CONT-2114", ctrl: "PATEL", name: "PRIYA PATEL COMPLIANCE CPA", name2: "", addr: "300 ELM ST", city: "MANCHESTER", state: "NH", zip: "03101", box1: 1890000, box4: 0 },
+      { tinType: "2", tin: "800319402", acct: "CONT-2114", ctrl: "CONT", name: "CONTRACTOR THREE COMPLIANCE CPA", name2: "", addr: "300 ELM ST", city: "MANCHESTER", state: "NH", zip: "03101", box1: 1890000, box4: 0 },
       { tinType: "1", tin: "990063418", acct: "VEND-1212", ctrl: "ALDE", name: "ALDERBROOK RIGGING & CRANE LLC", name2: "", addr: "512 MARKET ST", city: "TACOMA", state: "WA", zip: "98402", box1: 5412500, box4: 0 },
       { tinType: "1", tin: "990074192", acct: "VEND-1248", ctrl: "SUMM", name: "SUMMIT THERMAL INSPECTION INC", name2: "", addr: "740 17TH ST STE 900", city: "DENVER", state: "CO", zip: "80202", box1: 2260000, box4: 0 },
-      { tinType: "2", tin: "800482195", acct: "CONT-2160", ctrl: "SOTO", name: "DAVID SOTO CONTROLS ENGINEER", name2: "", addr: "1450 CONGRESS AVE", city: "AUSTIN", state: "TX", zip: "78701", box1: 3180000, box4: 0 },
+      { tinType: "2", tin: "800482195", acct: "CONT-2160", ctrl: "CONT", name: "CONTRACTOR FOUR CONTROLS ENG", name2: "", addr: "1450 CONGRESS AVE", city: "AUSTIN", state: "TX", zip: "78701", box1: 3180000, box4: 0 },
       { tinType: "1", tin: "990081560", acct: "VEND-1291", ctrl: "REDB", name: "REDBRIDGE SAFETY AUDITORS LLC", name2: "", addr: "101 N TRYON ST", city: "CHARLOTTE", state: "NC", zip: "28246", box1: 1640000, box4: 0 },
       { tinType: "1", tin: "990092347", acct: "VEND-1305", ctrl: "IRON", name: "IRONWOOD ENVIRONMENTAL LABS", name2: "", addr: "2100 POWELL ST", city: "EMERYVILLE", state: "CA", zip: "94608", box1: 3665000, box4: 0 }
     ];
@@ -539,14 +865,21 @@
     var s = String(raw == null ? "" : raw).trim();
     if (!s) return { cents: 0, valid: true };
     if (s.charAt(0) === "-") {
-      var rest = s.slice(1).trim();
+      var restNeg = s.slice(1).trim();
       if (!allowNegative) {
         return { cents: 0, valid: false, reason: "Negative amount not permitted in this box" };
       }
-      if (/^\d+$/.test(rest)) {
-        return { cents: -parseInt(rest, 10), valid: true };
+      if (/^\d+$/.test(restNeg)) {
+        return { cents: -parseInt(restNeg, 10), valid: true };
       }
       return { cents: 0, valid: false, reason: "Non-numeric negative amount" };
+    }
+    if (s.charAt(0) === "+") {
+      var restPos = s.slice(1).trim();
+      if (/^\d+$/.test(restPos)) {
+        return { cents: parseInt(restPos, 10), valid: true };
+      }
+      return { cents: 0, valid: false, reason: "Non-numeric signed amount" };
     }
     if (/^\d+$/.test(s)) {
       return { cents: parseInt(s, 10), valid: true };
@@ -763,7 +1096,7 @@
             return {
               valid: false,
               code: "ed25519_unsupported",
-              message: "This browser does not support WebCrypto Ed25519. Use Chrome 113+, Edge 113+, Firefox 129+, Safari 17+, or the offline desktop app."
+              message: "This browser does not support WebCrypto Ed25519. Use Chrome 137+, Edge 137+, Firefox 129+, Safari 17+, or the offline desktop app."
             };
           }
           return {
@@ -773,6 +1106,29 @@
           };
         });
     });
+  }
+
+  function probeEd25519Support() {
+    if (typeof crypto === "undefined" || !crypto.subtle || typeof crypto.subtle.importKey !== "function") {
+      return Promise.resolve({
+        supported: false,
+        reason: "Browser WebCrypto API requires HTTPS or localhost. Open on https://vergedocs.com or use the offline desktop app."
+      });
+    }
+    var pubKeyBytes;
+    try {
+      pubKeyBytes = b64urlToBytes(LICENSE_1099_PUBLIC_KEY_B64URL);
+    } catch (_) {
+      return Promise.resolve({ supported: false, reason: "WebCrypto Ed25519 key probe failed." });
+    }
+    return crypto.subtle.importKey("raw", pubKeyBytes, { name: "Ed25519" }, false, ["verify"])
+      .then(function () { return { supported: true, reason: "" }; })
+      .catch(function () {
+        return {
+          supported: false,
+          reason: "This browser does not support WebCrypto Ed25519 offline unlock. Upgrade to Chrome 137+, Edge 137+, Firefox 129+, Safari 17+, or use the VergeDocs Desktop App."
+        };
+      });
   }
 
   function loadSaved1099LicenseToken() {
@@ -969,15 +1325,49 @@
     return "EIN";
   }
 
-  function formatPayerIrisFields(payee, maskTins) {
+  function formatIrisTin(rawTin, tinTypeLabel, maskTins) {
+    var cleaned = String(rawTin || "").trim();
+    if (!cleaned) return "";
+    var label = String(tinTypeLabel || "").trim().toUpperCase();
+    if (maskTins) {
+      if (label === "EIN" || label === "QI-EIN" || label === "1") return maskTin(cleaned, "1");
+      if (label === "SSN" || label === "ITIN" || label === "ATIN" || label === "2") return maskTin(cleaned, "2");
+      return maskTin(cleaned, "");
+    }
+    if (/^\d{9}$/.test(cleaned)) {
+      if (label === "EIN" || label === "QI-EIN" || label === "1") {
+        return cleaned.slice(0, 2) + "-" + cleaned.slice(2);
+      }
+      if (label === "SSN" || label === "ITIN" || label === "ATIN" || label === "2") {
+        return cleaned.slice(0, 3) + "-" + cleaned.slice(3, 5) + "-" + cleaned.slice(5);
+      }
+      return cleaned;
+    }
+    return cleaned;
+  }
+
+  function isCorrectedPayee(payee) {
+    var code = String(payee && payee.correctedInd || "").trim().toUpperCase();
+    return code === "G" || code === "C";
+  }
+
+  function formatPayerIrisFields(payee, maskTins, hyphenateTin) {
     var rawPayerNm = payee.rawPayerName !== undefined ? payee.rawPayerName : (payee.payerName || "");
     var tinType = inferPayerTinType(payee.payerTinRaw, rawPayerNm);
     var tinCode = tinType === "SSN" ? "2" : "1";
-    var tinOut = maskTins ? maskTin(payee.payerTinRaw, tinCode) : (payee.payerTinRaw || "");
+    var tinOut;
+    if (maskTins) {
+      tinOut = maskTin(payee.payerTinRaw, tinCode);
+    } else if (hyphenateTin) {
+      tinOut = formatIrisTin(payee.payerTinRaw, tinType, false);
+    } else {
+      tinOut = payee.payerTinRaw || "";
+    }
     if (tinType === "SSN") {
       var nm = splitPersonName(rawPayerNm);
       return {
         tinType: "SSN",
+        nameType: "I",
         tin: tinOut,
         biz1: "",
         biz2: "",
@@ -989,6 +1379,7 @@
     }
     return {
       tinType: "EIN",
+      nameType: "B",
       tin: tinOut,
       biz1: rawPayerNm,
       biz2: payee.payerName2 || "",
@@ -999,15 +1390,36 @@
     };
   }
 
-  function formatRecipientIrisFields(payee, maskTins) {
+  function formatRecipientIrisFields(payee, maskTins, hyphenateTin) {
     var rawRecNm = payee.rawName !== undefined ? payee.rawName : (payee.name || "");
     var ttype = String(payee.tinType || "").trim();
-    var tinLabel = TIN_TYPE_LABELS[ttype] || (ttype || "UNKNOWN");
-    var tinOut = maskTins ? maskTin(payee.rawTin, ttype) : (payee.rawTin || "");
+    var tinDigits = String(payee.rawTin || "").trim();
+    var tinLabel;
+    if (ttype === "2") {
+      if (hyphenateTin && /^\d{9}$/.test(tinDigits) && parseInt(tinDigits.slice(0, 3), 10) >= 900) {
+        tinLabel = "ITIN";
+      } else {
+        tinLabel = "SSN";
+      }
+    } else if (ttype === "1") {
+      tinLabel = "EIN";
+    } else {
+      tinLabel = hyphenateTin ? "UND" : (TIN_TYPE_LABELS[ttype] || (ttype || "UNKNOWN"));
+    }
+
+    var tinOut;
+    if (maskTins) {
+      tinOut = maskTin(payee.rawTin, ttype);
+    } else if (hyphenateTin) {
+      tinOut = formatIrisTin(payee.rawTin, tinLabel, false);
+    } else {
+      tinOut = payee.rawTin || "";
+    }
     if (ttype === "2") {
       var nm = splitPersonName(rawRecNm);
       return {
         tinType: tinLabel,
+        nameType: "I",
         tin: tinOut,
         biz1: "",
         biz2: "",
@@ -1019,6 +1431,7 @@
     }
     return {
       tinType: tinLabel,
+      nameType: "B",
       tin: tinOut,
       biz1: rawRecNm,
       biz2: payee.name2 || "",
@@ -1035,14 +1448,16 @@
       if (ft && unique.indexOf(ft) === -1) unique.push(ft);
     });
     if (unique.length === 1 && FORM_BOX_DEFINITIONS[unique[0]]) {
-      return FORM_BOX_DEFINITIONS[unique[0]];
+      return FORM_BOX_DEFINITIONS[unique[0]].map(function (triple) {
+        return [triple[0], triple[1].replace(" - ", " ")];
+      });
     }
     var seenCodes = [];
     unique.forEach(function (ft) {
       var defs = FORM_BOX_DEFINITIONS[ft];
       if (defs) {
-        defs.forEach(function (pair) {
-          if (seenCodes.indexOf(pair[0]) === -1) seenCodes.push(pair[0]);
+        defs.forEach(function (triple) {
+          if (seenCodes.indexOf(triple[0]) === -1) seenCodes.push(triple[0]);
         });
       }
     });
@@ -1081,16 +1496,328 @@
     return cols;
   }
 
+  function getIrisPortalHeaders(formTypes) {
+    var unique = [];
+    (formTypes || []).forEach(function (ft) {
+      if (ft && unique.indexOf(ft) === -1) unique.push(ft);
+    });
+    if (unique.length === 1 && IRIS_PORTAL_TEMPLATE_HEADERS[unique[0]]) {
+      return IRIS_PORTAL_TEMPLATE_HEADERS[unique[0]].slice();
+    }
+    var seenCodes = [];
+    unique.forEach(function (ft) {
+      var defs = FORM_BOX_DEFINITIONS[ft];
+      if (defs) {
+        defs.forEach(function (triple) {
+          if (seenCodes.indexOf(triple[0]) === -1) seenCodes.push(triple[0]);
+        });
+      }
+    });
+    if (!seenCodes.length) seenCodes = ["1", "4"];
+    var middle = [
+      "Office Code",
+      "Form Account Number",
+      "FATCA Filing Requirements",
+      "2nd TIN Notice",
+      "Direct Sales Indicator"
+    ];
+    seenCodes.forEach(function (code) {
+      middle.push("Payment Amount Code " + code);
+    });
+    if (unique.indexOf("1099-R") !== -1) {
+      middle.push(
+        "Box 7 - Distribution code(s)",
+        "Box 2b - Taxable amount not determined",
+        "IRA/SEP/SIMPLE",
+        "Box 2b - Total distribution"
+      );
+    }
+    if (unique.indexOf("1099-K") !== -1) {
+      middle.push(
+        "Check to indicate if FILER is a (an)",
+        "Check to indicate transactions reported are",
+        "Box 2 - Merchant category code",
+        "Box 3 - Number of payment transactions"
+      );
+    }
+    return IRIS_PORTAL_PAYER_HEADERS.concat(IRIS_PORTAL_RECIPIENT_HEADERS, middle, IRIS_PORTAL_STATE_HEADERS);
+  }
+
+  function formatFireDateToIris(raw) {
+    var s = String(raw || "").trim();
+    if (/^\d{8}$/.test(s)) {
+      return s.slice(4, 6) + "/" + s.slice(6, 8) + "/" + s.slice(0, 4);
+    }
+    return s;
+  }
+
+  function map1099kFilerTypeToIris(code) {
+    var c = String(code || "").trim().toUpperCase();
+    if (c === "1") return "P";
+    if (c === "2") return "E";
+    return c;
+  }
+
+  function map1099kPaymentTypeToIris(code) {
+    var c = String(code || "").trim().toUpperCase();
+    if (c === "1") return "P";
+    if (c === "2") return "T";
+    return c;
+  }
+
+  function infer1099bFormType(payee) {
+    var amts = payee.amountsCents || {};
+    if (amts["9"] || amts["A"] || amts["B"] || amts["C"]) return "R";
+    if (amts["7"] && !amts["2"]) return "B";
+    return "S";
+  }
+
+  function resolveCfsfAndState1(payee) {
+    var cfsCode = String(payee.combinedFedStateCode || "").trim();
+    var cfsState = CFSF_CODE_TO_STATE[cfsCode] || "";
+    var hasStateData = !!(payee.stateTaxCents || payee.localTaxCents || cfsState);
+    if (!hasStateData) return [cfsState, ""];
+    if (cfsState) return [cfsState, cfsState];
+    if (!String(payee.foreignInd || "").trim()) {
+      var st = String(payee.state || "").trim().toUpperCase();
+      if (/^[A-Z]{2}$/.test(st)) return ["", st];
+    }
+    return ["", ""];
+  }
+
+  function buildIrisPortalCsvRow(payee, headers, maskTins, defaultTaxYear) {
+    var payerF = formatPayerIrisFields(payee, maskTins, true);
+    var recF = formatRecipientIrisFields(payee, maskTins, true);
+    var ft = payee.formType;
+    var taxYear = payee.taxYear || defaultTaxYear || "2026";
+    var payerIsForeign = !!String(payee.payerForeignInd || "").trim();
+    var recIsForeign = !!String(payee.foreignInd || "").trim();
+    var payerCountry = payerIsForeign ? "" : "US";
+    var recCountry = recIsForeign ? "" : "US";
+    var payerPhoneClean = String(payee.payerPhone || "").trim();
+    var payerPhoneType = payerPhoneClean ? (payerIsForeign ? "I" : "D") : "";
+
+    var stateResolved = resolveCfsfAndState1(payee);
+    var cfsfStates = stateResolved[0];
+    var state1 = stateResolved[1];
+    var state1Tax = payee.stateTaxCents ? formatCentsPlain(payee.stateTaxCents) : "";
+    var local1Tax = payee.localTaxCents ? formatCentsPlain(payee.localTaxCents) : "";
+
+    var defs = FORM_BOX_DEFINITIONS[ft] || [];
+    var rowBoxCents = 0;
+    var boxByHeader = {};
+    var boxByCode = {};
+    for (var i = 0; i < defs.length; i++) {
+      var code = defs[i][0];
+      var hdr = defs[i][1];
+      var valCents = (payee.amountsCents && payee.amountsCents[code]) || 0;
+      if (valCents !== 0) {
+        rowBoxCents += valCents;
+        var formatted = formatCentsPlain(valCents);
+        boxByHeader[hdr] = formatted;
+        boxByCode[code] = formatted;
+      } else {
+        boxByHeader[hdr] = "";
+        boxByCode[code] = "";
+      }
+    }
+
+    var isR = ft === "1099-R";
+    var isK = ft === "1099-K";
+    var isB = ft === "1099-B";
+
+    var values = {
+      "Form Type": ft,
+      "Tax Year": taxYear,
+      "Payer TIN Type": payerF.tinType,
+      "Payer Taxpayer ID Number": payerF.tin,
+      "Payer Name Type": payerF.nameType,
+      "Payer Business or Entity Name Line 1": payerF.biz1,
+      "Payer Business or Entity Name Line 2": payerF.biz2,
+      "Payer First Name": payerF.first,
+      "Payer Middle Name": payerF.middle,
+      "Payer Last Name (Surname)": payerF.last,
+      "Payer Suffix": payerF.suffix,
+      "Payer Country": payerCountry,
+      "Payer Address Line 1": payee.payerAddr || "",
+      "Payer Address Line 2": "",
+      "Payer City/Town": payee.payerCity || "",
+      "Payer State/Province/Territory": payee.payerState || "",
+      "Payer ZIP/Postal Code": payee.payerZip || "",
+      "Payer Phone Type": payerPhoneType,
+      "Payer Phone": payerPhoneClean,
+      "Filer TIN Type": payerF.tinType,
+      "Filer Taxpayer ID Number": payerF.tin,
+      "Filer Name Type": payerF.nameType,
+      "Filer Business or Entity Name Line 1": payerF.biz1,
+      "Filer Business or Entity Name Line 2": payerF.biz2,
+      "Filer First Name": payerF.first,
+      "Filer Middle Name": payerF.middle,
+      "Filer Last Name (Surname)": payerF.last,
+      "Filer Suffix": payerF.suffix,
+      "Filer Country": payerCountry,
+      "Filer Address Line 1": payee.payerAddr || "",
+      "Filer Address Line 2": "",
+      "Filer City/Town": payee.payerCity || "",
+      "Filer State/Province/Territory": payee.payerState || "",
+      "Filer ZIP/Postal Code": payee.payerZip || "",
+      "Filer Phone Type": payerPhoneType,
+      "Filer Phone": payerPhoneClean,
+      "Recipient TIN Type": recF.tinType,
+      "Recipient Taxpayer ID Number": recF.tin,
+      "Recipient Name Type": recF.nameType,
+      "Recipient Business or Entity Name Line 1": recF.biz1,
+      "Recipient Business or Entity Name Line 2": recF.biz2,
+      "Recipient First Name": recF.first,
+      "Recipient Middle Name": recF.middle,
+      "Recipient Last Name (Surname)": recF.last,
+      "Recipient Suffix": recF.suffix,
+      "Recipient Country": recCountry,
+      "Recipient Address Line 1": payee.addr || "",
+      "Recipient Address Line 2": "",
+      "Recipient City/Town": payee.city || "",
+      "Recipient State/Province/Territory": payee.state || "",
+      "Recipient ZIP/Postal Code": payee.zip || "",
+      "Payee TIN Type": recF.tinType,
+      "Payee Taxpayer ID Number": recF.tin,
+      "Payee Name Type": recF.nameType,
+      "Payee Business or Entity Name Line 1": recF.biz1,
+      "Payee Business or Entity Name Line 2": recF.biz2,
+      "Payee First Name": recF.first,
+      "Payee Middle Name": recF.middle,
+      "Payee Last Name (Surname)": recF.last,
+      "Payee Suffix": recF.suffix,
+      "Payee Country": recCountry,
+      "Payee Address Line 1": payee.addr || "",
+      "Payee Address Line 2": "",
+      "Payee City/Town": payee.city || "",
+      "Payee State/Province/Territory": payee.state || "",
+      "Payee ZIP/Postal Code": payee.zip || "",
+      "Office Code": payee.officeCode || "",
+      "Form Account Number": payee.acct || "",
+      "2nd TIN Notice": payee.secondTinNotice === "2" ? "Y" : "N",
+      "FATCA Filing Requirements": (!isR && !isK && payee.fatcaInd === "1") ? "Y" : "N",
+      "Direct Sales Indicator": ((ft === "1099-NEC" || ft === "1099-MISC") && payee.directSalesInd === "1") ? "Y" : "N",
+      "Box 2 - Payer made direct sales totaling $5,000 or more of consumer products to a recipient for resale":
+        (ft === "1099-NEC" && payee.directSalesInd === "1") ? "Y" : "N",
+      "Box 7 - Direct sales of $5,000 or more of consumer products to a recipient for resale":
+        (ft === "1099-MISC" && payee.directSalesInd === "1") ? "Y" : "N",
+      "Box 2b - Taxable amount not determined": (isR && payee.taxableAmountNotDetermined === "1") ? "Y" : "N",
+      "Box 2b - Total distribution": (isR && payee.totalDistributionInd === "1") ? "Y" : "N",
+      "Box 7 - Distribution code(s)": isR ? (payee.distributionCode || "") : "",
+      "IRA/SEP/SIMPLE": (isR && payee.iraSepSimpleInd === "1") ? "Y" : "N",
+      "Check to indicate if FILER is a (an)": isK ? map1099kFilerTypeToIris(payee.filerTypeInd) : "",
+      "Check to indicate transactions reported are": isK ? map1099kPaymentTypeToIris(payee.paymentTypeInd) : "",
+      "Payment Settlement Entity (PSE) Name Line 1": isK ? String(payee.pseName || "").slice(0, 35) : "",
+      "Domestic or International Payment Settlement Entity (PSE) Phone Number":
+        (isK && payee.psePhone) ? (payerIsForeign ? "I" : "D") : "",
+      "Payment Settlement Entity (PSE) Phone Number International Number": isK ? (payee.psePhone || "") : "",
+      "Box 2 - Merchant category code": isK ? (payee.merchantCategoryCode || "") : "",
+      "Box 3 - Number of payment transactions": isK ? (payee.numberOfPaymentTransactions || "") : "",
+      "1099-B Form Type": isB ? infer1099bFormType(payee) : "",
+      "CUSIP Number": isB ? String(payee.cusipNumber || "").slice(0, 9) : "",
+      "Box 1a - Description of property": isB ? (payee.propertyDescription || "") : "",
+      "Box 1b - Date acquired": isB ? formatFireDateToIris(payee.dateAcquired) : "",
+      "Box 1c - Date sold or disposed": isB ? formatFireDateToIris(payee.dateSoldOrDisposed) : "",
+      "Combined Federal/State Filing (CF/SF) Check all states that apply.": cfsfStates,
+      "State 1": state1,
+      "State 1 - State Tax Withheld": state1Tax,
+      "State 1 - State/Payer state number": "",
+      "State 1 - State income": "",
+      "State 1 - Local income tax withheld": local1Tax,
+      "State 1 - Special Data Entries": "",
+      "State 2": "",
+      "State 2 - State Tax Withheld": "",
+      "State 2 - State/Payer state number": "",
+      "State 2 - State income": "",
+      "State 2 - Local income tax withheld": "",
+      "State 2 - Special Data Entries": ""
+    };
+
+    Object.keys(boxByHeader).forEach(function (h) { values[h] = boxByHeader[h]; });
+    Object.keys(boxByCode).forEach(function (c) { values["Payment Amount Code " + c] = boxByCode[c]; });
+
+    var row = headers.map(function (col) {
+      return Object.prototype.hasOwnProperty.call(values, col) ? values[col] : "";
+    });
+    return { row: row, boxCents: rowBoxCents };
+  }
+
+  function renderCorrectedQuarantineCsv(parsed, maskTins) {
+    var corrected = (parsed.payees || []).filter(isCorrectedPayee);
+    var headers = [
+      "Source Line",
+      "Correction Code",
+      "Action Required",
+      "Form Type",
+      "Tax Year",
+      "Payer TIN Type",
+      "Payer Taxpayer ID Number",
+      "Payer Name",
+      "Recipient TIN Type",
+      "Recipient Taxpayer ID Number",
+      "Recipient Name",
+      "Form Account Number",
+      "Recipient State/Province/Territory",
+      "Recipient ZIP/Postal Code",
+      "Primary Box Amount",
+      "Federal Income Tax Withheld",
+      "State Tax Withheld",
+      "All Populated Boxes"
+    ];
+    var lines = [headers.map(csvCell).join(",")];
+    corrected.forEach(function (payee) {
+      var pf = formatPayerIrisFields(payee, !!maskTins, true);
+      var rf = formatRecipientIrisFields(payee, !!maskTins, true);
+      var corrCode = String(payee.correctedInd || "").trim().toUpperCase();
+      var pAmt = payee.box1Cents ? formatCentsPlain(payee.box1Cents) : "";
+      var wAmt = payee.box4Cents ? formatCentsPlain(payee.box4Cents) : "";
+      var stAmt = payee.stateTaxCents ? formatCentsPlain(payee.stateTaxCents) : "";
+      var defs = FORM_BOX_DEFINITIONS[payee.formType] || [];
+      var labelByCode = {};
+      defs.forEach(function (triple) { labelByCode[triple[0]] = triple[2]; });
+      var popParts = [];
+      B_AMOUNT_CODES.forEach(function (c) {
+        var v = (payee.amountsCents && payee.amountsCents[c]) || 0;
+        if (v !== 0) {
+          popParts.push((labelByCode[c] || ("Code " + c)) + "=" + formatCentsPlain(v));
+        }
+      });
+      var row = [
+        String(payee.lineNumber || payee.rowNum),
+        corrCode,
+        "QUARANTINED: IRS IRIS Portal forbids CSV corrections — correct in-portal via Original URID or IRS A2A XML",
+        payee.formType,
+        payee.taxYear || parsed.taxYear || "2026",
+        pf.tinType,
+        pf.tin,
+        payee.rawPayerName !== undefined ? payee.rawPayerName : (payee.payerName || ""),
+        rf.tinType,
+        rf.tin,
+        payee.rawName !== undefined ? payee.rawName : (payee.name || ""),
+        payee.acct || "",
+        payee.state || "",
+        payee.zip || "",
+        pAmt,
+        wAmt,
+        stAmt,
+        popParts.join("; ")
+      ];
+      lines.push(row.map(csvCell).join(","));
+    });
+    return { csvText: lines.join("\n") + "\n", count: corrected.length };
+  }
+
   function buildIrisCsvRow(payee, boxColumns, extraHeaders, maskTins, defaultTaxYear) {
-    var payerF = formatPayerIrisFields(payee, maskTins);
-    var recF = formatRecipientIrisFields(payee, maskTins);
+    var payerF = formatPayerIrisFields(payee, maskTins, false);
+    var recF = formatRecipientIrisFields(payee, maskTins, false);
     var corrChar = String(payee.correctedInd || "").trim().toUpperCase();
-    var correctedYN = (corrChar === "G" || corrChar === "C") ? "Y" : "N";
+    var correctedVal = (corrChar === "G" || corrChar === "C") ? corrChar : "N";
 
     var row = [
       payee.taxYear || defaultTaxYear || "2026",
       payee.formType,
-      correctedYN,
+      correctedVal,
       payerF.tinType,
       payerF.tin,
       payerF.biz1,
@@ -1192,6 +1919,7 @@
     var taxYear = "";
     var primaryPayerName = "";
     var formTypesMap = {};
+    var unsupportedFormsMap = {};
     var payerGroups = [];
     var currentGroup = null;
     var payees = [];
@@ -1205,6 +1933,7 @@
     var fRecord = null;
 
     records.forEach(function (line, lineIdx) {
+      var lineNo = lineIdx + 1;
       var len = line.length;
       /* Standard Pub 1220 records are 750 bytes (or 748 payload bytes + 2-byte CRLF) */
       var validLength = (len === 750) || (!isContinuous && hasNewlines && len === 748);
@@ -1230,13 +1959,20 @@
         var tyA = slice1(line, 2, 4).trim();
         if (tyA) taxYear = tyA;
         var retCode = slice1(line, 26, 2).trim().toUpperCase();
-        /* Exact Pub. 1220 return-type lookup only (no 1-char collision fallback) */
-        var knownForm = Object.prototype.hasOwnProperty.call(RETURN_TYPE_LABELS, retCode);
-        var formType = knownForm
+        var supportedForm = Object.prototype.hasOwnProperty.call(RETURN_TYPE_LABELS, retCode);
+        var recognizedForm = Object.prototype.hasOwnProperty.call(RECOGNIZED_RETURN_TYPE_LABELS, retCode);
+        var formType = supportedForm
           ? RETURN_TYPE_LABELS[retCode]
-          : ("UNKNOWN(" + (retCode || "BLANK") + ")");
-        if (!knownForm) {
-          structureErrors.push("Unsupported A-Record return type '" + (retCode || "BLANK") + "' (pos 26-27)");
+          : (recognizedForm ? RECOGNIZED_RETURN_TYPE_LABELS[retCode] : ("UNKNOWN(" + (retCode || "BLANK") + ")"));
+        if (!supportedForm) {
+          unsupportedFormsMap[formType] = true;
+          if (recognizedForm) {
+            structureErrors.push(
+              "Unsupported Pub. 1220 form type " + formType + " (return code '" + retCode + "', pos 26-27) — filing export blocked to prevent lossy box mapping"
+            );
+          } else {
+            structureErrors.push("Unsupported A-Record return type '" + (retCode || "BLANK") + "' (pos 26-27)");
+          }
         }
         formTypesMap[formType] = true;
         var pName = slice1(line, 53, 40).trim();
@@ -1245,9 +1981,11 @@
           index: payerGroups.length + 1,
           taxYear: tyA || taxYear || "2026",
           formType: formType,
+          supportedForm: supportedForm,
           returnCode: retCode,
           payerTin: slice1(line, 12, 9).trim(),
           payerNameControl: slice1(line, 21, 4).trim(),
+          payerForeignInd: slice1(line, 52, 1).trim(),
           rawPayerName: pName,
           payerName: pName || ("Payer #" + (payerGroups.length + 1)),
           payerName2: slice1(line, 93, 40).trim(),
@@ -1260,7 +1998,8 @@
           sumSlotsCents: zeroSlotMap(),
           sumBox1Cents: 0,
           sumBox4Cents: 0,
-          cRecord: null
+          cRecord: null,
+          kRecords: []
         };
         payerGroups.push(currentGroup);
       } else if (rtype === "B") {
@@ -1270,9 +2009,11 @@
             index: payerGroups.length + 1,
             taxYear: taxYear || "2026",
             formType: "1099-NEC",
+            supportedForm: true,
             returnCode: "NE",
             payerTin: "",
             payerNameControl: "",
+            payerForeignInd: "",
             payerName: "Missing A-Record Payer",
             payerName2: "",
             payerAddr: "",
@@ -1285,6 +2026,7 @@
             sumBox1Cents: 0,
             sumBox4Cents: 0,
             cRecord: null,
+            kRecords: [],
             orphan: true
           };
           payerGroups.push(currentGroup);
@@ -1296,9 +2038,15 @@
         var tinType = slice1(line, 11, 1).trim();
         var rawTin = slice1(line, 12, 9).trim();
         var acct = slice1(line, 21, 20).trim();
+        var officeCode = slice1(line, 41, 4).trim();
         var formMeta = FORM_AMOUNT_META[currentGroup.formType] || ["1", "4", "Primary Box Amount", "Federal Income Tax Withheld"];
         var primaryCode = formMeta[0];
         var whCode = formMeta[1];
+
+        var formDefs = FORM_BOX_DEFINITIONS[currentGroup.formType] || [];
+        var validBoxCodeSet = {};
+        formDefs.forEach(function (triple) { validBoxCodeSet[triple[0]] = 1; });
+        var priorOnlyMap = PRIOR_YEAR_ONLY_AMOUNT_CODES[currentGroup.formType] || {};
 
         var amountsCents = zeroSlotMap();
         var amtErrors = [];
@@ -1313,6 +2061,14 @@
           }
           amountsCents[code] = parsedAmt.cents;
           currentGroup.sumSlotsCents[code] += parsedAmt.cents;
+          if (parsedAmt.valid && parsedAmt.cents !== 0 && currentGroup.supportedForm && !validBoxCodeSet[code]) {
+            var priorInfo = priorOnlyMap[code];
+            var unmappedErr = priorInfo
+              ? ("Unmapped prior-year Amount Code " + code + " (" + formatMoneyCents(parsedAmt.cents) + "): " + priorInfo[1])
+              : ("Unmapped Amount Code " + code + " (" + formatMoneyCents(parsedAmt.cents) + ") has no destination on " + currentGroup.formType);
+            amtErrors.push(unmappedErr);
+            amountErrors.push("Payee #" + (payees.length + 1) + " " + unmappedErr);
+          }
         });
 
         var primaryCents = amountsCents[primaryCode] || 0;
@@ -1327,7 +2083,7 @@
         var city = slice1(line, 448, 40).trim();
         var state = slice1(line, 488, 2).trim().toUpperCase();
         var zip = slice1(line, 490, 9).trim();
-        var seq = slice1(line, 500, 8).trim() || String(lineIdx + 1);
+        var seq = slice1(line, 500, 8).trim() || String(lineNo);
         var secondTinNotice = slice1(line, 544, 1).trim();
 
         var directSalesInd = "";
@@ -1338,6 +2094,14 @@
         var totalDistributionInd = "";
         var filerTypeInd = "";
         var paymentTypeInd = "";
+        var numberOfPaymentTransactions = "";
+        var merchantCategoryCode = "";
+        var pseName = "";
+        var psePhone = "";
+        var dateSoldOrDisposed = "";
+        var cusipNumber = "";
+        var propertyDescription = "";
+        var dateAcquired = "";
 
         if (currentGroup.formType === "1099-R") {
           distributionCode = slice1(line, 545, 2).trim();
@@ -1347,9 +2111,25 @@
         } else if (currentGroup.formType === "1099-K") {
           filerTypeInd = slice1(line, 547, 1).trim();
           paymentTypeInd = slice1(line, 548, 1).trim();
+          var rawTxCnt = slice1(line, 549, 13).trim();
+          if (/^\d+$/.test(rawTxCnt)) {
+            var txInt = parseInt(rawTxCnt, 10);
+            numberOfPaymentTransactions = txInt > 0 ? String(txInt) : "";
+          } else {
+            numberOfPaymentTransactions = rawTxCnt;
+          }
+          merchantCategoryCode = slice1(line, 605, 4).trim();
+          pseName = slice1(line, 609, 40).trim();
+          psePhone = slice1(line, 649, 15).trim();
         } else {
           if (currentGroup.formType === "1099-NEC" || currentGroup.formType === "1099-MISC") {
             directSalesInd = slice1(line, 547, 1).trim();
+          }
+          if (currentGroup.formType === "1099-B") {
+            dateSoldOrDisposed = slice1(line, 548, 8).trim();
+            cusipNumber = slice1(line, 556, 13).trim();
+            propertyDescription = slice1(line, 569, 39).trim();
+            dateAcquired = slice1(line, 608, 8).trim();
           }
           var fatcaPos = FORM_FATCA_POSITION[currentGroup.formType];
           if (fatcaPos) {
@@ -1381,18 +2161,21 @@
         var stateValid = isForeign ? true : !!USPS_STATES[state];
         var errors = [];
         if (!validLength) errors.push("Length: " + len + " bytes (expected 750)");
+        if (!currentGroup.supportedForm) errors.push("Form: " + currentGroup.formType + " unsupported");
         if (!tinCheck.valid) errors.push("TIN: " + tinCheck.reason);
         if (!stateValid) errors.push("State: invalid code '" + (state || "blank") + "'");
         if (amtErrors.length) errors.push(amtErrors[0]);
 
         var payeeObj = {
           rowNum: payees.length + 1,
+          lineNumber: lineNo,
           seq: seq.replace(/^0+/, "") || String(payees.length + 1),
           taxYear: bTaxYear,
           correctedInd: correctedInd,
           nameControl: nameControl,
           payerIndex: currentGroup.index,
           payerTinRaw: currentGroup.payerTin,
+          payerForeignInd: currentGroup.payerForeignInd,
           rawPayerName: currentGroup.rawPayerName !== undefined ? currentGroup.rawPayerName : "",
           payerName: currentGroup.payerName,
           payerName2: currentGroup.payerName2,
@@ -1404,6 +2187,7 @@
           payerPhone: currentGroup.payerPhone,
           formType: currentGroup.formType,
           acct: acct,
+          officeCode: officeCode,
           rawName: name1,
           name: displayName,
           name2: name2,
@@ -1433,6 +2217,14 @@
           totalDistributionInd: totalDistributionInd,
           filerTypeInd: filerTypeInd,
           paymentTypeInd: paymentTypeInd,
+          numberOfPaymentTransactions: numberOfPaymentTransactions,
+          merchantCategoryCode: merchantCategoryCode,
+          pseName: pseName,
+          psePhone: psePhone,
+          dateSoldOrDisposed: dateSoldOrDisposed,
+          cusipNumber: cusipNumber,
+          propertyDescription: propertyDescription,
+          dateAcquired: dateAcquired,
           stateTaxCents: stateTaxParsed.valid ? stateTaxParsed.cents : 0,
           localTaxCents: localTaxParsed.valid ? localTaxParsed.cents : 0,
           combinedFedStateCode: combinedFedStateCode,
@@ -1472,11 +2264,49 @@
           box4Cents: cSlots[cMeta[1]] || 0
         };
         if (!currentGroup) {
-          structureErrors.push("Orphan C-Record at line " + (lineIdx + 1) + " without preceding A-Record");
+          structureErrors.push("Orphan C-Record at line " + lineNo + " without preceding A-Record");
         } else if (currentGroup.cRecord) {
-          structureErrors.push("Duplicate C-Record at line " + (lineIdx + 1) + " for Payer #" + currentGroup.index);
+          structureErrors.push("Duplicate C-Record at line " + lineNo + " for Payer #" + currentGroup.index);
         } else {
           currentGroup.cRecord = cRec;
+        }
+      } else if (rtype === "K") {
+        if (!currentGroup) {
+          structureErrors.push("Orphan K-Record at line " + lineNo + " without preceding A-Record");
+        } else {
+          var kSlots = zeroSlotMap();
+          var kFormType = currentGroup.formType;
+          B_AMOUNT_CODES.forEach(function (code, idx) {
+            var rawKCtrl = slice1(line, 16 + idx * 18, 18);
+            var allowNegK = (kFormType === "1099-B" && code !== "4");
+            var parsedKCtrl = parseFireAmountCents(rawKCtrl, allowNegK);
+            if (!parsedKCtrl.valid) {
+              amountErrors.push("Payer #" + currentGroup.index + " K-Record Control " + code + ": " + parsedKCtrl.reason);
+            }
+            kSlots[code] = parsedKCtrl.cents;
+          });
+          var kCountRaw = slice1(line, 2, 8).trim();
+          var kCountValid = /^\d+$/.test(kCountRaw);
+          if (!kCountValid) {
+            amountErrors.push("Payer #" + currentGroup.index + " K-Record Number of Payees (pos 2-9) is invalid");
+          }
+          var kStateTaxParsed = parseFireAmountCents(slice1(line, 707, 18), false);
+          if (!kStateTaxParsed.valid) {
+            amountErrors.push("Payer #" + currentGroup.index + " K-Record State Tax Total: " + kStateTaxParsed.reason);
+          }
+          var kLocalTaxParsed = parseFireAmountCents(slice1(line, 725, 18), false);
+          if (!kLocalTaxParsed.valid) {
+            amountErrors.push("Payer #" + currentGroup.index + " K-Record Local Tax Total: " + kLocalTaxParsed.reason);
+          }
+          currentGroup.kRecords.push({
+            lineNumber: lineNo,
+            count: kCountValid ? parseInt(kCountRaw, 10) : -1,
+            countValid: kCountValid,
+            slotsCents: kSlots,
+            stateTaxCents: kStateTaxParsed.valid ? kStateTaxParsed.cents : 0,
+            localTaxCents: kLocalTaxParsed.valid ? kLocalTaxParsed.cents : 0,
+            cfsCode: slice1(line, 747, 2).trim()
+          });
         }
       } else if (rtype === "F") {
         var fPayersRaw = slice1(line, 2, 8).trim();
@@ -1493,33 +2323,68 @@
 
     var cTotals = { count: 0, box1Cents: 0, box4Cents: 0, present: false };
     var payerMismatches = [];
+    var stateMismatches = [];
     var missingCRecordPayers = 0;
 
     payerGroups.forEach(function (g) {
       if (!g.cRecord) {
         missingCRecordPayers++;
-        return;
-      }
-      cTotals.present = true;
-      cTotals.count += g.cRecord.count;
-      cTotals.box1Cents += g.cRecord.box1Cents;
-      cTotals.box4Cents += g.cRecord.box4Cents;
+      } else {
+        cTotals.present = true;
+        cTotals.count += g.cRecord.count;
+        cTotals.box1Cents += g.cRecord.box1Cents;
+        cTotals.box4Cents += g.cRecord.box4Cents;
 
-      var slotDiffs = [];
-      B_AMOUNT_CODES.forEach(function (code) {
-        var bSum = g.sumSlotsCents[code] || 0;
-        var cVal = g.cRecord.slotsCents[code] || 0;
-        if (bSum !== cVal) {
-          slotDiffs.push("Code " + code + ": B=" + formatMoneyCents(bSum) + " vs C=" + formatMoneyCents(cVal));
+        var slotDiffs = [];
+        B_AMOUNT_CODES.forEach(function (code) {
+          var bSum = g.sumSlotsCents[code] || 0;
+          var cVal = g.cRecord.slotsCents[code] || 0;
+          if (bSum !== cVal) {
+            slotDiffs.push("Code " + code + ": B=" + formatMoneyCents(bSum) + " vs C=" + formatMoneyCents(cVal));
+          }
+        });
+        var countOk = g.cRecord.countValid !== false && g.cRecord.count === g.payees.length;
+        if (!countOk || slotDiffs.length > 0) {
+          var parts = [];
+          if (!countOk) parts.push("payees B=" + g.payees.length + " vs C=" + g.cRecord.count);
+          if (slotDiffs.length) parts.push(slotDiffs.slice(0, 3).join(", "));
+          payerMismatches.push("Payer #" + g.index + " (" + g.payerName + "): " + parts.join("; "));
+        }
+      }
+
+      /* K-Record State Control Tie-Out (exact parity with Python fire_parser.py) */
+      (g.kRecords || []).forEach(function (kRec) {
+        var matching = g.payees.filter(function (p) { return p.combinedFedStateCode === kRec.cfsCode; });
+        var kDiffs = [];
+        if (!kRec.countValid || kRec.count !== matching.length) {
+          kDiffs.push("payees B=" + matching.length + " vs K=" + kRec.count);
+        }
+        B_AMOUNT_CODES.forEach(function (code) {
+          var sumB = 0;
+          matching.forEach(function (p) { sumB += (p.amountsCents[code] || 0); });
+          var kVal = kRec.slotsCents[code] || 0;
+          if (sumB !== kVal) {
+            kDiffs.push("Code " + code + ": B=" + formatMoneyCents(sumB) + " vs K=" + formatMoneyCents(kVal));
+          }
+        });
+        var stSum = 0;
+        var locSum = 0;
+        matching.forEach(function (p) {
+          stSum += (p.stateTaxCents || 0);
+          locSum += (p.localTaxCents || 0);
+        });
+        if (stSum !== kRec.stateTaxCents) {
+          kDiffs.push("State Tax: B=" + formatMoneyCents(stSum) + " vs K=" + formatMoneyCents(kRec.stateTaxCents));
+        }
+        if (locSum !== kRec.localTaxCents) {
+          kDiffs.push("Local Tax: B=" + formatMoneyCents(locSum) + " vs K=" + formatMoneyCents(kRec.localTaxCents));
+        }
+        if (kDiffs.length) {
+          var kMsg = "Payer #" + g.index + " K-Record state '" + (kRec.cfsCode || "blank") + "': " + kDiffs.slice(0, 3).join("; ");
+          stateMismatches.push(kMsg);
+          payerMismatches.push(kMsg);
         }
       });
-      var countOk = g.cRecord.countValid !== false && g.cRecord.count === g.payees.length;
-      if (!countOk || slotDiffs.length > 0) {
-        var parts = [];
-        if (!countOk) parts.push("payees B=" + g.payees.length + " vs C=" + g.cRecord.count);
-        if (slotDiffs.length) parts.push(slotDiffs.slice(0, 3).join(", "));
-        payerMismatches.push("Payer #" + g.index + " (" + g.payerName + "): " + parts.join("; "));
-      }
     });
 
     var transmissionErrors = structureErrors.slice();
@@ -1536,7 +2401,8 @@
     if (!fRecord || !fRecord.present) {
       transmissionErrors.push("Missing required End of Transmission F-Record");
     } else {
-      if (!fRecord.declaredPayersValid || fRecord.declaredPayers !== counts.A) {
+      /* IRS Pub. 1220 p.141 permits all-zero F-Record pos 2-9 (Number of A Records) */
+      if (!fRecord.declaredPayersValid || (fRecord.declaredPayers !== 0 && fRecord.declaredPayers !== counts.A)) {
         transmissionErrors.push(
           "F-Record declares " + fRecord.declaredPayers + " payers (pos 2-9), parsed " + counts.A
         );
@@ -1549,8 +2415,40 @@
     }
 
     var formTypes = Object.keys(formTypesMap);
+    var unsupportedForms = Object.keys(unsupportedFormsMap);
+    var hasUnsupportedForms = unsupportedForms.length > 0;
     var tinErrors = payees.filter(function (p) { return !p.tinValid; });
     var stateErrors = payees.filter(function (p) { return !p.stateValid; });
+
+    /* Corrected ('G'/'C') Quarantine + Non-CF/SF State + State Withholding Compliance Warnings */
+    var correctedPayees = payees.filter(isCorrectedPayee);
+    var originalPayees = payees.filter(function (p) { return !isCorrectedPayee(p); });
+    var nonCfsfPayees = [];
+    var nonCfsfDirectStatesMap = {};
+    var nonCfsfNoTaxStatesMap = {};
+    var nonCfsfOtherStatesMap = {};
+    var stateWithholdingPayees = [];
+    var invalidCfsfCodePayees = [];
+
+    payees.forEach(function (p) {
+      if (p.stateTaxCents > 0) {
+        stateWithholdingPayees.push(p);
+      }
+      if (p.combinedFedStateCode && !CFSF_CODE_TO_STATE[p.combinedFedStateCode]) {
+        invalidCfsfCodePayees.push(p);
+      }
+      if (!p.foreignInd && p.stateValid && p.state && !CFSF_PARTICIPATING_STATES[p.state]) {
+        nonCfsfPayees.push(p);
+        if (NON_CFSF_DIRECT_FILING_STATES[p.state]) {
+          nonCfsfDirectStatesMap[p.state] = (nonCfsfDirectStatesMap[p.state] || 0) + 1;
+        } else if (NON_CFSF_NO_INCOME_TAX_STATES[p.state]) {
+          nonCfsfNoTaxStatesMap[p.state] = (nonCfsfNoTaxStatesMap[p.state] || 0) + 1;
+        } else {
+          nonCfsfOtherStatesMap[p.state] = (nonCfsfOtherStatesMap[p.state] || 0) + 1;
+        }
+      }
+    });
+
     var tieOutPass = (
       payerGroups.length > 0 &&
       counts.A > 0 &&
@@ -1559,6 +2457,7 @@
       payerMismatches.length === 0 &&
       amountErrors.length === 0 &&
       transmissionErrors.length === 0 &&
+      !hasUnsupportedForms &&
       cTotals.present
     );
     var totalErrors = (
@@ -1584,9 +2483,9 @@
     }
     var isInvalidFile = invalidReasons.length > 0;
 
-    /* Exact IRS Pub. 5717 IRIS Portal batch count bucketed by (tax_year, payer_tin, form_type) */
+    /* Exact IRS Pub. 5717 IRIS Portal batch count bucketed by (tax_year, payer_tin, form_type) on original payees */
     var irisBuckets = {};
-    payees.forEach(function (p) {
+    originalPayees.forEach(function (p) {
       var bKey = [(p.taxYear || taxYear || "2026").trim(), (p.payerTinRaw || "").trim(), (p.formType || "UNKNOWN").trim().toUpperCase()].join("|");
       irisBuckets[bKey] = (irisBuckets[bKey] || 0) + 1;
     });
@@ -1600,14 +2499,25 @@
       taxYear: taxYear || "2026",
       payerName: primaryPayerName || (isInvalidFile ? "Unrecognized File" : "Uploaded FIRE Payer"),
       formTypes: formTypes,
+      unsupportedForms: unsupportedForms,
+      hasUnsupportedForms: hasUnsupportedForms,
       payerGroups: payerGroups,
       counts: counts,
       totalLines: records.length,
       payees: payees,
+      originalPayees: originalPayees,
+      correctedPayees: correctedPayees,
+      nonCfsfPayees: nonCfsfPayees,
+      nonCfsfDirectStates: Object.keys(nonCfsfDirectStatesMap).sort(),
+      nonCfsfNoTaxStates: Object.keys(nonCfsfNoTaxStatesMap).sort(),
+      nonCfsfOtherStates: Object.keys(nonCfsfOtherStatesMap).sort(),
+      stateWithholdingPayees: stateWithholdingPayees,
+      invalidCfsfCodePayees: invalidCfsfCodePayees,
       sumBox1Cents: sumBox1,
       sumBox4Cents: sumBox4,
       cTotals: cTotals,
       payerMismatches: payerMismatches,
+      stateMismatches: stateMismatches,
       missingCRecordPayers: missingCRecordPayers,
       orphanBCount: orphanBCount,
       amountErrors: amountErrors,
@@ -1630,22 +2540,36 @@
     var options = opts || {};
     var maskTins = options.maskTins !== false;
     var maxPayees = typeof options.maxPayees === "number" ? options.maxPayees : null;
-    var slice = maxPayees !== null ? parsed.payees.slice(0, Math.max(0, maxPayees)) : parsed.payees;
+    var csvFormat = options.csvFormat || "iris";
+    var excludeCorrected = options.excludeCorrected === true;
+    var sourcePayees = excludeCorrected
+      ? (parsed.payees || []).filter(function (p) { return !isCorrectedPayee(p); })
+      : (parsed.payees || []);
+    var slice = maxPayees !== null ? sourcePayees.slice(0, Math.max(0, maxPayees)) : sourcePayees;
     var formTypes = [];
     slice.forEach(function (p) {
       if (p.formType && formTypes.indexOf(p.formType) === -1) formTypes.push(p.formType);
     });
     if (!formTypes.length && parsed.formTypes) formTypes = parsed.formTypes;
 
-    var boxColumns = selectBoxColumnsForForms(formTypes);
-    var extraHeaders = selectIrisExtraHeaders(formTypes);
-    var headers = IRIS_CSV_BASE_HEADERS
-      .concat(boxColumns.map(function (b) { return b[1]; }))
-      .concat(extraHeaders);
+    if (csvFormat === "legacy") {
+      var boxColumns = selectBoxColumnsForForms(formTypes);
+      var extraHeaders = selectIrisExtraHeaders(formTypes);
+      var legacyHeaders = IRIS_CSV_BASE_HEADERS
+        .concat(boxColumns.map(function (b) { return b[1]; }))
+        .concat(extraHeaders);
+      var legacyLines = [legacyHeaders.map(csvCell).join(",")];
+      for (var j = 0; j < slice.length; j++) {
+        var builtLegacy = buildIrisCsvRow(slice[j], boxColumns, extraHeaders, maskTins, parsed.taxYear);
+        legacyLines.push(builtLegacy.row.map(csvCell).join(","));
+      }
+      return legacyLines.join("\n") + "\n";
+    }
 
+    var headers = getIrisPortalHeaders(formTypes);
     var lines = [headers.map(csvCell).join(",")];
     for (var i = 0; i < slice.length; i++) {
-      var built = buildIrisCsvRow(slice[i], boxColumns, extraHeaders, maskTins, parsed.taxYear);
+      var built = buildIrisPortalCsvRow(slice[i], headers, maskTins, parsed.taxYear);
       lines.push(built.row.map(csvCell).join(","));
     }
     return lines.join("\n") + "\n";
@@ -1653,7 +2577,7 @@
 
   function buildMaskedIrisCsv(parsed) {
     /* Free Preview export: strictly capped at 3 payees with masked TINs (exact desktop trial parity) */
-    return buildIrisCsv(parsed, { maskTins: true, maxPayees: FREE_PREVIEW_PAYEE_LIMIT });
+    return buildIrisCsv(parsed, { maskTins: true, maxPayees: FREE_PREVIEW_PAYEE_LIMIT, csvFormat: "iris", excludeCorrected: false });
   }
 
   function formSlug(formType) {
@@ -1667,12 +2591,21 @@
   }
 
   function buildIrisPortalBatchesZip(parsed) {
-    /* Strictly bucket by (tax_year, payer_tin, form_type) and split into <=100-row Pub. 5717 IRIS Portal CSVs */
+    /* Strictly quarantine Corrected ('G'/'C') B-records and bucket original returns by
+     * (tax_year, payer_tin, form_type) into <=100-row official IRS Pub. 5717 IRIS Portal CSVs.
+     */
     var bucketOrder = [];
     var buckets = {};
     var formBucketCounts = {};
+    var originalPayees = [];
+    var quarantinedPayees = [];
 
-    parsed.payees.forEach(function (p) {
+    (parsed.payees || []).forEach(function (p) {
+      if (isCorrectedPayee(p)) {
+        quarantinedPayees.push(p);
+        return;
+      }
+      originalPayees.push(p);
       var effYear = (p.taxYear || parsed.taxYear || "2026").trim();
       var pTin = (p.payerTinRaw || "").trim();
       var ft = (p.formType || "UNKNOWN").trim().toUpperCase();
@@ -1700,11 +2633,7 @@
       formGroupSeq[ft] = (formGroupSeq[ft] || 0) + 1;
       var grpSeq = formGroupSeq[ft];
       var multiBucket = (formBucketCounts[ft] || 1) > 1;
-      var boxColumns = selectBoxColumnsForForms([ft]);
-      var extraHeaders = selectIrisExtraHeaders([ft]);
-      var headers = IRIS_CSV_BASE_HEADERS
-        .concat(boxColumns.map(function (b) { return b[1]; }))
-        .concat(extraHeaders);
+      var headers = getIrisPortalHeaders([ft]);
 
       if (!formsSummary[ft]) {
         formsSummary[ft] = {
@@ -1729,7 +2658,7 @@
         var csvLines = [headers.map(csvCell).join(",")];
         var batchBoxCents = 0;
         for (var r = 0; r < chunk.length; r++) {
-          var built = buildIrisCsvRow(chunk[r], boxColumns, extraHeaders, false, bucket.taxYear);
+          var built = buildIrisPortalCsvRow(chunk[r], headers, false, bucket.taxYear);
           batchBoxCents += built.boxCents;
           csvLines.push(built.row.map(csvCell).join(","));
         }
@@ -1757,6 +2686,16 @@
       }
     });
 
+    var quarantineFile = null;
+    if (quarantinedPayees.length > 0) {
+      var qRendered = renderCorrectedQuarantineCsv(parsed, false);
+      quarantineFile = CORRECTED_QUARANTINE_FILENAME;
+      zipEntries.push({
+        name: CORRECTED_QUARANTINE_FILENAME,
+        data: encodeUtf8Bytes(qRendered.csvText)
+      });
+    }
+
     Object.keys(formsSummary).forEach(function (ft) {
       formsSummary[ft].total_box_amount_usd = formatCentsPlain(formsSummary[ft].total_box_amount_cents);
     });
@@ -1767,8 +2706,11 @@
       source_file: parsed.filename,
       target_tax_year: parsed.taxYear,
       iris_portal_limit_per_file: IRIS_PORTAL_MAX_PER_FILE,
+      csv_format: "iris",
       tins_masked: false,
-      total_returns: parsed.payees.length,
+      total_returns: originalPayees.length,
+      quarantined_corrected_count: quarantinedPayees.length,
+      quarantined_corrected_file: quarantineFile,
       total_batches: batchEntries.length,
       total_box_amount_cents: grandTotalCents,
       total_box_amount_usd: formatCentsPlain(grandTotalCents),
@@ -1788,7 +2730,8 @@
       zipBytes: buildZipStore(zipEntries),
       filename: zipFilename,
       totalBatches: batchEntries.length,
-      totalReturns: parsed.payees.length,
+      totalReturns: originalPayees.length,
+      quarantinedCount: quarantinedPayees.length,
       manifest: manifest
     };
   }
@@ -1822,11 +2765,26 @@
 
     var currentParsed = null;
     var activeLicense = null;
+    var activeFileReqId = 0;
 
     function setLicenseMessage(tone, text) {
       if (!licMsg) return;
       licMsg.className = "vd-w1-lic-msg" + (tone ? " vd-w1-lic-msg--" + tone : "");
       licMsg.textContent = text;
+    }
+
+    function clearBeforeLoad(pendingName) {
+      activeFileReqId += 1;
+      currentParsed = null;
+      if (downloadBtn) downloadBtn.disabled = true;
+      if (downloadZipBtn) {
+        downloadZipBtn.disabled = true;
+        downloadZipBtn.setAttribute("aria-disabled", "true");
+      }
+      if (fileStatus && pendingName) {
+        fileStatus.textContent = "Reading " + pendingName + " locally in browser RAM...";
+      }
+      return activeFileReqId;
     }
 
     function updateLicenseUi() {
@@ -1887,13 +2845,14 @@
       });
     }
 
-    function renderAuditCard(tone, pill, title, detail) {
+    function renderAuditCard(tone, pill, title, detail, extraHtml) {
       return [
         '<div class="vd-w1-audit-item vd-w1-audit-item--' + tone + '">',
           '<span class="vd-w1-status-pill vd-w1-status-pill--' + tone + '">' + esc(pill) + '</span>',
           '<div class="vd-w1-audit-text">',
             '<span class="vd-w1-audit-title">' + esc(title) + '</span>',
             '<span class="vd-w1-audit-detail">' + esc(detail) + '</span>',
+            extraHtml || '',
           '</div>',
         '</div>'
       ].join("");
@@ -1902,6 +2861,8 @@
     function renderParsed(parsed) {
       currentParsed = parsed;
       var unlocked = !!(activeLicense && activeLicense.valid);
+      var origCount = parsed.originalPayees ? parsed.originalPayees.length : parsed.payees.length;
+      var corrCount = parsed.correctedPayees ? parsed.correctedPayees.length : 0;
 
       if (fileStatus) {
         if (parsed.isInvalidFile) {
@@ -1915,16 +2876,19 @@
         var non750Note = parsed.non750Count > 0
           ? ' · <strong style="color:#B42318;">' + esc(parsed.non750Count) + ' non-750-byte line' + (parsed.non750Count === 1 ? '' : 's') + '</strong>'
           : '';
+        var corrSubNote = corrCount > 0
+          ? ' (' + esc(origCount) + ' original, ' + esc(corrCount) + ' quarantined G/C)'
+          : '';
         kpiMount.innerHTML = [
           '<div class="vd-w1-kpi">',
             '<span class="vd-w1-kpi-label">Parsed Records</span>',
             '<span class="vd-w1-kpi-val"' + (parsed.isInvalidFile ? ' style="color:#B42318;"' : '') + '>' + esc(parsed.payees.length) + ' Payees</span>',
-            '<span class="vd-w1-kpi-sub">' + esc(parsed.totalLines) + ' lines (T:' + parsed.counts.T + ' A:' + parsed.counts.A + ' B:' + parsed.counts.B + ' C:' + parsed.counts.C + ' F:' + parsed.counts.F + ')' + non750Note + '</span>',
+            '<span class="vd-w1-kpi-sub">' + esc(parsed.totalLines) + ' lines (T:' + parsed.counts.T + ' A:' + parsed.counts.A + ' B:' + parsed.counts.B + ' C:' + parsed.counts.C + ' K:' + parsed.counts.K + ' F:' + parsed.counts.F + ')' + non750Note + '</span>',
           '</div>',
           '<div class="vd-w1-kpi">',
             '<span class="vd-w1-kpi-label">Form Types Detected</span>',
             '<span class="vd-w1-kpi-val">' + esc(parsed.formTypes.length ? parsed.formTypes.join(" / ") : "None") + '</span>',
-            '<span class="vd-w1-kpi-sub">' + (parsed.isInvalidFile ? 'Not a valid Pub 1220 FIRE file' : ('Tax Year ' + esc(parsed.taxYear) + ' Pub 1220')) + '</span>',
+            '<span class="vd-w1-kpi-sub">' + (parsed.isInvalidFile ? 'Not a valid Pub 1220 FIRE file' : ('Tax Year ' + esc(parsed.taxYear) + ' Pub 5717 IRIS')) + '</span>',
           '</div>',
           '<div class="vd-w1-kpi">',
             '<span class="vd-w1-kpi-label">Total Reported Dollars</span>',
@@ -1934,7 +2898,7 @@
           '<div class="vd-w1-kpi">',
             '<span class="vd-w1-kpi-label">IRIS 100-Row Batches</span>',
             '<span class="vd-w1-kpi-val">' + esc(parsed.batchCount) + (parsed.batchCount === 1 ? " Batch" : " Batches") + '</span>',
-            '<span class="vd-w1-kpi-sub">' + (parsed.isInvalidFile ? 'Blocked until valid FIRE file' : (unlocked ? 'Ready for unmasked ZIP export' : 'Auto-split at 100 rows / CSV')) + '</span>',
+            '<span class="vd-w1-kpi-sub">' + (parsed.isInvalidFile ? 'Blocked until valid FIRE file' : (unlocked ? ('Exact IRS Portal CSV' + corrSubNote) : 'Auto-split at 100 rows / CSV')) + '</span>',
           '</div>'
         ].join("");
       }
@@ -1972,23 +2936,90 @@
             ? tieIssues.slice(0, 2).join(" · ")
             : (parsed.missingCRecordPayers > 0 || !parsed.cTotals.present
               ? parsed.missingCRecordPayers + " payer group(s) missing a C-Record control trailer; verify total " + formatMoneyCents(parsed.sumBox1Cents) + " against ERP ledger."
-              : "Per-payer Sum(B-Record Box 1) " + formatMoneyCents(parsed.sumBox1Cents) + " matches C-Record control totals across " + parsed.payerGroups.length + " payer(s) / " + parsed.cTotals.count + " payees.");
+              : "Per-payer Sum(B-Record) " + formatMoneyCents(parsed.sumBox1Cents) + " matches C/K-Record control totals across " + parsed.payerGroups.length + " payer(s) / " + parsed.cTotals.count + " payees.");
 
           var totalErrors = typeof parsed.totalErrors === "number"
             ? parsed.totalErrors
             : (parsed.tinErrors.length + parsed.stateErrors.length + parsed.payerMismatches.length + parsed.orphanBCount + (parsed.amountErrors ? parsed.amountErrors.length : 0) + (parsed.transmissionErrors ? parsed.transmissionErrors.length : 0));
-          var deadlineTone = totalErrors > 0 ? "warn" : "pass";
-          var deadlinePill = totalErrors > 0 ? "ACTION REQ" : "READY";
+          var deadlineTone = totalErrors > 0 ? "fail" : "pass";
+          var deadlinePill = totalErrors > 0 ? "BLOCKED" : "READY";
           var deadlineDetail = totalErrors > 0
-            ? "Feb 1, 2027 TY2026 1099-NEC IRIS deadline: resolve " + totalErrors + " pre-flight rejection issue" + (totalErrors > 1 ? "s" : "") + " before uploading."
-            : "Ready for IRS IRIS CSV submission ahead of the Feb 1, 2027 TY2026 1099-NEC filing deadline.";
+            ? "Filing export gated: resolve " + totalErrors + " pre-flight rejection issue" + (totalErrors > 1 ? "s" : "") + " before IRS IRIS upload (Feb 1, 2027 1099-NEC deadline)."
+            : "Ready for official IRS Pub. 5717 IRIS CSV upload (" + origCount + " original return" + (origCount === 1 ? "" : "s") + ") ahead of Feb 1, 2027.";
 
-          auditMount.innerHTML = [
+          var cards = [
             renderAuditCard(tinTone, tinPill, "TIN Format & Leading-Zero Check", tinDetail),
             renderAuditCard(stateTone, statePill, "USPS State Code Validation", stateDetail),
-            renderAuditCard(tieTone, tiePill, "Per-Payer C-Record Control Tie-Out", tieDetail),
-            renderAuditCard(deadlineTone, deadlinePill, "Feb 1, 2027 IRS IRIS Readiness", deadlineDetail)
-          ].join("");
+            renderAuditCard(tieTone, tiePill, "Per-Payer C/K-Record Control Tie-Out", tieDetail),
+            renderAuditCard(deadlineTone, deadlinePill, "IRS Pub. 5717 IRIS Export Gate", deadlineDetail)
+          ];
+
+          if (corrCount > 0) {
+            var gCount = parsed.correctedPayees.filter(function (p) { return String(p.correctedInd || "").toUpperCase() === "G"; }).length;
+            var cCount = parsed.correctedPayees.filter(function (p) { return String(p.correctedInd || "").toUpperCase() === "C"; }).length;
+            var qBtnHtml = '<div style="margin-top:0.45rem;"><button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-w1-download-quarantine>Download Quarantined Corrections CSV (' + esc(corrCount) + ')</button></div>';
+            cards.push(
+              renderAuditCard(
+                "warn",
+                "QUARANTINED",
+                "Corrected ('G'/'C') Returns Excluded from Portal CSV",
+                corrCount + " corrected B-record(s) (G:" + gCount + ", C:" + cCount + ") quarantined. IRS IRIS Taxpayer Portal forbids CSV uploads for corrected 1099s — submit them in-portal via Original URID or IRS A2A XML.",
+                qBtnHtml
+              )
+            );
+          }
+
+          if (parsed.nonCfsfPayees && parsed.nonCfsfPayees.length > 0) {
+            var directList = parsed.nonCfsfDirectStates || [];
+            var noTaxList = parsed.nonCfsfNoTaxStates || [];
+            var otherList = parsed.nonCfsfOtherStates || [];
+            var parts = [];
+            if (directList.length) {
+              parts.push("Direct state filing required (NOT in IRS CF/SF): " + directList.join(", "));
+            }
+            if (noTaxList.length) {
+              parts.push("No-income-tax non-CF/SF states: " + noTaxList.join(", "));
+            }
+            if (otherList.length) {
+              parts.push("Non-CF/SF jurisdictions: " + otherList.join(", "));
+            }
+            cards.push(
+              renderAuditCard(
+                "warn",
+                "NON-CF/SF",
+                "State Direct-Filing Advisory (" + parsed.nonCfsfPayees.length + " Payees)",
+                parts.join(" · ") + ". IRS Pub. 1220 CF/SF covers 32 participating states (MO removed) and does not forward these states."
+              )
+            );
+          }
+
+          if (parsed.invalidCfsfCodePayees && parsed.invalidCfsfCodePayees.length > 0) {
+            var badCodes = [];
+            parsed.invalidCfsfCodePayees.forEach(function (p) {
+              if (badCodes.indexOf(p.combinedFedStateCode) === -1) badCodes.push(p.combinedFedStateCode);
+            });
+            cards.push(
+              renderAuditCard(
+                "warn",
+                "CF/SF CODE",
+                "Non-Participating CF/SF Code Detected",
+                parsed.invalidCfsfCodePayees.length + " payee(s) carry non-participating CF/SF code(s) [" + badCodes.join(", ") + "] (e.g. MO code 29 was removed from IRS CF/SF). File directly with those states."
+              )
+            );
+          }
+
+          if (parsed.stateWithholdingPayees && parsed.stateWithholdingPayees.length > 0) {
+            cards.push(
+              renderAuditCard(
+                "warn",
+                "STATE W/H",
+                "State Tax Withholding Direct-Filing Check",
+                parsed.stateWithholdingPayees.length + " payee(s) report State Income Tax Withheld. Many states require direct withholding reconciliation filings even when participating in CF/SF."
+              )
+            );
+          }
+
+          auditMount.innerHTML = cards.join("");
         }
       }
 
@@ -2000,9 +3031,15 @@
         } else {
           tbodyMount.innerHTML = rowsToShow.map(function (p) {
             var hasErr = p.errors.length > 0;
-            var statusHtml = hasErr
-              ? '<span class="vd-w1-status-pill vd-w1-status-pill--fail">' + esc(p.errors[0]) + '</span>'
-              : '<span class="vd-w1-status-pill vd-w1-status-pill--pass">PASS</span>';
+            var isCorr = isCorrectedPayee(p);
+            var statusHtml;
+            if (hasErr) {
+              statusHtml = '<span class="vd-w1-status-pill vd-w1-status-pill--fail">' + esc(p.errors[0]) + '</span>';
+            } else if (isCorr) {
+              statusHtml = '<span class="vd-w1-status-pill vd-w1-status-pill--warn">QUARANTINED (' + esc(String(p.correctedInd).toUpperCase()) + ')</span>';
+            } else {
+              statusHtml = '<span class="vd-w1-status-pill vd-w1-status-pill--pass">PASS</span>';
+            }
             var tinDisplay = unlocked ? (p.rawTin || "(blank)") : p.maskedTin;
             return [
               '<tr' + (hasErr ? ' class="is-row-error"' : '') + '>',
@@ -2018,34 +3055,54 @@
         }
       }
 
+      var canExportPreview = !parsed.isInvalidFile && parsed.payees.length > 0;
+      var canExportFiling = (
+        !parsed.isInvalidFile &&
+        parsed.tieOutPass &&
+        parsed.totalErrors === 0 &&
+        !parsed.hasUnsupportedForms &&
+        origCount > 0
+      );
+
       if (previewNote) {
         var cap = unlocked ? 10 : FREE_PREVIEW_PAYEE_LIMIT;
         var shown = Math.min(cap, parsed.payees.length);
         if (parsed.isInvalidFile) {
           previewNote.textContent = "Validation failed (" + parsed.non750Count + " non-750-byte line(s), " + parsed.payees.length + " B-record(s))";
+        } else if (unlocked && !canExportFiling) {
+          previewNote.textContent = "Showing " + shown + " of " + parsed.payees.length + " payees — filing export blocked until " + parsed.totalErrors + " pre-flight error(s) are fixed (or upload a clean FIRE file)";
         } else if (unlocked) {
-          previewNote.textContent = "Showing " + shown + " of " + parsed.payees.length + " payees (unmasked — all " + parsed.payees.length + " included in CSV & ZIP)";
+          previewNote.textContent = "Showing " + shown + " of " + parsed.payees.length + " payees (unmasked — " + origCount + " original returns ready for official IRS Portal CSV & ZIP" + (corrCount ? "; " + corrCount + " corrected quarantined" : "") + ")";
         } else {
           previewNote.textContent = "Showing first " + shown + " of " + parsed.payees.length + " payees (capped at 3 masked payees in Free Browser Preview)";
         }
       }
 
-      var hasValidPayees = !parsed.isInvalidFile && parsed.payees.length > 0;
       if (downloadBtn) {
-        downloadBtn.disabled = !hasValidPayees;
-        downloadBtn.textContent = unlocked
-          ? ("Download Unmasked IRIS CSV (" + parsed.payees.length + " Payees)")
-          : "Download Preview CSV (3 Masked)";
+        if (unlocked) {
+          downloadBtn.disabled = !canExportFiling;
+          downloadBtn.textContent = canExportFiling
+            ? ("Download Official IRIS CSV (" + origCount + " Payees)")
+            : ("Filing CSV Blocked (" + (parsed.totalErrors || 1) + " Error" + ((parsed.totalErrors || 1) === 1 ? "" : "s") + ")");
+        } else {
+          downloadBtn.disabled = !canExportPreview;
+          downloadBtn.textContent = "Download Diagnostic Preview CSV (3 Masked)";
+        }
       }
 
       if (downloadZipBtn) {
-        downloadZipBtn.disabled = !unlocked || !hasValidPayees;
-        downloadZipBtn.setAttribute("aria-disabled", (!unlocked || !hasValidPayees) ? "true" : "false");
-        downloadZipBtn.classList.toggle("vd-btn--pine", unlocked);
-        downloadZipBtn.classList.toggle("vd-btn--outline", !unlocked);
-        downloadZipBtn.textContent = unlocked
-          ? ("Download 100-Row Portal ZIP (" + parsed.batchCount + (parsed.batchCount === 1 ? " Batch)" : " Batches)"))
-          : "100-Row Portal ZIP (License Key Required)";
+        var zipEnabled = unlocked && canExportFiling;
+        downloadZipBtn.disabled = !zipEnabled;
+        downloadZipBtn.setAttribute("aria-disabled", zipEnabled ? "false" : "true");
+        downloadZipBtn.classList.toggle("vd-btn--pine", zipEnabled);
+        downloadZipBtn.classList.toggle("vd-btn--outline", !zipEnabled);
+        if (!unlocked) {
+          downloadZipBtn.textContent = "100-Row Portal ZIP (License Key Required)";
+        } else if (!canExportFiling) {
+          downloadZipBtn.textContent = "100-Row Portal ZIP (Fix Audit Errors First)";
+        } else {
+          downloadZipBtn.textContent = "Download 100-Row Portal ZIP (" + parsed.batchCount + (parsed.batchCount === 1 ? " Batch)" : " Batches)");
+        }
       }
 
       if (timingEl) {
@@ -2055,20 +3112,36 @@
     }
 
     function loadSample() {
+      var reqId = clearBeforeLoad("sample_ty2026_1099_nec_fire.txt");
       var text = buildSampleFire2026();
-      renderParsed(parseFireText(text, "sample_ty2026_1099_nec_fire.txt"));
+      var parsed = parseFireText(text, "sample_ty2026_1099_nec_fire.txt");
+      parsed.requestId = reqId;
+      if (reqId === activeFileReqId) {
+        renderParsed(parsed);
+      }
     }
 
     function handleFile(file) {
       if (!file) return;
+      var reqId = clearBeforeLoad(file.name);
       var reader = new FileReader();
       reader.onload = function () {
+        if (reqId !== activeFileReqId) return;
         var bytes = new Uint8Array(reader.result || new ArrayBuffer(0));
         var decoded = decodeLatin1Bytes(bytes);
-        renderParsed(parseFireText(decoded, file.name));
+        var parsed = parseFireText(decoded, file.name);
+        parsed.requestId = reqId;
+        if (reqId === activeFileReqId) {
+          renderParsed(parsed);
+        }
       };
       reader.onerror = function () {
-        renderParsed(parseFireText("", file.name));
+        if (reqId !== activeFileReqId) return;
+        var parsed = parseFireText("", file.name);
+        parsed.requestId = reqId;
+        if (reqId === activeFileReqId) {
+          renderParsed(parsed);
+        }
       };
       reader.readAsArrayBuffer(file);
     }
@@ -2129,13 +3202,28 @@
       });
     }
 
+    if (auditMount) {
+      auditMount.addEventListener("click", function (e) {
+        var target = e.target && e.target.closest ? e.target.closest("[data-w1-download-quarantine]") : null;
+        if (!target || !currentParsed || currentParsed.requestId !== activeFileReqId) return;
+        if (!currentParsed.correctedPayees || !currentParsed.correctedPayees.length) return;
+        var maskQ = !(activeLicense && activeLicense.valid);
+        var qOut = renderCorrectedQuarantineCsv(currentParsed, maskQ);
+        triggerLocalDownload(CORRECTED_QUARANTINE_FILENAME, qOut.csvText, "text/csv;charset=utf-8");
+      });
+    }
+
     if (downloadBtn) {
       downloadBtn.addEventListener("click", function () {
-        if (!currentParsed || currentParsed.isInvalidFile || !currentParsed.payees.length) return;
+        if (!currentParsed || currentParsed.requestId !== activeFileReqId) return;
+        if (currentParsed.isInvalidFile || !currentParsed.payees.length) return;
         if (activeLicense && activeLicense.valid) {
-          var fullCsv = buildIrisCsv(currentParsed, { maskTins: false, maxPayees: null });
+          if (!currentParsed.tieOutPass || currentParsed.totalErrors > 0 || currentParsed.hasUnsupportedForms) return;
+          var origLen = currentParsed.originalPayees ? currentParsed.originalPayees.length : 0;
+          if (!origLen) return;
+          var fullCsv = buildIrisCsv(currentParsed, { maskTins: false, maxPayees: null, csvFormat: "iris", excludeCorrected: true });
           var stem = String(currentParsed.filename || "vergedocs_iris").replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_-]+/g, "_");
-          triggerLocalDownload((stem || "vergedocs_iris") + "_iris_unmasked.csv", fullCsv, "text/csv;charset=utf-8");
+          triggerLocalDownload((stem || "vergedocs_iris") + "_iris_portal.csv", fullCsv, "text/csv;charset=utf-8");
         } else {
           var csv = buildMaskedIrisCsv(currentParsed);
           triggerLocalDownload("vergedocs_iris_preview_masked.csv", csv, "text/csv;charset=utf-8");
@@ -2146,11 +3234,21 @@
     if (downloadZipBtn) {
       downloadZipBtn.addEventListener("click", function () {
         if (!activeLicense || !activeLicense.valid) return;
-        if (!currentParsed || currentParsed.isInvalidFile || !currentParsed.payees.length) return;
+        if (!currentParsed || currentParsed.requestId !== activeFileReqId) return;
+        if (currentParsed.isInvalidFile || !currentParsed.tieOutPass || currentParsed.totalErrors > 0 || currentParsed.hasUnsupportedForms) return;
+        var origLen = currentParsed.originalPayees ? currentParsed.originalPayees.length : 0;
+        if (!origLen) return;
         var builtZip = buildIrisPortalBatchesZip(currentParsed);
         triggerLocalDownload(builtZip.filename, builtZip.zipBytes, "application/zip");
       });
     }
+
+    // Proactively verify browser WebCrypto Ed25519 support on load (Chrome 137+ / Edge 137+ / Firefox 129+ / Safari 17+)
+    probeEd25519Support().then(function (probe) {
+      if (!probe.supported && (!activeLicense || !activeLicense.valid)) {
+        setLicenseMessage("fail", probe.reason);
+      }
+    });
 
     // Hydrate immediately with realistic TY2026 sample so buyers see live audit on arrival
     loadSample();

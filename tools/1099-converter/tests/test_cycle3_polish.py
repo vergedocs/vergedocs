@@ -222,11 +222,11 @@ def test_fatca_per_form_exact_byte_positions_read_and_write(
 
 def test_1099r_amount_code_9_is_box_9b_and_roundtrips():
     hdr, lbl = FORM_BOX_DEFINITIONS["1099-R"]["9"]
-    assert hdr == "Box 9b Total Employee Contributions"
+    assert hdr == "Box 9b - Total employee contributions"
     assert lbl == "Box 9b (Total Employee Contributions)"
 
-    mapped = _resolve_csv_box_mapping("1099-R", ["Tax Year", "Box 9b Total Employee Contributions"])
-    assert mapped["Box 9b Total Employee Contributions"] == "9"
+    mapped = _resolve_csv_box_mapping("1099-R", ["Tax Year", "Box 9b - Total employee contributions"])
+    assert mapped["Box 9b - Total employee contributions"] == "9"
 
     lines = [
         _t_rec(1, seq=1),
@@ -239,7 +239,7 @@ def test_1099r_amount_code_9_is_box_9b_and_roundtrips():
     assert res.tie_out_passed is True
     csv_text, _ = render_iris_csv(res, mask_tins=False)
     rows = list(csv.DictReader(io.StringIO(csv_text)))
-    assert rows[0]["Box 9b Total Employee Contributions"] == "450.00"
+    assert rows[0]["Box 9b - Total employee contributions"] == "450.00"
 
     _, rt = iris_csv_to_fire(csv_text, transmitter_tin="123456781", strict_tin=True)
     assert rt.tie_out_passed is True
@@ -265,14 +265,14 @@ def test_1099k_filer_and_payment_type_indicators_roundtrip_csv_and_batches():
     res_mixed = parse_fire_text("\r\n".join(lines) + "\r\n", strict_tin=True)
     assert res_mixed.tie_out_passed is True
 
-    # (a) Multi-form render_iris_csv preserves 1099-K indicators cleanly
+    # (a) Multi-form render_iris_csv preserves 1099-K indicators cleanly (official IRIS P/E & P/T values)
     csv_mixed, _ = render_iris_csv(res_mixed, mask_tins=False)
     rows_mixed = list(csv.DictReader(io.StringIO(csv_mixed)))
-    assert rows_mixed[0]["Filer Type Indicator"] == "2"
-    assert rows_mixed[0]["Payment Type Indicator"] == "1"
-    assert rows_mixed[1]["Filer Type Indicator"] == ""
-    assert rows_mixed[1]["Payment Type Indicator"] == ""
-    assert rows_mixed[1]["Direct Sales Indicator"] == "X"
+    assert rows_mixed[0]["Check to indicate if FILER is a (an)"] == "E"
+    assert rows_mixed[0]["Check to indicate transactions reported are"] == "P"
+    assert rows_mixed[1]["Check to indicate if FILER is a (an)"] == ""
+    assert rows_mixed[1]["Check to indicate transactions reported are"] == ""
+    assert rows_mixed[1]["Direct Sales Indicator"] == "Y"
 
     _, rt_mixed = iris_csv_to_fire(csv_mixed, transmitter_tin="123456781", strict_tin=True)
     assert rt_mixed.tie_out_passed is True
@@ -283,8 +283,9 @@ def test_1099k_filer_and_payment_type_indicators_roundtrip_csv_and_batches():
     csv_files, manifest = render_iris_portal_batches(res_mixed, mask_tins=False)
     k_batch_csv = csv_files[manifest["forms"]["1099-K"]["files"][0]]
     k_rows = list(csv.DictReader(io.StringIO(k_batch_csv)))
-    assert k_rows[0]["Filer Type Indicator"] == "2"
-    assert k_rows[0]["Payment Type Indicator"] == "1"
+    assert len(k_rows[0].keys()) == 72
+    assert k_rows[0]["Check to indicate if FILER is a (an)"] == "E"
+    assert k_rows[0]["Check to indicate transactions reported are"] == "P"
     fire_k, rt_k = iris_csv_to_fire(k_batch_csv, transmitter_tin="123456781", strict_tin=True)
     assert rt_k.tie_out_passed is True
     b_line_k = [ln for ln in fire_k.splitlines() if ln.startswith("B")][0]

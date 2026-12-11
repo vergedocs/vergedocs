@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VergeDocs Scan Relay — Fix M365 SMTP 535 5.7.139 &amp; 550 5.7.68 RejectDirectSend on Legacy Copiers</title>
-  <meta name="description" content="Fix Microsoft 365 535 5.7.139 Basic Auth disablement and 550 5.7.68 RejectDirectSend on Ricoh, Canon, Xerox, Brother, Konica Minolta, and HP copiers. Local LAN SMTP-to-Graph OAuth 2.0 relay ($99–$625 once).">
+  <title>VergeDocs Scan Relay — Zero-Cloud-Hop M365 Graph Copier Relay (Up to 150 MB, $99 Once)</title>
+  <meta name="description" content="Fix Microsoft 365 535 5.7.139 SMTP Basic Auth blocks and 550 5.7.68 RejectDirectSend on Ricoh, Canon, Xerox, Brother, Konica Minolta, and HP copiers. HIPAA/Legal zero-cloud-hop LAN SMTP-to-Graph OAuth 2.0 relay up to 150 MB ($99–$625 once).">
   <link rel="canonical" href="https://vergedocs.com/tools/scan-relay/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/style.css">
@@ -348,7 +348,7 @@
         "name": "Does Scan Relay require disabling Microsoft 365 Security Defaults, MFA, or RejectDirectSend?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. Keep Security Defaults, Conditional Access, MFA, and Set-OrganizationConfig -RejectDirectSend $true fully enabled. Scan Relay accepts local LAN SMTP from your copiers on port 2525 and submits mail to Exchange Online strictly through Microsoft Graph OAuth 2.0 (Mail.Send) over HTTPS 443 — zero port 25 and works on dynamic ISP IPs."
+          "text": "No. Keep Security Defaults, Conditional Access, MFA, and Set-OrganizationConfig -RejectDirectSend $true fully enabled. Scan Relay accepts local LAN SMTP from your copiers on port 2525 and submits mail to Exchange Online strictly through Microsoft Graph OAuth 2.0 over HTTPS 443 using RBAC-scoped Mail.Send and Mail.ReadWrite locked strictly to your single scanner mailbox — zero port 25, zero third-party cloud hop, and works on dynamic ISP IPs."
         }
       },
       {
@@ -356,7 +356,7 @@
         "name": "Why do Microsoft Direct Send and High Volume Email (HVE) fail for office scan-to-email?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Direct Send breaks with 550 5.7.68 TenantInboundAttribution once RejectDirectSend is enabled and cannot email external recipients. Microsoft HVE is internal-only, requires Azure billing, and enforces a hard 10 MB maximum message limit that multi-page color scans regularly exceed. Scan Relay delivers to internal and external recipients and handles large PDF attachments via Microsoft Graph upload sessions."
+          "text": "Direct Send breaks with 550 5.7.68 TenantInboundAttribution once RejectDirectSend is enabled and cannot email external recipients. Microsoft Exchange Online HVE is internal-only in GA (external support pushed to 2027), requires Azure PAYG billing, and enforces a hard 10 MB MIME maximum (~7 MB raw PDF) that multi-page color scans immediately exceed. Scan Relay delivers to both internal and external recipients and supports up to 150 MB via Microsoft Graph upload sessions."
         }
       },
       {
@@ -364,7 +364,7 @@
         "name": "Will Scan Relay work with our 8-year-old Ricoh, Canon, Xerox, Brother, or Konica Minolta MFP?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. If your copier supports plain local SMTP on your LAN, point its SMTP server IP to Scan Relay in under 5 minutes — zero firmware upgrades, zero $5,000–$15,000 copier replacement, and zero third-party cloud relays touching scanned documents."
+          "text": "Yes. If your copier supports plain local SMTP on your LAN, point its SMTP server IP to Scan Relay in under 5 minutes — zero firmware upgrades, zero $5,000–$15,000 copier replacement, and zero third-party cloud relays or BAAs touching HIPAA, legal, or CPA scans. Runs as a native Windows Service (no NSSM) or non-root Linux Docker container."
         }
       }
     ]
@@ -414,10 +414,10 @@
     <section class="vd-hero vd-hero--compact">
       <div class="vd-container vd-hero-grid">
         <div>
-          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>M365 Basic Auth (Dec 2026) &amp; RejectDirectSend (Nov 2026) Fix</span>
-          <h1 class="vd-h1">Fix M365 <code>535 5.7.139</code> &amp; <code>550 5.7.68</code> on any legacy copier in 5 minutes.</h1>
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Zero-Cloud-Hop HIPAA/Legal M365 Relay &middot; Up to 150 MB &middot; $99 Once</span>
+          <h1 class="vd-h1">Fix M365 <code>535 5.7.139</code> &amp; <code>550 5.7.68</code> on any legacy copier without a cloud relay.</h1>
           <p class="vd-lead">
-            A lightweight LAN SMTP-to-Microsoft Graph OAuth 2.0 relay for <strong>Ricoh, Canon, Xerox, Brother, Konica Minolta, and HP</strong> MFPs. Keep Security Defaults ON, leave <code>RejectDirectSend</code> enabled, skip Microsoft HVE's 10 MB internal-only limit, and avoid a $5,000–$15,000 copier replacement — paid once ($99–$625).
+            A lightweight on-prem LAN SMTP-to-Microsoft Graph OAuth 2.0 relay for <strong>Ricoh, Canon, Xerox, Brother, Konica Minolta, and HP</strong> MFPs. Keep PHI and legal scans strictly inside your own M365 tenant (zero third-party cloud hop or BAA), bypass Microsoft HVE's <strong>10 MB internal-only cap</strong> with up to <strong>150 MB</strong> internal &amp; external delivery, and fit under a <strong>$100 card limit ($99 Single Site)</strong> — native Windows Service (zero NSSM) &amp; non-root Docker.
           </p>
           <div class="vd-btn-row">
             <a class="vd-btn vd-btn--primary" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
@@ -427,9 +427,9 @@
             Free trial relays up to 10 scans &amp; 1 copier on your LAN &mdash; 100% offline local relay, zero telemetry. <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener">Verify SHA-256 on GitHub (v1.0.0)</a>
           </p>
           <div class="vd-hero-meta">
-            <span><strong>License:</strong> One-time perpetual</span>
-            <span><strong>Cloud Middleman:</strong> None</span>
-            <span><strong>Runtime:</strong> Windows Service / Linux / Docker</span>
+            <span><strong>Compliance:</strong> Zero Cloud Hop / Zero BAA</span>
+            <span><strong>Attachment Limit:</strong> Up to 150 MB (Ext + Int)</span>
+            <span><strong>Runtime:</strong> Native Win Service / Docker (10001)</span>
           </div>
         </div>
 
@@ -437,15 +437,15 @@
           <div class="vd-code-head">
             <span>Why scanners break &rarr; How Scan Relay resolves it</span>
           </div>
-          <pre><code># M365 Nov-Dec 2026 Double Pincer bouncing legacy MFPs:
-535 5.7.139 Authentication unsuccessful (Basic Auth disabled)
-550 5.7.68 TenantInboundAttribution; Direct Send not allowed
+          <pre tabindex="0"><code># M365 2026 Security Defaults, RejectDirectSend &amp; Basic Auth Cutoff:
+535 5.7.139 Authentication unsuccessful (Security Defaults / Dec 2026 default cutoff)
+550 5.7.68 TenantInboundAttribution; Direct Send not allowed (RejectDirectSend)
 
-# Local Scan Relay Flow (Zero Third-Party Cloud Relay):
+# Local Scan Relay Flow (Zero Third-Party Cloud Hop / Zero BAA):
 [Copier / MFP on LAN (Ricoh, Canon, Xerox, Brother, HP)]
-   --&gt; Local SMTP :2525 (IP allowlist enforced, no Port 25)
-[VergeDocs Scan Relay on Local Server / VM]
-   --&gt; Modern OAuth 2.0 / Microsoft Graph API (HTTPS :443)
+   --&gt; Local SMTP :2525 (IP allowlist enforced, up to 150 MB)
+[VergeDocs Scan Relay — Native Windows Service or Non-Root Docker]
+   --&gt; RBAC-Scoped Graph OAuth 2.0 (Mail.Send + Mail.ReadWrite, HTTPS :443)
 [Your Microsoft 365 Tenant (Internal &amp; External Delivery)]</code></pre>
         </div>
       </div>
@@ -545,16 +545,16 @@
       <div class="vd-container">
         <div class="vd-section-head">
           <span class="vd-eyebrow">Interactive M365 Admin Generator &middot; 100% Client-Side</span>
-          <h2 class="vd-h2"><code>535 5.7.139</code> Fleet Diagnostic &amp; Entra <code>Mail.Send</code> Config Generator.</h2>
+          <h2 class="vd-h2"><code>535 5.7.139</code> Fleet Diagnostic &amp; RBAC <code>Mail.Send</code> + <code>Mail.ReadWrite</code> Generator.</h2>
           <p class="vd-lead">
-            Select your copier brand, fleet size, and Microsoft 365 authentication pattern to generate the exact Exchange Online RBAC Application Access Policy PowerShell script and LAN-only relay configuration.
+            Select your copier brand, exact device count, site ownership, and Entra ID parameters to generate least-privilege Exchange Online RBAC PowerShell (including <code>Mail.ReadWrite</code> for &gt;3 MB scans and <code>Set-Mailbox -MaxSendSize 150MB</code>) plus your LAN <code>relay.json</code>.
           </p>
         </div>
 
         <div class="vd-w1-shell" data-w1-scan>
           <div class="vd-w1-head">
             <div>
-              <span class="vd-w1-head-eyebrow">Exchange Online RBAC + LAN SMTP :2525 Blueprint</span>
+              <span class="vd-w1-head-eyebrow">Exchange Online RBAC (Mail.Send + Mail.ReadWrite) + 150 MB LAN SMTP :2525</span>
               <h3 class="vd-w1-head-title">M365 Copier Scan Relay Configurator</h3>
             </div>
             <span class="vd-badge-emerald">Zero Cloud Relay &middot; Instant Copy</span>
@@ -577,38 +577,55 @@
               </div>
 
               <div class="vd-field">
-                <label>Fleet Size (MFPs)</label>
-                <div class="vd-w1-fleet-group" role="group" aria-label="Copier fleet size" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
+                <label>Exact Device Count (MFPs)</label>
+                <div class="vd-w1-fleet-group" role="group" aria-label="Copier device count" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
                   <button type="button" class="vd-w1-fleet-btn is-active" aria-pressed="true" data-w1-fleet="1-3">1–3</button>
                   <button type="button" class="vd-w1-fleet-btn" aria-pressed="false" data-w1-fleet="4-15">4–15</button>
-                  <button type="button" class="vd-w1-fleet-btn" aria-pressed="false" data-w1-fleet="16+">16+</button>
-                  <button type="button" class="vd-w1-fleet-btn" aria-pressed="false" data-w1-fleet="msp">MSP</button>
+                  <button type="button" class="vd-w1-fleet-btn" aria-pressed="false" data-w1-fleet="16-250">16–250</button>
+                  <button type="button" class="vd-w1-fleet-btn" aria-pressed="false" data-w1-fleet="251+">251+</button>
                 </div>
+              </div>
+
+              <div class="vd-field">
+                <label for="vd-scan-ownership">Site Ownership</label>
+                <select id="vd-scan-ownership" class="vd-w1-select" data-w1-ownership>
+                  <option value="single_org">Single Organization (1 or more own sites)</option>
+                  <option value="msp_clients">MSP Managing Multiple Client Tenants</option>
+                </select>
               </div>
 
               <div class="vd-field">
                 <label for="vd-scan-auth">M365 Authentication Mode</label>
                 <select id="vd-scan-auth" class="vd-w1-select" data-w1-auth>
-                  <option value="app_rbac">Entra App-Only (Graph Client Credentials + RBAC)</option>
-                  <option value="msp_multi">Multi-Tenant MSP App Registration (Client Credentials + RBAC)</option>
+                  <option value="app_rbac">Entra App-Only (Single Tenant + Scoped RBAC)</option>
+                  <option value="msp_multi">Multi-Tenant MSP Sender-Domain Routing</option>
                 </select>
               </div>
             </div>
 
-            <details class="vd-w1-advanced">
-              <summary>Optional: Customize Relay LAN IP, Sender Mailbox &amp; Entra App ID</summary>
+            <details class="vd-w1-advanced" open>
+              <summary>Customize LAN Bind IP, Copier Subnet, Scanner Mailbox, Entra App ID &amp; Enterprise Object ID</summary>
               <div class="vd-w1-advanced-grid">
                 <div class="vd-field">
-                  <label for="vd-scan-ip">LAN Relay Bind IP</label>
-                  <input id="vd-scan-ip" type="text" class="vd-input" value="127.0.0.1" placeholder="127.0.0.1 or 192.168.10.25" data-w1-bind-ip>
+                  <label for="vd-scan-ip">LAN Relay Bind IP (use <code>0.0.0.0</code> or Server LAN IP)</label>
+                  <input id="vd-scan-ip" type="text" class="vd-input" value="0.0.0.0" placeholder="0.0.0.0 or 192.168.10.25" data-w1-bind-ip>
+                  <p data-w1-bind-warn hidden style="margin:6px 0 0;font-size:0.78rem;color:#B42318;font-weight:600;">Warning: loopback 127.0.0.1 only accepts local tests — LAN copiers require 0.0.0.0 or the server's LAN IPv4 address.</p>
                 </div>
                 <div class="vd-field">
-                  <label for="vd-scan-sender">M365 Sender Mailbox</label>
+                  <label for="vd-scan-allowed-ips">Allowed Copier IPs / VLAN CIDR</label>
+                  <input id="vd-scan-allowed-ips" type="text" class="vd-input" value="192.168.10.0/24" placeholder="192.168.10.51, 192.168.10.0/24" data-w1-allowed-ips>
+                </div>
+                <div class="vd-field">
+                  <label for="vd-scan-sender">M365 Scanner Mailbox (UPN)</label>
                   <input id="vd-scan-sender" type="text" class="vd-input" value="scans@contoso-ops.example" placeholder="scans@yourdomain.com" data-w1-sender>
                 </div>
                 <div class="vd-field">
-                  <label for="vd-scan-appid">Entra App (Client) ID</label>
-                  <input id="vd-scan-appid" type="text" class="vd-input" value="00000000-0000-0000-0000-000000000000" placeholder="Entra Application GUID" data-w1-appid>
+                  <label for="vd-scan-appid">Entra Application (Client) ID</label>
+                  <input id="vd-scan-appid" type="text" class="vd-input" value="" placeholder="Paste Application (client) ID GUID" data-w1-appid>
+                </div>
+                <div class="vd-field">
+                  <label for="vd-scan-objid">Enterprise Application Object ID</label>
+                  <input id="vd-scan-objid" type="text" class="vd-input" value="" placeholder="From Enterprise Applications -> Overview" data-w1-objid>
                 </div>
               </div>
             </details>
@@ -616,7 +633,7 @@
             <div class="vd-w1-rec-strip">
               <div>
                 <span class="vd-w1-sublabel" style="display:block;margin-bottom:4px;">Hardware &amp; LAN Diagnostic</span>
-                <strong style="display:block;font-size:0.96rem;color:var(--vd-pine);margin-bottom:4px;" data-w1-diag-title>Ricoh (MP / IM / Aficio) &middot; Port :2525 LAN Relay</strong>
+                <strong style="display:block;font-size:0.96rem;color:var(--vd-pine);margin-bottom:4px;" data-w1-diag-title>Ricoh (MP / IM / Aficio) &middot; Port :2525 LAN Relay (up to 150 MB)</strong>
                 <div style="font-family:var(--vd-font-mono);font-size:0.78rem;color:var(--vd-steel);margin-bottom:6px;" data-w1-diag-path></div>
                 <div style="font-size:0.84rem;color:var(--vd-ink-muted);" data-w1-diag-note></div>
               </div>
@@ -624,7 +641,7 @@
               <div class="vd-w1-rec-tier-box">
                 <span class="vd-w1-rec-tier-label">Recommended Scan Relay Tier</span>
                 <span class="vd-w1-rec-tier-name" data-w1-rec-name>Single Site ($99 one-time)</span>
-                <span class="vd-w1-rec-tier-meta" data-w1-rec-meta>1 office site. Windows Service &amp; Docker.</span>
+                <span class="vd-w1-rec-tier-meta" data-w1-rec-meta>1 office site (up to 3 MFPs). Native Windows Service &amp; Docker.</span>
                 <div style="margin-top:8px;">
                   <button type="button" class="vd-btn vd-btn--primary vd-btn--sm" data-w1-rec-btn>View Recommended License</button>
                 </div>
@@ -642,17 +659,17 @@
 
               <div class="vd-code-box">
                 <div class="vd-code-head">
-                  <span data-w1-code-title>Exchange Online RBAC Application Access Policy (PowerShell)</span>
+                  <span data-w1-code-title>Exchange Online RBAC (Mail.Send + Mail.ReadWrite + 150 MB PowerShell)</span>
                   <button type="button" class="vd-copy-btn" data-w1-copy-btn>Copy Snippet</button>
                 </div>
-                <pre class="vd-w1-code-pre"><code data-w1-code-out></code></pre>
+                <pre class="vd-w1-code-pre" tabindex="0"><code data-w1-code-out></code></pre>
               </div>
             </div>
           </div>
         </div>
 
         <div class="vd-error-callout">
-          <strong>Solves Both Nov–Dec 2026 M365 Cutoffs:</strong> Resolves <code>535 5.7.139 Authentication unsuccessful</code> (SMTP Basic Auth disabled by default Dec 2026) and <code>550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code> (<code>RejectDirectSend</code> GA Nov 2026) without triggering Microsoft HVE's internal-only and 10 MB attachment ceiling.
+          <strong>Accurate Exchange Online 2026 Timeline:</strong> Microsoft's Exchange Online SMTP Basic Auth deprecation hits its default end-of-December 2026 disablement milestone (with temporary admin re-enablement until permanent retirement), while Security Defaults, Conditional Access, and <code>RejectDirectSend</code> (<code>550 5.7.68 TenantInboundAttribution</code>) already block legacy copiers today. Scan Relay restores internal &amp; external scanning up to 150 MB with zero cloud hop.
         </div>
       </div>
     </section>
@@ -689,65 +706,65 @@
     <section id="cost-comparison" class="vd-section">
       <div class="vd-container">
         <div class="vd-section-head">
-          <span class="vd-eyebrow">Compare Cost vs. Cloud Relays &amp; Hardware Replacement</span>
-          <h2 class="vd-h2">3-Year Cost to Restore Scan-to-Email on Legacy Copiers.</h2>
+          <span class="vd-eyebrow">Honest 2026 Comparison &middot; Compliance, Limits &amp; Real 3-Year Math</span>
+          <h2 class="vd-h2">Where VergeDocs Scan Relay wins (and when a cloud relay fits better).</h2>
           <p class="vd-lead">
-            Keep paid-off A3 copiers running securely on Microsoft 365 without monthly third-party SMTP invoices or routing sensitive HR, legal, and medical scans through external mail servers.
+            Built for HIPAA clinics, law firms, CPA offices, and regulated MSPs that refuse to route scanned PHI/SSNs through third-party cloud relays or bounce multi-page scans on Microsoft HVE's 10 MB internal-only limit.
           </p>
         </div>
 
-        <div class="vd-table-wrap">
+        <div class="vd-table-wrap" tabindex="0">
           <table class="vd-table vd-compare-table">
             <thead>
               <tr>
                 <th>Approach</th>
-                <th>Cost &amp; Limits (Live 2026)</th>
-                <th>3-Year Cost (1 Site)</th>
-                <th>External Recipients &amp; &gt;10 MB</th>
-                <th>Scan Data Residency</th>
+                <th>Verified Dec 2026 Pricing &amp; Limits</th>
+                <th>3-Year Cost</th>
+                <th>External Recipients &amp; Size Limit</th>
+                <th>HIPAA / Data Residency</th>
               </tr>
             </thead>
             <tbody>
               <tr class="vd-compare-row--vergedocs">
                 <td>VergeDocs Scan Relay <span class="vd-compare-badge">One-Time</span></td>
-                <td>$99 Single Site (3 MFPs) &middot; $149 Office &middot; $290 Multi-Site &middot; $625 MSP Unlimited</td>
-                <td class="vd-compare-price">$99 – $625</td>
-                <td><span class="vd-pill-ok">Internal + External &middot; Upload Sessions</span></td>
-                <td><span class="vd-pill-ok">100% LAN &rarr; Your M365</span></td>
-              </tr>
-              <tr>
-                <td><strong>Replace Mid-Range A3 Copier</strong></td>
-                <td>$5,000–$15,000 upfront (or $100–$450/mo 36–60 mo lease + return fees)</td>
-                <td>$3,600 – $15,000</td>
-                <td><span class="vd-pill-ok">Native OAuth 2.0</span></td>
-                <td><span class="vd-pill-ok">Direct to Tenant</span></td>
+                <td>$99 Single Site (3 MFPs, under $100 card limit) &middot; $149 Office (15) &middot; $290 Multi-Site (250) &middot; $625 MSP Unlimited</td>
+                <td class="vd-compare-price">$99 – $625 once</td>
+                <td><span class="vd-pill-ok">Internal + External &middot; Up to 150 MB</span></td>
+                <td><span class="vd-pill-ok">Zero Cloud Hop &middot; Zero 3rd-Party BAA</span></td>
               </tr>
               <tr>
                 <td><strong>SMTP2GO (Cloud Relay)</strong></td>
-                <td>$15/mo ($150/yr, 10k) to $75/mo ($750/yr, 100k); free capped at 200/day</td>
-                <td>$450 – $2,250 / site</td>
-                <td><span class="vd-pill-ok">Yes</span></td>
-                <td><span class="vd-pill-muted">3rd-Party Cloud Relay</span></td>
+                <td>$0 Free (1k/mo, 200/day, no subaccounts) &middot; $15/mo Starter ($150/yr, 10k/mo + unlimited subaccounts) &middot; $75/mo Pro ($750/yr, 100k/mo)</td>
+                <td>$450 Starter / $2,250 Pro (pool)</td>
+                <td><span class="vd-pill-ok">Internal + External &middot; 50 MB MIME</span></td>
+                <td><span class="vd-pill-muted">3rd-Party Cloud Hop (BAA friction)</span></td>
               </tr>
               <tr>
                 <td><strong>Mailgun (Cloud Relay)</strong></td>
-                <td>$15/mo Basic to $35–$75/mo Foundation; free capped at 100/day</td>
-                <td>$540 – $2,700 / site</td>
-                <td><span class="vd-pill-ok">Yes</span></td>
-                <td><span class="vd-pill-muted">3rd-Party Cloud Relay</span></td>
+                <td>$15/mo Basic (10k/mo) &middot; $35/mo Foundation (50k/mo) &middot; $90/mo Scale (100k/mo)</td>
+                <td>$540 – $3,240</td>
+                <td><span class="vd-pill-ok">Internal + External &middot; 25 MB MIME</span></td>
+                <td><span class="vd-pill-muted">3rd-Party Cloud Hop (Enterprise BAA)</span></td>
               </tr>
               <tr>
-                <td><strong>Microsoft HVE / Direct Send</strong></td>
-                <td>HVE $42/1M + Azure billing; Direct Send blocked by <code>RejectDirectSend</code></td>
-                <td>Azure / Ops Overhead</td>
-                <td><span class="vd-pill-muted">Internal-Only &middot; 10 MB HVE Cap</span></td>
-                <td><span class="vd-pill-ok">M365 Tenant</span></td>
+                <td><strong>Microsoft Exchange Online HVE</strong></td>
+                <td>$42 / 1M recipients Azure PAYG (~$0.50/mo for 10k scans)</td>
+                <td>~$2–$20 + Azure ops</td>
+                <td><span class="vd-pill-muted">Internal-Only GA &middot; Hard 10 MB Cap (~7 MB PDF)</span></td>
+                <td><span class="vd-pill-ok">Inside M365 BAA</span></td>
+              </tr>
+              <tr>
+                <td><strong>Replace Legacy A3 Copier</strong></td>
+                <td>$5,000–$15,000 upfront (or $100–$450/mo 36–60 mo lease)</td>
+                <td>$3,600 – $15,000</td>
+                <td><span class="vd-pill-ok">Native OAuth 2.0</span></td>
+                <td><span class="vd-pill-ok">Direct to Tenant</span></td>
               </tr>
             </tbody>
           </table>
         </div>
         <p class="vd-compare-note">
-          MSP Unlimited ($625 one-time) covers unlimited client sites and MFPs with isolated per-tenant Entra ID app registrations and zero per-message fees.
+          <strong>Honest fit check:</strong> For a medical clinic, law firm, or CPA office, $99–$149 once pays back in 8–12 months vs. SMTP2GO Starter ($450/3 yrs) with <strong>zero third-party PHI hop and zero BAA paperwork</strong>. For an MSP with 25 regulated clients (35k+ scans/mo), $625 once beats SMTP2GO Pro ($2,250/3 yrs, or $1,800 with 20% reseller discount) and includes multi-tenant sender-domain routing + 30-day Entra secret-expiry alerts on one host. <em>If you run a low-volume (&lt;10k/mo total) unregulated MSP with no HIPAA/zero-cloud-hop requirement, a single $15/mo SMTP2GO Starter subaccount pool can cost less.</em>
         </p>
       </div>
     </section>
@@ -783,11 +800,11 @@
               <span class="vd-price-num">$99</span>
               <span class="vd-price-unit">one-time</span>
             </div>
-            <p>For one office location with up to 3 copiers or scanners.</p>
+            <p>Fits under $100 IT discretionary card limits — for one office with up to 3 MFPs.</p>
             <ul class="vd-list">
-              <li>1 site · up to 3 MFP devices</li>
-              <li>Windows Service &amp; Docker image</li>
-              <li>OAuth 2.0 / Graph setup guide</li>
+              <li>1 site · up to 3 MFP devices · up to 150 MB scans</li>
+              <li>Native Windows Service (zero NSSM) &amp; non-root Docker</li>
+              <li>30-day Entra secret-expiry alerts &amp; RBAC guide</li>
             </ul>
             <div class="vd-btn-stack">
               <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="scan-relay-single-stripe" data-product-name="VergeDocs Scan Relay — Single Site (Up to 3 MFPs)" data-product-price="$99 one-time">Buy with Card ($99)</button>
@@ -802,11 +819,11 @@
               <span class="vd-price-num">$149</span>
               <span class="vd-price-unit">one-time</span>
             </div>
-            <p>For a single office organization with up to 15 copiers and scanners.</p>
+            <p>For a medical clinic, law firm, or CPA office with up to 15 copiers and scanners.</p>
             <ul class="vd-list">
-              <li>1 organization · up to 15 MFPs</li>
-              <li>Multiple sender mailboxes supported</li>
-              <li>IP allowlist &amp; automated token refresh</li>
+              <li>1 organization · up to 15 MFPs · up to 150 MB scans</li>
+              <li>Zero third-party cloud hop / zero BAA paperwork</li>
+              <li>IP allowlist, DLQ retry &amp; 30-day secret-expiry alerts</li>
             </ul>
             <div class="vd-btn-stack">
               <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="scan-relay-multi-stripe" data-product-name="VergeDocs Scan Relay — Office (Up to 15 MFPs)" data-product-price="$149 one-time">Buy with Card ($149)</button>
@@ -821,11 +838,11 @@
               <span class="vd-price-num">$290</span>
               <span class="vd-price-unit">one-time</span>
             </div>
-            <p>Deploy across branch offices with up to 250 / Unlimited-class site MFPs.</p>
+            <p>Deploy across one organization's branch offices with up to 250 MFPs.</p>
             <ul class="vd-list">
-              <li>Up to 250 / Unlimited-class site MFPs</li>
-              <li>Multiple branch LANs &amp; sender mailboxes</li>
-              <li>Silent MSI / scripted deployment config</li>
+              <li>Single organization · up to 250 MFP devices</li>
+              <li>Multiple branch LANs &amp; sender-domain routing</li>
+              <li>Native PowerShell Windows Service &amp; Docker deploy</li>
             </ul>
             <div class="vd-btn-stack">
               <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="scan-relay-msp5-stripe" data-product-name="VergeDocs Scan Relay — Multi-Site (Up to 250 MFPs)" data-product-price="$290 one-time">Buy with Card ($290)</button>
@@ -834,16 +851,16 @@
           </article>
 
           <article id="tier-msp-unlimited" class="vd-card vd-card--dark">
-            <span class="vd-card-tag">MSP Unlimited</span>
+            <span class="vd-card-tag">MSP Unlimited &middot; 251+ MFPs</span>
             <h3 class="vd-h3">MSP Unlimited</h3>
             <div class="vd-price">
               <span class="vd-price-num">$625</span>
               <span class="vd-price-unit">one-time</span>
             </div>
-            <p>Unlimited client sites and MFPs across your entire managed services portfolio.</p>
+            <p>For 251+ MFPs or MSPs managing unlimited regulated client tenants from one host or per-site.</p>
             <ul class="vd-list">
-              <li>Unlimited client sites &amp; MFPs</li>
-              <li>Priority engineering setup support</li>
+              <li>Unlimited client tenants, sites &amp; MFPs (251+ devices)</li>
+              <li>Multi-tenant sender-domain routing + expiry webhooks</li>
               <li>W-9 / PO invoice available on request</li>
             </ul>
             <div class="vd-btn-stack">
@@ -870,21 +887,21 @@
           <details class="vd-faq-item" open>
             <summary>Does Scan Relay require disabling Microsoft 365 Security Defaults or re-enabling SMTP Basic Auth?</summary>
             <div class="vd-faq-body">
-              <p>No. Keep Security Defaults, Conditional Access, MFA, and <code>RejectDirectSend</code> fully enabled. Scan Relay receives local LAN SMTP from your copiers on port 2525 and submits mail to Exchange Online strictly through Microsoft Graph OAuth 2.0 (<code>Mail.Send</code>) over HTTPS port 443 — zero port 25 and works on dynamic ISP IPs.</p>
+              <p>No. Keep Security Defaults, Conditional Access, MFA, and <code>RejectDirectSend</code> fully enabled. Scan Relay receives local LAN SMTP from your copiers on port 2525 and submits mail to Exchange Online strictly through Microsoft Graph OAuth 2.0 over HTTPS port 443 using RBAC-scoped <code>Mail.Send</code> + <code>Mail.ReadWrite</code> locked strictly to your single dedicated scanner mailbox (required by Graph for &gt;3 MB upload sessions up to 150 MB) — zero port 25, zero third-party cloud hop, and works on dynamic ISP IPs.</p>
             </div>
           </details>
 
           <details class="vd-faq-item">
             <summary>Why do Microsoft Direct Send and High Volume Email (HVE) fail for office scan-to-email?</summary>
             <div class="vd-faq-body">
-              <p>Direct Send is internal-only and breaks with <code>550 5.7.68 TenantInboundAttribution</code> the moment you enable <code>RejectDirectSend</code> to stop internal spoofing. Microsoft HVE is also internal-only, requires Azure billing, and enforces a hard <strong>10 MB maximum message limit</strong> that multi-page color PDF scans routinely exceed. Scan Relay sends internal and external and handles large scans via Microsoft Graph upload sessions.</p>
+              <p>Direct Send is internal-only and breaks with <code>550 5.7.68 TenantInboundAttribution</code> the moment you enable <code>RejectDirectSend</code> to stop internal spoofing. Microsoft HVE is internal-only in GA (external support pushed to 2027), requires Azure PAYG billing, and enforces a hard <strong>10 MB MIME maximum (~7 MB raw PDF)</strong> that multi-page color scans immediately exceed. Scan Relay sends internal and external up to <strong>150 MB</strong> via Microsoft Graph upload sessions (with <code>Set-Mailbox -MaxSendSize 150MB</code>).</p>
             </div>
           </details>
 
           <details class="vd-faq-item">
             <summary>Will this work with our 8-year-old Ricoh, Canon, Xerox, Brother, or Konica Minolta copier?</summary>
             <div class="vd-faq-body">
-              <p>Yes. If your copier can send plain local SMTP on your LAN, point its SMTP server IP to Scan Relay in under 5 minutes — zero firmware upgrades, zero vendor service calls, and zero third-party cloud relays touching your scanned PDFs. MSPs can cover unlimited client sites with one $625 perpetual license.</p>
+              <p>Yes. If your copier can send plain local SMTP on your LAN, point its SMTP server IP to Scan Relay in under 5 minutes — zero firmware upgrades, zero vendor service calls, zero NSSM workarounds (install via native Windows Service script or non-root Linux Docker container), and zero third-party cloud relays or BAAs touching HIPAA/legal PDFs.</p>
             </div>
           </details>
         </div>
@@ -941,7 +958,7 @@
   </footer>
 
   <script src="/assets/app.js" defer></script>
-  <script src="/assets/wave1-tools.js" defer></script>
+  <script src="/assets/scan-relay-config.js" defer></script>
   <script src="/assets/m365-dns-checker.js" defer></script>
 </body>
 </html>

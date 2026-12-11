@@ -29,6 +29,7 @@ import subprocess
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from xml.parsers import expat
 import zipfile
 import zlib
 from dataclasses import dataclass
@@ -112,28 +113,58 @@ _XML_UNSAFE_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 
 
 def _safe_xml_fromstring(raw: bytes | str, fmt: str = "XML") -> ET.Element:
-    """Parse XML strictly in memory while rejecting DTD / XXE / entity expansion payloads."""
-    if isinstance(raw, bytes):
-        if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-            probe = raw.decode("utf-16", errors="ignore")
-        else:
-            probe = raw.decode("utf-8", errors="ignore")
+    """Parse XML strictly in memory with parser-level DTD / XXE / entity rejection across all encodings."""
+
+    class _UnsafeXmlError(Exception):
+        pass
+
+    def _forbid_dtd(*_args: Any, **_kwargs: Any) -> None:
+        raise _UnsafeXmlError(f"XML DTD/ENTITY declarations are rejected in {fmt} for security.")
+
+    tb = ET.TreeBuilder()
+    if isinstance(raw, str):
+        payload = raw.encode("utf-8")
+        parser = expat.ParserCreate(encoding="utf-8", namespace_separator="}")
     else:
-        probe = raw
-    if _XML_UNSAFE_RE.search(probe):
-        raise ExtractionError(
-            "unsafe_xml",
-            f"XML DTD/ENTITY declarations are rejected in {fmt} for security.",
-            status_code=422,
-        )
+        payload = raw
+        parser = expat.ParserCreate(namespace_separator="}")
+    parser.buffer_text = True
+    parser.StartDoctypeDeclHandler = _forbid_dtd
+    parser.EntityDeclHandler = _forbid_dtd
+    parser.UnparsedEntityDeclHandler = _forbid_dtd
+    parser.ExternalEntityRefHandler = _forbid_dtd
+    parser.NotationDeclHandler = _forbid_dtd
+
+    def _clark(name: str) -> str:
+        if "}" in name:
+            ns, local = name.rsplit("}", 1)
+            return f"{{{ns}}}{local}"
+        return name
+
+    def _start(tag: str, attrs: dict[str, str]) -> None:
+        tb.start(_clark(tag), {_clark(k): v for k, v in attrs.items()})
+
+    def _end(tag: str) -> None:
+        tb.end(_clark(tag))
+
+    parser.StartElementHandler = _start
+    parser.EndElementHandler = _end
+    parser.CharacterDataHandler = tb.data
+
     try:
-        return ET.fromstring(raw)
-    except ET.ParseError as exc:
+        parser.Parse(payload, True)
+        root = tb.close()
+    except _UnsafeXmlError as exc:
+        raise ExtractionError("unsafe_xml", str(exc), status_code=422) from exc
+    except expat.ExpatError as exc:
         raise ExtractionError(
             "parse_error",
             f"Malformed XML inside {fmt} container: {exc}",
             status_code=422,
         ) from exc
+    if root is None:
+        raise ExtractionError("parse_error", f"Empty XML document inside {fmt} container.", status_code=422)
+    return root
 
 
 def _local_name(tag: str) -> str:

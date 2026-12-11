@@ -45,6 +45,9 @@ _DEFAULT_EXT_MAP = {
 }
 
 
+DEFAULT_MAX_MESSAGE_BYTES = 150 * 1024 * 1024  # 150 MB Graph UploadSession ceiling
+
+
 @dataclass
 class SmtpConfig:
     host: str = "127.0.0.1"
@@ -53,7 +56,7 @@ class SmtpConfig:
     allowed_ips: list[str] = field(default_factory=lambda: ["127.0.0.1", "::1"])
     auth_username: str = ""
     auth_password: str = ""
-    max_message_bytes: int = 35 * 1024 * 1024  # 35 MB default
+    max_message_bytes: int = DEFAULT_MAX_MESSAGE_BYTES
     command_timeout_seconds: float = 60.0
 
     @property
@@ -399,14 +402,20 @@ class SmtpRelayServer:
         allowed_ips: list[str],
         auth_username: Optional[str] = None,
         auth_password: Optional[str] = None,
+        max_message_bytes: Optional[int] = None,
     ) -> list[str]:
         cleaned = self.allowlist.set_entries(allowed_ips)
+        if max_message_bytes is not None:
+            if isinstance(max_message_bytes, bool) or not isinstance(max_message_bytes, int) or max_message_bytes < 1024:
+                raise ValueError("max_message_bytes must be an integer >= 1024 bytes.")
         with self._lock:
             self._config.allowed_ips = cleaned
             if auth_username is not None:
                 self._config.auth_username = auth_username.strip()
             if auth_password is not None:
                 self._config.auth_password = auth_password
+            if max_message_bytes is not None:
+                self._config.max_message_bytes = max_message_bytes
         return cleaned
 
     def _verify_auth_credentials(self, username: str, password: str) -> bool:
@@ -591,7 +600,10 @@ class SmtpRelayServer:
                 result = maybe_result
         except GraphSenderError as exc:
             status = exc.status_code
-            short_code = f"Graph error (HTTP {status})" if status else "Graph relay error"
+            if status == 403 and "Mail.ReadWrite" in str(exc):
+                short_code = "Graph 403 (Grant RBAC Mail.ReadWrite for >3 MB scans)"
+            else:
+                short_code = f"Graph error (HTTP {status})" if status else "Graph relay error"
             self.stats.record_failed(peer_ip, att_count, payload_size, short_code)
             if self.dlq is not None:
                 self.dlq.enqueue(parsed, peer_ip, str(exc), payload_bytes=payload_size)

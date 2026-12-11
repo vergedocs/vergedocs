@@ -306,3 +306,95 @@ test("Helper unit assertions (constantTimeEqual, escapeCsvCell, stripControlChar
   assert.equal(isAllowedOrigin("https://preview-42.vergedocs.pages.dev"), true);
   assert.equal(isAllowedOrigin("https://vergedocs.pages.dev.evil.com"), false);
 });
+
+test("POST /api/waitlist returns HTTP 503 { ok: false, stored: false } on missing or failing KV (Worker + Pages Function parity)", async () => {
+  const { onRequestPost: pagesWaitlistPost } = await import("../../site/functions/api/waitlist.js");
+
+  const validBody = JSON.stringify({
+    email: "ops@example.org",
+    company: "Northwind Ops",
+    slot: "1099-standard-stripe",
+    product: "VergeDocs 1099 Standard",
+    price: "$49 one-time",
+    page: "/tools/1099-converter/"
+  });
+
+  const failingKv = {
+    async put() {
+      throw new Error("KV write timeout");
+    }
+  };
+
+  // 1. Worker missing KV -> 503 { ok: false, stored: false }
+  const wMissing = await worker.fetch(
+    new Request("https://vergedocs.com/api/waitlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: validBody
+    }),
+    {}
+  );
+  assert.equal(wMissing.status, 503);
+  const wMissingJson = await wMissing.json();
+  assert.equal(wMissingJson.ok, false);
+  assert.equal(wMissingJson.stored, false);
+
+  // 2. Worker failing KV -> 503 { ok: false, stored: false }
+  const wFail = await worker.fetch(
+    new Request("https://vergedocs.com/api/waitlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: validBody
+    }),
+    { VERGEDOCS_WAITLIST: failingKv }
+  );
+  assert.equal(wFail.status, 503);
+  const wFailJson = await wFail.json();
+  assert.equal(wFailJson.ok, false);
+  assert.equal(wFailJson.stored, false);
+
+  // 3. Pages Function missing KV -> 503 { ok: false, stored: false }
+  const pMissing = await pagesWaitlistPost({
+    request: new Request("https://vergedocs.com/api/waitlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: validBody
+    }),
+    env: {}
+  });
+  assert.equal(pMissing.status, 503);
+  const pMissingJson = await pMissing.json();
+  assert.equal(pMissingJson.ok, false);
+  assert.equal(pMissingJson.stored, false);
+
+  // 4. Pages Function failing KV -> 503 { ok: false, stored: false }
+  const pFail = await pagesWaitlistPost({
+    request: new Request("https://vergedocs.com/api/waitlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: validBody
+    }),
+    env: { WAITLIST_KV: failingKv }
+  });
+  assert.equal(pFail.status, 503);
+  const pFailJson = await pFail.json();
+  assert.equal(pFailJson.ok, false);
+  assert.equal(pFailJson.stored, false);
+
+  // 5. Pages Function durable KV write -> 201 { ok: true, stored: true, status: "recorded", id }
+  const kv = createMockKv();
+  const pOk = await pagesWaitlistPost({
+    request: new Request("https://vergedocs.com/api/waitlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: validBody
+    }),
+    env: { WAITLIST_KV: kv }
+  });
+  assert.equal(pOk.status, 201);
+  const pOkJson = await pOk.json();
+  assert.equal(pOkJson.ok, true);
+  assert.equal(pOkJson.stored, true);
+  assert.equal(pOkJson.status, "recorded");
+  assert.ok(await kv.get(pOkJson.id));
+});

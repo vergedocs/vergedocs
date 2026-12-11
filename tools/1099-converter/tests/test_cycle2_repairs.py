@@ -231,11 +231,11 @@ def test_app_gui_builtin_sample_export_xml_and_strict_localhost_security():
     base = f"http://{host}:{port}"
 
     try:
-        # 1. HTML includes Built-In Sample button, Export IRIS XML button, and embedded CSRF token
+        # 1. HTML includes Built-In Sample button, Export VergeDocs Exchange XML button, and embedded CSRF token
         with urllib.request.urlopen(f"{base}/", timeout=5) as resp:
             html = resp.read().decode("utf-8")
             assert "Load Built-In Sample FIRE File" in html
-            assert "Export IRIS XML" in html
+            assert "Export VergeDocs Exchange XML" in html
             assert server.csrf_token in html
 
         # 2. Missing Host header MUST be rejected (403) via raw HTTP/1.0 connection
@@ -345,10 +345,13 @@ def test_exact_pub1220_amount_code_tables_for_1099b_misc_r():
 
     m_defs = FORM_BOX_DEFINITIONS["1099-MISC"]
     assert "9" not in m_defs
+    assert "B" not in m_defs  # Excess golden parachute moved to 1099-NEC Box 3 in TY2025+
+    assert "G" not in m_defs  # Prior-year NEC (TY2019 & prior only)
     assert "Box 9" in m_defs["A"][0] and "Crop" in m_defs["A"][0]
-    assert "Golden Parachute" in m_defs["B"][0]
-    assert "Box 10" in m_defs["C"][0] and "Attorney" in m_defs["C"][0]
+    assert "Box 10" in m_defs["C"][0] and "attorney" in m_defs["C"][0].lower()
+    assert "Box 11" in m_defs["F"][0] and "Fish" in m_defs["F"][0]
     assert "Box 12" in m_defs["D"][0] and "409A" in m_defs["D"][0]
+    assert "Box 15" in m_defs["E"][0] and "Nonqualified" in m_defs["E"][0]
 
     r_defs = FORM_BOX_DEFINITIONS["1099-R"]
     assert "IRA" in r_defs["A"][0] and "Roth" in r_defs["A"][0]
@@ -410,12 +413,12 @@ def test_pos_547_548_scoping_across_nec_k_misc_and_1099r_second_tin_notice():
     # Multi-form render_iris_csv() containing 1099-R preserves 1099-R columns (blank for non-1099-R rows)
     csv_text, _ = render_iris_csv(res, mask_tins=False)
     rows = list(csv.DictReader(io.StringIO(csv_text)))
-    assert "Box 7 Distribution Code" in rows[0]
-    assert rows[0]["Box 7 Distribution Code"] == ""
-    assert rows[1]["Box 7 Distribution Code"] == ""
-    assert rows[2]["Box 7 Distribution Code"] == "7A"
-    assert rows[2]["Box 7 IRA/SEP/SIMPLE"] == "Y"
-    assert rows[2]["Second TIN Notice"] == "X"
+    assert "Box 7 - Distribution code(s)" in rows[0]
+    assert rows[0]["Box 7 - Distribution code(s)"] == ""
+    assert rows[1]["Box 7 - Distribution code(s)"] == ""
+    assert rows[2]["Box 7 - Distribution code(s)"] == "7A"
+    assert rows[2]["IRA/SEP/SIMPLE"] == "Y"
+    assert rows[2]["2nd TIN Notice"] == "Y"
 
 
 # ---------------------------------------------------------------------------
@@ -447,25 +450,26 @@ def test_individual_vs_entity_columns_and_foreign_indicator_roundtrip():
 
     # Sole-prop Payer SSN: clean split into First/Middle/Last/Suffix, blank Business Line 2
     assert rows[0]["Payer TIN Type"] == "SSN"
+    assert rows[0]["Payer Name Type"] == "I"
     assert rows[0]["Payer Business or Entity Name Line 1"] == ""
     assert rows[0]["Payer Business or Entity Name Line 2"] == ""
     assert rows[0]["Payer First Name"] == "ROBERT"
     assert rows[0]["Payer Middle Name"] == "Q"
-    assert rows[0]["Payer Last Name"] == "VANCE"
+    assert rows[0]["Payer Last Name (Surname)"] == "VANCE"
     assert rows[0]["Payer Suffix"] == "JR"
 
-    # Individual SSN recipient: blank Business Line 2, Foreign Country Indicator preserved
+    # Individual SSN recipient: blank Business Line 2, Foreign Country reflected via blank Recipient Country
     assert rows[0]["Recipient Business or Entity Name Line 2"] == ""
     assert rows[0]["Recipient First Name"] == "JANE"
     assert rows[0]["Recipient Middle Name"] == "M"
-    assert rows[0]["Recipient Last Name"] == "DOE"
+    assert rows[0]["Recipient Last Name (Surname)"] == "DOE"
     assert rows[0]["Recipient Suffix"] == "III"
-    assert rows[0]["Foreign Country Indicator"] == "1"
+    assert rows[0]["Recipient Country"] == ""
 
-    # Entity EIN recipient: preserves Business Line 2
+    # Entity EIN recipient: preserves Business Line 2, US domestic Recipient Country
     assert rows[1]["Recipient Business or Entity Name Line 1"] == "BEACON LABS LLC"
     assert rows[1]["Recipient Business or Entity Name Line 2"] == "SUITE 400"
-    assert rows[1]["Foreign Country Indicator"] == ""
+    assert rows[1]["Recipient Country"] == "US"
 
     # Foreign Country Indicator survives CSV -> FIRE round-trip!
     _, res_rt = iris_csv_to_fire(csv_text, transmitter_tin="123456781", strict_tin=True)

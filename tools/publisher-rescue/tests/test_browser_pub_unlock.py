@@ -597,3 +597,244 @@ def test_publisher_rescue_responsive_visual_qa(width: int, height: int):
         assert console_errors == [], f"Console errors at {width}x{height}: {console_errors}"
         assert page_errors == [], f"Page errors at {width}x{height}: {page_errors}"
         browser.close()
+
+
+def test_codex_f_honest_fidelity_unicode_repeated_headings_image_only_race_limits_and_webcrypto(tmp_path: Path):
+    """Regression suite for Codex Findings #5, #8, #9, #24, #31, #33 on /tools/publisher-rescue/."""
+    with _LocalSiteServer(SITE_DIR) as srv, sync_playwright() as p:
+        browser = p.chromium.launch()
+
+        # ------------------------------------------------------------------
+        # A. Honest Browser vs. Desktop Fidelity Labeling (#8 & #31)
+        #    + Unicode BMP, Repeated Headings, Short Labels, Image-Only (#9)
+        #    + Classic ZIP Limits & Volume Auto-Split (#33)
+        # ------------------------------------------------------------------
+        page = browser.new_page(viewport={"width": 1280, "height": 800})
+        console_errors: list[str] = []
+        page_errors: list[str] = []
+        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: page_errors.append(str(e)))
+        page.goto(f"{srv.base_url}/tools/publisher-rescue/", wait_until="networkidle")
+
+        fidelity_text = page.locator("[data-pub-fidelity-compare]").inner_text()
+        assert "Browser Inventory & Text Recovery" in fidelity_text
+        assert "Desktop Fixed-Layout Archival Conversion" in fidelity_text
+        assert "3 text-recovery PDFs per batch" in fidelity_text
+        assert "Does NOT render:" in fidelity_text
+        assert "Recover Text" in page.locator("[data-pub-convert-btn]").inner_text()
+        assert "Text PDF" in page.locator('[data-pub-format="pdf"]').inner_text()
+
+        # Verify #9: repeated headings in document order, short headings (>=2 chars),
+        # full Unicode BMP (Cyrillic, Greek, CJK), PDF fallback notice, and image-only detection.
+        unicode_and_image_res = page.evaluate(
+            """() => {
+                const eng = window.VergeDocsPubEngine;
+                const storyLines = [
+                    "Q1",
+                    "Quarterly Financial Summary",
+                    "FAQ",
+                    "Объявление сообщества для всех участников",
+                    "Ελληνικό ενημερωτικό δελτίο",
+                    "総務部お知らせと年間予定",
+                    "Quarterly Financial Summary"
+                ];
+                const pubBytes = eng.buildSyntheticOle2([
+                    { name: "Quill", data: eng.encodeUtf16LeBytes(storyLines.join("\\r\\n")) },
+                    { name: "EscherStm", data: new Uint8Array([1, 2, 3, 4]) },
+                    { name: "CompObj", data: new TextEncoder().encode("Microsoft Publisher 16.0 Document") }
+                ]);
+                const doc = eng.inspectPubFileBytes(pubBytes, "intl_report.pub");
+                const pdfBytes = Array.from(eng.buildPdfBytes(doc));
+                const docxBytes = Array.from(eng.buildDocxBytes(doc));
+                const pptxBytes = Array.from(eng.buildPptxBytes(doc));
+
+                // Image-only .pub (valid OLE2 with Escher + PNG, zero text runs)
+                const pngHdr = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+                const imgOnlyBytes = eng.buildSyntheticOle2([
+                    { name: "Quill", data: new Uint8Array(64) },
+                    { name: "EscherStm", data: new Uint8Array([9, 8, 7, 6]) },
+                    { name: "EscherDelayStm", data: pngHdr },
+                    { name: "CompObj", data: new TextEncoder().encode("Microsoft Publisher 16.0 Document") }
+                ]);
+                const imgDoc = eng.inspectPubFileBytes(imgOnlyBytes, "scanned_poster.pub");
+
+                // Classic PKZIP limit enforcement & multi-volume auto-split (#33)
+                const splitEntries = [];
+                for (let i = 0; i < 10; i++) {
+                    splitEntries.push({ name: `doc_${i + 1}.txt`, data: new TextEncoder().encode(`payload ${i + 1}`) });
+                }
+                const volumes = eng.buildPkzipVolumes(splitEntries, { maxEntries: 4 });
+                let overLimitErr = "";
+                try {
+                    const fakeHuge = new Array(65536);
+                    eng.buildPkzip(fakeHuge);
+                } catch (err) {
+                    overLimitErr = String(err && err.message ? err.message : err);
+                }
+
+                return {
+                    paragraphs: doc.paragraphs,
+                    nonLatinDetected: doc.nonLatinDetected,
+                    nonLatinScripts: doc.nonLatinScripts,
+                    imageOnly: imgDoc.image_only_detected,
+                    imgReadiness: imgDoc.migrationReadiness,
+                    imgTotalMedia: imgDoc.totalMedia,
+                    pdfBytes,
+                    docxBytes,
+                    pptxBytes,
+                    volumeCounts: volumes.map(v => v.entryCount),
+                    volumeTotals: volumes.map(v => v.totalVolumes),
+                    firstVolBytes: Array.from(volumes[0].bytes),
+                    overLimitErr
+                };
+            }"""
+        )
+
+        paras = unicode_and_image_res["paragraphs"]
+        assert paras.count("Quarterly Financial Summary") == 2, f"Repeated heading dropped: {paras}"
+        assert paras.index("Q1") < paras.index("FAQ")
+        assert "Объявление сообщества для всех участников" in paras
+        assert "Ελληνικό ενημερωτικό δελτίο" in paras
+        assert "総務部お知らせと年間予定" in paras
+        assert unicode_and_image_res["nonLatinDetected"] is True
+        assert {"Cyrillic", "Greek", "CJK"}.issubset(set(unicode_and_image_res["nonLatinScripts"]))
+
+        # Verify PDF fallback reports Unicode cleanly without raw '????' garbling
+        pdf_bytes = bytes(unicode_and_image_res["pdfBytes"])
+        _assert_valid_pdf_14(pdf_bytes, "Unicode Fallback Notice")
+        assert b"?????" not in pdf_bytes
+
+        # Verify DOCX & PPTX preserve 100% lossless UTF-8 Unicode + repeated headings
+        _assert_valid_docx_bytes(bytes(unicode_and_image_res["docxBytes"]), "Объявление сообщества для всех участников")
+        _assert_valid_docx_bytes(bytes(unicode_and_image_res["docxBytes"]), "総務部お知らせと年間予定")
+        _assert_valid_pptx_bytes(bytes(unicode_and_image_res["pptxBytes"]), "Ελληνικό ενημερωτικό δελτίο")
+
+        # Verify image-only detection flags Desktop requirement explicitly
+        assert unicode_and_image_res["imageOnly"] is True
+        assert unicode_and_image_res["imgTotalMedia"] == 1
+        assert "Desktop" in unicode_and_image_res["imgReadiness"]
+
+        # Verify classic ZIP limit guard & multi-volume auto-split (#33)
+        assert "65535" in unicode_and_image_res["overLimitErr"]
+        assert unicode_and_image_res["volumeCounts"] == [4, 4, 2]
+        assert unicode_and_image_res["volumeTotals"] == [3, 3, 3]
+        with zipfile.ZipFile(io.BytesIO(bytes(unicode_and_image_res["firstVolBytes"])), "r") as zf:
+            assert zf.testzip() is None
+            assert zf.namelist() == ["doc_1.txt", "doc_2.txt", "doc_3.txt", "doc_4.txt"]
+
+        # ------------------------------------------------------------------
+        # B. Request-ID Race Protection (#5): slow Client A vs fast Client B
+        # ------------------------------------------------------------------
+        client_a = tmp_path / "client_a_slow.pub"
+        client_b = tmp_path / "client_b_fast.pub"
+        client_a.write_bytes(
+            _build_ole2_bytes(
+                [
+                    ("Quill", "Client Alpha Confidential Bulletin".encode("utf-16-le")),
+                    ("EscherStm", b"ESCHER"),
+                ]
+            )
+        )
+        client_b.write_bytes(
+            _build_ole2_bytes(
+                [
+                    ("Quill", "Client Beta Final Newsletter".encode("utf-16-le")),
+                    ("EscherStm", b"ESCHER"),
+                ]
+            )
+        )
+
+        # Delay ONLY client_a_slow.pub reads by 350ms so fast client_b_fast.pub finishes first
+        page.evaluate(
+            """() => {
+                const origRead = FileReader.prototype.readAsArrayBuffer;
+                FileReader.prototype.readAsArrayBuffer = function(file) {
+                    if (file && file.name === "client_a_slow.pub") {
+                        const self = this;
+                        setTimeout(() => origRead.call(self, file), 350);
+                        return;
+                    }
+                    return origRead.call(this, file);
+                };
+            }"""
+        )
+
+        page.locator("[data-pub-files]").set_input_files(str(client_a))
+        # Immediately cleared & downloads disabled while Client A is reading
+        assert page.locator("[data-pub-convert-btn]").is_disabled()
+        assert page.locator("[data-pub-download-audit-html]").is_disabled()
+
+        # Select Client B BEFORE Client A resolves
+        page.locator("[data-pub-files]").set_input_files(str(client_b))
+        page.wait_for_function(
+            "() => (document.querySelector('[data-pub-inventory-tbody]')?.textContent || '').includes('client_b_fast.pub')"
+        )
+        # Wait past Client A's 350ms delayed callback to ensure stale request is discarded
+        page.wait_for_timeout(500)
+        inv_text = page.locator("[data-pub-inventory-tbody]").inner_text()
+        assert "client_b_fast.pub" in inv_text
+        assert "client_a_slow.pub" not in inv_text
+
+        # ------------------------------------------------------------------
+        # B2. Browser Safety Ceiling (#33): > 2,000 files or > 512 MB blocked cleanly
+        # ------------------------------------------------------------------
+        over_cap_notice = page.evaluate(
+            """() => {
+                const input = document.querySelector('[data-pub-files]');
+                const fakeFiles = [];
+                for (let i = 0; i < 2001; i++) {
+                    fakeFiles.push(new File([new Uint8Array(8)], `bulk_${i}.pub`));
+                }
+                Object.defineProperty(input, 'files', { configurable: true, value: fakeFiles });
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                return {
+                    notice: (document.querySelector('[data-pub-export-notice]')?.textContent || ''),
+                    convertDisabled: document.querySelector('[data-pub-convert-btn]')?.disabled,
+                    auditDisabled: document.querySelector('[data-pub-download-audit-html]')?.disabled
+                };
+            }"""
+        )
+        assert "exceeds safe browser RAM limits" in over_cap_notice["notice"]
+        assert "Desktop" in over_cap_notice["notice"]
+        assert over_cap_notice["convertDisabled"] is True
+        assert over_cap_notice["auditDisabled"] is True
+
+        assert console_errors == []
+        assert page_errors == []
+        page.close()
+
+        # ------------------------------------------------------------------
+        # C. Live Chrome 137+ Ed25519 WebCrypto Probe (#24)
+        # ------------------------------------------------------------------
+        old_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+        old_page = old_ctx.new_page()
+        old_page.add_init_script(
+            """(function () {
+                const proto = window.SubtleCrypto && window.SubtleCrypto.prototype;
+                if (proto) {
+                    const origImport = proto.importKey;
+                    Object.defineProperty(proto, "importKey", {
+                        configurable: true,
+                        writable: true,
+                        value: function(fmt, keyData, algo, extractable, usages) {
+                            const name = typeof algo === "string" ? algo : (algo && algo.name);
+                            if (name === "Ed25519") {
+                                return Promise.reject(new DOMException("Algorithm: Unrecognized name", "NotSupportedError"));
+                            }
+                            return origImport.apply(this, arguments);
+                        }
+                    });
+                }
+            })();"""
+        )
+        old_page.goto(f"{srv.base_url}/tools/publisher-rescue/", wait_until="networkidle")
+        notice = old_page.locator("[data-pub-webcrypto-notice]")
+        notice.wait_for(state="visible")
+        notice_text = notice.inner_text()
+        assert "Chrome 137+" in notice_text
+        assert "Edge 137+" in notice_text
+        assert "Firefox 129+" in notice_text
+        assert "Safari 17+" in notice_text
+        assert notice.locator('a[href*="VergeDocs-PublisherRescue-1.0.0-win64.exe"]').count() == 1
+        old_ctx.close()
+        browser.close()

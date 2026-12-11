@@ -39,6 +39,7 @@ from catalog import SkuSpec, get_sku
 # Unified production Ed25519 public verification key (raw 32 bytes, base64url).
 # Matching private key is stored offline and loaded strictly via VERGEDOCS_SIGNING_KEY_PEM_FILE.
 PRODUCTION_PUBLIC_KEY_B64URL = "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM"
+ACCEPTED_PRODUCTION_PUBLIC_KEYS: frozenset[str] = frozenset({PRODUCTION_PUBLIC_KEY_B64URL})
 
 # Enterprise Airgap "unlimited cores" is encoded as a high positive integer because
 # airgap-engine/license_manager.py enforces `max_cores > 0` strictly.
@@ -402,6 +403,10 @@ class LicenseIssuer:
         return self._public_key_b64url
 
     @property
+    def matches_production_key(self) -> bool:
+        return self._public_key_b64url in ACCEPTED_PRODUCTION_PUBLIC_KEYS
+
+    @property
     def public_key_raw(self) -> bytes:
         return self._public_key.public_bytes(
             encoding=serialization.Encoding.Raw,
@@ -504,3 +509,26 @@ def verify_token(
     if not isinstance(payload, dict):
         raise LicenseIssuanceError("License payload must be a JSON object.")
     return prefix, payload
+
+
+def verify_signing_key_matches_manifest(
+    issuer: LicenseIssuer,
+    *,
+    expected_public_keys: frozenset[str] | set[str] | tuple[str, ...] = ACCEPTED_PRODUCTION_PUBLIC_KEYS,
+) -> None:
+    """Verify that the loaded Ed25519 signing key derives an accepted shipped public key.
+
+    Raises ``LicenseIssuanceError`` immediately on mismatch so a production server
+    can never mint license tokens that shipped VergeDocs clients reject.
+    """
+    accepted = {k.strip() for k in expected_public_keys if isinstance(k, str) and k.strip()}
+    if not accepted:
+        raise LicenseIssuanceError("Accepted Ed25519 public-key manifest cannot be empty.")
+    actual = issuer.public_key_b64url
+    if actual not in accepted:
+        expected_str = ", ".join(sorted(accepted))
+        raise LicenseIssuanceError(
+            f"FATAL: Loaded Ed25519 signing key derives public key {actual!r}, "
+            f"which does not match accepted production manifest [{expected_str}]. "
+            "Refusing to start because shipped clients would reject issued licenses."
+        )

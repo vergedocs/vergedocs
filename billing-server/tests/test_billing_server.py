@@ -25,6 +25,7 @@ Copyright (c) 2026 VergeDocs — https://vergedocs.com — billing@vergedocs.com
 
 from __future__ import annotations
 
+import http.client
 import importlib.util
 import json
 import re
@@ -174,13 +175,19 @@ def _http_request(
     body: bytes | None = None,
     headers: dict[str, str] | None = None,
 ) -> tuple[int, dict[str, Any]]:
-    req = urllib.request.Request(url, data=body, method=method, headers=headers or {})
+    parsed = urllib.parse.urlparse(url)
+    assert parsed.scheme == "http" and parsed.hostname
+    target = parsed.path or "/"
+    if parsed.query:
+        target = f"{target}?{parsed.query}"
+    conn = http.client.HTTPConnection(parsed.hostname, parsed.port or 80, timeout=5)
     try:
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            return resp.status, json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        raw = exc.read().decode("utf-8", errors="replace")
-        return exc.code, json.loads(raw) if raw.strip() else {}
+        conn.request(method, target, body=body, headers=headers or {})
+        resp = conn.getresponse()
+        raw = resp.read().decode("utf-8", errors="replace")
+        return resp.status, json.loads(raw) if raw.strip() else {}
+    finally:
+        conn.close()
 
 
 # ---------------------------------------------------------------------------
@@ -524,7 +531,8 @@ def test_stripe_checkout_completed_and_idempotency_replay(
     assert resp1["ok"] is True
     assert resp1["already_fulfilled"] is False
     assert resp1["sku"] == "scan_relay_office"
-    assert resp1["email_sent"] is True
+    assert resp1["email_sent"] is False
+    assert resp1["delivery_status"] == "simulated"
     assert len(live_server["mailer"].sent_messages) == 1
 
     # Verify issued key with REAL Scan Relay license_gate.py

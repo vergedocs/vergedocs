@@ -185,7 +185,7 @@
               <span>1. Launch container</span>
               <button type="button" class="vd-copy-btn" data-copy-target="#airgap-run-cmd">Copy</button>
             </div>
-            <pre id="airgap-run-cmd"><code>docker run -d --name vergedocs-airgap \
+            <pre id="airgap-run-cmd" tabindex="0"><code>docker run -d --name vergedocs-airgap \
   -p 8080:8080 \
   -e VERGEDOCS_LICENSE_KEY="vd_airgap_v1.&lt;payload&gt;.&lt;sig&gt;" \
   --read-only \
@@ -197,7 +197,7 @@
               <span>2. Verify health &amp; parse locally</span>
               <button type="button" class="vd-copy-btn" data-copy-target="#airgap-curl-cmd">Copy</button>
             </div>
-            <pre id="airgap-curl-cmd"><code># Confirm offline Ed25519 verification
+            <pre id="airgap-curl-cmd" tabindex="0"><code># Confirm offline Ed25519 verification
 curl -s http://localhost:8080/v1/health
 
 # Parse a binary schedule directly to JSON or Markdown

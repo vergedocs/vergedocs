@@ -207,6 +207,53 @@ def test_iris_error_debugger_interactive_flows(browser, site_url, tmp_path):
     assert "over_100_rows.csv" in report_html
     assert "IRIS-CSV-002" in report_html
 
+    # 5b. Codex #17 Regression: "Payer TIN Type" must NEVER collide with "Payer Taxpayer ID Number",
+    #     both dashed (12-3456789 / 123-45-6789) and raw 9-digit TINs must pass cleanly,
+    #     and invalid/duplicate TINs must be MASKED in BOTH DOM and downloaded HTML Compliance Report!
+    official_clean_csv = tmp_path / "official_iris_dashed_clean.csv"
+    official_clean_csv.write_text(
+        "\n".join(
+            [
+                "Form Type,Tax Year,Payer TIN Type,Payer Taxpayer ID Number,Recipient TIN Type,Recipient Taxpayer ID Number,Recipient Name,Recipient State,Recipient ZIP Code,Box 1 Nonemployee Compensation,FATCA Indicator,Sequence Number",
+                "1099-NEC,2026,EIN,12-3456789,SSN,123-45-6789,Vendor Alpha LLC,MA,02138,4500.00,,1",
+                "1099-NEC,2026,EIN,842910451,EIN,98-7654321,Vendor Beta Inc,NY,10001,7200.50,,2",
+                "1099-NEC,2026,EIN,842910451,SSN,555443333,Vendor Gamma LLC,TX,78701,1900.00,,3",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    page.locator("[data-iris-file]").set_input_files(str(official_clean_csv))
+    expect(page.locator("[data-iris-issues-wrap]")).to_contain_text("PASS")
+    assert "0" in page.locator("[data-iris-kpis] .vd-w1-kpi").nth(1).inner_text()
+
+    sensitive_bad_csv = tmp_path / "sensitive_bad_tins.csv"
+    sensitive_bad_csv.write_text(
+        "\n".join(
+            [
+                "Form Type,Tax Year,Payer TIN Type,Payer Taxpayer ID Number,Recipient TIN Type,Recipient Taxpayer ID Number,Recipient Name,Recipient State,Recipient ZIP Code,Box 1 Nonemployee Compensation",
+                "1099-NEC,2026,EIN,12-3456789,SSN,48219034,Vendor Masked One,MA,02138,1500.00",
+                "1099-NEC,2026,EIN,12-3456789,SSN,666-77-8888,Vendor Dup A,MA,02138,1200.00",
+                "1099-NEC,2026,EIN,12-3456789,SSN,666-77-8888,Vendor Dup B,MA,02138,1300.00",
+                "1099-NEC,2026,EIN,12-3456789,EIN,1234-56789,Vendor Bad Dash,MA,02138,900.00",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    page.locator("[data-iris-file]").set_input_files(str(sensitive_bad_csv))
+    expect(page.locator("[data-iris-issues-wrap]")).to_contain_text("****9034")
+    dom_issues = page.locator("[data-iris-issues-wrap]").inner_text()
+    for leaked in ("48219034", "048219034", "666-77-8888", "666778888", "1234-56789", "123456789"):
+        assert leaked not in dom_issues, f"Unmasked TIN {leaked} leaked in DOM issues!"
+    assert "***-**-8888" in dom_issues
+
+    with page.expect_download() as dl_masked_info:
+        page.locator("[data-iris-download-report]").click()
+    masked_report_html = Path(dl_masked_info.value.path()).read_text(encoding="utf-8")
+    for leaked in ("48219034", "048219034", "666-77-8888", "666778888", "1234-56789", "123456789"):
+        assert leaked not in masked_report_html, f"Unmasked TIN {leaked} leaked in downloaded HTML report!"
+    assert "****9034" in masked_report_html
+    assert "***-**-8888" in masked_report_html
+
     # 6. Searchable 16-error database
     assert "Showing 16 of 16 errors" in page.locator("[data-iris-db-count]").inner_text()
     page.locator("[data-iris-search]").fill("FATCA filing requirement")
@@ -331,12 +378,15 @@ def test_pub_eol_calculator_interactive_flows(browser, site_url):
     runtime_requests: list[str] = []
     page.on("request", lambda req: runtime_requests.append(req.url))
 
-    # 1. Verify default calculations (250 files, 4 pages, $65/hr, docx -> 250 hrs, $16,250, $149 Team)
+    # 1. Verify default calculations (250 files, 4 pages, 1 seat, $65/hr, 5 min/file QA, docx)
+    #    Manual = 250 hrs ($16,250), License = $49 Solo, QA = 20.83h ($1,354), Net = $14,847
     assert page.locator("[data-calc-manual-cost]").inner_text() == "$16,250"
-    assert page.locator("[data-calc-vd-cost]").inner_text() == "$149"
-    assert page.locator("[data-calc-savings]").inner_text() == "$16,101"
+    assert page.locator("[data-calc-vd-cost]").inner_text() == "$49"
+    assert "Solo" in page.locator("[data-calc-vd-tier]").inner_text()
+    assert page.locator("[data-calc-savings]").inner_text() == "$14,847"
+    assert "Net range:" in page.locator("[data-calc-savings-range]").inner_text()
 
-    # 2. Update inputs dynamically (1200 files, 6 pages, $85/hr, idml, critical)
+    # 2. Codex #29 Regression: 1 seat with 1,200 files & CRITICAL urgency MUST stay $49 Solo!
     page.locator("[data-calc-files-num]").fill("1200")
     page.locator("[data-calc-pages-num]").fill("6")
     page.locator("[data-calc-rate-num]").fill("85")
@@ -344,9 +394,25 @@ def test_pub_eol_calculator_interactive_flows(browser, site_url):
     page.locator('[data-calc-urgency="critical"]').click()
 
     assert "1,200 files" in page.locator("[data-calc-files-out]").inner_text()
-    assert page.locator("[data-calc-vd-cost]").inner_text() == "$299"
+    assert page.locator("[data-calc-vd-cost]").inner_text() == "$49"
+    assert "Solo" in page.locator("[data-calc-vd-tier]").inner_text()
     assert "CRITICAL RISK" in page.locator("[data-calc-risk-pill]").inner_text().upper()
+
+    # 2b. Seat boundaries: 2-5 seats -> $149 Team; 6+ seats -> $299 Agency
+    page.locator("[data-calc-seats-num]").fill("5")
+    assert page.locator("[data-calc-vd-cost]").inner_text() == "$149"
+    assert "Team" in page.locator("[data-calc-vd-tier]").inner_text()
+
+    page.locator("[data-calc-seats-num]").fill("6")
+    assert page.locator("[data-calc-vd-cost]").inner_text() == "$299"
     assert "Agency" in page.locator("[data-calc-vd-tier]").inner_text()
+
+    # 2c. Codex #30 Regression: high QA review labor on tiny archive displays genuine negative savings
+    neg_metrics = page.evaluate(
+        "() => window.VergeDocsPubEolCalc.computeMetrics({ files: 5, pages: 1, seats: 1, rate: 80, reviewMins: 25, format: 'pdf', urgency: 'standard' })"
+    )
+    assert neg_metrics["netSavings"] < 0
+    assert neg_metrics["netSavingsLow"] < 0
 
     # 3. Download Executive Migration Brief (HTML)
     with page.expect_download() as dl_info:
@@ -357,6 +423,8 @@ def test_pub_eol_calculator_interactive_flows(browser, site_url):
     assert "Executive Migration Brief" in brief_html
     assert "1,200" in brief_html
     assert "$299" in brief_html
+    assert "QA/layout review" in brief_html
+    assert "Net Range" in brief_html
     assert "VergeDocs" in brief_html
 
     # 0 outbound network requests during calculations & brief export

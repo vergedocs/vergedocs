@@ -1096,7 +1096,7 @@ def _maybe_register_aws_marketplace(
 
 
 def create_server(
-    host: str = "0.0.0.0",
+    host: str = "127.0.0.1",
     port: int = 8080,
     *,
     license_manager: LicenseManager | None = None,
@@ -1113,7 +1113,7 @@ def create_server(
 
 
 def main() -> int:
-    host = os.environ.get("VERGEDOCS_HOST", "0.0.0.0")
+    host = os.environ.get("VERGEDOCS_HOST", "127.0.0.1")
     port = int(os.environ.get("VERGEDOCS_PORT", "8080"))
     server = create_server(host=host, port=port)
 

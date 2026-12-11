@@ -332,6 +332,8 @@ def test_sql_injection_resistance_in_email_and_query_params(secure_server: dict[
             "sale_id": "gr_sqli' UNION SELECT * FROM fulfillments --",
             "product_permalink": "vergedocs-pub-rescue-solo",
             "email": "user' OR 1=1 --@example.com",
+            "price": "4900",
+            "currency": "usd",
         }
     ).encode("utf-8")
     sqli_q = urllib.parse.quote("' OR '1'='1")

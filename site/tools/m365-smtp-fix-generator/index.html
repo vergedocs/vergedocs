@@ -265,7 +265,7 @@
         "name": "Why did our Ricoh, Canon, Brother, or Xerox copier start failing with 535 5.7.139 or 550 5.7.68?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Microsoft 365 disabled SMTP Basic Auth (535 5.7.139) and rolled out RejectDirectSend (550 5.7.68 TenantInboundAttribution). Older MFPs cannot complete Entra OAuth 2.0 or TLS 1.2+ handshakes natively. Pointing the copier to a local LAN SMTP-to-Graph relay restores scanning without weakening tenant security."
+          "text": "Microsoft 365 Security Defaults, Conditional Access, and Exchange Online's end-of-December 2026 default SMTP Basic Auth deprecation milestone block legacy SMTP AUTH (535 5.7.139; temporary admin opt-in only delays permanent removal), while RejectDirectSend blocks unauthenticated Direct Send (550 5.7.68 TenantInboundAttribution). Older MFPs cannot complete Entra OAuth 2.0 or TLS 1.2+ handshakes natively. Pointing the copier to a local LAN SMTP-to-Graph relay restores scanning without weakening tenant security."
         }
       },
       {
@@ -350,7 +350,7 @@
           <div class="vd-code-head">
             <span>M365 Copier Bounce Codes Supported</span>
           </div>
-          <pre><code>535 5.7.139  SMTP AUTH / Basic Auth disabled by tenant policy
+          <pre tabindex="0"><code>535 5.7.139  SMTP AUTH / Basic Auth disabled by tenant policy
 550 5.7.68   TenantInboundAttribution; Direct Send rejected
 451 5.7.3    STARTTLS / TLS 1.2 handshake rejected on old MFP
 HVE Limit    10 MB attachment ceiling &amp; 2,000 recipient cap
@@ -445,7 +445,7 @@ Fix: Keep Security Defaults ON + Local LAN SMTP -&gt; Graph OAuth</code></pre>
                       <button type="button" class="vd-copy-btn" data-fix-download-ps>Download .ps1</button>
                     </div>
                   </div>
-                  <pre class="vd-w1-code-pre"><code data-fix-ps-out></code></pre>
+                  <pre class="vd-w1-code-pre" tabindex="0"><code data-fix-ps-out></code></pre>
                 </div>
               </div>
 
@@ -492,12 +492,12 @@ Fix: Keep Security Defaults ON + Local LAN SMTP -&gt; Graph OAuth</code></pre>
           <article class="vd-card">
             <span class="vd-card-tag">Recurring Cloud / Azure</span>
             <h3 class="vd-h3">Microsoft HVE or Cloud SMTP Relay</h3>
-            <div class="vd-fix-cost-price">$450 &ndash; $2,700</div>
-            <p class="vd-fix-cost-sub">3-year cloud relay cost per office site</p>
+            <div class="vd-fix-cost-price">$450 &ndash; $2,250</div>
+            <p class="vd-fix-cost-sub">3-year cloud relay pool (Starter / Pro)</p>
             <ul class="vd-list">
-              <li>SMTP2GO / Mailgun: $15&ndash;$75/mo recurring invoice per site</li>
-              <li>Microsoft HVE: internal-only delivery + hard <strong>10 MB</strong> cap</li>
-              <li>Third-party cloud relays process raw scanned HR &amp; legal PDFs</li>
+              <li>SMTP2GO: $150/yr Starter (10k/mo, unlimited subaccounts) to $750/yr Pro (100k/mo)</li>
+              <li>Microsoft HVE: internal-only in GA + hard <strong>10 MB</strong> MIME cap (~7 MB raw PDF)</li>
+              <li>Third-party cloud relays introduce external PHI/legal cloud hop &amp; BAA friction</li>
             </ul>
           </article>
 

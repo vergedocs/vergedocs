@@ -147,6 +147,41 @@
       gap: 10px;
     }
 
+    .vd-pubcalc-check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      font-size: 0.8rem;
+      color: var(--vd-ink-muted);
+      cursor: pointer;
+    }
+
+    .vd-pubcalc-check-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--vd-pine);
+      flex-shrink: 0;
+    }
+
+    .vd-pubcalc-hint {
+      margin: 6px 0 0;
+      font-size: 0.76rem;
+      color: var(--vd-ink-muted);
+      line-height: 1.45;
+    }
+
+    .vd-pubcalc-range-banner {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: var(--vd-radius-sm);
+      background: rgba(16, 50, 38, 0.72);
+      border: 1px solid rgba(212, 220, 224, 0.22);
+      font-size: 0.8rem;
+      color: var(--vd-mineral);
+      line-height: 1.45;
+    }
+
     .vd-pubcalc-note {
       margin: 14px 0 0;
       font-size: 0.78rem;
@@ -294,11 +329,11 @@
           <div class="vd-code-head">
             <span>Typical 250-File Shared Drive Snapshot</span>
           </div>
-          <pre><code>Archive Scope:   250 .pub files (avg 4 pages = 1,000 pages)
+          <pre tabindex="0"><code>Archive Scope:   250 .pub files (avg 4 pages = 1,000 pages) · 1 seat
 Manual Rebuild:  ~250 staff hours @ $65/hr  = $16,250
-Adobe CC + Tool: InDesign + Markzware (3yr) = $2,199+ / seat
-Publisher Rescue: Offline bulk batch tool   = $149 one-time
-Net Savings:     $16,101 saved (99.1% cost reduction)</code></pre>
+Adobe CC + Tool: InDesign + Markzware (3yr) = $2,199 / seat
+Publisher Rescue: $49 Solo + 20.8h QA review = $1,403 total
+Net Savings:     $14,847 expected (range $13,222–$15,524)</code></pre>
         </div>
       </div>
     </section>
@@ -309,7 +344,7 @@ Net Savings:     $16,101 saved (99.1% cost reduction)</code></pre>
           <span class="vd-eyebrow">Interactive ROI &amp; Risk Modeler &middot; Zero Data Sent</span>
           <h2 class="vd-h2">Model your organization's <code>.pub</code> archive migration budget.</h2>
           <p class="vd-lead">
-            Adjust file volume, page depth, hourly labor rate, output format, and urgency to see real-time cost and risk trade-offs.
+            Adjust file volume, page depth, licensed operator seats, hourly labor rate, and realistic post-conversion QA review minutes per file to see honest cost and risk trade-offs.
           </p>
         </div>
 
@@ -339,6 +374,22 @@ Net Savings:     $16,101 saved (99.1% cost reduction)</code></pre>
 
             <div class="vd-roi-control">
               <div class="vd-roi-control-head">
+                <label for="vd-pub-seats">Licensed Operator Seats Needed</label>
+                <span class="vd-roi-readout" data-calc-seats-out>1 seat</span>
+              </div>
+              <div class="vd-pubcalc-num-row">
+                <input id="vd-pub-seats" type="range" class="vd-range" min="1" max="25" step="1" value="1" data-calc-seats-range>
+                <input type="number" class="vd-pubcalc-num-input" min="1" max="500" value="1" aria-label="Licensed operator seats needed" data-calc-seats-num>
+              </div>
+              <label class="vd-pubcalc-check-row" for="vd-pub-agency-rights">
+                <input id="vd-pub-agency-rights" type="checkbox" data-calc-agency-rights>
+                <span>Need org-wide / agency / unattended file-server CLI rights ($299 Agency)</span>
+              </label>
+              <p class="vd-pubcalc-hint">Tier is routed strictly by seats &amp; org rights: 1 seat = $49 Solo (unlimited files), 2&ndash;5 seats = $149 Team, 6+ seats or agency = $299 Agency.</p>
+            </div>
+
+            <div class="vd-roi-control">
+              <div class="vd-roi-control-head">
                 <label for="vd-pub-rate">Team Loaded Hourly Rate ($/hr)</label>
                 <span class="vd-roi-readout" data-calc-rate-out>$65/hr</span>
               </div>
@@ -346,6 +397,18 @@ Net Savings:     $16,101 saved (99.1% cost reduction)</code></pre>
                 <input id="vd-pub-rate" type="range" class="vd-range" min="25" max="200" step="5" value="65" data-calc-rate-range>
                 <input type="number" class="vd-pubcalc-num-input" min="15" max="500" value="65" aria-label="Team hourly rate in USD" data-calc-rate-num>
               </div>
+            </div>
+
+            <div class="vd-roi-control">
+              <div class="vd-roi-control-head">
+                <label for="vd-pub-review">Post-Conversion QA &amp; Layout Review (min / file)</label>
+                <span class="vd-roi-readout" data-calc-review-out>5 min/file (20.8 hrs QA)</span>
+              </div>
+              <div class="vd-pubcalc-num-row">
+                <input id="vd-pub-review" type="range" class="vd-range" min="0" max="30" step="1" value="5" data-calc-review-range>
+                <input type="number" class="vd-pubcalc-num-input" min="0" max="120" value="5" aria-label="Post-conversion QA review minutes per file" data-calc-review-num>
+              </div>
+              <p class="vd-pubcalc-hint">Includes spot-checking typography, tables, and image-heavy layouts after automated conversion. Measure on 3 real files with the free trial first.</p>
             </div>
 
             <div class="vd-roi-control">
@@ -377,8 +440,8 @@ Net Savings:     $16,101 saved (99.1% cost reduction)</code></pre>
           <div class="vd-roi-results">
             <div class="vd-pubcalc-risk-bar">
               <div>
-                <span class="vd-pubcalc-risk-label">Archive Risk &amp; Scope</span>
-                <span class="vd-pubcalc-risk-text" data-calc-scope-text>1,000 total pages &middot; Recommended: Team ($149)</span>
+                <span class="vd-pubcalc-risk-label">Archive Risk &amp; Seat-Based Recommendation</span>
+                <span class="vd-pubcalc-risk-text" data-calc-scope-text>1,000 total pages &middot; 1 seat &rarr; Solo (1 Seat) ($49)</span>
               </div>
               <span class="vd-pubcalc-risk-pill vd-pubcalc-risk-pill--med" data-calc-risk-pill>High Risk &middot; 74/100</span>
             </div>
@@ -395,15 +458,19 @@ Net Savings:     $16,101 saved (99.1% cost reduction)</code></pre>
                 <span class="vd-roi-kpi-sub" data-calc-adobe-sub>1 seat InDesign + OmniMarkz</span>
               </div>
               <div class="vd-roi-kpi vd-roi-kpi--hero">
-                <span class="vd-roi-kpi-label">VergeDocs Publisher Rescue</span>
-                <span class="vd-roi-kpi-val" data-calc-vd-cost>$149</span>
-                <span class="vd-roi-kpi-sub" data-calc-vd-tier>Team (5 Seats) &middot; One-Time</span>
+                <span class="vd-roi-kpi-label">VergeDocs License</span>
+                <span class="vd-roi-kpi-val" data-calc-vd-cost>$49</span>
+                <span class="vd-roi-kpi-sub" data-calc-vd-tier>Solo (1 Seat) + $1,354 QA review</span>
               </div>
               <div class="vd-roi-kpi vd-roi-kpi--hero">
-                <span class="vd-roi-kpi-label">Net Savings vs. Manual</span>
-                <span class="vd-roi-kpi-val" data-calc-savings>$16,101</span>
-                <span class="vd-roi-kpi-sub" data-calc-savings-pct>99.1% labor cost avoided</span>
+                <span class="vd-roi-kpi-label">Expected Net Savings</span>
+                <span class="vd-roi-kpi-val" data-calc-savings>$14,847</span>
+                <span class="vd-roi-kpi-sub" data-calc-savings-pct>91.4% net savings after 20.8h QA</span>
               </div>
+            </div>
+
+            <div class="vd-pubcalc-range-banner" data-calc-savings-range>
+              Net range: $13,222 (heavy layouts, 11 min/file) to $15,524 (clean layouts, 2.5 min/file)
             </div>
 
             <div class="vd-roi-bars">
@@ -418,7 +485,7 @@ Net Savings:     $16,101 saved (99.1% cost reduction)</code></pre>
               </div>
               <div class="vd-roi-bar-row">
                 <div class="vd-roi-bar-meta">
-                  <span>Adobe Creative Cloud + .pub Plugin (3-Yr)</span>
+                  <span>Adobe Creative Cloud + .pub Plugin (3-Yr Licenses)</span>
                   <strong data-calc-bar-adobe-val>$2,199</strong>
                 </div>
                 <div class="vd-roi-bar-track">
@@ -427,11 +494,11 @@ Net Savings:     $16,101 saved (99.1% cost reduction)</code></pre>
               </div>
               <div class="vd-roi-bar-row">
                 <div class="vd-roi-bar-meta">
-                  <span>VergeDocs Publisher Rescue (One-Time)</span>
-                  <strong style="color:var(--vd-emerald);" data-calc-bar-vd-val>$149</strong>
+                  <span>VergeDocs License + Est. QA Review Labor</span>
+                  <strong style="color:var(--vd-emerald);" data-calc-bar-vd-val>$1,403 ($49 lic + $1,354 QA)</strong>
                 </div>
                 <div class="vd-roi-bar-track">
-                  <div class="vd-roi-bar-fill vd-roi-bar-fill--airgap" style="width:3%;" data-calc-bar-vd></div>
+                  <div class="vd-roi-bar-fill vd-roi-bar-fill--airgap" style="width:9%;" data-calc-bar-vd></div>
                 </div>
               </div>
             </div>
@@ -440,7 +507,7 @@ Net Savings:     $16,101 saved (99.1% cost reduction)</code></pre>
               <button type="button" class="vd-btn vd-btn--primary" data-calc-download-brief>Download Executive Migration Brief (HTML)</button>
               <div class="vd-pubcalc-actions-row">
                 <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/tools/publisher-rescue/#pub-inspector">Audit Local .pub Folder &rarr;</a>
-                <button type="button" class="vd-btn vd-btn--outline-light vd-btn--sm" data-checkout-slot="publisher-rescue-team-stripe" data-product-name="VergeDocs Publisher Rescue — Team (5 Seats)" data-product-price="$149 one-time" data-calc-waitlist-btn>Lock In Team License ($149)</button>
+                <button type="button" class="vd-btn vd-btn--outline-light vd-btn--sm" data-checkout-slot="publisher-rescue-solo-stripe" data-product-name="VergeDocs Publisher Rescue — Solo" data-product-price="$49 one-time" data-calc-waitlist-btn>Lock In Solo ($49)</button>
               </div>
             </div>
 
@@ -459,7 +526,7 @@ Net Savings:     $16,101 saved (99.1% cost reduction)</code></pre>
           <h2 class="vd-h2">Compare the 4 real options for retired Microsoft Publisher archives.</h2>
         </div>
 
-        <div class="vd-table-wrap">
+        <div class="vd-table-wrap" tabindex="0">
           <table class="vd-table vd-compare-table">
             <thead>
               <tr>

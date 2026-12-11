@@ -27,6 +27,13 @@ from typing import Any
 
 from fire_parser import (
     B_AMOUNT_CODES,
+    CFSF_CODE_TO_STATE,
+    CFSF_PARTICIPATING_STATES,
+    CORRECTED_QUARANTINE_FILENAME,
+    FORM_BOX_DEFINITIONS,
+    NON_CFSF_DIRECT_FILING_STATES,
+    NON_CFSF_NO_INCOME_TAX_STATES,
+    PRIOR_YEAR_ONLY_AMOUNT_CODES,
     VALID_EIN_PREFIXES,
     VALID_ITIN_MIDDLE_DIGITS,
     FireParseResult,
@@ -34,6 +41,7 @@ from fire_parser import (
     PayerRecord,
     format_cents,
     format_currency,
+    is_corrected_payee,
     mask_tin,
     redact_tins_in_text,
 )
@@ -102,6 +110,10 @@ class PreflightReport:
     forms_summary: dict[str, dict[str, Any]] = field(default_factory=dict)
     irs_portal_batches_required: int = 0
     tins_masked: bool = False
+    corrected_quarantined_count: int = 0
+    non_cfsf_payee_count: int = 0
+    non_cfsf_states_found: list[str] = field(default_factory=list)
+    state_withholding_payee_count: int = 0
 
     @property
     def total_box_amount_usd(self) -> str:
@@ -127,6 +139,10 @@ class PreflightReport:
             "total_box_amount_formatted": self.total_box_amount_formatted,
             "irs_portal_batches_required": self.irs_portal_batches_required,
             "tins_masked": self.tins_masked,
+            "corrected_quarantined_count": self.corrected_quarantined_count,
+            "non_cfsf_payee_count": self.non_cfsf_payee_count,
+            "non_cfsf_states_found": list(self.non_cfsf_states_found),
+            "state_withholding_payee_count": self.state_withholding_payee_count,
             "forms_summary": dict(self.forms_summary),
             "errors": [e.to_dict() for e in self.errors],
             "warnings": [w.to_dict() for w in self.warnings],
@@ -565,6 +581,33 @@ def _validate_payee(
             has_non_zero_amount = True
             payee_box_sum += raw_val
 
+        # Block silent data loss: any populated source slot must map to a valid destination box for this form/year
+        if raw_val != 0 and payer.form_type in FORM_BOX_DEFINITIONS:
+            allowed_slots = FORM_BOX_DEFINITIONS[payer.form_type]
+            if code_key not in allowed_slots:
+                prior_info = PRIOR_YEAR_ONLY_AMOUNT_CODES.get(payer.form_type, {}).get(code_key)
+                if prior_info is not None:
+                    detail = prior_info[1]
+                else:
+                    detail = (
+                        f"Pub. 1220 Payment Amount slot '{code_key}' has no valid IRS IRIS CSV destination "
+                        f"on Form {payer.form_type}."
+                    )
+                errors.append(
+                    PreflightIssue(
+                        line=payee.line_number,
+                        record_type="B",
+                        code="unmapped_populated_amount_slot",
+                        field=f"Payment Amount {code_key}",
+                        message=(
+                            f"Payee on line {payee.line_number} has {format_currency(raw_val)} in unmapped "
+                            f"slot '{code_key}': {detail}"
+                        ),
+                        form_type=payer.form_type,
+                        payer_index=payer_index,
+                    )
+                )
+
     for tax_field, tax_val in (
         ("State Income Tax Withheld", payee.state_tax_withheld_cents),
         ("Local Income Tax Withheld", payee.local_tax_withheld_cents),
@@ -596,7 +639,121 @@ def _validate_payee(
         elif tax_val > 0:
             has_non_zero_amount = True
 
-    is_corrected = payee.corrected_indicator.strip().upper() in {"G", "C"}
+    # 5. IRS IRIS Portal Corrections Quarantine Check ('G'/'C' strictly forbidden in IRIS CSV uploads)
+    corr_code = payee.corrected_indicator.strip().upper()
+    is_corrected = corr_code in {"G", "C"}
+    if is_corrected:
+        warnings.append(
+            PreflightIssue(
+                line=payee.line_number,
+                record_type="B",
+                code="corrected_record_quarantined_for_iris_portal",
+                field="Corrected Return Indicator",
+                message=(
+                    f"Payee on line {payee.line_number} is a Corrected return (Pub. 1220 code '{corr_code}'). "
+                    f"IRS IRIS Taxpayer Portal strictly FORBIDS uploading Corrected 1099s via CSV — correct "
+                    f"in-portal using the Original URID or via IRS A2A XML. Automatically excluded from IRIS "
+                    f"upload batches and quarantined to {CORRECTED_QUARANTINE_FILENAME}."
+                ),
+                severity="warning",
+                form_type=payer.form_type,
+                payer_index=payer_index,
+            )
+        )
+
+    # 6. Non-CF/SF State Direct-Filing & State Withholding Warnings (IRS Pub. 1220 Table 1: 32 CF/SF states)
+    if not is_foreign:
+        st = payee.payee_state.strip().upper()
+        if st in VALID_US_STATES_AND_TERRITORIES and st not in CFSF_PARTICIPATING_STATES:
+            if st in NON_CFSF_DIRECT_FILING_STATES:
+                mo_note = " (Missouri was removed from CF/SF)" if st == "MO" else ""
+                warnings.append(
+                    PreflightIssue(
+                        line=payee.line_number,
+                        record_type="B",
+                        code="non_cfsf_state_direct_filing",
+                        field="Recipient State",
+                        message=(
+                            f"Payee on line {payee.line_number} is in {st}, which does NOT participate in IRS "
+                            f"Combined Federal/State Filing (CF/SF){mo_note}. File Form {payer.form_type} "
+                            f"directly with the {st} state tax agency."
+                        ),
+                        severity="warning",
+                        form_type=payer.form_type,
+                        payer_index=payer_index,
+                    )
+                )
+            elif st in NON_CFSF_NO_INCOME_TAX_STATES:
+                warnings.append(
+                    PreflightIssue(
+                        line=payee.line_number,
+                        record_type="B",
+                        code="non_cfsf_state_direct_filing",
+                        field="Recipient State",
+                        message=(
+                            f"Payee on line {payee.line_number} is in {st} (non-CF/SF state; no broad personal "
+                            f"state income tax — verify any local/withholding filing requirements)."
+                        ),
+                        severity="warning",
+                        form_type=payer.form_type,
+                        payer_index=payer_index,
+                    )
+                )
+            else:
+                warnings.append(
+                    PreflightIssue(
+                        line=payee.line_number,
+                        record_type="B",
+                        code="non_cfsf_state_direct_filing",
+                        field="Recipient State",
+                        message=(
+                            f"Payee on line {payee.line_number} is in jurisdiction {st}, which does NOT "
+                            f"participate in IRS CF/SF. Verify direct local/territory filing requirements."
+                        ),
+                        severity="warning",
+                        form_type=payer.form_type,
+                        payer_index=payer_index,
+                    )
+                )
+
+    if isinstance(payee.state_tax_withheld_cents, int) and not isinstance(payee.state_tax_withheld_cents, bool) and payee.state_tax_withheld_cents > 0:
+        st_lbl = payee.payee_state.strip().upper() or "state"
+        warnings.append(
+            PreflightIssue(
+                line=payee.line_number,
+                record_type="B",
+                code="state_withholding_direct_filing_required",
+                field="State Income Tax Withheld",
+                message=(
+                    f"Payee on line {payee.line_number} reports {format_currency(payee.state_tax_withheld_cents)} "
+                    f"in State Income Tax Withheld ({st_lbl}). IRS CF/SF does NOT satisfy state withholding "
+                    f"reconciliation/direct-filing mandates — file directly with the {st_lbl} state tax agency."
+                ),
+                severity="warning",
+                form_type=payer.form_type,
+                payer_index=payer_index,
+            )
+        )
+
+    cfs_code = payee.combined_fed_state_code.strip()
+    if cfs_code and cfs_code not in CFSF_CODE_TO_STATE:
+        removed_note = " (Code 29 = Missouri, which was removed from CF/SF)" if cfs_code == "29" else ""
+        warnings.append(
+            PreflightIssue(
+                line=payee.line_number,
+                record_type="B",
+                code="invalid_cfsf_state_code",
+                field="Combined Fed/State Code",
+                message=(
+                    f"Payee on line {payee.line_number} has non-participating CF/SF code {cfs_code!r}"
+                    f"{removed_note}. Only the 32 IRS Pub. 1220 Table 1 CF/SF states are forwarded by IRS IRIS."
+                ),
+                severity="warning",
+                form_type=payer.form_type,
+                payer_index=payer_index,
+            )
+        )
+
     is_direct_sales_return = (
         payer.form_type in {"1099-NEC", "1099-MISC"}
         and payee.direct_sales_indicator.strip() == "1"
@@ -735,6 +892,10 @@ def run_preflight_checks(
     forms_counts: dict[str, int] = {}
     forms_amounts: dict[str, int] = {}
     bucket_counts: dict[tuple[str, str, str], int] = {}
+    corrected_quarantined_count = 0
+    non_cfsf_payee_count = 0
+    non_cfsf_states_set: set[str] = set()
+    state_withholding_payee_count = 0
 
     for grp in result.payer_groups:
         _validate_payer(
@@ -762,9 +923,21 @@ def run_preflight_checks(
             total_box_amount_cents += payee_sum
             forms_counts[form] += 1
             forms_amounts[form] += payee_sum
-            eff_yr = (payee.payment_year or grp.payer.payment_year or target_tax_year).strip()
-            bkey = (eff_yr, grp.payer.payer_tin.strip(), form)
-            bucket_counts[bkey] = bucket_counts.get(bkey, 0) + 1
+
+            if is_corrected_payee(payee):
+                corrected_quarantined_count += 1
+            else:
+                eff_yr = (payee.payment_year or grp.payer.payment_year or target_tax_year).strip()
+                bkey = (eff_yr, grp.payer.payer_tin.strip(), form)
+                bucket_counts[bkey] = bucket_counts.get(bkey, 0) + 1
+
+            if not payee.foreign_country_indicator.strip():
+                st_up = payee.payee_state.strip().upper()
+                if st_up in VALID_US_STATES_AND_TERRITORIES and st_up not in CFSF_PARTICIPATING_STATES:
+                    non_cfsf_payee_count += 1
+                    non_cfsf_states_set.add(st_up)
+            if isinstance(payee.state_tax_withheld_cents, int) and not isinstance(payee.state_tax_withheld_cents, bool) and payee.state_tax_withheld_cents > 0:
+                state_withholding_payee_count += 1
 
     if result.total_payees == 0:
         errors.append(
@@ -854,12 +1027,21 @@ def run_preflight_checks(
         forms_summary=forms_summary,
         irs_portal_batches_required=total_batches_required,
         tins_masked=mask_tins,
+        corrected_quarantined_count=corrected_quarantined_count,
+        non_cfsf_payee_count=non_cfsf_payee_count,
+        non_cfsf_states_found=sorted(non_cfsf_states_set),
+        state_withholding_payee_count=state_withholding_payee_count,
     )
 
 
 def render_preflight_markdown(report: PreflightReport) -> str:
     """Render a clean, human-readable Markdown IRS IRIS Pre-Flight Report."""
     status_badge = "READY TO FILE" if report.ready_to_file else "ACTION REQUIRED (BLOCKERS FOUND)"
+    non_cfsf_summary = (
+        f"`{report.non_cfsf_payee_count}` payee(s) in `{', '.join(report.non_cfsf_states_found)}`"
+        if report.non_cfsf_payee_count
+        else "`0` (all payees in CF/SF participating states or foreign)"
+    )
     lines: list[str] = [
         "# IRS IRIS Pre-Flight Validation Report",
         "",
@@ -869,6 +1051,9 @@ def render_preflight_markdown(report: PreflightReport) -> str:
         f"- **Payers / Returns:** `{report.total_payers}` payer(s), `{report.total_payees}` return(s)",
         f"- **Total Box Amount (USD):** `{report.total_box_amount_formatted}` (`${report.total_box_amount_usd}`)",
         f"- **IRIS Portal CSV Batches Required (<=100/file):** `{report.irs_portal_batches_required}`",
+        f"- **Quarantined Corrected ('G'/'C') Returns:** `{report.corrected_quarantined_count}` (excluded from IRIS CSV upload; use IRIS URID or A2A XML)",
+        f"- **Non-CF/SF State Payees:** {non_cfsf_summary}",
+        f"- **State Tax Withholding Payees:** `{report.state_withholding_payee_count}` (direct state filing required)",
         f"- **Errors / Warnings:** `{len(report.errors)}` error(s), `{len(report.warnings)}` warning(s)",
         f"- **TIN Masking:** `{'Masked' if report.tins_masked else 'Unmasked'}`",
         "",

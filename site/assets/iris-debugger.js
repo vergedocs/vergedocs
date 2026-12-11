@@ -42,12 +42,12 @@
       code: "IRIS-TIN-003",
       category: "tin-zip",
       severity: "blocking",
-      portalMessage: "Recipient TIN must be exactly 9 numeric digits",
-      summary: "Excel stripped a leading zero from an SSN/EIN, or hyphens/spaces remained in the TIN column.",
-      rule: "IRS IRIS Schema — Recipient_TIN / Payer_TIN (^[0-9]{9}$)",
-      column: "Recipient_TIN / Payer_TIN",
-      rootCause: "Numeric auto-formatting in Excel converts '012345678' to '12345678'. Dashes ('12-3456789'), spaces, or all-zero placeholders ('000000000') also fail schema validation.",
-      fix: "Strip all hyphens/spaces and zero-pad 8-digit TINs back to 9 digits as raw text without re-saving in Excel."
+      portalMessage: "Recipient or Payer TIN must be a valid 9-digit SSN/EIN (dashed or raw 9 digits)",
+      summary: "Excel stripped a leading zero (8 digits), invalid punctuation/spacing remained, or an all-zero placeholder was entered.",
+      rule: "IRS TY2025/2026 IRIS Template — 9-Digit TIN (XXXXXXXXX, XX-XXXXXXX, or XXX-XX-XXXX)",
+      column: "Recipient Taxpayer ID Number / Payer Taxpayer ID Number",
+      rootCause: "Numeric auto-formatting in Excel converts '012345678' to 8-digit '12345678'. Misplaced dashes, spaces, or all-zero placeholders ('000000000') fail schema validation.",
+      fix: "Restore any stripped leading zero as raw text (9 digits) or use official IRS dashed format (XX-XXXXXXX for EIN, XXX-XX-XXXX for SSN) without re-saving in Excel."
     },
     {
       code: "IRIS-ZIP-004",
@@ -275,15 +275,144 @@
     return rows;
   }
 
-  function findColumnIndex(headers, patterns) {
+  function normalizeHeaderName(raw) {
+    return String(raw == null ? "" : raw)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+  }
+
+  function findColumnIndex(headers, patterns, excludePatterns) {
+    var excludes = Array.isArray(excludePatterns) ? excludePatterns : [];
     for (var p = 0; p < patterns.length; p++) {
       var rx = patterns[p];
       for (var i = 0; i < headers.length; i++) {
-        var norm = headers[i].trim().toLowerCase().replace(/[^a-z0-9]+/g, "_");
+        var norm = normalizeHeaderName(headers[i]);
+        if (!norm) continue;
+        var excluded = false;
+        for (var e = 0; e < excludes.length; e++) {
+          if (excludes[e].test(norm)) {
+            excluded = true;
+            break;
+          }
+        }
+        if (excluded) continue;
         if (rx.test(norm)) return i;
       }
     }
     return -1;
+  }
+
+  function maskTinValue(rawVal, hintType) {
+    var s = String(rawVal == null ? "" : rawVal).trim();
+    if (!s || s === "(blank)") return "(blank)";
+    /* Idempotent if value was already masked */
+    if (/^\*{2,}/.test(s)) return s;
+    var digits = s.replace(/\D/g, "");
+    if (digits.length === 0) {
+      return s.length > 24 ? (s.slice(0, 24) + "...") : s;
+    }
+    if (digits.length <= 4) {
+      return "**** (" + digits.length + " digit" + (digits.length === 1 ? "" : "s") + ")";
+    }
+    var last4 = digits.slice(-4);
+    var upperHint = String(hintType || "").trim().toUpperCase();
+    if (/^[0-9]{3}-[0-9]{2}-[0-9]{4}$/.test(s)) {
+      return "***-**-" + last4;
+    }
+    if (/^[0-9]{2}-[0-9]{7}$/.test(s)) {
+      return "**-***" + last4;
+    }
+    if (/^[0-9]{9}$/.test(s)) {
+      if (upperHint === "EIN" || upperHint === "1") return "**-***" + last4;
+      if (upperHint === "SSN" || upperHint === "ITIN" || upperHint === "ATIN" || upperHint === "2") return "***-**-" + last4;
+      return "***-**-" + last4;
+    }
+    if (/^[0-9]{8}$/.test(s)) {
+      return "****" + last4 + " (8 digits)";
+    }
+    /* Preserve non-digit punctuation shape while masking every digit except the last 4 */
+    var digitsToMask = digits.length - 4;
+    var maskedSoFar = 0;
+    var out = "";
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i);
+      if (ch >= "0" && ch <= "9") {
+        if (maskedSoFar < digitsToMask) {
+          out += "*";
+          maskedSoFar++;
+        } else {
+          out += ch;
+        }
+      } else {
+        out += ch;
+      }
+    }
+    return out;
+  }
+
+  function validateIrisTin(rawVal, tinTypeHint) {
+    var val = String(rawVal == null ? "" : rawVal).trim();
+    var digits = val.replace(/\D/g, "");
+    var upperType = String(tinTypeHint || "").trim().toUpperCase();
+    var isRaw9 = /^[0-9]{9}$/.test(val);
+    var isEinDashed = /^[0-9]{2}-[0-9]{7}$/.test(val);
+    var isSsnDashed = /^[0-9]{3}-[0-9]{2}-[0-9]{4}$/.test(val);
+    var isPlaceholder = digits === "000000000" || digits === "999999999";
+
+    if (!val) {
+      return {
+        ok: false,
+        kind: "blank",
+        digits: "",
+        masked: "(blank)"
+      };
+    }
+    if (/^[0-9]{8}$/.test(val)) {
+      return {
+        ok: false,
+        kind: "stripped_zero",
+        digits: digits,
+        masked: maskTinValue(val, upperType)
+      };
+    }
+    if ((isRaw9 || isEinDashed || isSsnDashed) && !isPlaceholder) {
+      if ((upperType === "EIN" || upperType === "1") && isSsnDashed) {
+        return {
+          ok: false,
+          kind: "dash_mismatch_ein",
+          digits: digits,
+          masked: maskTinValue(val, "EIN")
+        };
+      }
+      if ((upperType === "SSN" || upperType === "ITIN" || upperType === "ATIN" || upperType === "2") && isEinDashed) {
+        return {
+          ok: false,
+          kind: "dash_mismatch_ssn",
+          digits: digits,
+          masked: maskTinValue(val, "SSN")
+        };
+      }
+      return {
+        ok: true,
+        kind: "valid",
+        digits: digits,
+        masked: maskTinValue(val, upperType)
+      };
+    }
+    return {
+      ok: false,
+      kind: isPlaceholder ? "placeholder" : "invalid",
+      digits: digits,
+      masked: maskTinValue(val, upperType)
+    };
+  }
+
+  function isTinColumnName(colName) {
+    var norm = normalizeHeaderName(colName);
+    if (/(?:^|_)type$/.test(norm)) return false;
+    return /(?:tin|ssn|ein|taxpayer_id)/.test(norm);
   }
 
   function analyzeCsvBytes(uint8, fileName) {
@@ -386,17 +515,63 @@
 
     var headers = rows[0];
     var expectedCols = headers.length;
+    var EXCLUDE_TYPE_COL = [/(?:^|_)type$/];
     var colIdx = {
-      formType: findColumnIndex(headers, [/form_?type/, /^form$/]),
-      taxYear: findColumnIndex(headers, [/tax_?year/, /^year$/, /ty/]),
-      payerTin: findColumnIndex(headers, [/payer_?tin/, /payer_?ein/, /filer_?tin/]),
-      recipTin: findColumnIndex(headers, [/recipient_?tin/, /payee_?tin/, /ssn/, /^tin$/]),
-      recipName: findColumnIndex(headers, [/recipient_?name/, /payee_?name/, /business_?name/, /^name$/]),
-      state: findColumnIndex(headers, [/recipient_?state/, /payee_?state/, /^state$/]),
-      zip: findColumnIndex(headers, [/recipient_?zip/, /payee_?zip/, /postal/, /^zip$/]),
-      amount: findColumnIndex(headers, [/box_?1/, /amount/, /nonemployee/, /compensation/, /nec/]),
+      formType: findColumnIndex(headers, [/^form_?type$/, /^form$/]),
+      taxYear: findColumnIndex(headers, [/^tax_?year$/, /^year$/, /^ty$/]),
+      payerTinType: findColumnIndex(headers, [/^payer_?tin_?type$/, /^payer_?taxpayer_?id(?:entification)?_?type$/, /^filer_?tin_?type$/]),
+      payerTin: findColumnIndex(
+        headers,
+        [
+          /^payer_?taxpayer_?id(?:entification)?_?(?:number|num|no)?$/,
+          /^payer_?tin$/,
+          /^payer_?ein$/,
+          /^filer_?tin$/,
+          /^payer_?id$/
+        ],
+        EXCLUDE_TYPE_COL
+      ),
+      recipTinType: findColumnIndex(headers, [/^recipient_?tin_?type$/, /^payee_?tin_?type$/, /^recipient_?taxpayer_?id(?:entification)?_?type$/]),
+      recipTin: findColumnIndex(
+        headers,
+        [
+          /^recipient_?taxpayer_?id(?:entification)?_?(?:number|num|no)?$/,
+          /^recipient_?tin$/,
+          /^payee_?tin$/,
+          /^recipient_?ssn$/,
+          /^payee_?ssn$/,
+          /^ssn$/,
+          /^tin$/
+        ],
+        EXCLUDE_TYPE_COL
+      ),
+      recipName: findColumnIndex(
+        headers,
+        [
+          /^recipient_?business_?name(?:_?line_?1)?$/,
+          /^recipient_?name(?:_?line_?1)?$/,
+          /^recipient_?last_?name$/,
+          /^recipient_?first_?name$/,
+          /^payee_?name(?:_?line_?1)?$/,
+          /^business_?name$/,
+          /^name$/
+        ],
+        EXCLUDE_TYPE_COL
+      ),
+      state: findColumnIndex(headers, [/^recipient_?state(?:_?code)?$/, /^payee_?state(?:_?code)?$/, /^state(?:_?code)?$/]),
+      zip: findColumnIndex(
+        headers,
+        [
+          /^recipient_?zip(?:_?postal)?_?(?:code)?$/,
+          /^payee_?zip(?:_?postal)?_?(?:code)?$/,
+          /^zip_?postal_?code$/,
+          /^postal_?code$/,
+          /^zip(?:_?code)?$/
+        ]
+      ),
+      amount: findColumnIndex(headers, [/^box_?1(?:_|$)/, /nonemployee/, /compensation/, /^box1_?amount$/, /^amount$/, /_amount$/]),
       fatca: findColumnIndex(headers, [/fatca/]),
-      seq: findColumnIndex(headers, [/sequence/, /seq/, /account_?num/, /record_?id/])
+      seq: findColumnIndex(headers, [/^sequence(?:_?num(?:ber)?)?$/, /^seq(?:_?num)?$/, /^account_?num(?:ber)?$/, /^record_?id$/])
     };
 
     var missingCore = [];
@@ -487,50 +662,126 @@
         }
       }
 
-      /* Payer TIN */
+      /* Payer TIN Type (if present) */
+      var payerTinTypeVal = "";
+      if (colIdx.payerTinType !== -1 && colIdx.payerTinType < cells.length) {
+        payerTinTypeVal = cells[colIdx.payerTinType].trim();
+        if (payerTinTypeVal && !/^(EIN|SSN|ITIN|ATIN|1|2)$/i.test(payerTinTypeVal)) {
+          issues.push({
+            row: rowNum,
+            column: headers[colIdx.payerTinType] || "Payer TIN Type",
+            code: "IRIS-HDR-006",
+            severity: "blocking",
+            rule: "Payer TIN Type must be 'EIN' or 'SSN' (per IRS IRIS template)",
+            found: payerTinTypeVal,
+            fix: "Set Payer TIN Type to 'EIN' (business) or 'SSN' (sole proprietor)."
+          });
+        }
+      }
+
+      /* Payer TIN (supports both dashed XX-XXXXXXX / XXX-XX-XXXX and raw 9 digits; ALWAYS masked in issues/reports) */
       if (colIdx.payerTin !== -1 && colIdx.payerTin < cells.length) {
-        var ptin = cells[colIdx.payerTin].trim();
-        if (!/^[0-9]{9}$/.test(ptin) || /^0{9}$/.test(ptin)) {
+        var ptinRaw = cells[colIdx.payerTin].trim();
+        var ptinCheck = validateIrisTin(ptinRaw, payerTinTypeVal || "EIN");
+        if (!ptinCheck.ok) {
+          var ptinRule = "Payer TIN/EIN must be 9 numeric digits or standard IRS dashed format (XX-XXXXXXX / XXX-XX-XXXX)";
+          var ptinFix = "Enter a valid 9-digit EIN/SSN (raw 9 digits or dashed XX-XXXXXXX / XXX-XX-XXXX).";
+          if (ptinCheck.kind === "stripped_zero") {
+            ptinRule = "Payer TIN has 8 digits — Excel stripped a leading zero";
+            ptinFix = "Pad leading zero back to 9 digits (0" + ptinCheck.masked.replace(/\s*\(8 digits\)$/, "") + ") and store as text.";
+          } else if (ptinCheck.kind === "dash_mismatch_ein") {
+            ptinRule = "Payer TIN uses SSN-style dashes (XXX-XX-XXXX) while Payer TIN Type is EIN";
+            ptinFix = "Format EIN as XX-XXXXXXX or raw 9 digits without spaces.";
+          } else if (ptinCheck.kind === "dash_mismatch_ssn") {
+            ptinRule = "Payer TIN uses EIN-style dashes (XX-XXXXXXX) while Payer TIN Type is SSN";
+            ptinFix = "Format SSN as XXX-XX-XXXX or raw 9 digits without spaces.";
+          } else if (ptinCheck.kind === "placeholder") {
+            ptinRule = "Payer TIN cannot be an all-zero or all-nine placeholder";
+          }
           issues.push({
             row: rowNum,
             column: headers[colIdx.payerTin] || "Payer_TIN",
             code: "IRIS-TIN-003",
             severity: "blocking",
-            rule: "Payer TIN/EIN must be exactly 9 numeric digits with no hyphens",
-            found: ptin || "(blank)",
-            fix: "Strip hyphens/spaces and ensure exactly 9 digits."
+            rule: ptinRule,
+            found: ptinCheck.masked,
+            fix: ptinFix
           });
         }
       }
 
-      /* Recipient TIN */
-      var rtin = "";
+      /* Recipient TIN Type (if present) */
+      var recipTinTypeVal = "";
+      if (colIdx.recipTinType !== -1 && colIdx.recipTinType < cells.length) {
+        recipTinTypeVal = cells[colIdx.recipTinType].trim();
+        if (recipTinTypeVal && !/^(EIN|SSN|ITIN|ATIN|1|2)$/i.test(recipTinTypeVal)) {
+          issues.push({
+            row: rowNum,
+            column: headers[colIdx.recipTinType] || "Recipient TIN Type",
+            code: "IRIS-HDR-006",
+            severity: "blocking",
+            rule: "Recipient TIN Type must be 'EIN', 'SSN', 'ITIN', or 'ATIN'",
+            found: recipTinTypeVal,
+            fix: "Set Recipient TIN Type to 'EIN' or 'SSN' matching Form W-9."
+          });
+        }
+      }
+
+      /* Recipient TIN (supports both dashed and raw 9 digits; ALWAYS masked before constructing issue/HTML) */
+      var rtinDigits = "";
+      var rtinMasked = "";
       if (colIdx.recipTin !== -1 && colIdx.recipTin < cells.length) {
-        rtin = cells[colIdx.recipTin].trim();
-        if (/^[0-9]{8}$/.test(rtin)) {
-          issues.push({
-            row: rowNum,
-            column: headers[colIdx.recipTin] || "Recipient_TIN",
-            code: "IRIS-TIN-003",
-            severity: "blocking",
-            rule: "Recipient TIN has 8 digits — Excel stripped a leading zero",
-            found: rtin,
-            fix: "Pad leading zero to 9 digits: '0" + rtin + "' (store as text)."
-          });
-        } else if (!/^[0-9]{9}$/.test(rtin) || /^0{9}$/.test(rtin) || /^9{9}$/.test(rtin)) {
-          var digitsOnly = rtin.replace(/\D/g, "");
-          var suggestedTin = digitsOnly.length === 9 && !/^0{9}$/.test(digitsOnly)
-            ? "Strip punctuation -> '" + digitsOnly + "'"
-            : "Enter valid 9-digit numeric SSN/EIN (no dashes or placeholders).";
-          issues.push({
-            row: rowNum,
-            column: headers[colIdx.recipTin] || "Recipient_TIN",
-            code: "IRIS-TIN-003",
-            severity: "blocking",
-            rule: "Recipient TIN must be exactly 9 numeric digits (no dashes or all-zeros)",
-            found: rtin || "(blank)",
-            fix: suggestedTin
-          });
+        var rtinRaw = cells[colIdx.recipTin].trim();
+        var rtinCheck = validateIrisTin(rtinRaw, recipTinTypeVal);
+        rtinDigits = rtinCheck.ok ? rtinCheck.digits : "";
+        rtinMasked = rtinCheck.masked;
+        if (!rtinCheck.ok) {
+          if (rtinCheck.kind === "stripped_zero") {
+            issues.push({
+              row: rowNum,
+              column: headers[colIdx.recipTin] || "Recipient_TIN",
+              code: "IRIS-TIN-003",
+              severity: "blocking",
+              rule: "Recipient TIN has 8 digits — Excel stripped a leading zero",
+              found: rtinCheck.masked,
+              fix: "Pad leading zero back to 9 digits (0" + rtinCheck.masked.replace(/\s*\(8 digits\)$/, "") + ") and store column as text."
+            });
+          } else if (rtinCheck.kind === "dash_mismatch_ein") {
+            issues.push({
+              row: rowNum,
+              column: headers[colIdx.recipTin] || "Recipient_TIN",
+              code: "IRIS-TIN-003",
+              severity: "blocking",
+              rule: "Recipient TIN uses SSN dashes (XXX-XX-XXXX) while Recipient TIN Type is EIN",
+              found: rtinCheck.masked,
+              fix: "Format EIN as XX-XXXXXXX or raw 9 digits (no spaces)."
+            });
+          } else if (rtinCheck.kind === "dash_mismatch_ssn") {
+            issues.push({
+              row: rowNum,
+              column: headers[colIdx.recipTin] || "Recipient_TIN",
+              code: "IRIS-TIN-003",
+              severity: "blocking",
+              rule: "Recipient TIN uses EIN dashes (XX-XXXXXXX) while Recipient TIN Type is SSN",
+              found: rtinCheck.masked,
+              fix: "Format SSN as XXX-XX-XXXX or raw 9 digits (no spaces)."
+            });
+          } else {
+            var suggestedTin = rtinCheck.digits.length === 9 && rtinCheck.kind !== "placeholder"
+              ? "Reformat as 9 digits or official dashed EIN (XX-XXXXXXX) / SSN (XXX-XX-XXXX) — last 4: " + rtinCheck.digits.slice(-4) + "."
+              : "Enter valid 9-digit SSN/EIN (raw 9 digits or official dashed format, no placeholders).";
+            issues.push({
+              row: rowNum,
+              column: headers[colIdx.recipTin] || "Recipient_TIN",
+              code: "IRIS-TIN-003",
+              severity: "blocking",
+              rule: rtinCheck.kind === "placeholder"
+                ? "Recipient TIN cannot be an all-zero or all-nine placeholder"
+                : "Recipient TIN must be 9 numeric digits or standard IRS dashed format (XX-XXXXXXX / XXX-XX-XXXX)",
+              found: rtinCheck.masked,
+              fix: suggestedTin
+            });
+          }
         }
       }
 
@@ -658,19 +909,19 @@
             seenSeq[seqVal] = rowNum;
           }
         }
-      } else if (rtin && /^[0-9]{9}$/.test(rtin)) {
-        if (seenTinAmt[rtin]) {
+      } else if (rtinDigits && /^[0-9]{9}$/.test(rtinDigits)) {
+        if (seenTinAmt[rtinDigits]) {
           issues.push({
             row: rowNum,
-            column: "Recipient_TIN",
+            column: (colIdx.recipTin !== -1 && headers[colIdx.recipTin]) ? headers[colIdx.recipTin] : "Recipient_TIN",
             code: "IRIS-DUP-011",
             severity: "warning",
-            rule: "Duplicate Recipient TIN detected (also on row " + seenTinAmt[rtin] + ") — ensure distinct Account Numbers",
-            found: rtin,
+            rule: "Duplicate Recipient TIN detected (also on row " + seenTinAmt[rtinDigits] + ") — ensure distinct Account Numbers",
+            found: rtinMasked || maskTinValue(rtinDigits),
             fix: "Combine payments for the same vendor or populate unique Account Numbers."
           });
         } else {
-          seenTinAmt[rtin] = rowNum;
+          seenTinAmt[rtinDigits] = rowNum;
         }
       }
     }
@@ -735,13 +986,14 @@
       : result.issues.map(function (iss) {
           var badgeBg = iss.severity === "blocking" ? "#FEE4E2" : "#FEF0C7";
           var badgeColor = iss.severity === "blocking" ? "#B42318" : "#93500A";
+          var safeFound = isTinColumnName(iss.column) ? maskTinValue(iss.found) : iss.found;
           return [
             "<tr>",
             "<td>Row " + escHtml(iss.row) + "</td>",
             "<td><code>" + escHtml(iss.column) + "</code></td>",
             '<td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:' + badgeBg + ";color:" + badgeColor + ';">' + escHtml(iss.code) + "</span></td>",
             "<td>" + escHtml(iss.rule) + "</td>",
-            "<td><code>" + escHtml(iss.found) + "</code></td>",
+            "<td><code>" + escHtml(safeFound) + "</code></td>",
             "<td>" + escHtml(iss.fix) + "</td>",
             "</tr>"
           ].join("");
@@ -758,6 +1010,7 @@
       ".eyebrow{font-family:monospace;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#34D399;}",
       ".meta{font-size:13px;color:#D4DCE0;margin:0;}",
       ".body{padding:24px 28px;}",
+      ".privacy-note{background:#EEF7F2;border:1px solid #A8DEC2;border-radius:8px;padding:10px 14px;font-size:12.5px;color:#0E5A3C;margin-bottom:18px;}",
       ".kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px;}",
       ".kpi{background:#F6F8F7;border:1px solid #CBD5D0;border-radius:8px;padding:12px 14px;}",
       ".kpi span{display:block;font-size:11px;font-family:monospace;text-transform:uppercase;color:#42544D;}",
@@ -769,13 +1022,15 @@
       "</style></head><body><div class='wrap'>",
       "<div class='head'><div class='eyebrow'>VergeDocs · Local IRS IRIS Pre-Flight Compliance Report</div>",
       "<h1>File Audit: " + escHtml(result.fileName) + "</h1>",
-      "<p class='meta'>Generated locally on " + escHtml(nowStr) + " · 0 bytes uploaded to any external server</p></div>",
-      "<div class='body'><div class='kpis'>",
+      "<p class='meta'>Generated locally on " + escHtml(nowStr) + " · 0 bytes uploaded to any external server · TINs/SSNs masked</p></div>",
+      "<div class='body'>",
+      "<div class='privacy-note'><strong>PII Protection Enabled:</strong> All Payer and Recipient TIN/SSN/EIN values are automatically masked (last 4 digits only, e.g. <code>***-**-6789</code> / <code>**-***6789</code>) before report generation so this file can be shared safely in support tickets.</div>",
+      "<div class='kpis'>",
       "<div class='kpi'><span>Payee Rows</span><strong>" + result.totalRows + "</strong></div>",
       "<div class='kpi'><span>Blocking Errors</span><strong>" + result.blockingCount + "</strong></div>",
       "<div class='kpi'><span>Warnings</span><strong>" + result.warningCount + "</strong></div>",
       "<div class='kpi'><span>IRIS Batches</span><strong>" + result.batchesNeeded + "</strong></div>",
-      "</div><table><thead><tr><th>Row</th><th>Column</th><th>Rule Code</th><th>IRS Rule Violated</th><th>Found Value</th><th>Suggested Fix</th></tr></thead><tbody>",
+      "</div><table><thead><tr><th>Row</th><th>Column</th><th>Rule Code</th><th>IRS Rule Violated</th><th>Found Value (TINs Masked)</th><th>Suggested Fix</th></tr></thead><tbody>",
       rowsHtml,
       "</tbody></table></div>",
       "<div class='foot'><span>Generated by VergeDocs IRIS Error Debugger (vergedocs.com/tools/iris-error-debugger/)</span><span>&copy; 2026 VergeDocs</span></div>",
@@ -801,6 +1056,7 @@
 
     var lastResult = null;
     var activeSev = "all";
+    var irisRequestId = 0;
 
     function renderIssues() {
       if (!lastResult) return;
@@ -834,7 +1090,7 @@
       }).join("");
 
       issuesWrap.innerHTML = [
-        '<div class="vd-table-wrap">',
+        '<div class="vd-table-wrap" tabindex="0">',
         '  <table class="vd-w1-table">',
         "    <thead><tr>",
         "      <th>Row</th><th>Column</th><th>Rule Code</th><th>IRS Rule Violated</th><th>Found</th><th>Suggested Fix</th>",
@@ -888,16 +1144,26 @@
     }
 
     function runSample() {
+      irisRequestId++;
       var bytes = new TextEncoder().encode(SAMPLE_BROKEN_CSV);
       renderResult(analyzeCsvBytes(bytes, "sample_broken_ty2026_1099nec.csv"));
     }
 
     function handleFile(file) {
       if (!file) return;
+      var reqId = ++irisRequestId;
+      lastResult = null;
+      if (downloadBtn) downloadBtn.disabled = true;
+      if (statusEl) statusEl.textContent = "Reading " + file.name + " locally...";
       var reader = new FileReader();
       reader.onload = function () {
+        if (reqId !== irisRequestId) return;
         var bytes = new Uint8Array(reader.result);
         renderResult(analyzeCsvBytes(bytes, file.name));
+      };
+      reader.onerror = function () {
+        if (reqId !== irisRequestId) return;
+        if (statusEl) statusEl.textContent = "Could not read " + file.name + " in browser.";
       };
       reader.readAsArrayBuffer(file);
     }
@@ -1051,6 +1317,15 @@
     });
 
     renderDb();
+  }
+
+  if (typeof window !== "undefined") {
+    window.VergeDocsIrisDebugger = {
+      analyzeCsvBytes: analyzeCsvBytes,
+      buildComplianceReportHtml: buildComplianceReportHtml,
+      maskTinValue: maskTinValue,
+      validateIrisTin: validateIrisTin
+    };
   }
 
   initValidator();

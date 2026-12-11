@@ -329,25 +329,27 @@ def test_div_and_misc_pub1220_amount_code_mappings():
     div = FORM_BOX_DEFINITIONS["1099-DIV"]
     assert "4" not in div
     assert "Box 5" in div["5"][0] and "199A" in div["5"][0]
-    assert "Box 4" in div["A"][0] and "Withheld" in div["A"][0]
+    assert "Box 4" in div["A"][0] and "withheld" in div["A"][0].lower()
     assert "Box 2e" in div["H"][0] and "897" in div["H"][0]
     assert "Box 2f" in div["J"][0] and "897" in div["J"][0]
 
     misc = FORM_BOX_DEFINITIONS["1099-MISC"]
     assert "9" not in misc
+    assert "B" not in misc  # Excess golden parachute moved to 1099-NEC Box 3 in TY2025+
+    assert "G" not in misc  # Prior-year NEC (TY2019 & prior only)
     assert "Box 9" in misc["A"][0] and "Crop" in misc["A"][0]
-    assert "Golden Parachute" in misc["B"][0]
-    assert "Box 10" in misc["C"][0] and "Attorney" in misc["C"][0]
+    assert "Box 10" in misc["C"][0] and "attorney" in misc["C"][0].lower()
+    assert "Box 11" in misc["F"][0] and "Fish" in misc["F"][0]
     assert "Box 12" in misc["D"][0] and "409A" in misc["D"][0]
-    assert "Fish" in misc["E"][0]
+    assert "Box 15" in misc["E"][0] and "Nonqualified" in misc["E"][0]
 
     # Word-boundary CSV box mapping: Box 10 must NEVER overwrite Box 1!
     mapped = _resolve_csv_box_mapping(
         "1099-MISC",
-        ["Box 1 Rents", "Box 10 Gross Proceeds Paid to an Attorney", "Box 10 Custom Label"],
+        ["Box 1 - Rents", "Box 10 - Gross proceeds paid to an attorney", "Box 10 Custom Label"],
     )
-    assert mapped["Box 1 Rents"] == "1"
-    assert mapped["Box 10 Gross Proceeds Paid to an Attorney"] == "C"
+    assert mapped["Box 1 - Rents"] == "1"
+    assert mapped["Box 10 - Gross proceeds paid to an attorney"] == "C"
     assert mapped["Box 10 Custom Label"] == "C"
 
 
@@ -376,10 +378,11 @@ def test_1099_r_indicators_extracted_and_not_mapped_to_direct_sales_or_fatca():
     # Verify CSV and XML round-trip preserve 1099-R indicators
     csv_text, _ = render_iris_csv(res, mask_tins=False)
     rows = list(csv.DictReader(io.StringIO(csv_text)))
-    assert rows[0]["Box 7 Distribution Code"] == "7A"
-    assert rows[0]["Box 2b Taxable Amount Not Determined"] == "Y"
-    assert rows[0]["Box 7 IRA/SEP/SIMPLE"] == "Y"
-    assert rows[0]["Box 2b Total Distribution"] == "Y"
+    assert len(rows[0].keys()) == 67
+    assert rows[0]["Box 7 - Distribution code(s)"] == "7A"
+    assert rows[0]["Box 2b - Taxable amount not determined"] == "Y"
+    assert rows[0]["IRA/SEP/SIMPLE"] == "Y"
+    assert rows[0]["Box 2b - Total distribution"] == "Y"
 
     _, res_csv = iris_csv_to_fire(csv_text, transmitter_tin="123456781", strict_tin=True)
     p_csv = res_csv.payer_groups[0].payees[0]
@@ -462,38 +465,50 @@ def test_pub5717_iris_csv_names_blank_boxes_corrected_yn_and_strict_batching():
 
     csv_text, _ = render_iris_csv(res, mask_tins=False)
     rows = list(csv.DictReader(io.StringIO(csv_text)))
-    # Row 0: Individual SSN recipient, Corrected='G' -> 'Y', Box 4 unused -> "" (NOT "0.00")
-    assert rows[0]["Corrected"] == "Y"
+    assert len(rows[0].keys()) == 54
+    # Row 0: Individual SSN recipient, Box 4 unused -> "" (NOT "0.00")
     assert rows[0]["Payer TIN Type"] == "EIN"
     assert rows[0]["Payer Business or Entity Name Line 1"] == "ALPHA SERVICES LLC"
     assert rows[0]["Payer Business or Entity Name Line 2"] == "SUITE 200"
     assert rows[0]["Recipient TIN Type"] == "SSN"
+    assert rows[0]["Recipient Name Type"] == "I"
     assert rows[0]["Recipient Business or Entity Name Line 1"] == ""
     assert rows[0]["Recipient Business or Entity Name Line 2"] == ""
     assert rows[0]["Recipient First Name"] == "JANE"
     assert rows[0]["Recipient Middle Name"] == "M"
-    assert rows[0]["Recipient Last Name"] == "DOE"
+    assert rows[0]["Recipient Last Name (Surname)"] == "DOE"
     assert rows[0]["Recipient Suffix"] == "JR"
-    assert rows[0]["Box 1 Nonemployee Compensation"] == "1500.00"
-    assert rows[0]["Box 4 Federal Income Tax Withheld"] == ""
+    assert rows[0]["Box 1 - Nonemployee Compensation"] == "1500.00"
+    assert rows[0]["Box 4 - Federal income tax withheld"] == ""
 
-    # Row 1: Entity EIN recipient, uncorrected -> 'N'
-    assert rows[1]["Corrected"] == "N"
+    # Row 1: Entity EIN recipient
     assert rows[1]["Recipient TIN Type"] == "EIN"
+    assert rows[1]["Recipient Name Type"] == "B"
     assert rows[1]["Recipient Business or Entity Name Line 1"] == "OMEGA CONSULTING LLC"
     assert rows[1]["Recipient First Name"] == ""
-    assert rows[1]["Box 4 Federal Income Tax Withheld"] == "100.00"
+    assert rows[1]["Box 4 - Federal income tax withheld"] == "100.00"
 
-    # Row 2: Corrected='C' -> 'Y'
-    assert rows[2]["Corrected"] == "Y"
+    # Legacy summary CSV preserves exact 'G' vs 'C' correction codes
+    legacy_csv, _ = render_iris_csv(res, mask_tins=False, csv_format="legacy")
+    lrows = list(csv.DictReader(io.StringIO(legacy_csv)))
+    assert lrows[0]["Corrected"] == "G"
+    assert lrows[1]["Corrected"] == "N"
+    assert lrows[2]["Corrected"] == "C"
 
-    # Batching MUST separate (2026, 123456780, 1099-NEC) from (2025, 223456780, 1099-NEC)
+    # Batching MUST quarantine 'G' and 'C' corrections out of portal CSVs AND keep original returns strictly bucketed!
     csv_files, manifest = render_iris_portal_batches(res, max_per_file=100, mask_tins=False)
-    assert manifest["total_batches"] == 2
-    assert len(csv_files) == 2
+    assert manifest["total_returns"] == 1
+    assert manifest["total_batches"] == 1
+    assert manifest["quarantined_corrected_count"] == 2
+    assert manifest["quarantined_corrected_file"] == "corrected_records_use_iris_urid_or_a2a.csv"
+    assert "corrected_records_use_iris_urid_or_a2a.csv" in csv_files
+    qrows = list(csv.DictReader(io.StringIO(csv_files["corrected_records_use_iris_urid_or_a2a.csv"])))
+    assert [r["Correction Code"] for r in qrows] == ["G", "C"]
     for fname, content in csv_files.items():
+        if fname == "corrected_records_use_iris_urid_or_a2a.csv":
+            continue
         brows = list(csv.DictReader(io.StringIO(content)))
-        assert len({(r["Tax Year"], r["Payer TIN"], r["Form Type"]) for r in brows}) == 1
+        assert len({(r["Tax Year"], r["Payer Taxpayer ID Number"], r["Form Type"]) for r in brows}) == 1
 
 
 def test_pub5718_xml_attribute_quote_escaping_and_strict_tin_validation():

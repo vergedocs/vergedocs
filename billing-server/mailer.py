@@ -17,6 +17,7 @@ import os
 import smtplib
 import ssl
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from email.message import EmailMessage
@@ -34,6 +35,7 @@ from catalog import (
 from license_issuer import IssuedLicense
 
 DEFAULT_FROM_HEADER = f"{BRAND_NAME} Billing <{BILLING_EMAIL}>"
+DRY_RUN_PROVIDERS: frozenset[str] = frozenset({"dry_run", "mock", "memory"})
 
 
 class MailDeliveryError(Exception):
@@ -62,6 +64,14 @@ class DeliveryResult:
     provider: str
     message_id: str = ""
     detail: str = ""
+    simulated: bool = False
+
+    @property
+    def delivery_status(self) -> str:
+        """Canonical delivery status: 'sent', 'simulated', or 'failed'."""
+        if not self.ok:
+            return "failed"
+        return "simulated" if self.simulated else "sent"
 
 
 @dataclass(frozen=True)
@@ -83,6 +93,10 @@ class MailerConfig:
     api_endpoint: str = ""
     timeout_seconds: float = 15.0
     legal_entity: str = BRAND_NAME
+
+    @property
+    def is_dry_run(self) -> bool:
+        return self.provider.strip().lower() in DRY_RUN_PROVIDERS
 
     @classmethod
     def from_env(cls) -> "MailerConfig":
@@ -276,6 +290,11 @@ class LicenseMailer:
     def provider(self) -> str:
         return "custom" if self._transport is not None else self._config.provider
 
+    @property
+    def is_dry_run(self) -> bool:
+        """Return True when this mailer simulates delivery in memory rather than sending real email."""
+        return self._transport is None and self._config.is_dry_run
+
     def send_license(
         self,
         spec: SkuSpec,
@@ -301,13 +320,14 @@ class LicenseMailer:
             return result
 
         provider = self._config.provider.lower()
-        if provider in ("dry_run", "mock", "memory"):
+        if provider in DRY_RUN_PROVIDERS:
             self._record_sent(payload)
             return DeliveryResult(
                 ok=True,
                 provider="dry_run",
                 message_id=f"dryrun-{payload.license_id}",
-                detail="Captured in memory (dry-run mode).",
+                detail="Captured in memory (dry-run mode — no real email transmitted).",
+                simulated=True,
             )
         if provider == "smtp":
             return self._send_smtp(payload)
@@ -439,8 +459,21 @@ class LicenseMailer:
     def _perform_json_request(
         self, req: urllib.request.Request, *, provider: str
     ) -> dict[str, Any]:
+        parsed = urllib.parse.urlparse(req.full_url)
+        if parsed.scheme.lower() != "https" or not parsed.netloc:
+            raise MailDeliveryError(
+                f"{provider} refused non-HTTPS endpoint scheme: {parsed.scheme!r}"
+            )
+        opener = urllib.request.OpenerDirector()
+        for handler in (
+            urllib.request.HTTPSHandler(),
+            urllib.request.HTTPDefaultErrorHandler(),
+            urllib.request.HTTPErrorProcessor(),
+            urllib.request.UnknownHandler(),
+        ):
+            opener.add_handler(handler)
         try:
-            with urllib.request.urlopen(req, timeout=self._config.timeout_seconds) as resp:
+            with opener.open(req, timeout=self._config.timeout_seconds) as resp:
                 raw = resp.read().decode("utf-8", errors="replace")
                 return json.loads(raw) if raw.strip() else {}
         except urllib.error.HTTPError as exc:
@@ -450,3 +483,25 @@ class LicenseMailer:
             ) from exc
         except Exception as exc:
             raise MailDeliveryError(f"{provider} request failed: {exc}") from exc
+
+
+def validate_mailer_for_environment(
+    mailer: Any,
+    *,
+    environment: str = "production",
+    allow_dry_run: bool = False,
+) -> None:
+    """Fail fast if a dry-run mailer is active in production or without explicit opt-in."""
+    env_norm = (environment or "production").strip().lower()
+    if not getattr(mailer, "is_dry_run", False):
+        return
+    if env_norm == "production":
+        raise MailDeliveryError(
+            "FATAL: Refusing to start billing server in production with dry-run mail transport. "
+            "Configure RESEND_API_KEY, POSTMARK_SERVER_TOKEN, or SMTP_HOST."
+        )
+    if not allow_dry_run:
+        raise MailDeliveryError(
+            f"FATAL: Refusing to start billing server with dry-run mail transport in {env_norm!r} "
+            "without VERGEDOCS_ALLOW_DRY_RUN=1."
+        )

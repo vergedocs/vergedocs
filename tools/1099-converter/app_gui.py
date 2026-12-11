@@ -34,21 +34,27 @@ from pathlib import Path
 from typing import Any
 
 from fire_parser import (
+    CORRECTED_QUARANTINE_FILENAME,
     FORM_BOX_DEFINITIONS,
     FORM_PRIMARY_WITHHOLDING_CODES,
     FireParseResult,
     format_currency,
+    is_corrected_payee,
     mask_tin,
     parse_fire_text,
+    render_corrected_quarantine_csv,
     render_iris_csv,
 )
 from iris_exchange import (
     IRIS_PORTAL_DEFAULT_MAX_PER_FILE,
+    IRIS_PORTAL_MAX_PER_FILE,
     VERGEDOCS_XML_SCHEMA_PROFILE,
+    IrisExchangeError,
     _build_fire_records_from_groups,
     package_iris_batches_zip,
     render_iris_portal_batches,
     render_iris_xml,
+    safe_parse_xml,
 )
 from license_gate import (
     LicenseError,
@@ -441,7 +447,7 @@ UI_HTML = r"""<!DOCTYPE html>
     <section class="card">
       <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Select 750-byte IRS FIRE file">
         <h2>Select a 750-Byte IRS FIRE File</h2>
-        <p>Drop a Publication 1220 <code>.txt</code>, <code>.fire</code>, <code>.1099</code>, or <code>.dat</code> file here or choose from your workstation. Supports 1099-NEC, 1099-MISC, 1099-INT, 1099-DIV, 1099-R, 1099-K, and 1099-B with Tax Year 2026 IRIS pre-flight, IRIS Exchange XML, &amp; 100-row portal batching.</p>
+        <p>Drop a Publication 1220 <code>.txt</code>, <code>.fire</code>, <code>.1099</code>, or <code>.dat</code> file here or choose from your workstation. Supports 1099-NEC, 1099-MISC, 1099-INT, 1099-DIV, 1099-R, 1099-K, and 1099-B with Tax Year 2026 IRIS pre-flight, official 54-col IRIS CSV, 100-row portal batching, &amp; VergeDocs Exchange XML.</p>
         <input id="fileInput" type="file" accept=".txt,.fire,.1099,.dat,text/plain" class="hidden">
         <div class="btn-group" style="justify-content:center;">
           <button type="button" id="browseBtn" class="btn btn-primary">Choose FIRE File</button>
@@ -465,7 +471,7 @@ UI_HTML = r"""<!DOCTYPE html>
           <div class="btn-group">
             <button type="button" id="downloadCsvBtn" class="btn btn-primary">Download IRIS CSV</button>
             <button type="button" id="exportBatchesBtn" class="btn btn-emerald">Export 100-Row IRIS Portal Batches</button>
-            <button type="button" id="exportXmlBtn" class="btn btn-outline">Export IRIS XML</button>
+            <button type="button" id="exportXmlBtn" class="btn btn-outline">Export VergeDocs Exchange XML</button>
             <button type="button" id="runPreflightBtn" class="btn btn-outline">Run IRS Pre-Flight Check</button>
           </div>
         </div>
@@ -547,6 +553,29 @@ UI_HTML = r"""<!DOCTYPE html>
       let currentFileText = "";
       let lastResponse = null;
       let lastPreflight = null;
+      let activeRequestId = 0;
+
+      function setExportButtonsEnabled(enabled) {
+        downloadCsvBtn.disabled = !enabled;
+        exportBatchesBtn.disabled = !enabled;
+        exportXmlBtn.disabled = !enabled;
+        runPreflightBtn.disabled = !enabled;
+        downloadJsonBtn.disabled = !enabled;
+      }
+
+      function resetForNewSelection(nextName) {
+        activeRequestId += 1;
+        currentFileName = nextName || "";
+        currentFileText = "";
+        lastResponse = null;
+        lastPreflight = null;
+        setExportButtonsEnabled(false);
+        batchBanner.classList.add("hidden");
+        xmlPanel.classList.add("hidden");
+        preflightPanel.classList.add("hidden");
+        errorBanner.classList.add("hidden");
+        return activeRequestId;
+      }
 
       function apiHeaders(includeJson) {
         const h = { "X-VergeDocs-CSRF": CSRF_TOKEN };
@@ -634,12 +663,14 @@ UI_HTML = r"""<!DOCTYPE html>
 
       loadSampleBtn.addEventListener("click", async (e) => {
         e.stopPropagation();
+        const reqId = resetForNewSelection("vergedocs_sample_ty2026_1099_nec.txt");
         try {
           const resp = await fetch("/api/sample", {
             method: "GET",
             headers: apiHeaders(false)
           });
           const data = await resp.json();
+          if (reqId !== activeRequestId) return;
           if (!resp.ok || !data.content) {
             resultsArea.classList.remove("hidden");
             errorBanner.classList.remove("hidden");
@@ -648,8 +679,9 @@ UI_HTML = r"""<!DOCTYPE html>
           }
           currentFileName = data.filename || "vergedocs_sample_ty2026_1099_nec.txt";
           currentFileText = data.content;
-          await runConvert();
+          await runConvert(reqId, currentFileName, currentFileText);
         } catch (err) {
+          if (reqId !== activeRequestId) return;
           resultsArea.classList.remove("hidden");
           errorBanner.classList.remove("hidden");
           errorBanner.innerHTML = "<strong>Error:</strong> Local server error loading built-in sample.";
@@ -731,34 +763,59 @@ UI_HTML = r"""<!DOCTYPE html>
       }
 
       function handleFile(file) {
-        currentFileName = file.name;
+        const reqId = resetForNewSelection(file.name);
+        const boundName = file.name;
         const reader = new FileReader();
         reader.onload = async () => {
-          currentFileText = reader.result || "";
-          await runConvert();
+          if (reqId !== activeRequestId) return;
+          const text = reader.result || "";
+          currentFileName = boundName;
+          currentFileText = text;
+          await runConvert(reqId, boundName, text);
+        };
+        reader.onerror = () => {
+          if (reqId !== activeRequestId) return;
+          lastResponse = null;
+          setExportButtonsEnabled(false);
+          resultsArea.classList.remove("hidden");
+          errorBanner.classList.remove("hidden");
+          errorBanner.innerHTML = "<strong>Error:</strong> Failed reading selected local file.";
         };
         reader.readAsText(file, "ISO-8859-1");
       }
 
-      async function runConvert() {
+      async function runConvert(existingReqId, explicitName, explicitText) {
+        const reqId = existingReqId || (++activeRequestId);
+        const boundName = explicitName !== undefined ? explicitName : currentFileName;
+        const boundText = explicitText !== undefined ? explicitText : currentFileText;
+        lastResponse = null;
+        lastPreflight = null;
+        setExportButtonsEnabled(false);
         xmlPanel.classList.add("hidden");
         const resp = await fetch("/api/convert", {
           method: "POST",
           headers: apiHeaders(true),
           body: JSON.stringify({
-            filename: currentFileName,
-            content: currentFileText,
+            filename: boundName,
+            content: boundText,
             license_key: currentLicenseKey || null
           })
         });
         const data = await resp.json();
+        if (reqId !== activeRequestId) return;
         if (!resp.ok) {
+          lastResponse = null;
+          setExportButtonsEnabled(false);
           resultsArea.classList.remove("hidden");
           errorBanner.classList.remove("hidden");
           errorBanner.innerHTML = "<strong>Error:</strong> " + esc(data.error || "Conversion failed.");
           return;
         }
+        data._boundFileName = boundName;
+        data._boundFileText = boundText;
+        data._reqId = reqId;
         lastResponse = data;
+        setExportButtonsEnabled(true);
         if (data.license) applyLicenseUi(data.license);
         renderResults(data);
       }
@@ -882,23 +939,27 @@ UI_HTML = r"""<!DOCTYPE html>
       }
 
       downloadCsvBtn.addEventListener("click", () => {
-        if (!lastResponse) return;
-        const stem = (currentFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
+        if (!lastResponse || lastResponse._reqId !== activeRequestId) return;
+        const stem = (lastResponse._boundFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
         triggerDownload(stem + "_iris.csv", lastResponse.csv, "text/csv;charset=utf-8");
       });
 
       exportBatchesBtn.addEventListener("click", async () => {
-        if (!currentFileText) return;
+        if (!lastResponse || lastResponse._reqId !== activeRequestId) return;
+        const reqId = activeRequestId;
+        const boundName = lastResponse._boundFileName || currentFileName;
+        const boundText = lastResponse._boundFileText || currentFileText;
         const resp = await fetch("/api/iris-batches", {
           method: "POST",
           headers: apiHeaders(true),
           body: JSON.stringify({
-            filename: currentFileName,
-            content: currentFileText,
+            filename: boundName,
+            content: boundText,
             license_key: currentLicenseKey || null
           })
         });
         const data = await resp.json();
+        if (reqId !== activeRequestId) return;
         if (!resp.ok) {
           batchBanner.classList.remove("hidden");
           batchBanner.innerHTML = "<strong>Batch Export Error:</strong> " + esc(data.error || "Failed.");
@@ -906,27 +967,34 @@ UI_HTML = r"""<!DOCTYPE html>
         }
         const m = data.manifest || {};
         batchBanner.classList.remove("hidden");
+        const qNote = m.quarantined_corrected_count
+          ? " · Quarantined <strong>" + esc(m.quarantined_corrected_count) + " Corrected (G/C)</strong> return(s) to <code>" + esc(m.quarantined_corrected_file) + "</code>."
+          : "";
         batchBanner.innerHTML =
           "<strong>100-Row IRIS Portal Batches Ready:</strong> Generated <strong>" +
           esc(m.total_batches) + " CSV file(s)</strong> (" + esc(m.total_returns) +
           " returns, max " + esc(m.iris_portal_limit_per_file) +
-          "/file) + <code>batch_manifest.json</code>.";
-        const stem = (currentFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
+          "/file) + <code>batch_manifest.json</code>" + qNote;
+        const stem = (boundName || "irs_fire_1099").replace(/\.[^.]+$/, "");
         triggerBinaryDownload(stem + "_iris_portal_batches.zip", data.zip_base64, "application/zip");
       });
 
       exportXmlBtn.addEventListener("click", async () => {
-        if (!currentFileText) return;
+        if (!lastResponse || lastResponse._reqId !== activeRequestId) return;
+        const reqId = activeRequestId;
+        const boundName = lastResponse._boundFileName || currentFileName;
+        const boundText = lastResponse._boundFileText || currentFileText;
         const resp = await fetch("/api/export-xml", {
           method: "POST",
           headers: apiHeaders(true),
           body: JSON.stringify({
-            filename: currentFileName,
-            content: currentFileText,
+            filename: boundName,
+            content: boundText,
             license_key: currentLicenseKey || null
           })
         });
         const data = await resp.json();
+        if (reqId !== activeRequestId) return;
         if (!resp.ok) {
           errorBanner.classList.remove("hidden");
           errorBanner.innerHTML = "<strong>XML Export Error:</strong> " + esc(data.error || "Failed.");
@@ -935,33 +1003,39 @@ UI_HTML = r"""<!DOCTYPE html>
         const vs = data.validation_summary || {};
         xmlPanel.classList.remove("hidden");
         xmlSummary.innerHTML =
-          "<strong>IRIS Exchange XML Exported:</strong> " +
+          "<strong>VergeDocs Exchange XML Exported:</strong> " +
           `<span class="${data.well_formed ? "badge-pass" : "badge-fail"}">${data.well_formed ? "WELL-FORMED XML" : "INVALID"}</span> ` +
           esc(vs.return_count) + " return(s) across " + esc(vs.payer_count) + " payer(s) (" +
           esc((vs.form_types || []).join(", ")) + ") · " + esc(data.schema_note || "");
         const lines = String(data.xml || "").split("\n");
         xmlPreview.textContent = lines.slice(0, 35).join("\n") + (lines.length > 35 ? "\n... (" + lines.length + " total lines)" : "");
-        const stem = (currentFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
-        triggerDownload(stem + "_iris_exchange.xml", data.xml, "application/xml;charset=utf-8");
+        const stem = (boundName || "irs_fire_1099").replace(/\.[^.]+$/, "");
+        triggerDownload(stem + "_vergedocs_exchange.xml", data.xml, "application/xml;charset=utf-8");
       });
 
       runPreflightBtn.addEventListener("click", async () => {
-        if (!currentFileText) return;
+        if (!lastResponse || lastResponse._reqId !== activeRequestId) return;
+        const reqId = activeRequestId;
+        const boundName = lastResponse._boundFileName || currentFileName;
+        const boundText = lastResponse._boundFileText || currentFileText;
         const resp = await fetch("/api/preflight", {
           method: "POST",
           headers: apiHeaders(true),
           body: JSON.stringify({
-            filename: currentFileName,
-            content: currentFileText,
+            filename: boundName,
+            content: boundText,
             license_key: currentLicenseKey || null
           })
         });
         const data = await resp.json();
+        if (reqId !== activeRequestId) return;
         if (!resp.ok) {
           errorBanner.classList.remove("hidden");
           errorBanner.innerHTML = "<strong>Pre-Flight Error:</strong> " + esc(data.error || "Failed.");
           return;
         }
+        data._boundFileName = boundName;
+        data._reqId = reqId;
         lastPreflight = data;
         const pf = data.preflight || {};
         preflightPanel.classList.remove("hidden");
@@ -987,14 +1061,14 @@ UI_HTML = r"""<!DOCTYPE html>
       });
 
       downloadPreflightMdBtn.addEventListener("click", () => {
-        if (!lastPreflight) return;
-        const stem = (currentFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
+        if (!lastPreflight || lastPreflight._reqId !== activeRequestId) return;
+        const stem = (lastPreflight._boundFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
         triggerDownload(stem + "_preflight.md", lastPreflight.markdown, "text/markdown;charset=utf-8");
       });
 
       downloadPreflightJsonBtn.addEventListener("click", () => {
-        if (!lastPreflight) return;
-        const stem = (currentFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
+        if (!lastPreflight || lastPreflight._reqId !== activeRequestId) return;
+        const stem = (lastPreflight._boundFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
         triggerDownload(
           stem + "_preflight.json",
           JSON.stringify(lastPreflight.preflight, null, 2) + "\n",
@@ -1003,8 +1077,8 @@ UI_HTML = r"""<!DOCTYPE html>
       });
 
       downloadJsonBtn.addEventListener("click", () => {
-        if (!lastResponse) return;
-        const stem = (currentFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
+        if (!lastResponse || lastResponse._reqId !== activeRequestId) return;
+        const stem = (lastResponse._boundFileName || "irs_fire_1099").replace(/\.[^.]+$/, "");
         triggerDownload(
           stem + "_reconciliation.json",
           JSON.stringify(lastResponse.report, null, 2) + "\n",
@@ -1066,11 +1140,11 @@ def build_builtin_sample_fire() -> str:
         {
             "tax_year": "2026",
             "corrected": " ",
-            "name_control": "VANC",
+            "name_control": "CONT",
             "tin_type": "2",
             "payee_tin": "234567892",
             "account_number": "CONT-2026-002",
-            "payee_name": "ELENA M VANCE",
+            "payee_name": "CONTRACTOR ONE",
             "payee_name_2": "",
             "payee_address": "84 FEDERAL ST",
             "payee_city": "HOBOKEN",
@@ -1081,11 +1155,11 @@ def build_builtin_sample_fire() -> str:
         {
             "tax_year": "2026",
             "corrected": " ",
-            "name_control": "CHEN",
+            "name_control": "CONT",
             "tin_type": "2",
             "payee_tin": "234567893",
             "account_number": "CONT-2026-003",
-            "payee_name": "MARCUS CHEN",
+            "payee_name": "CONTRACTOR TWO",
             "payee_name_2": "",
             "payee_address": "19 STATE ST",
             "payee_city": "HARTFORD",
@@ -1111,11 +1185,11 @@ def build_builtin_sample_fire() -> str:
         {
             "tax_year": "2026",
             "corrected": " ",
-            "name_control": "PATE",
+            "name_control": "CONT",
             "tin_type": "2",
             "payee_tin": "234567894",
             "account_number": "CONT-2026-005",
-            "payee_name": "PRIYA PATEL",
+            "payee_name": "CONTRACTOR THREE",
             "payee_name_2": "",
             "payee_address": "300 ELM ST",
             "payee_city": "MANCHESTER",
@@ -1600,7 +1674,9 @@ def create_server(
                     parsed,
                     max_payees=status.max_payees,
                     mask_tins=status.mask_tins,
+                    exclude_corrected=True,
                 )
+                q_csv, q_count = render_corrected_quarantine_csv(parsed, mask_tins=status.mask_tins)
                 report = parsed.to_reconciliation_dict(
                     mask_tins=status.mask_tins,
                     export_mode=status.mode,
@@ -1615,6 +1691,9 @@ def create_server(
                         "license": status.to_dict(),
                         "report": report,
                         "csv": csv_text,
+                        "quarantined_corrected_count": q_count,
+                        "quarantined_corrected_filename": CORRECTED_QUARANTINE_FILENAME if q_count > 0 else None,
+                        "quarantined_corrected_csv": q_csv if q_count > 0 else "",
                         "preview_rows": preview_rows,
                         "amount_columns": amount_columns,
                     },
@@ -1666,10 +1745,13 @@ def create_server(
                 raw_max = body.get("max_per_file", IRIS_PORTAL_DEFAULT_MAX_PER_FILE)
                 try:
                     max_per_file = int(raw_max)
-                    if max_per_file <= 0:
-                        raise ValueError("max_per_file must be positive.")
+                    if max_per_file <= 0 or max_per_file > IRIS_PORTAL_MAX_PER_FILE:
+                        raise ValueError(f"max_per_file must be between 1 and {IRIS_PORTAL_MAX_PER_FILE}.")
                 except (TypeError, ValueError):
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid max_per_file value."})
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": f"Invalid max_per_file value (must be 1-{IRIS_PORTAL_MAX_PER_FILE})."},
+                    )
                     return
 
                 if not isinstance(content, str):
@@ -1736,8 +1818,8 @@ def create_server(
                 )
                 well_formed = True
                 try:
-                    ET.fromstring(xml_text)
-                except ET.ParseError:
+                    safe_parse_xml(xml_text)
+                except IrisExchangeError:
                     well_formed = False
 
                 form_types = sorted({g.payer.form_type for g in parsed.payer_groups})

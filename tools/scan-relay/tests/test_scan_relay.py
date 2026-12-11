@@ -1421,3 +1421,427 @@ def test_dlq_retry_entry_refuses_already_delivered_without_second_send(tmp_path:
     assert second["ok"] is False
     assert second["already_delivered"] is True
     assert send_count[0] == 1
+
+
+# ---------------------------------------------------------------------------
+# 11. P0 Kill Session 2 Regression Tests (>3 MB 403, 150 MB, Multi-Tenant, 30-Day Expiry, Docker/PS1)
+# ---------------------------------------------------------------------------
+
+
+def test_graph_upload_session_403_returns_actionable_mail_readwrite_guidance():
+    """HTTP 403 on >3 MB draft/upload-session must instruct admin to grant RBAC-scoped Mail.ReadWrite."""
+    from graph_sender import GraphSenderError
+
+    for fail_stage in ("messages", "createUploadSession"):
+        def _transport_403(
+            method: str,
+            url: str,
+            headers: dict[str, str],
+            body: Optional[bytes],
+            timeout: float,
+            _stage: str = fail_stage,
+        ) -> HttpResponse:
+            if "login.microsoftonline.com" in url:
+                return HttpResponse(
+                    200,
+                    {"content-type": "application/json"},
+                    json.dumps({"access_token": "tok-403", "expires_in": 3600}).encode(),
+                )
+            if url.endswith("/messages") and method == "POST":
+                if _stage == "messages":
+                    return HttpResponse(
+                        403,
+                        {"content-type": "application/json"},
+                        b'{"error":{"code":"ErrorAccessDenied","message":"Access is denied."}}',
+                    )
+                return HttpResponse(
+                    201,
+                    {"content-type": "application/json"},
+                    json.dumps({"id": "draft-403"}).encode(),
+                )
+            if url.endswith("/attachments/createUploadSession") and method == "POST":
+                return HttpResponse(
+                    403,
+                    {"content-type": "application/json"},
+                    b'{"error":{"code":"ErrorAccessDenied","message":"Access is denied."}}',
+                )
+            return HttpResponse(404, {}, b"")
+
+        sender = GraphMailSender(
+            GraphConfig(
+                tenant_id="t-403",
+                client_id="c-403",
+                client_secret="s-403",
+                default_sender="scans@contoso.com",
+                inline_attachment_limit_bytes=1024,
+            ),
+            transport=_transport_403,
+            sleep=lambda _: None,
+        )
+        big_msg = RelayMessage(
+            mail_from="scans@contoso.com",
+            rcpt_to=["legal@contoso.com"],
+            subject="6 MB Color Scan",
+            attachments=[ScanAttachment("scan.pdf", "application/pdf", b"%PDF-1.4\n" + (b"P" * 4096))],
+        )
+        with pytest.raises(GraphSenderError) as exc_info:
+            sender.send_mail(big_msg)
+        assert exc_info.value.status_code == 403
+        err_text = str(exc_info.value)
+        assert "ErrorAccessDenied" in err_text
+        assert "Mail.ReadWrite" in err_text
+        assert "Mail.Send" in err_text
+        assert "RBAC" in err_text
+        assert ">3 MB" in err_text
+
+    # Also verify HTTP 413 / ErrorMessageSizeExceeded gives Set-Mailbox -MaxSendSize 150MB hint
+    def _transport_413(method: str, url: str, headers: dict[str, str], body: Optional[bytes], timeout: float) -> HttpResponse:
+        if "login.microsoftonline.com" in url:
+            return HttpResponse(
+                200,
+                {"content-type": "application/json"},
+                json.dumps({"access_token": "tok-413", "expires_in": 3600}).encode(),
+            )
+        return HttpResponse(
+            413,
+            {"content-type": "application/json"},
+            b'{"error":{"code":"ErrorMessageSizeExceeded","message":"The message exceeds the maximum supported size."}}',
+        )
+
+    sender_413 = GraphMailSender(
+        GraphConfig(tenant_id="t", client_id="c", client_secret="s", default_sender="scans@contoso.com"),
+        transport=_transport_413,
+        sleep=lambda _: None,
+    )
+    with pytest.raises(GraphSenderError) as exc_413:
+        sender_413.send_mail(RelayMessage(mail_from="scans@contoso.com", rcpt_to=["a@contoso.com"]))
+    assert exc_413.value.status_code == 413
+    assert "MaxSendSize 150MB" in str(exc_413.value)
+
+
+def test_default_max_message_bytes_is_150mb_and_configurable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Default SMTP max_message_bytes must be 150 MB (157,286,400 bytes) and configurable."""
+    import config as cfg_mod
+
+    expected_150mb = 150 * 1024 * 1024
+    assert SmtpConfig().max_message_bytes == expected_150mb
+    assert cfg_mod.RelayAppConfig().smtp.max_message_bytes == expected_150mb
+
+    # Verify relay.example.json ships with 150 MB default
+    example_path = Path(__file__).resolve().parents[1] / "relay.example.json"
+    example_cfg = cfg_mod.load_config(example_path)
+    assert example_cfg.smtp.max_message_bytes == expected_150mb
+
+    # Verify EHLO SIZE advertises 150 MB by default
+    transport, _, _ = _make_mock_graph_transport()
+    graph_sender = GraphMailSender(
+        GraphConfig(tenant_id="t", client_id="c", client_secret="s", default_sender="scans@contoso.com"),
+        transport=transport,
+    )
+    relay = SmtpRelayServer(
+        SmtpConfig(host="127.0.0.1", port=0, allowed_ips=["127.0.0.1"]),
+        lambda m, _ip: graph_sender.send_mail(m),
+    )
+    with _RunningSmtpHarness(relay) as srv:
+        with smtplib.SMTP("127.0.0.1", srv.bound_port, timeout=5) as client:
+            code, ehlo_resp = client.ehlo("ricoh.lan")
+            assert code == 250
+            assert f"SIZE {expected_150mb}".encode("ascii") in ehlo_resp
+
+    # Verify env var override VERGEDOCS_MAX_MESSAGE_BYTES works when config omits it
+    monkeypatch.setenv("VERGEDOCS_MAX_MESSAGE_BYTES", str(80 * 1024 * 1024))
+    env_loaded = cfg_mod.RelayAppConfig.from_dict({})
+    assert env_loaded.smtp.max_message_bytes == 80 * 1024 * 1024
+
+    # Verify explicit JSON value wins over env var
+    custom_file = tmp_path / "custom.json"
+    custom_file.write_text(json.dumps({"smtp": {"max_message_bytes": 50 * 1024 * 1024}}), encoding="utf-8")
+    assert cfg_mod.load_config(custom_file).smtp.max_message_bytes == 50 * 1024 * 1024
+
+
+def test_multi_tenant_sender_domain_routing_and_isolated_token_caches(tmp_path: Path):
+    """One MSP host must route sender domains to isolated M365 tenants with isolated OAuth token caches."""
+    import config as cfg_mod
+    from graph_sender import TenantRoute
+
+    calls: list[dict[str, Any]] = []
+    token_counts: dict[str, int] = {}
+
+    def multi_transport(method: str, url: str, headers: dict[str, str], body: Optional[bytes], timeout: float) -> HttpResponse:
+        calls.append({"method": method, "url": url, "headers": dict(headers), "body": body})
+        if "login.microsoftonline.com" in url and url.endswith("/oauth2/v2.0/token"):
+            tenant_seg = url.split("login.microsoftonline.com/")[1].split("/")[0]
+            token_counts[tenant_seg] = token_counts.get(tenant_seg, 0) + 1
+            return HttpResponse(
+                200,
+                {"content-type": "application/json"},
+                json.dumps({"access_token": f"tok-{tenant_seg}-{token_counts[tenant_seg]}", "expires_in": 3600}).encode(),
+            )
+        if url.endswith("/sendMail"):
+            return HttpResponse(202, {}, b"")
+        return HttpResponse(404, {}, b"")
+
+    app_cfg = cfg_mod.RelayAppConfig(
+        graph=GraphConfig(
+            tenant_id="tenant-default",
+            client_id="client-default",
+            client_secret="secret-default",
+            default_sender="scans@msp-default.com",
+            force_default_sender=True,
+            tenant_routes={
+                "clinic-a.com": TenantRoute(
+                    sender_domain="clinic-a.com",
+                    tenant_id="tenant-a",
+                    client_id="client-a",
+                    client_secret="secret-a",
+                    default_sender="scans@clinic-a.com",
+                    force_default_sender=True,
+                    secret_expires_at="2027-08-01",
+                ),
+                "lawfirm-b.com": TenantRoute(
+                    sender_domain="lawfirm-b.com",
+                    tenant_id="tenant-b",
+                    client_id="client-b",
+                    client_secret="secret-b",
+                    default_sender="intake@lawfirm-b.com",
+                    force_default_sender=True,
+                    secret_expires_at="2027-01-05",
+                ),
+            },
+        )
+    )
+
+    # Persist and reload via config.py to confirm round-trip serialization
+    cfg_file = tmp_path / "msp_relay.json"
+    cfg_mod.save_config(cfg_file, app_cfg)
+    reloaded = cfg_mod.load_config(cfg_file)
+    assert set(reloaded.graph.tenant_routes.keys()) == {"clinic-a.com", "lawfirm-b.com"}
+
+    sender = GraphMailSender(reloaded.graph, transport=multi_transport, sleep=lambda _: None)
+
+    # 1. Client A scan -> tenant-a token + scans@clinic-a.com
+    res_a1 = sender.send_mail(RelayMessage(mail_from="mfp1@clinic-a.com", rcpt_to=["dr@clinic-a.com"]))
+    assert res_a1.ok is True
+    assert res_a1.tenant_domain == "clinic-a.com"
+    assert res_a1.sender == "scans@clinic-a.com"
+
+    # 2. Client B scan (mixed case) -> tenant-b token + intake@lawfirm-b.com
+    res_b1 = sender.send_mail(RelayMessage(mail_from="Xerox@LAWFIRM-B.COM", rcpt_to=["partner@lawfirm-b.com"]))
+    assert res_b1.ok is True
+    assert res_b1.tenant_domain == "lawfirm-b.com"
+    assert res_b1.sender == "intake@lawfirm-b.com"
+
+    # 3. Second Client A scan hits cached tenant-a token without re-authenticating
+    res_a2 = sender.send_mail(RelayMessage(mail_from="mfp2@clinic-a.com", rcpt_to=["billing@clinic-a.com"]))
+    assert res_a2.ok is True
+    assert token_counts == {"tenant-a": 1, "tenant-b": 1}
+
+    # 4. Unmapped domain falls back cleanly to default tenant
+    res_def = sender.send_mail(RelayMessage(mail_from="copier@unknown.local", rcpt_to=["ops@msp-default.com"]))
+    assert res_def.ok is True
+    assert res_def.tenant_domain == "default"
+    assert res_def.sender == "scans@msp-default.com"
+    assert token_counts == {"tenant-a": 1, "tenant-b": 1, "tenant-default": 1}
+
+    # Verify each /sendMail received strictly its own tenant's Bearer token
+    send_calls = [c for c in calls if c["url"].endswith("/sendMail")]
+    assert send_calls[0]["headers"]["Authorization"] == "Bearer tok-tenant-a-1"
+    assert "scans%40clinic-a.com" in send_calls[0]["url"]
+    assert send_calls[1]["headers"]["Authorization"] == "Bearer tok-tenant-b-1"
+    assert "intake%40lawfirm-b.com" in send_calls[1]["url"]
+    assert send_calls[2]["headers"]["Authorization"] == "Bearer tok-tenant-a-1"
+    assert send_calls[3]["headers"]["Authorization"] == "Bearer tok-tenant-default-1"
+
+
+def test_30_day_secret_expiry_health_banner_and_webhook_alerts():
+    """30-day secret-expiry checker must surface on /api/health, Admin UI, and HTTPS alert webhooks."""
+    import config as cfg_mod
+    from graph_sender import TenantRoute, dispatch_expiry_webhook
+
+    fixed_now = _dt.datetime(2026, 12, 11, 12, 0, 0, tzinfo=_dt.timezone.utc)
+
+    # Boundary checks: 45 days (ok), 30 days (expiring_soon), 10 days (expiring_soon), -2 days (expired), invalid
+    assert cfg_mod.check_secret_expiry("", now=fixed_now)["status"] == "untracked"
+    assert cfg_mod.check_secret_expiry("2027-01-25", warn_days=30, now=fixed_now)["status"] == "ok"
+    res_30 = cfg_mod.check_secret_expiry("2027-01-10", warn_days=30, now=fixed_now)
+    assert res_30["status"] == "expiring_soon" and res_30["warning"] is True and res_30["days_remaining"] == 30
+    res_exp = cfg_mod.check_secret_expiry("2026-12-09", warn_days=30, now=fixed_now)
+    assert res_exp["status"] == "expired" and res_exp["expired"] is True and res_exp["days_remaining"] == -2
+    assert cfg_mod.check_secret_expiry("not-a-date", warn_days=30, now=fixed_now)["status"] == "invalid"
+
+    # Non-HTTPS webhook URL must be rejected
+    bad_wh = dispatch_expiry_webhook("http://insecure.example/hook", {"warning": True, "alerts": []})
+    assert bad_wh["ok"] is False and bad_wh["sent"] is False
+
+    # End-to-end AdminServer /api/health + /api/status + /api/alerts/check-expiry + /api/config/tenants
+    webhook_calls: list[dict[str, Any]] = []
+
+    def mock_webhook(method: str, url: str, headers: dict[str, str], body: Optional[bytes], timeout: float) -> HttpResponse:
+        webhook_calls.append({"method": method, "url": url, "body": body})
+        return HttpResponse(200, {"content-type": "application/json"}, b'{"ok":true}')
+
+    transport, _, _ = _make_mock_graph_transport()
+    graph_cfg = GraphConfig(
+        tenant_id="t-main",
+        client_id="c-main",
+        client_secret="SUPER-SECRET-MAIN-999",
+        default_sender="scans@main.example",
+        secret_expires_at="2027-06-01",
+        secret_expiry_warn_days=30,
+        alert_webhook_url="https://hooks.example.com/vergedocs-expiry",
+        tenant_routes={
+            "clinic-soon.com": TenantRoute(
+                sender_domain="clinic-soon.com",
+                tenant_id="t-clinic",
+                client_id="c-clinic",
+                client_secret="SUPER-SECRET-CLINIC-888",
+                default_sender="scans@clinic-soon.com",
+                secret_expires_at="2026-12-25",  # 14 days from fixed_now -> warning!
+            )
+        },
+    )
+    graph_sender = GraphMailSender(graph_cfg, transport=transport)
+    relay = SmtpRelayServer(
+        SmtpConfig(host="127.0.0.1", port=2525, allowed_ips=["127.0.0.1"]),
+        lambda m, _ip: graph_sender.send_mail(m),
+    )
+    admin = AdminServer(
+        relay,
+        graph_sender,
+        host="127.0.0.1",
+        port=0,
+        now_fn=lambda: fixed_now,
+        webhook_transport=mock_webhook,
+    )
+    admin.start()
+    try:
+        base = f"http://127.0.0.1:{admin.bound_port}"
+        csrf_hdr = {"Content-Type": "application/json", "X-VergeDocs-CSRF": admin.csrf_token}
+
+        # 1. GET /api/health surfaces expiring secret warning and leaks zero secrets
+        with urllib.request.urlopen(f"{base}/api/health", timeout=5) as resp:
+            assert resp.status == 200
+            raw_health = resp.read().decode("utf-8")
+            health = json.loads(raw_health)
+        assert health["ok"] is True
+        assert health["status"] == "warning"
+        assert health["tenant_route_count"] == 1
+        assert health["smtp"]["max_message_bytes"] == 150 * 1024 * 1024
+        assert health["secret_expiry"]["status"] == "expiring_soon"
+        assert health["secret_expiry"]["warning"] is True
+        assert health["secret_expiry"]["alerts"][0]["scope"] == "clinic-soon.com"
+        assert health["secret_expiry"]["alerts"][0]["days_remaining"] == 14
+        assert "SUPER-SECRET-MAIN-999" not in raw_health
+        assert "SUPER-SECRET-CLINIC-888" not in raw_health
+
+        # 2. Dashboard HTML includes warning banner & Mail.ReadWrite instructions
+        with urllib.request.urlopen(f"{base}/", timeout=5) as resp:
+            html = resp.read().decode("utf-8")
+        assert "secret-expiry-banner" in html
+        assert "Mail.ReadWrite" in html
+        assert "entra-secret-expires" in html
+        assert "tenants-tbody" in html
+
+        # 3. POST /api/alerts/check-expiry dispatches HTTPS webhook with zero secret leakage
+        req_wh = urllib.request.Request(
+            f"{base}/api/alerts/check-expiry",
+            data=json.dumps({"send_webhook": True}).encode(),
+            headers=csrf_hdr,
+            method="POST",
+        )
+        with urllib.request.urlopen(req_wh, timeout=5) as resp:
+            wh_res = json.loads(resp.read().decode("utf-8"))
+        assert wh_res["ok"] is True
+        assert wh_res["webhook"]["sent"] is True
+        assert len(webhook_calls) == 1
+        wh_body = webhook_calls[0]["body"].decode("utf-8")
+        assert "clinic-soon.com" in wh_body
+        assert "SUPER-SECRET" not in wh_body
+
+        # 4. POST /api/config/tenants upsert & delete + secret redaction on /api/status
+        req_add = urllib.request.Request(
+            f"{base}/api/config/tenants",
+            data=json.dumps(
+                {
+                    "sender_domain": "cpa-firm.com",
+                    "tenant_id": "t-cpa",
+                    "client_id": "c-cpa",
+                    "client_secret": "SUPER-SECRET-CPA-777",
+                    "default_sender": "scans@cpa-firm.com",
+                    "secret_expires_at": "2027-09-01",
+                }
+            ).encode(),
+            headers=csrf_hdr,
+            method="POST",
+        )
+        with urllib.request.urlopen(req_add, timeout=5) as resp:
+            add_res = json.loads(resp.read().decode("utf-8"))
+        assert add_res["ok"] is True
+        assert add_res["tenant_route_count"] == 2
+
+        with urllib.request.urlopen(f"{base}/api/status", timeout=5) as resp:
+            raw_status = resp.read().decode("utf-8")
+        assert "SUPER-SECRET-CPA-777" not in raw_status
+        assert "cpa-firm.com" in raw_status
+
+        req_del = urllib.request.Request(
+            f"{base}/api/config/tenants",
+            data=json.dumps({"action": "delete", "sender_domain": "clinic-soon.com"}).encode(),
+            headers=csrf_hdr,
+            method="POST",
+        )
+        with urllib.request.urlopen(req_del, timeout=5) as resp:
+            del_res = json.loads(resp.read().decode("utf-8"))
+        assert del_res["ok"] is True
+        assert del_res["tenant_route_count"] == 1
+        assert del_res["secret_expiry"]["status"] == "ok"
+    finally:
+        admin.stop()
+
+
+def test_dockerfile_install_service_ps1_and_entra_guide_validation():
+    """Validate production Dockerfile (non-root 10001), zero-NSSM install-service.ps1 syntax, and Entra RBAC guide."""
+    import shutil
+    import subprocess
+
+    pkg_root = Path(__file__).resolve().parents[1]
+    dockerfile = (pkg_root / "Dockerfile").read_text(encoding="utf-8")
+    ps1_path = pkg_root / "install-service.ps1"
+    ps1_text = ps1_path.read_text(encoding="utf-8")
+    entra_guide = (pkg_root / "ENTRA-SETUP-GUIDE.md").read_text(encoding="utf-8")
+
+    # 1. Dockerfile: non-root 10001:10001, read-only friendly, zero pip bloat, /api/health HEALTHCHECK
+    assert "USER 10001:10001" in dockerfile
+    assert "--uid 10001" in dockerfile and "--gid 10001" in dockerfile
+    assert "PYTHONDONTWRITEBYTECODE=1" in dockerfile
+    assert "HEALTHCHECK" in dockerfile and "/api/health" in dockerfile
+    assert "pip install" not in dockerfile.lower()
+    assert "config.py" in dockerfile
+
+    # 2. install-service.ps1: native sc.exe / WinSW, zero NSSM execution, least-privilege LocalService, ACLs & Firewall
+    assert "nssm.exe" not in ps1_text.lower()
+    assert "sc.exe" in ps1_text
+    assert "icacls.exe" in ps1_text
+    assert "New-NetFirewallRule" in ps1_text
+    assert "LocalService" in ps1_text
+
+    # Parse PowerShell AST on Windows to verify 0 syntax errors
+    pwsh = shutil.which("powershell") or shutil.which("pwsh")
+    if pwsh:
+        check_cmd = (
+            f"$errors = $null; "
+            f"[void][System.Management.Automation.Language.Parser]::ParseFile('{ps1_path}', [ref]$null, [ref]$errors); "
+            f"if ($errors.Count -gt 0) {{ $errors | ForEach-Object {{ Write-Error $_.Message }}; exit 1 }}"
+        )
+        proc = subprocess.run([pwsh, "-NoProfile", "-Command", check_cmd], capture_output=True, text=True)
+        assert proc.returncode == 0, f"PowerShell syntax error in install-service.ps1: {proc.stderr}"
+
+    # 3. ENTRA-SETUP-GUIDE.md documents RBAC-scoped Mail.Send + Mail.ReadWrite + 150 MB mailbox ceiling
+    assert "Mail.Send" in entra_guide
+    assert "Mail.ReadWrite" in entra_guide
+    assert "New-ManagementScope" in entra_guide
+    assert "New-ServicePrincipal" in entra_guide
+    assert 'Role "Application Mail.Send"' in entra_guide
+    assert 'Role "Application Mail.ReadWrite"' in entra_guide
+    assert "Set-Mailbox" in entra_guide and "150MB" in entra_guide
+

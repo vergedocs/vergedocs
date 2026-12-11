@@ -219,7 +219,16 @@ def live_billing(tmp_path: Path):
     priv_pem, pub_pem = billing_issuer.generate_keypair()
     issuer = billing_issuer.LicenseIssuer(priv_pem)
     store = billing_store.FulfillmentStore(tmp_path / "e2e_fulfillments.db")
-    mailer = billing_mailer.LicenseMailer(billing_mailer.MailerConfig(provider="dry_run"))
+    mailer = billing_mailer.LicenseMailer(
+        billing_mailer.MailerConfig(provider="smtp", smtp_host="smtp.test.local"),
+        transport=lambda payload: billing_mailer.DeliveryResult(
+            ok=True,
+            provider="test-smtp",
+            message_id=f"test-{payload.license_id}",
+            detail="Delivered via in-memory E2E test transport",
+            simulated=False,
+        ),
+    )
     config = billing_webhook.BillingConfig(
         stripe_webhook_secret="whsec_e2e_stripe_test_secret",
         gumroad_seller_id="seller_e2e_99001",

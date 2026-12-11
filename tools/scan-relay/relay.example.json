@@ -9,7 +9,7 @@
     ],
     "auth_username": "",
     "auth_password": "",
-    "max_message_bytes": 36700160,
+    "max_message_bytes": 157286400,
     "command_timeout_seconds": 60.0
   },
   "graph": {
@@ -22,7 +22,12 @@
     "timeout_seconds": 30.0,
     "max_retries": 3,
     "base_backoff_seconds": 0.5,
-    "inline_attachment_limit_bytes": 3145728
+    "inline_attachment_limit_bytes": 3145728,
+    "max_attachment_bytes": 157286400,
+    "secret_expires_at": "",
+    "secret_expiry_warn_days": 30,
+    "alert_webhook_url": "",
+    "tenant_routes": {}
   },
   "admin": {
     "enabled": true,

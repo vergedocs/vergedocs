@@ -796,8 +796,8 @@ def test_fire_csv_formula_injection_neutralized_python_and_js_without_corrupting
 
     col_map = {
         "name": "Recipient Business or Entity Name Line 1",
-        "addr": "Recipient Address",
-        "acct": "Account Number",
+        "addr": "Recipient Address Line 1",
+        "acct": "Form Account Number",
     }
     target_col = col_map[field_slot]
 
@@ -813,11 +813,11 @@ def test_fire_csv_formula_injection_neutralized_python_and_js_without_corrupting
         # Formula cell MUST be neutralized with a leading apostrophe!
         assert row[target_col].startswith("'"), f"{label}: {target_col} not neutralized: {row[target_col]!r}"
         # Legitimate numeric TINs, ZIPs, positive & negative 1099-B amounts MUST NOT be corrupted!
-        assert row["Payer TIN"] == "012345678", label
-        assert row["Recipient TIN"] == "021234567", label
-        assert row["Recipient ZIP Code"] == "02108", label
-        assert row["Box 1d Proceeds"] == "-1250.50", label
-        assert row["Box 4 Federal Income Tax Withheld"] == "50.00", label
+        assert row["Payer Taxpayer ID Number"] == "01-2345678", label
+        assert row["Recipient Taxpayer ID Number"] == "02-1234567", label
+        assert row["Recipient ZIP/Postal Code"] == "02108", label
+        assert row["Box 1d - Proceeds"] == "-1250.50", label
+        assert row["Box 4 - Federal income tax withheld"] == "50.00", label
 
 
 def test_fire_all_7_forms_multi_payer_single_file_exact_python_js_parity():

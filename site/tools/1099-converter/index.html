@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VergeDocs 1099 Converter — Offline IRS FIRE to IRIS Converter (Post-Nov 19, 2026 FIRE Retirement)</title>
-  <meta name="description" content="IRS FIRE closed Nov 19, 2026. Convert legacy Pub 1220 750-byte 1099 files to IRS IRIS CSV/ZIP/XML 100% locally on macOS & Windows. Fixes Excel ZIP leading-zero rejections. Paid once ($49 / $149).">
+  <meta name="description" content="IRS FIRE closed Nov 19, 2026. Convert legacy Pub 1220 750-byte 1099 files to exact 54-column IRS Pub. 5717 IRIS CSV & 100-row ZIP batches 100% locally on macOS & Windows. Paid once ($49 / $149).">
   <link rel="canonical" href="https://vergedocs.com/tools/1099-converter/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/style.css">
@@ -44,7 +44,7 @@
         "name": "Our legacy ERP only exports IRS Publication 1220 FIRE .txt files. Can we file TY 2026 without paying $669+/yr or $7.79/form?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. Even though IRS FIRE closed on November 19, 2026 and FIRE TCCs do not carry over, you can pair your free IRS IRIS Taxpayer Portal TCC with VergeDocs ($49 Standard or $149 Practice one-time) to convert legacy Pub 1220 files into validated, chunk-split IRIS CSV/ZIP/XML batches with zero per-form fees."
+          "text": "Yes. Even though IRS FIRE closed on November 19, 2026 and FIRE TCCs do not carry over, you can pair your free IRS IRIS Taxpayer Portal TCC with VergeDocs ($49 Standard or $149 Practice one-time) to convert legacy Pub 1220 files into validated, exact 54-column IRS Pub. 5717 IRIS CSV and 100-row ZIP batches with zero per-form fees."
         }
       }
     ]
@@ -117,7 +117,7 @@
           <div class="vd-code-head">
             <span>Local Pre-Filing Reconciliation Check</span>
           </div>
-          <pre><code>Source File:     irs_fire_1099_nec.txt (750-byte fixed width)
+          <pre tabindex="0"><code>Source File:     irs_fire_1099_nec.txt (750-byte fixed width)
 Network Status:  100% OFFLINE (0 bytes transmitted)
 Records Parsed:  T:1 · A:1 · B:25 payees · C:1 · F:1 (29 total)
 Leading Zeros:   ZIPs (01851) &amp; TINs preserved as text strings
@@ -236,7 +236,7 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
                 <span class="vd-w1-sublabel" data-w1-preview-title>Masked-TIN Payee Preview (First 3 Rows)</span>
                 <span style="font-size:0.8rem;color:var(--vd-ink-muted);" data-w1-preview-note>Showing first 3 rows (masked)</span>
               </div>
-              <div class="vd-table-wrap">
+              <div class="vd-table-wrap" tabindex="0">
                 <table class="vd-w1-table">
                   <thead>
                     <tr>
@@ -265,7 +265,7 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
         </div>
 
         <div class="vd-error-callout">
-          <strong>Fixes Exact IRS IRIS Portal Rejection:</strong> Opening a CSV in Excel strips leading zeros from Northeast ZIP codes (<code>02138</code> &rarr; <code>2138</code>) and TINs, triggering <code>"Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits"</code>. VergeDocs writes raw spec-locked UTF-8 CSVs directly and auto-splits batches past IRS IRIS CSV row limits.
+          <strong>Fixes Exact IRS IRIS Portal Rejections:</strong> Emits the exact official 54-column IRS Pub. 5717 1099-NEC CSV template (plus official MISC/INT/DIV/R/K/B templates) with hyphenated TINs and leading-zero ZIPs intact, automatically quarantines IRS-forbidden <code>G</code>/<code>C</code> CSV corrections to a separate URID/A2A report, and flags all non-CF/SF direct-filing states before you upload.
         </div>
       </div>
     </section>
@@ -274,9 +274,9 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
       <div class="vd-container">
         <div class="vd-section-head vd-section-head--center">
           <span class="vd-eyebrow">32-Second Desktop Walkthrough &middot; Click to Play</span>
-          <h2 class="vd-h2">See Pub 1220 FIRE &rarr; IRIS Pre-Flight &amp; XML Export locally.</h2>
+          <h2 class="vd-h2">See Pub 1220 FIRE &rarr; IRIS Pre-Flight &amp; 54-Column CSV Export locally.</h2>
           <p class="vd-lead">
-            Recorded directly from the live 127.0.0.1 desktop app: built-in sample load, exact <code>PASS</code> control tie-out, Tax Year 2026 <code>READY TO FILE</code> pre-flight check, IRIS XML preview, and 100-row portal batching.
+            Recorded directly from the live 127.0.0.1 desktop app: built-in sample load, exact <code>PASS</code> control tie-out, Tax Year 2026 <code>READY TO FILE</code> pre-flight check, VergeDocs Exchange XML preview, and 100-row portal batching.
           </p>
         </div>
 
@@ -309,7 +309,7 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
           </p>
         </div>
 
-        <div class="vd-table-wrap">
+        <div class="vd-table-wrap" tabindex="0">
           <table class="vd-table vd-compare-table">
             <thead>
               <tr>
@@ -362,6 +362,23 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
         <p class="vd-compare-note">
           Competitor rates reflect published 2026 pricing benchmarks before optional print/mail or TIN-matching add-ons. IRS IRIS Taxpayer Portal uploads are free directly from irs.gov/iris with an IRIS TCC.
         </p>
+
+        <div class="vd-grid-2" id="fit-check" style="margin-top:28px;">
+          <div class="vd-card">
+            <span class="vd-card-tag">10-Second Fit Check &middot; Best Fit</span>
+            <h3 class="vd-h3">Legacy ERP teams w/ IRS IRIS TCC filing 25&ndash;10,000+ forms</h3>
+            <p>
+              <strong>Saves $200&ndash;$7,600 vs per-form portals.</strong> Built for controllers, CPAs, and payroll teams exporting Pub. 1220 FIRE <code>.txt</code> files who want exact 54-column IRS Pub. 5717 IRIS CSVs, 100-row ZIP batches, <code>G</code>/<code>C</code> correction quarantine, and non-CF/SF state warnings with 0 SSNs uploaded.
+            </p>
+          </div>
+          <div class="vd-card">
+            <span class="vd-card-tag">10-Second Fit Check &middot; Honest Boundaries</span>
+            <h3 class="vd-h3">When a hosted e-file portal makes more sense</h3>
+            <p>
+              If you do not have an IRS IRIS TCC yet, are filing fewer than 25 forms, or need automated USPS recipient print-and-mail / direct state e-filing for non-CF/SF states (NY, IL, OR, VA, IA, KY, MO, VT, WV, UT), use a full-service portal like Track1099 or Tax1099 instead.
+            </p>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -468,7 +485,7 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
           <details class="vd-faq-item">
             <summary>Our legacy ERP only exports Pub 1220 FIRE .txt files. Do I still need an IRS IRIS TCC?</summary>
             <div class="vd-faq-body">
-              <p>Yes — FIRE TCCs did not carry over when IRS FIRE retired on November 19, 2026. Pair your free IRS IRIS Taxpayer Portal TCC with our one-time $49 or $149 converter to turn legacy Pub 1220 exports straight into validated IRIS CSV/XML batches without paying $669+/yr or $2.99–$7.79 per form every January.</p>
+              <p>Yes — FIRE TCCs did not carry over when IRS FIRE retired on November 19, 2026. Pair your free IRS IRIS Taxpayer Portal TCC with our one-time $49 or $149 converter to turn legacy Pub 1220 exports straight into validated 54-column IRIS CSV &amp; 100-row ZIP batches (plus VergeDocs Exchange XML for local archiving) without paying $669+/yr or $2.99–$7.79 per form every January.</p>
             </div>
           </details>
         </div>

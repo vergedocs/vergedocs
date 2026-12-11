@@ -281,10 +281,11 @@ def test_250_record_nec_splits_into_three_100_row_iris_batches(tmp_path: Path) -
         rows = list(csv.DictReader(io.StringIO(fpath.read_text(encoding="utf-8"))))
         assert len(rows) == expected_rows
         assert len(rows) <= 100
-        assert "Box 1 Nonemployee Compensation" in rows[0]
+        assert len(rows[0].keys()) == 54
+        assert "Box 1 - Nonemployee Compensation" in rows[0]
         assert rows[0]["Tax Year"] == "2026"
         assert rows[0]["Form Type"] == "1099-NEC"
-        assert rows[0]["Recipient ZIP Code"] in {"02108", "07030"}
+        assert rows[0]["Recipient ZIP/Postal Code"] in {"02108", "07030"}
 
 
 def test_250_record_multi_form_auto_grouping_and_splitting(tmp_path: Path) -> None:

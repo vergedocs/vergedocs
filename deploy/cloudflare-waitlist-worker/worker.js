@@ -231,7 +231,7 @@ async function handlePostWaitlist(request, env) {
   } catch {
     return jsonResponse(
       { ok: false, stored: false, error: "Failed to persist waitlist entry." },
-      500,
+      503,
       corsHeaders
     );
   }

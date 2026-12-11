@@ -14,145 +14,29 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
 import signal
 import sys
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional, Sequence
 
 from admin_ui import APP_VERSION, AdminServer
+from config import (
+    RelayAppConfig,
+    _clean_config_value,
+    evaluate_secret_expiries,
+    load_config,
+    save_config,
+)
 from copier_templates import SUPPORTED_VENDORS, generate_copier_template
 from dlq import DeadLetterQueue
-from graph_sender import GraphConfig, GraphMailSender, RelayMessage
+from graph_sender import (
+    GraphConfig,
+    GraphMailSender,
+    RelayMessage,
+    dispatch_expiry_webhook,
+)
 from license_gate import LicenseGate, verify_license_key
 from smtp_relay import RelayStats, SmtpConfig, SmtpRelayServer
-
-
-def _clean_config_value(raw: Any) -> str:
-    """Treat empty strings and `<PLACEHOLDER>` template markers as unset so env vars win."""
-    val = str(raw or "").strip()
-    if len(val) >= 2 and val.startswith("<") and val.endswith(">"):
-        return ""
-    return val
-
-
-@dataclass
-class RelayAppConfig:
-    smtp: SmtpConfig = field(default_factory=SmtpConfig)
-    graph: GraphConfig = field(default_factory=GraphConfig)
-    admin_host: str = "127.0.0.1"
-    admin_port: int = 8090
-    admin_enabled: bool = True
-    license_key: str = ""
-    dlq_path: str = ""
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "smtp": {
-                "host": self.smtp.host,
-                "port": self.smtp.port,
-                "hostname": self.smtp.hostname,
-                "allowed_ips": list(self.smtp.allowed_ips),
-                "auth_username": self.smtp.auth_username,
-                "auth_password": self.smtp.auth_password,
-                "max_message_bytes": self.smtp.max_message_bytes,
-                "command_timeout_seconds": self.smtp.command_timeout_seconds,
-            },
-            "graph": {
-                "tenant_id": self.graph.tenant_id,
-                "client_id": self.graph.client_id,
-                "client_secret": self.graph.client_secret,
-                "default_sender": self.graph.default_sender,
-                "force_default_sender": self.graph.force_default_sender,
-                "save_to_sent_items": self.graph.save_to_sent_items,
-                "timeout_seconds": self.graph.timeout_seconds,
-                "max_retries": self.graph.max_retries,
-                "base_backoff_seconds": self.graph.base_backoff_seconds,
-                "inline_attachment_limit_bytes": self.graph.inline_attachment_limit_bytes,
-            },
-            "admin": {
-                "enabled": self.admin_enabled,
-                "host": self.admin_host,
-                "port": self.admin_port,
-            },
-            "license_key": self.license_key,
-            "dlq_path": self.dlq_path,
-        }
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "RelayAppConfig":
-        smtp_d = data.get("smtp", {}) if isinstance(data.get("smtp"), dict) else {}
-        graph_d = data.get("graph", {}) if isinstance(data.get("graph"), dict) else {}
-        admin_d = data.get("admin", {}) if isinstance(data.get("admin"), dict) else {}
-
-        allowed_raw = smtp_d.get("allowed_ips", ["127.0.0.1", "::1"])
-        allowed_ips = [str(x) for x in allowed_raw] if isinstance(allowed_raw, list) else ["127.0.0.1", "::1"]
-
-        smtp_cfg = SmtpConfig(
-            host=str(smtp_d.get("host", "127.0.0.1")),
-            port=int(smtp_d.get("port", 2525)),
-            hostname=str(smtp_d.get("hostname", "vergedocs-scan-relay.local")),
-            allowed_ips=allowed_ips,
-            auth_username=str(smtp_d.get("auth_username", "")),
-            auth_password=str(smtp_d.get("auth_password", "")),
-            max_message_bytes=int(smtp_d.get("max_message_bytes", 35 * 1024 * 1024)),
-            command_timeout_seconds=float(smtp_d.get("command_timeout_seconds", 60.0)),
-        )
-
-        graph_cfg = GraphConfig(
-            tenant_id=_clean_config_value(graph_d.get("tenant_id")) or os.environ.get("VERGEDOCS_TENANT_ID", "").strip(),
-            client_id=_clean_config_value(graph_d.get("client_id")) or os.environ.get("VERGEDOCS_CLIENT_ID", "").strip(),
-            client_secret=_clean_config_value(graph_d.get("client_secret"))
-            or os.environ.get("VERGEDOCS_CLIENT_SECRET", "").strip(),
-            default_sender=_clean_config_value(graph_d.get("default_sender"))
-            or os.environ.get("VERGEDOCS_DEFAULT_SENDER", "").strip(),
-            force_default_sender=bool(graph_d.get("force_default_sender", False)),
-            save_to_sent_items=bool(graph_d.get("save_to_sent_items", False)),
-            timeout_seconds=float(graph_d.get("timeout_seconds", 30.0)),
-            max_retries=int(graph_d.get("max_retries", 3)),
-            base_backoff_seconds=float(graph_d.get("base_backoff_seconds", 0.5)),
-            inline_attachment_limit_bytes=int(
-                graph_d.get("inline_attachment_limit_bytes", 3 * 1024 * 1024)
-            ),
-        )
-
-        license_key = (
-            _clean_config_value(data.get("license_key"))
-            or os.environ.get("VERGEDOCS_LICENSE_KEY", "").strip()
-        )
-
-        return cls(
-            smtp=smtp_cfg,
-            graph=graph_cfg,
-            admin_host=str(admin_d.get("host", "127.0.0.1")),
-            admin_port=int(admin_d.get("port", 8090)),
-            admin_enabled=bool(admin_d.get("enabled", True)),
-            license_key=license_key,
-            dlq_path=(
-                _clean_config_value(data.get("dlq_path"))
-                or os.environ.get("VERGEDOCS_DLQ_PATH", "").strip()
-            ),
-        )
-
-
-def load_config(path: Optional[str | Path]) -> RelayAppConfig:
-    if path is None:
-        return RelayAppConfig.from_dict({})
-    cfg_path = Path(path)
-    if not cfg_path.exists():
-        return RelayAppConfig.from_dict({})
-    raw = json.loads(cfg_path.read_text(encoding="utf-8"))
-    if not isinstance(raw, dict):
-        raise ValueError(f"Configuration file {cfg_path} must contain a JSON object.")
-    return RelayAppConfig.from_dict(raw)
-
-
-def save_config(path: str | Path, config: RelayAppConfig) -> None:
-    cfg_path = Path(path)
-    cfg_path.parent.mkdir(parents=True, exist_ok=True)
-    rendered = json.dumps(config.to_dict(), indent=2) + "\n"
-    cfg_path.write_text(rendered, encoding="utf-8")
 
 
 async def _run_serve(config: RelayAppConfig, config_path: Optional[Path]) -> int:
@@ -198,12 +82,24 @@ async def _run_serve(config: RelayAppConfig, config_path: Optional[Path]) -> int
     await relay.start()
 
     lic = license_gate.status_dict()
+    expiry_eval = evaluate_secret_expiries(config.graph)
+    max_mb = round(config.smtp.max_message_bytes / (1024 * 1024), 1)
     print(f"VergeDocs Scan Relay v{APP_VERSION}")
-    print(f"  SMTP Listener : {config.smtp.host}:{relay.bound_port}")
+    print(f"  SMTP Listener : {config.smtp.host}:{relay.bound_port} (max {max_mb} MB)")
     if admin is not None:
         print(f"  Admin Console : http://{admin.host}:{admin.bound_port}/")
+    if config.graph.tenant_routes:
+        print(f"  Multi-Tenant  : {len(config.graph.tenant_routes)} sender-domain route(s) active")
     print(f"  License Mode  : {lic['tier_label']} ({lic['mode']}, zero phone-home)")
     print("  Privacy       : Zero disk retention • Zero PII logging")
+    if expiry_eval.get("warning"):
+        print(f"  WARNING       : {expiry_eval['message']}", file=sys.stderr)
+        if config.graph.alert_webhook_url:
+            await asyncio.to_thread(
+                dispatch_expiry_webhook,
+                config.graph.alert_webhook_url,
+                expiry_eval,
+            )
     print("Press Ctrl+C to stop.")
 
     stop_event = asyncio.Event()
