@@ -373,8 +373,8 @@ sandbox.globalThis = sandbox;
 
 vm.runInNewContext(code, sandbox, { filename: appJsPath });
 
-// 1. Honest pre-LLC relabeling on empty slots
-assert.strictEqual(buyStripeBtn.textContent, 'Reserve Launch Access (Early Jan)');
+// 1. Honest pre-LLC relabeling on empty slots (P0-2 single primary CTA)
+assert.strictEqual(buyStripeBtn.textContent, 'Lock Launch Price');
 assert.strictEqual(buyStripeBtn.getAttribute('data-checkout-mode'), 'waitlist');
 assert.strictEqual(buyGumroadBtn.textContent, 'Notify Me at Launch');
 assert.strictEqual(buyGumroadBtn.getAttribute('data-checkout-mode'), 'waitlist');

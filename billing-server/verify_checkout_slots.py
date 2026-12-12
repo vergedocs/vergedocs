@@ -215,7 +215,11 @@ def verify_checkout_slots(
     violations: list[SlotViolation] = []
 
     # 1. Verify runtime honest-relabeling guard exists in app.js
-    if "Reserve Launch Access (Early Jan)" not in app_js_text or "syncCheckoutSlots" not in app_js_text:
+    has_honest_label = (
+        "Lock Launch Price" in app_js_text
+        or "Reserve Launch Access (Early Jan)" in app_js_text
+    )
+    if not has_honest_label or "syncCheckoutSlots" not in app_js_text:
         violations.append(
             SlotViolation(
                 code="missing_runtime_relabel_guard",
