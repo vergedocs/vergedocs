@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fix Microsoft 365 535 5.7.139 &amp; 550 5.7.68 on Konica Minolta bizhub C300i / C360i / C450i / C650i / 450i — VergeDocs Scan Relay</title>
-  <meta name="description" content="Fix Microsoft 365 SMTP Basic Auth (535 5.7.139) and RejectDirectSend (550 5.7.68 TenantInboundAttribution) on Konica Minolta (bizhub C300i / C360i / C450i / C650i / 450i) via a local LAN-to-Graph OAuth 2.0 relay without Entra HVE&#x27;s 10 MB cap.">
+  <title>Konica Minolta bizhub C360i scan to email for Microsoft 365 | VergeDocs</title>
+  <meta name="description" content="Trace sender selection through user authentication. Configure Konica Minolta bizhub C360i for a local SMTP relay on TCP 2525.">
   <link rel="canonical" href="https://vergedocs.com/copiers/konica-minolta-bizhub-i-series-m365-scan/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-  <meta property="og:title" content="Fix Microsoft 365 535 5.7.139 &amp; 550 5.7.68 on Konica Minolta bizhub C300i / C360i / C450i / C650i / 450i — VergeDocs Scan Relay">
-  <meta property="og:description" content="Fix Microsoft 365 SMTP Basic Auth (535 5.7.139) and RejectDirectSend (550 5.7.68 TenantInboundAttribution) on Konica Minolta (bizhub C300i / C360i / C450i / C650i / 450i) via a local LAN-to-Graph OAuth 2.0 relay without Entra HVE&#x27;s 10 MB cap.">
+  <meta property="og:title" content="Konica Minolta bizhub C360i scan to email for Microsoft 365 | VergeDocs">
+  <meta property="og:description" content="Trace sender selection through user authentication. Configure Konica Minolta bizhub C360i for a local SMTP relay on TCP 2525.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/copiers/konica-minolta-bizhub-i-series-m365-scan/">
   <link rel="stylesheet" href="/assets/style.css">
@@ -17,10 +17,11 @@
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "Fix Microsoft 365 535 5.7.139 & 550 5.7.68 on Konica Minolta bizhub C300i / C360i / C450i / C650i / 450i — VergeDocs Scan Relay",
-  "description": "Fix Microsoft 365 SMTP Basic Auth (535 5.7.139) and RejectDirectSend (550 5.7.68 TenantInboundAttribution) on Konica Minolta (bizhub C300i / C360i / C450i / C650i / 450i) via a local LAN-to-Graph OAuth 2.0 relay without Entra HVE's 10 MB cap.",
+  "about": {"@id": "https://vergedocs.com/tools/scan-relay/#software"},
+  "headline": "Konica Minolta bizhub C360i scan to email for Microsoft 365 | VergeDocs",
+  "description": "Trace sender selection through user authentication. Configure Konica Minolta bizhub C360i for a local SMTP relay on TCP 2525.",
   "datePublished": "2026-12-09",
-  "dateModified": "2026-12-09",
+  "dateModified": "2026-12-12",
   "url": "https://vergedocs.com/copiers/konica-minolta-bizhub-i-series-m365-scan/",
   "author": {
     "@type": "Organization",
@@ -32,38 +33,6 @@
     "name": "VergeDocs",
     "url": "https://vergedocs.com"
   }
-}
-  </script>
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {
-      "@type": "Question",
-      "name": "Do I need a firmware upgrade on my Konica Minolta bizhub C300i / C360i / C450i / C650i / 450i for this fix?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "No. Because the Konica Minolta device continues speaking standard LAN SMTP to VergeDocs Scan Relay on your internal network, even end-of-support firmware works cleanly with modern Microsoft Graph OAuth 2.0 and TLS 1.3."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Does VergeDocs Scan Relay store scanned documents on disk or in the cloud?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "No. Scan Relay is 100% on-premises software. Scanned PDFs flow in memory from your copier directly to your Microsoft 365 tenant over HTTPS (`graph.microsoft.com`) and are never written to disk."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "What does VergeDocs Scan Relay cost?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "One-time perpetual licensing starts at $99 (Single Site, 3 MFPs), $149 (Office, 15 MFPs), $290 (Multi-Site, 250 MFPs), and $625 (MSP Unlimited) — backed by a 30-day money-back guarantee and a free 10-scan Windows trial."
-      }
-    }
-  ]
 }
   </script>
   <script type="application/ld+json">
@@ -86,8 +55,87 @@
     {
       "@type": "ListItem",
       "position": 3,
-      "name": "Konica Minolta Fix",
+      "name": "Konica Minolta bizhub C360i",
       "item": "https://vergedocs.com/copiers/konica-minolta-bizhub-i-series-m365-scan/"
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "@id": "https://vergedocs.com/tools/scan-relay/#software",
+  "name": "VergeDocs Scan Relay",
+  "url": "https://vergedocs.com/tools/scan-relay/",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": [
+    "Windows",
+    "Linux"
+  ],
+  "description": "On-premises SMTP listener for scanners that delivers mail through Microsoft Graph using OAuth 2.0.",
+  "featureList": [
+    "Source IP allowlist",
+    "Fixed sender mailbox",
+    "Microsoft Graph delivery"
+  ],
+  "publisher": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com/"
+  },
+  "offers": [
+    {
+      "@type": "Offer",
+      "name": "Single Site",
+      "price": "99",
+      "priceCurrency": "USD",
+      "url": "https://vergedocs.com/tools/scan-relay/#scan-relay-pricing"
+    },
+    {
+      "@type": "Offer",
+      "name": "Office",
+      "price": "149",
+      "priceCurrency": "USD",
+      "url": "https://vergedocs.com/tools/scan-relay/#scan-relay-pricing"
+    },
+    {
+      "@type": "Offer",
+      "name": "Multi-Site",
+      "price": "290",
+      "priceCurrency": "USD",
+      "url": "https://vergedocs.com/tools/scan-relay/#scan-relay-pricing"
+    },
+    {
+      "@type": "Offer",
+      "name": "MSP Unlimited",
+      "price": "625",
+      "priceCurrency": "USD",
+      "url": "https://vergedocs.com/tools/scan-relay/#scan-relay-pricing"
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Does signing in to a C300i require SMTP AUTH?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Panel identity and server login serve different purposes. Keep device access controls in place. This listener identifies the source machine by IP and uses a fixed Graph sender."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What should I check after an i-Series firmware change?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Photograph the active TX options without credentials. Confirm that STARTTLS was not restored by a settings import and that Internet Fax still uses the intended transport."
+      }
     }
   ]
 }
@@ -138,11 +186,12 @@
     <section class="vd-hero vd-hero--compact">
       <div class="vd-container vd-hero-grid">
         <div>
-        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/copiers/">Copier Scan Rescue</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Konica Minolta Fix</span></nav>
-          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Konica Minolta · M365 SMTP 535 5.7.139 &amp; 550 5.7.68 Rescue</span>
-          <h1 class="vd-h1">Fix M365 <code>535 5.7.139</code> &amp; <code>550 5.7.68</code> on Konica Minolta (bizhub C300i / C360i / C450i / C650i / 450i).</h1>
-          <p class="vd-lead">Microsoft 365&#x27;s Nov–Dec 2026 cutoffs—SMTP Basic Auth retirement (<code class="vd-inline-code">535 5.7.139</code>) and <code class="vd-inline-code">RejectDirectSend</code> GA (<code class="vd-inline-code">550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code>)—break Scan-to-Email on Konica Minolta bizhub C300i / C360i / C450i / C650i / 450i with <code class="vd-inline-code">TX Result: Server Connection Error / Auth NG (535 5.7.139)</code>, while Microsoft Entra High Volume Email (HVE) caps messages at 10 MB internal-only. Point Konica Minolta <code class="vd-inline-code">Web Connection</code> to a local VergeDocs Scan Relay on your LAN that forwards directly to Microsoft Graph over OAuth 2.0.</p>
+        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/copiers/">Copier Scan Rescue</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Konica Minolta bizhub C360i</span></nav>
+          <span class="vd-eyebrow">Microsoft 365 · Scan to email</span>
+          <h1 class="vd-h1">Konica Minolta bizhub C360i scan to email</h1>
+          <p class="vd-lead">Compare a guest scan with a signed-in job where permitted. An i-Series controller can supply the operator’s address even when both jobs share a server.</p>
           <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--outline-light" href="/tools/m365-smtp-fix-generator/?brand=konica">Free M365 SMTP fix generator</a>
             <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Open Scan Relay Wizard ($99–$625) &rarr;</a>
             <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
             <a class="vd-btn vd-btn--outline-light" href="/tools/m365-smtp-fix-generator/">Generate an M365 SMTP Fix (Free)</a>
@@ -160,226 +209,101 @@
 
         <div class="vd-spec-grid" aria-label="Copier diagnostic summary">
           <div class="vd-spec-item">
-            <span class="vd-spec-label">Brand &amp; Series</span>
+            <span class="vd-spec-label">Model family</span>
             <span class="vd-spec-val">Konica Minolta bizhub C300i / C360i / C450i / C650i / 450i</span>
           </div>
           <div class="vd-spec-item">
-            <span class="vd-spec-label">Observed Symptom</span>
-            <span class="vd-spec-val vd-spec-val--accent">TX Result: Server Connection Error / Auth NG (535 5.7.139)</span>
+            <span class="vd-spec-label">Admin path</span>
+            <span class="vd-spec-val">Web Connection → Administrator Mode → Network → E-mail Setting → E-mail TX (SMTP)</span>
           </div>
           <div class="vd-spec-item">
-            <span class="vd-spec-label">Admin Console Path</span>
-            <span class="vd-spec-val">Web Connection (Network &gt; E-Mail Setting &gt; E-Mail TX (SMTP))</span>
-          </div>
-          <div class="vd-spec-item">
-            <span class="vd-spec-label">Hardware Limitation</span>
-            <span class="vd-spec-val">bizhub i-Series installations configured with plain SMTP AUTH break immediately when M365 disables Basic Auth or forces Security Defaults.</span>
+            <span class="vd-spec-label">Example route</span>
+            <span class="vd-spec-val">10.42.23.41 → 10.42.23.10 · TCP 2525</span>
           </div>
         </div>
       </div>
     </section>
-
-    <section class="vd-section vd-section--white">
+    <section class="vd-section">
       <div class="vd-container">
-        <div class="vd-section-head">
-          <span class="vd-eyebrow">M365 SMTP vs Microsoft Graph OAuth 2.0 Diagnostics</span>
-          <h2 class="vd-h2">Why direct M365 SMTP fails on Konica Minolta and how Scan Relay fixes it.</h2>
-        </div>
+        <div class="vd-section-head"><h2 class="vd-h2">Trace sender selection through user authentication</h2></div>
         <div class="vd-table-wrap">
           <table class="vd-table">
-            <thead>
-              <tr>
-                <th>Delivery Path</th>
-                <th>Diagnostic Behavior</th>
-                <th>Outcome</th>
-              </tr>
-            </thead>
+            <thead><tr><th scope="col">Result</th><th scope="col">What to check</th></tr></thead>
             <tbody>
-              <tr>
-                <td><strong>Legacy Direct SMTP (smtp.office365.com:587)</strong></td>
-                <td>Broken — Job History displays Auth Error or Connection Failed on port 587 STARTTLS.</td>
-                <td><span class="vd-pill-mono">Fails 535 5.7.139</span></td>
-              </tr>
-              <tr>
-                <td><strong>Exchange Online Direct Send (Port 25)</strong></td>
-                <td>Blocked by RejectDirectSend (GA Nov 2026) with <code class="vd-inline-code">550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code>; static IP &amp; internal-only</td>
-                <td><span class="vd-pill-mono">Fails 550 5.7.68</span></td>
-              </tr>
-              <tr>
-                <td><strong>Microsoft Entra High Volume Email (HVE)</strong></td>
-                <td>Hard 10 MB max message cap (breaks multi-page color scans), internal-only restriction, plus Azure billing</td>
-                <td><span class="vd-pill-mono">10 MB Cap / Internal Only</span></td>
-              </tr>
-              <tr>
-                <td><strong>Third-Party Cloud SMTP Relay (SMTP2GO / Mailgun)</strong></td>
-                <td>Recurring $150–$750/yr SaaS billing + routes scanned PDFs through external third-party mail servers</td>
-                <td><span class="vd-pill-mono">Monthly Fee + Off-LAN</span></td>
-              </tr>
-              <tr>
-                <td><strong>VergeDocs Scan Relay (Local LAN -&gt; MS Graph)</strong></td>
-                <td>Local SMTP :2525 on your LAN + Entra ID OAuth 2.0 Mail.Send direct to M365 (internal + external, &gt;10 MB via upload sessions)</td>
-                <td><span class="vd-pill-mono">Recommended ($99 One-Time)</span></td>
-              </tr>
+              <tr><td>Only badge users fail</td><td>Compare the email attribute in the signed-in user record with the administrator address. Confirm which one appears on the send screen.</td></tr>
+              <tr><td>Multipart delivery</td><td>Review Binary Division and the maximum mail size if recipients see fragments. Test a smaller original before changing server policy.</td></tr>
             </tbody>
           </table>
         </div>
-        <div class="vd-callout" style="margin-top:28px;">
-          <strong>Solves Both Nov&ndash;Dec 2026 Cutoffs (<code>535 5.7.139</code> + <code>550 5.7.68 RejectDirectSend</code>):</strong> Enabling <code>RejectDirectSend</code> (GA Nov 2026) bounces Direct Send with <code>550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code>, while Microsoft Entra High Volume Email (HVE) enforces an <strong>internal-only restriction and hard 10 MB max message cap</strong>. Generate your scoped Exchange Online RBAC PowerShell script in 30 seconds with the <a href="/tools/scan-relay/#fleet-diagnostic" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">interactive Scan Relay diagnostic wizard</a> or <a href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">download the free Windows trial (.exe)</a>.
-        </div>
+        <p>Check the installed firmware against the model-specific manual. See the <a href="https://manuals.konicaminolta.eu/bizhub-C360i-C300i-C250i-UD/EN/contents/id08-_104516665.html">reference for Konica administrators</a>. Related models may use different labels or codes.</p>
       </div>
     </section>
-
     <section class="vd-section">
       <div class="vd-container">
-        <div class="vd-section-head">
-          <span class="vd-eyebrow">4-Step Local Relay Fix</span>
-          <h2 class="vd-h2">Restore Konica Minolta Scan-to-Email permanently.</h2>
+        <div class="vd-section-head"><h2 class="vd-h2">Konica Minolta bizhub C360i mail settings</h2></div>
+        <p>Web Connection → Administrator Mode → Network → E-mail Setting → E-mail TX (SMTP)</p>
+        <p>Use these example values only on an isolated network that permits unencrypted SMTP. If the device requires TLS, keep that policy and use a compatible encrypted endpoint.</p>
+        <div class="vd-table-wrap">
+          <table class="vd-table">
+            <thead><tr><th scope="col">Control</th><th scope="col">Example value</th></tr></thead>
+            <tbody>
+              <tr><td>SMTP Server Address</td><td>10.42.23.10</td></tr>
+              <tr><td>Port Number</td><td>2525</td></tr>
+              <tr><td>SSL/TLS mode</td><td>Off for this isolated LAN only</td></tr>
+              <tr><td>SMTP Authentication</td><td>None · source IP restricted</td></tr>
+              <tr><td>From address</td><td>c360i@example.com</td></tr>
+            </tbody>
+          </table>
         </div>
-        <ol class="vd-step-list" style="max-width:860px;">
-          <li class="vd-step-card">
-            <div class="vd-step-head">
-              <span class="vd-step-num">01</span>
-              <h3 class="vd-h3">Verify Exchange Online Basic Auth status before changing Konica Minolta settings</h3>
-            </div>
-            <p>Confirm the failure is tenant SMTP AUTH retirement (<code class="vd-inline-code">535 5.7.139</code>) rather than a blocked mailbox.</p>
-            <div class="vd-code-box">
-              <div class="vd-code-head">
-                <span>Step 01 Command / Config</span>
-                <button type="button" class="vd-copy-btn" data-copy-target="#copier-step-1">Copy</button>
-              </div>
-              <pre id="copier-step-1"><code># ExchangeOnlineManagement PowerShell diagnostic
-Get-TransportConfig | Select-Object SmtpClientAuthenticationDisabled
-Get-CASMailbox -Identity &quot;scans@yourdomain.com&quot; | Select-Object SmtpClientAuthenticationDisabled</code></pre>
-            </div>
-          </li>
-          <li class="vd-step-card">
-            <div class="vd-step-head">
-              <span class="vd-step-num">02</span>
-              <h3 class="vd-h3">Create a least-privilege Entra ID App Registration scoped to the scanner mailbox</h3>
-            </div>
-            <p>Grant Application permission <code class="vd-inline-code">Mail.Send</code> in Microsoft Graph, grant admin consent, and lock the app strictly to <code class="vd-inline-code">scans@yourdomain.com</code> with Exchange Application RBAC.</p>
-            <div class="vd-code-box">
-              <div class="vd-code-head">
-                <span>Step 02 Command / Config</span>
-                <button type="button" class="vd-copy-btn" data-copy-target="#copier-step-2">Copy</button>
-              </div>
-              <pre id="copier-step-2"><code>New-ServicePrincipal -AppId &quot;&lt;ENTRA_APP_ID&gt;&quot; -ObjectId &quot;&lt;ENTERPRISE_APP_OBJECT_ID&gt;&quot;
-New-ManagementRoleAssignment -App &quot;&lt;ENTRA_APP_ID&gt;&quot; \
-  -Role &quot;Application Mail.Send&quot; \
-  -CustomResourceScope &quot;scans@yourdomain.com&quot; </code></pre>
-            </div>
-          </li>
-          <li class="vd-step-card">
-            <div class="vd-step-head">
-              <span class="vd-step-num">03</span>
-              <h3 class="vd-h3">Run VergeDocs Scan Relay on a local server and allowlist your Konica Minolta static IP</h3>
-            </div>
-            <p>Deploy Scan Relay as a Windows Service, Linux daemon, or local Docker container and restrict <code class="vd-inline-code">allowed_client_ips</code> strictly to your copier VLAN IPs.</p>
-            <div class="vd-code-box">
-              <div class="vd-code-head">
-                <span>Step 03 Command / Config</span>
-                <button type="button" class="vd-copy-btn" data-copy-target="#copier-step-3">Copy</button>
-              </div>
-              <pre id="copier-step-3"><code>{
-  &quot;listen_host&quot;: &quot;0.0.0.0&quot;,
-  &quot;listen_port&quot;: 2525,
-  &quot;allowed_client_ips&quot;: [&quot;192.168.10.41&quot;],
-  &quot;tenant_id&quot;: &quot;&lt;YOUR_TENANT_ID&gt;&quot;,
-  &quot;client_id&quot;: &quot;&lt;YOUR_APP_CLIENT_ID&gt;&quot;,
-  &quot;client_secret&quot;: &quot;&lt;YOUR_CLIENT_SECRET&gt;&quot;,
-  &quot;sender_mailbox&quot;: &quot;scans@yourdomain.com&quot;
-}</code></pre>
-            </div>
-          </li>
-          <li class="vd-step-card">
-            <div class="vd-step-head">
-              <span class="vd-step-num">04</span>
-              <h3 class="vd-h3">Update Konica Minolta (Web Connection (Network &gt; E-Mail Setting &gt; E-Mail TX (SMTP))) and run Web Connection &gt; Maintenance &gt; Status / TX Log</h3>
-            </div>
-            <p>Open <code class="vd-inline-code">Web Connection (Network &gt; E-Mail Setting &gt; E-Mail TX (SMTP))</code>, set the SMTP Server to your local Scan Relay IP (e.g. <code class="vd-inline-code">192.168.10.15</code>), set Port to <code class="vd-inline-code">2525</code>, disable external SMTP Auth on the LAN hop, and run <code class="vd-inline-code">Web Connection &gt; Maintenance &gt; Status / TX Log</code>.</p>
-            <div class="vd-code-box">
-              <div class="vd-code-head">
-                <span>Step 04 Command / Config</span>
-                <button type="button" class="vd-copy-btn" data-copy-target="#copier-step-4">Copy</button>
-              </div>
-              <pre id="copier-step-4"><code># Verify local relay acceptance from the printer subnet before testing on glass
-python -c &#x27;
-import smtplib
-with smtplib.SMTP(&quot;192.168.10.15&quot;, 2525, timeout=10) as s:
-    s.sendmail(&quot;scans@yourdomain.com&quot;, [&quot;it-admin@yourdomain.com&quot;],
-               &quot;Subject: Copier Relay Test\r\n\r\nMicrosoft Graph OAuth 2.0 OK.&quot;)
-print(&quot;Local Scan Relay accepted test message.&quot;)
-&#x27;</code></pre>
-            </div>
-          </li>
-        </ol>
       </div>
     </section>
-
     <section class="vd-section">
       <div class="vd-container">
-        <div class="vd-section-head">
-          <span class="vd-eyebrow">Technical FAQ</span>
-          <h2 class="vd-h2">Frequently asked engineering questions.</h2>
-        </div>
-        <div class="vd-faq-list">
-          <details class="vd-faq-item" open>
-            <summary>Do I need a firmware upgrade on my Konica Minolta bizhub C300i / C360i / C450i / C650i / 450i for this fix?</summary>
-            <div class="vd-faq-body"><p>No. Because the Konica Minolta device continues speaking standard LAN SMTP to VergeDocs Scan Relay on your internal network, even end-of-support firmware works cleanly with modern Microsoft Graph OAuth 2.0 and TLS 1.3.</p></div>
-          </details>
-          <details class="vd-faq-item">
-            <summary>Does VergeDocs Scan Relay store scanned documents on disk or in the cloud?</summary>
-            <div class="vd-faq-body"><p>No. Scan Relay is 100% on-premises software. Scanned PDFs flow in memory from your copier directly to your Microsoft 365 tenant over HTTPS (<code class="vd-inline-code">graph.microsoft.com</code>) and are never written to disk.</p></div>
-          </details>
-          <details class="vd-faq-item">
-            <summary>What does VergeDocs Scan Relay cost?</summary>
-            <div class="vd-faq-body"><p>One-time perpetual licensing starts at $99 (Single Site, 3 MFPs), $149 (Office, 15 MFPs), $290 (Multi-Site, 250 MFPs), and $625 (MSP Unlimited) — backed by a 30-day money-back guarantee and a free 10-scan Windows trial.</p></div>
-          </details>
-        </div>
-      </div>
-    </section>
-    <section class="vd-section vd-section--white">
-      <div class="vd-container">
-        <div class="vd-section-head">
-          <span class="vd-eyebrow">Continue Exploring</span>
-          <h2 class="vd-h2">Related formats, solutions, and rescue guides.</h2>
-        </div>
-        <div class="vd-grid-3">
-          <article class="vd-card">
-            <span class="vd-card-tag">Related Reference</span>
-            <h3 class="vd-h3">All 30 Copier Brand Guides</h3>
-            <div class="vd-card-links">
-              <a class="vd-link-arrow" href="/copiers/">Read reference &rarr;</a>
-            </div>
-          </article>
-          <article class="vd-card">
-            <span class="vd-card-tag">Related Reference</span>
-            <h3 class="vd-h3">MSP &amp; IT Fleet Scan Relay Solution</h3>
-            <div class="vd-card-links">
-              <a class="vd-link-arrow" href="/solutions/msp-copier-scan-relay/">Read reference &rarr;</a>
-            </div>
-          </article>
-          <article class="vd-card">
-            <span class="vd-card-tag">Related Reference</span>
-            <h3 class="vd-h3">General M365 535 5.7.139 Walkthrough</h3>
-            <div class="vd-card-links">
-              <a class="vd-link-arrow" href="/guides/fix-microsoft-365-535-5-7-139-copier-scan/">Read reference &rarr;</a>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-    <section class="vd-section vd-section--cypress">
-      <div class="vd-container">
-        <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
-          <span class="vd-eyebrow">Zero Monthly Copier Relay Fees · 30-Day Money-Back Guarantee</span>
-          <h2 class="vd-h2">Keep your existing hardware fleet scanning to Microsoft 365.</h2>
-          <p class="vd-lead">One-time perpetual licensing ($99 Single Site, $149 Office, $290 Multi-Site, $625 MSP Unlimited). Runs locally on Windows, Linux, or Docker with a free 10-scan trial.</p>
-          <div class="vd-btn-row" style="justify-content:center;">
-            <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Open Scan Relay Wizard ($99–$625)</a>
-            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
+        <div class="vd-section-head"><h2 class="vd-h2">Scan Relay configuration for Konica Minolta bizhub C360i</h2></div>
+        <p>Merge these fields into <code>relay.json</code> after configuring Graph in the wizard. Replace 10.42.23.10 with the listener interface, 10.42.23.41 with the reserved source and c360i@example.com with your authorized mailbox.</p>
+        <div class="vd-code-box">
+          <div class="vd-code-head">
+            <span>Konica Minolta bizhub C360i · relay.json</span>
+            <button type="button" class="vd-copy-btn" data-copy-target="#copier-step-3">Copy</button>
           </div>
+          <pre id="copier-step-3"><code>{
+  "smtp": {
+    "host": "10.42.23.10",
+    "port": 2525,
+    "allowed_ips": [
+      "10.42.23.41"
+    ]
+  },
+  "graph": {
+    "default_sender": "c360i@example.com",
+    "force_default_sender": true
+  }
+}</code></pre>
         </div>
+        <p>Restrict TCP 2525 to 10.42.23.41. Scan Relay sends through Microsoft Graph over HTTPS 443. For <a href="https://learn.microsoft.com/exchange/mail-flow-best-practices/how-to-set-up-a-multifunction-device-or-application-to-send-email-using-microsoft-365-or-office-365">direct submission</a> to smtp.office365.com on 587, check STARTTLS and TLS 1.2 or later.</p>
+      </div>
+    </section>
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head"><h2 class="vd-h2">Konica Minolta bizhub C360i questions</h2></div>
+        <div class="vd-faq-list">
+          <details class="vd-faq-item">
+            <summary>Does signing in to a C300i require SMTP AUTH?</summary>
+            <div class="vd-faq-body"><p>Panel identity and server login serve different purposes. Keep device access controls in place. This listener identifies the source machine by IP and uses a fixed Graph sender.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>What should I check after an i-Series firmware change?</summary>
+            <div class="vd-faq-body"><p>Photograph the active TX options without credentials. Confirm that STARTTLS was not restored by a settings import and that Internet Fax still uses the intended transport.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head"><h2 class="vd-h2">Microsoft 365 delivery</h2></div>
+        <p>For 535 5.7.139 or 550 5.7.68, <a href="/blog/m365-smtp-535-5-7-139-copier-scan-relay-guide/">compare SMTP authentication and Direct Send failures</a>.</p>
+        <p><a href="/tools/scan-relay/#scan-relay-pricing">VergeDocs Scan Relay for Windows and Linux</a> · Single Site $99 · Office $149 · Multi-Site $290 · MSP Unlimited $625</p>
+        <p><a href="/solutions/msp-copier-scan-relay/">Fleet deployment</a> · <a href="/copiers/">All copier guides</a></p>
       </div>
     </section>
   </main>

@@ -1,4 +1,24 @@
+# Search and user-requested retrieval
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+Allow: /
+Disallow: /api/
+
+# Opt out of training crawlers
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+Disallow: /
+
+# Other crawlers
 User-agent: *
 Allow: /
+Disallow: /api/
 
 Sitemap: https://vergedocs.com/sitemap.xml
