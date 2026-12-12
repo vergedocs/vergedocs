@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exchange Online Application RBAC for copier Mail.Send | VergeDocs</title>
+  <meta name="description" content="Move a scan relay from legacy Application Access Policies to mailbox-scoped Exchange roles without tenant-wide Graph Mail.Send consent.">
+  <link rel="canonical" href="https://vergedocs.com/guides/exchange-online-application-rbac-copier-mail-send/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="Exchange Online Application RBAC for copier Mail.Send | VergeDocs">
+  <meta property="og:description" content="Move a scan relay from legacy Application Access Policies to mailbox-scoped Exchange roles without tenant-wide Graph Mail.Send consent.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://vergedocs.com/guides/exchange-online-application-rbac-copier-mail-send/">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/portals.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Exchange Online Application RBAC for copier Mail.Send",
+  "description": "Move a scan relay from legacy Application Access Policies to mailbox-scoped Exchange roles without tenant-wide Graph Mail.Send consent.",
+  "datePublished": "2026-12-12",
+  "dateModified": "2026-12-12",
+  "url": "https://vergedocs.com/guides/exchange-online-application-rbac-copier-mail-send/",
+  "author": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://vergedocs.com/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Guides",
+      "item": "https://vergedocs.com/guides/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Scan Relay",
+      "item": "https://vergedocs.com/guides/exchange-online-application-rbac-copier-mail-send/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+          <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+          <li><a href="/pricing/#suite">Studio</a></li>
+          <li><a href="/errors/">Free Tools</a></li>
+          <li><a href="/pricing/">Pricing</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/pricing/#suite">Studio</a></li>
+        <li><a href="/errors/">Free Tools</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
+      </ul>
+      <div class="vd-btn-row" style="margin-top:0;">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/guides/">Guides</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Scan Relay</span></nav>
+        <span class="vd-eyebrow">Microsoft 365 · December 2026</span>
+        <h1 class="vd-h1" style="max-width:26ch;overflow-wrap:anywhere">Exchange Online Application RBAC for copier Mail.Send</h1>
+        <p class="vd-lead">Move a scan relay from legacy Application Access Policies to mailbox-scoped Exchange roles without tenant-wide Graph Mail.Send consent.</p>
+        <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/#fleet-diagnostic">Open Scan Relay</a>
+          <a class="vd-btn vd-btn--outline-light" href="/tools/m365-smtp-fix-generator/#fix-generator">Generate a copier fix · Free</a>
+        </div>
+          <form class="vd-inline-waitlist" data-inline-waitlist data-slot="scan-relay-single-stripe" data-product="VergeDocs Scan Relay" data-price="$99 one-time" novalidate>
+            <span class="vd-inline-waitlist-label"><strong>Scan Relay · $99</strong> &nbsp; Join the launch waitlist.</span>
+            <div class="vd-inline-waitlist-row">
+              <label class="sr-only" for="launch-email">Work email address</label>
+              <input id="launch-email" type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" placeholder="you@company.com">
+              <button type="submit" class="vd-btn vd-btn--primary vd-btn--sm" data-inline-waitlist-submit>Lock Launch Price</button>
+            </div>
+            <p class="vd-inline-waitlist-msg" data-inline-waitlist-msg role="status" aria-live="polite" hidden></p>
+          </form>
+      </div>
+    </section>
+    <section class="vd-section">
+      <div class="vd-container vd-article-layout">
+        <article class="vd-article-body" style="overflow-wrap:anywhere">
+          <h2>Define which mailbox the application may use</h2>
+          <p>A copier relay that submits through Microsoft Graph needs a sending identity. For a site with one shared scanner mailbox, grant the application access to that mailbox through Exchange Online RBAC for Applications. Microsoft treats Application Access Policies as a legacy feature. For a new deployment, assign the Exchange application role directly to a restricted resource scope.</p>
+          <p>Separate two decisions during review. The resource scope determines which mailbox the app may act as. It does not limit the destinations to which that mailbox can send. Use the organization’s mail flow controls for recipient restrictions and review those controls with whoever owns the scanned material.</p>
+          <h2>Identify the enterprise application</h2>
+          <p>Use a dedicated application for the pilot. In Microsoft Entra, collect the application client ID and the object ID of the service principal from Enterprise applications. The object ID shown on the app registration refers to a different object. Confirm that both values belong to the intended tenant before opening an authorized Exchange Online PowerShell session.</p>
+          <p>The example assumes an existing scanner mailbox. Replace the example addresses with your designated sender and a separate control mailbox. Run the creation steps once. If the service principal already exists in Exchange, verify its identifiers and reuse it. Select a unique scope name when managing several locations.</p>
+          <div class="vd-code-box"><pre tabindex="0"><code>Connect-ExchangeOnline
+$appId = [guid](Read-Host &#x27;Application client ID&#x27;)
+$spId = [guid](Read-Host &#x27;Enterprise application object ID&#x27;)
+New-ServicePrincipal -AppId $appId -ObjectId $spId -DisplayName &#x27;Copier relay&#x27;
+$filter = &quot;PrimarySmtpAddress -eq &#x27;scanner@example.com&#x27;&quot;
+Get-Recipient -Filter $filter</code></pre></div>
+          <h2>Check membership before assigning the role</h2>
+          <p>Stop if the preview returns zero recipients or anything besides the intended mailbox. Investigate address changes, directory synchronization and the selected tenant first. Have the mailbox owner confirm the result. Then create the management scope and assign only the sending role for a simple direct send workflow.</p>
+          <div class="vd-code-box"><pre tabindex="0"><code>New-ManagementScope -Name &#x27;Copier sender&#x27; -RecipientRestrictionFilter $filter
+New-ManagementRoleAssignment -Name &#x27;Copier send&#x27; -Role &#x27;Application Mail.Send&#x27; -App $spId -CustomResourceScope &#x27;Copier sender&#x27;
+Test-ServicePrincipalAuthorization -Identity $spId -Resource scanner@example.com
+Test-ServicePrincipalAuthorization -Identity $spId -Resource control@example.com</code></pre></div>
+          <p>Review the InScope result for the specific role in both outputs. The scanner should qualify and the control mailbox should fall outside the scope. Allow time for authorization caches to refresh before drawing conclusions from an application test.</p>
+          <div class="vd-table-wrap" tabindex="0" role="region" aria-label="Check membership before assigning the role"><table class="vd-table" style="min-width:560px"><thead><tr><th scope="col">Operation</th><th scope="col">Scoped role to review</th><th scope="col">Acceptance evidence</th></tr></thead>
+<tbody><tr><td>Direct Graph sendMail</td><td>Application Mail.Send</td><td>Approved sender delivers a small test</td></tr>
+<tr><td>Create a draft for a large upload</td><td>Application Mail.ReadWrite</td><td>Draft operation works only in the designated mailbox</td></tr>
+<tr><td>Send the completed draft</td><td>Application Mail.Send</td><td>Message arrives and the draft leaves the queue</td></tr></tbody></table></div>
+          <h2>Avoid an overlapping grant</h2>
+          <p>Exchange role assignments and Microsoft Entra application permissions are additive. A broad Graph grant can continue to authorize other mailboxes even when the Exchange scope test looks perfect. The test cmdlet evaluates Exchange authorization. Review Entra grants separately. For this scoped design, do not grant tenant-wide Graph mail permissions. Evaluate the additional read and write access needed for draft uploads before enabling large attachments.</p>
+          <p>For a migration, inventory every workload sharing the old identity. Pilot the dedicated scoped application while the old policy still protects the existing deployment. Switch the relay only after the approved sender works and the control case is denied. Coordinate retirement of obsolete broad grants before removing the corresponding legacy restriction. Removing a policy while its broad grant remains can widen access.</p>
+          <p>Record the role assignment names, scope filter, mailbox owner and review date. Repeat the membership checks after a mailbox rename or site consolidation. A changed primary address can leave the service with no eligible sender even though the application itself continues to authenticate.</p>
+        </article>
+        <aside class="vd-article-aside">
+          <div class="vd-toc-card">
+            <h3>Reference material</h3>
+            <ul class="vd-toc-list"><li><a href="https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac">Exchange Online RBAC for Applications</a></li>
+<li><a href="https://learn.microsoft.com/en-us/exchange/permissions-exo/application-access-policies">Legacy Application Access Policies</a></li>
+<li><a href="https://learn.microsoft.com/en-us/graph/outlook-large-attachments">Graph attachment upload sessions</a></li></ul>
+          </div>
+          <div class="vd-toc-card">
+            <h3>VergeDocs tools</h3>
+            <ul class="vd-toc-list">
+              <li><a href="/tools/scan-relay/">Scan Relay overview</a></li>
+              <li><a href="/tools/m365-smtp-fix-generator/">Generate a copier fix</a></li>
+            </ul>
+            <div class="vd-btn-row">
+              <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-checkout-slot="scan-relay-single-stripe" data-product-name="VergeDocs Scan Relay" data-product-price="$99 one-time">Get Scan Relay · $99</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <a class="vd-brand" href="/">VergeDocs</a>
+      <div class="vd-btn-row">
+        <a href="/pricing/">Pricing</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="mailto:support@vergedocs.com">Support</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic SEO, Format, Solution, Copier, 1099 & Guide generator for VergeDocs.
 
-Generates 125 static HTML pages strictly inside C:\\work\\vergedocs\\site\\:
-  - 1 Formats hub + 12 Format deep-dives:     /formats/ & /formats/<slug>/
-  - 1 Compare hub + 8 Comparison pages:       /compare/ & /compare/<slug>/
-  - 1 Guides hub + 45 Technical guides:       /guides/ & /guides/<slug>/
-  - 1 Solutions hub + 6 Vertical pages:       /solutions/ & /solutions/<slug>/
-  - 1 Copiers hub + 30 M365 SMTP rescue pages:/copiers/ & /copiers/<slug>/
-  - 1 1099 hub + 18 FIRE-to-IRIS guides:      /1099/ & /1099/<slug>/
-And updates C:\\work\\vergedocs\\site\\sitemap.xml with 138 unique canonical URLs.
+Builds static directories and deadline guides in site/ and updates sitemap.xml.
 
 Brand: VergeDocs (https://vergedocs.com, support@vergedocs.com, billing@vergedocs.com)
 """
@@ -19,6 +12,7 @@ import html
 import json
 from pathlib import Path
 
+from seo_deadlines import DEADLINES, Guide
 from seo_data_1099 import GUIDES_1099
 from seo_data_compare import COMPARISONS
 from seo_data_copiers import COPIERS
@@ -102,7 +96,7 @@ def json_ld_script(payload: dict) -> str:
     return f'  <script type="application/ld+json">\n{raw}\n  </script>'
 
 
-def render_header(active_path: str = "") -> str:
+def render_header(active_path: str = "", wave_one: bool = False) -> str:
     nav_items = [
         ("/playground/", "Playground"),
         ("/formats/", "Formats"),
@@ -112,20 +106,27 @@ def render_header(active_path: str = "") -> str:
         ("/benchmarks/", "Benchmarks"),
         ("/blog/", "Blog"),
     ]
+    if wave_one:
+        nav_items = [
+            ("/tools/1099-converter/", "1099 Converter"),
+            ("/tools/scan-relay/", "Scan Relay"),
+            ("/tools/publisher-rescue/", "Publisher Rescue"),
+            ("/pricing/#suite", "Studio"),
+            ("/errors/", "Free Tools"),
+            ("/pricing/", "Pricing"),
+        ]
     desktop_links = "\n".join(
         f'          <li><a href="{href}"{" aria-current=\"page\"" if href == active_path else ""}>{esc(label)}</a></li>'
         for href, label in nav_items
     )
-    mobile_items = (
-        [("/", "Home")]
-        + nav_items
-        + [
+    mobile_items = [("/", "Home")] + nav_items
+    if not wave_one:
+        mobile_items += [
             ("/roi/", "ROI"),
             ("/tools/1099-converter/", "1099 Converter"),
             ("/tools/scan-relay/", "Scan Relay"),
             ("/tools/publisher-rescue/", "Publisher Rescue"),
         ]
-    )
     mobile_links = "\n".join(
         f'        <li><a href="{href}"{" aria-current=\"page\"" if href == active_path else ""}>{esc(label)}</a></li>'
         for href, label in mobile_items
@@ -161,7 +162,19 @@ def render_header(active_path: str = "") -> str:
   </header>"""
 
 
-def render_footer() -> str:
+def render_footer(wave_one: bool = False) -> str:
+    if wave_one:
+        return """  <footer class="vd-footer">
+    <div class="vd-container">
+      <a class="vd-brand" href="/">VergeDocs</a>
+      <div class="vd-btn-row">
+        <a href="/pricing/">Pricing</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="mailto:support@vergedocs.com">Support</a>
+      </div>
+    </div>
+  </footer>"""
     return """  <footer class="vd-footer">
     <div class="vd-container">
       <div class="vd-footer-grid">
@@ -228,6 +241,7 @@ def render_document(
     json_ld_blocks: list[dict],
     body_html: str,
     active_path: str = "",
+    wave_one: bool = False,
     extra_scripts: list[str] | None = None,
 ) -> str:
     canonical = f"{BASE_URL}{canonical_path}"
@@ -251,13 +265,13 @@ def render_document(
 {ld_html}
 </head>
 <body>
-{render_header(active_path)}
+{render_header(active_path, wave_one)}
 
   <main>
 {body_html}
   </main>
 
-{render_footer()}
+{render_footer(wave_one)}
 
 {scripts_html}
 </body>
@@ -1652,6 +1666,113 @@ def build_1099_page(item: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
+# Deadline guides share the existing site shell and checkout behavior.
+DEADLINE_TOOLS = {
+    "tax": ("1099 IRIS Converter", "1099-standard-stripe", "$49", "1099-converter", "iris-validator", "iris-error-debugger", "csv-validator", "Check an IRIS CSV"),
+    "practice": ("1099 Practice", "1099-firm-stripe", "$149", "1099-converter", "iris-validator", "iris-error-debugger", "csv-validator", "Check an IRIS CSV"),
+    "scan": ("Scan Relay", "scan-relay-single-stripe", "$99", "scan-relay", "fleet-diagnostic", "m365-smtp-fix-generator", "fix-generator", "Generate a copier fix"),
+    "pub": ("Publisher Rescue", "publisher-rescue-solo-stripe", "$49", "publisher-rescue", "pub-inspector", "pub-eol-calculator", "eol-calculator", "Estimate migration time"),
+}
+
+
+def deadline_blocks(body: str) -> str:
+    blocks = []
+    heading = ""
+    for block in body.strip().split("\n\n"):
+        if block.startswith("# "):
+            heading = esc(block[2:])
+            blocks.append(f"<h2>{heading}</h2>")
+        elif block.startswith("~~~"):
+            blocks.append(f'<div class="vd-code-box"><pre tabindex="0"><code>{esc(block[3:])}</code></pre></div>')
+        elif "|" in block:
+            header, *rows = [line.split("|") for line in block.splitlines()]
+            if any(len(row) != len(header) for row in rows):
+                raise ValueError(f"Inconsistent columns in {heading}")
+            columns = "".join(f'<th scope="col">{esc(label)}</th>' for label in header)
+            values = "\n".join(
+                "<tr>" + "".join(f"<td>{esc(value)}</td>" for value in row) + "</tr>"
+                for row in rows
+            )
+            blocks.append(f'<div class="vd-table-wrap" tabindex="0" role="region" aria-label="{heading}">'
+                          f'<table class="vd-table" style="min-width:560px"><thead><tr>{columns}</tr></thead>\n<tbody>{values}</tbody></table></div>')
+        else:
+            blocks.append(f"<p>{esc(block)}</p>")
+    return "\n          ".join(blocks)
+
+
+def build_deadline_page(guide: Guide) -> str:
+    name, slot, price, tool, widget, utility, anchor, action = DEADLINE_TOOLS[guide.topic]
+    tool_label = "1099 IRIS Converter" if guide.topic == "practice" else name
+    hub = guide.path.split("/")[1]
+    label = {"1099": "1099 guides", "guides": "Guides", "compare": "Comparisons", "errors": "Error guides"}[hub]
+    crumbs = [("Home", "/"), (label, f"/{hub}/"), (name, None)]
+    season = {"scan": "Microsoft 365 · December 2026", "pub": "Publisher retirement · October 2026"}.get(
+        guide.topic, "IRS IRIS · 2026 tax year · 2027 filing season")
+    form = render_inline_waitlist(
+        input_id="launch-email", slot=slot, product=f"VergeDocs {name}", price=f"{price} one-time",
+        label_html=f"<strong>{name} · {price}</strong> &nbsp; Join the launch waitlist.",
+    )
+    references = "\n".join(f'<li><a href="{esc(url)}">{esc(text)}</a></li>' for text, url in guide.sources)
+    article = tech_article_ld(guide.title, guide.lead, guide.path)
+    article.update(datePublished="2026-12-12", dateModified="2026-12-12")
+    body = f"""    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+{render_breadcrumbs(crumbs)}
+        <span class="vd-eyebrow">{season}</span>
+        <h1 class="vd-h1" style="max-width:26ch;overflow-wrap:anywhere">{esc(guide.title)}</h1>
+        <p class="vd-lead">{esc(guide.lead)}</p>
+        <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--primary" href="/tools/{tool}/#{widget}">Open {tool_label}</a>
+          <a class="vd-btn vd-btn--outline-light" href="/tools/{utility}/#{anchor}">{action} · Free</a>
+        </div>
+{form}
+      </div>
+    </section>
+    <section class="vd-section">
+      <div class="vd-container vd-article-layout">
+        <article class="vd-article-body" style="overflow-wrap:anywhere">
+          {deadline_blocks(guide.body)}
+        </article>
+        <aside class="vd-article-aside">
+          <div class="vd-toc-card">
+            <h3>Reference material</h3>
+            <ul class="vd-toc-list">{references}</ul>
+          </div>
+          <div class="vd-toc-card">
+            <h3>VergeDocs tools</h3>
+            <ul class="vd-toc-list">
+              <li><a href="/tools/{tool}/">{name} overview</a></li>
+              <li><a href="/tools/{utility}/">{action}</a></li>
+            </ul>
+            <div class="vd-btn-row">
+              <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-checkout-slot="{slot}" data-product-name="VergeDocs {name}" data-product-price="{price} one-time">Get {name} · {price}</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>"""
+    return render_document(title=f"{guide.title} | VergeDocs", description=guide.lead,
+                           canonical_path=guide.path, og_type="article", wave_one=True,
+                           json_ld_blocks=[article, breadcrumb_ld(crumbs, guide.path)], body_html=body)
+
+
+def deadline_links(hub: str, page: str) -> str:
+    guides = [g for g in DEADLINES if g.path.startswith(f"/{hub}/")
+              or (hub == "copiers" and g.topic == "scan")
+              or (hub == "1099" and g.topic in ("tax", "practice"))]
+    links = "\n".join(f'          <li><a href="{g.path}">{esc(g.title)}</a></li>' for g in guides)
+    section = f"""    <section class="vd-section vd-section--white">
+      <div class="vd-container vd-prose">
+        <h2>2026–2027 deadline guides and comparisons</h2>
+        <ul>
+{links}
+        </ul>
+      </div>
+    </section>
+"""
+    return page.replace("  </main>", section + "  </main>")
+
+
 def build_sitemap_xml() -> tuple[str, int]:
     entries: list[tuple[str, str, str]] = list(EXISTING_SITEMAP_URLS)
     entries.append(("/formats/", "weekly", "0.9"))
@@ -1673,6 +1794,7 @@ def build_sitemap_xml() -> tuple[str, int]:
     for g1099 in GUIDES_1099:
         entries.append((f"/1099/{g1099['slug']}/", "monthly", "0.8"))
 
+    entries.extend((g.path, "monthly", "0.85") for g in DEADLINES)
     seen: set[str] = set()
     unique_entries: list[tuple[str, str, str]] = []
     for item in entries:
@@ -1715,12 +1837,12 @@ def main() -> None:
         generated.append(write_page(f"formats/{fmt['slug']}/index.html", build_format_page(fmt)))
 
     # 2. Compare hub + 8 comparison pages
-    generated.append(write_page("compare/index.html", build_compare_hub_page()))
+    generated.append(write_page("compare/index.html", deadline_links("compare", build_compare_hub_page())))
     for cmp in COMPARISONS:
         generated.append(write_page(f"compare/{cmp['slug']}/index.html", build_compare_page(cmp)))
 
     # 3. Guides hub + 45 technical guides
-    generated.append(write_page("guides/index.html", build_guides_hub_page()))
+    generated.append(write_page("guides/index.html", deadline_links("guides", build_guides_hub_page())))
     for guide in GUIDES:
         generated.append(write_page(f"guides/{guide['slug']}/index.html", build_guide_page(guide)))
 
@@ -1730,14 +1852,17 @@ def main() -> None:
         generated.append(write_page(f"solutions/{sol['slug']}/index.html", build_solution_page(sol)))
 
     # 5. Copiers hub + 30 brand/model M365 SMTP rescue pages
-    generated.append(write_page("copiers/index.html", build_copiers_hub_page()))
+    generated.append(write_page("copiers/index.html", deadline_links("copiers", build_copiers_hub_page())))
     for copier in COPIERS:
         generated.append(write_page(f"copiers/{copier['slug']}/index.html", build_copier_page(copier)))
 
     # 6. 1099 hub + 18 FIRE-to-IRIS mapping & rejection guides
-    generated.append(write_page("1099/index.html", build_1099_hub_page()))
+    generated.append(write_page("1099/index.html", deadline_links("1099", build_1099_hub_page())))
     for g1099 in GUIDES_1099:
         generated.append(write_page(f"1099/{g1099['slug']}/index.html", build_1099_page(g1099)))
+
+    for guide in DEADLINES:
+        generated.append(write_page(guide.path.lstrip("/") + "index.html", build_deadline_page(guide)))
 
     # 7. Update sitemap.xml and preserve IndexNow verification key file
     sitemap_xml, url_count = build_sitemap_xml()
@@ -1757,6 +1882,7 @@ def main() -> None:
     print(f"  - Solutions:   1 hub + {len(SOLUTIONS)} vertical pages ({1 + len(SOLUTIONS)})")
     print(f"  - Copiers:     1 hub + {len(COPIERS)} brand/model pages ({1 + len(COPIERS)})")
     print(f"  - 1099:        1 hub + {len(GUIDES_1099)} 1099/IRIS pages ({1 + len(GUIDES_1099)})")
+    print(f"  - Deadline guides: {len(DEADLINES)}")
     print(f"Updated {sitemap_path} with {url_count} unique canonical URLs.")
 
 

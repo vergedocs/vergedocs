@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits | VergeDocs</title>
+  <meta name="description" content="Fix the IRIS ZIP code error by comparing the original address, Excel’s stored value and the actual CSV bytes before you upload again.">
+  <link rel="canonical" href="https://vergedocs.com/errors/irs-iris-zip-code-5-9-12-digits-excel/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits | VergeDocs">
+  <meta property="og:description" content="Fix the IRIS ZIP code error by comparing the original address, Excel’s stored value and the actual CSV bytes before you upload again.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://vergedocs.com/errors/irs-iris-zip-code-5-9-12-digits-excel/">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/portals.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits",
+  "description": "Fix the IRIS ZIP code error by comparing the original address, Excel’s stored value and the actual CSV bytes before you upload again.",
+  "datePublished": "2026-12-12",
+  "dateModified": "2026-12-12",
+  "url": "https://vergedocs.com/errors/irs-iris-zip-code-5-9-12-digits-excel/",
+  "author": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://vergedocs.com/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Error guides",
+      "item": "https://vergedocs.com/errors/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "1099 IRIS Converter",
+      "item": "https://vergedocs.com/errors/irs-iris-zip-code-5-9-12-digits-excel/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+          <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+          <li><a href="/pricing/#suite">Studio</a></li>
+          <li><a href="/errors/">Free Tools</a></li>
+          <li><a href="/pricing/">Pricing</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/pricing/#suite">Studio</a></li>
+        <li><a href="/errors/">Free Tools</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
+      </ul>
+      <div class="vd-btn-row" style="margin-top:0;">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/errors/">Error guides</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">1099 IRIS Converter</span></nav>
+        <span class="vd-eyebrow">IRS IRIS · 2026 tax year · 2027 filing season</span>
+        <h1 class="vd-h1" style="max-width:26ch;overflow-wrap:anywhere">Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits</h1>
+        <p class="vd-lead">Fix the IRIS ZIP code error by comparing the original address, Excel’s stored value and the actual CSV bytes before you upload again.</p>
+        <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--primary" href="/tools/1099-converter/#iris-validator">Open 1099 IRIS Converter</a>
+          <a class="vd-btn vd-btn--outline-light" href="/tools/iris-error-debugger/#csv-validator">Check an IRIS CSV · Free</a>
+        </div>
+          <form class="vd-inline-waitlist" data-inline-waitlist data-slot="1099-standard-stripe" data-product="VergeDocs 1099 IRIS Converter" data-price="$49 one-time" novalidate>
+            <span class="vd-inline-waitlist-label"><strong>1099 IRIS Converter · $49</strong> &nbsp; Join the launch waitlist.</span>
+            <div class="vd-inline-waitlist-row">
+              <label class="sr-only" for="launch-email">Work email address</label>
+              <input id="launch-email" type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" placeholder="you@company.com">
+              <button type="submit" class="vd-btn vd-btn--primary vd-btn--sm" data-inline-waitlist-submit>Lock Launch Price</button>
+            </div>
+            <p class="vd-inline-waitlist-msg" data-inline-waitlist-msg role="status" aria-live="polite" hidden></p>
+          </form>
+      </div>
+    </section>
+    <section class="vd-section">
+      <div class="vd-container vd-article-layout">
+        <article class="vd-article-body" style="overflow-wrap:anywhere">
+          <h2>Locate the character that disappeared</h2>
+          <p>When IRIS reports “Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits”, find the affected recipient in the exported file using a local text editor. Compare that field with the mailing address on file. Avoid opening the CSV by double-clicking it in Excel. Automatic number detection can repeat the very conversion you are investigating, even if the original file was fine.</p>
+          <p>For example, the Boston ZIP code 02108 looks like the integer 2108 to a spreadsheet. An Excel custom format can display five places while the stored number still has four digits. Different export paths may preserve the display or the underlying value. Inspect what actually went into the upload. These hexadecimal examples show only the field contents, excluding surrounding quotes and commas.</p>
+          <div class="vd-table-wrap" tabindex="0" role="region" aria-label="Locate the character that disappeared"><table class="vd-table" style="min-width:560px"><thead><tr><th scope="col">Visible field</th><th scope="col">UTF-8 bytes in hex</th><th scope="col">Interpretation</th></tr></thead>
+<tbody><tr><td>02108</td><td>30 32 31 30 38</td><td>Five ordinary digits</td></tr>
+<tr><td>2108</td><td>32 31 30 38</td><td>Missing the first byte</td></tr>
+<tr><td>02108 followed by a space</td><td>30 32 31 30 38 20</td><td>Extra ASCII whitespace</td></tr>
+<tr><td>02108 followed by a nonbreaking space</td><td>30 32 31 30 38 C2 A0</td><td>Invisible character from copied text</td></tr>
+<tr><td>02108-1234</td><td>30 32 31 30 38 2D 31 32 33 34</td><td>Separator remains in a digits-only field</td></tr></tbody></table></div>
+          <h2>Find other rows at risk</h2>
+          <p>Check Northeast addresses first. Massachusetts, Connecticut, Rhode Island, Vermont, New Hampshire, Maine and New Jersey all have leading-zero ZIP codes. New York also has exceptions such as 00501. Outside the Northeast, Puerto Rico and the US Virgin Islands are worth checking. Treat that list as a search aid. The verified mailing address determines the value to restore.</p>
+          <p>A ZIP+4 entry can suffer two transformations in one pass. Removing the hyphen from 02108-1234 produces nine digits. Converting the result to a number leaves eight. Confirm the complete extension before restoring it. Do not invent a four-digit suffix, extend an ordinary ZIP to twelve places or blindly pad every short field. A truncated export may have lost digits at the end instead.</p>
+          <h2>Rebuild the address column as text</h2>
+          <p>Work from a clean copy of the address data. In Excel, import through Data and From Text/CSV. Choose Transform Data and review the applied steps. Remove automatic numeric conversion for postal codes before assigning the Text type. Converting an already shortened integer to text preserves the damage. Restore missing values from the verified source and keep the field as text through the final export.</p>
+          <p>If the visible address is correct but the debugger points to an unexpected value, inspect the preceding columns with a CSV-aware reader. An unquoted comma in a company name can push the state into the ZIP position. Compare the parsed width with the header and check whether the payer and recipient address groups have been reversed. Review foreign addresses against the template’s country and postal field instructions separately.</p>
+          <h2>Confirm the repair without exposing recipients</h2>
+          <p>Export a fresh copy and inspect it before reopening any spreadsheet. Compare the number of records, the distribution of field lengths and the list of changed rows. Confirm that only intended address fields changed. Unexpected differences in taxpayer numbers or payment amounts are grounds to restart from the original export.</p>
+          <p>Use the local validator for the full file. If support needs an example, reproduce the issue with a fabricated row and the same byte sequence. Keep actual names, tax numbers and addresses inside the approved filing environment.</p>
+        </article>
+        <aside class="vd-article-aside">
+          <div class="vd-toc-card">
+            <h3>Reference material</h3>
+            <ul class="vd-toc-list"><li><a href="https://www.irs.gov/pub/irs-pdf/p5717.pdf">IRS Publication 5717 · Taxpayer Portal</a></li>
+<li><a href="https://tools.usps.com/zip-code-lookup.htm">USPS ZIP Code lookup</a></li>
+<li><a href="/errors/irs-iris-csv-column-mismatch/">IRIS header troubleshooting</a></li></ul>
+          </div>
+          <div class="vd-toc-card">
+            <h3>VergeDocs tools</h3>
+            <ul class="vd-toc-list">
+              <li><a href="/tools/1099-converter/">1099 IRIS Converter overview</a></li>
+              <li><a href="/tools/iris-error-debugger/">Check an IRIS CSV</a></li>
+            </ul>
+            <div class="vd-btn-row">
+              <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-checkout-slot="1099-standard-stripe" data-product-name="VergeDocs 1099 IRIS Converter" data-product-price="$49 one-time">Get 1099 IRIS Converter · $49</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <a class="vd-brand" href="/">VergeDocs</a>
+      <div class="vd-btn-row">
+        <a href="/pricing/">Pricing</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="mailto:support@vergedocs.com">Support</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>
