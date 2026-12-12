@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hmac
+import html
 import json
 import secrets
 import sys
@@ -61,6 +62,7 @@ from license_gate import (
     LicenseStatus,
     clear_saved_license,
     default_license_file_path,
+    get_windows_store_runtime_error,
     is_msix_packaged,
     resolve_license_status,
     save_license_key,
@@ -442,6 +444,7 @@ UI_HTML = r"""<!DOCTYPE html>
   </header>
 
   <main class="wrap">
+    __STORE_DIAGNOSTIC_BANNER_HTML__
     __LICENSE_DRAWER_HTML__
 
     <section class="card">
@@ -588,6 +591,7 @@ UI_HTML = r"""<!DOCTYPE html>
       const browseBtn = document.getElementById("browseBtn");
       const loadSampleBtn = document.getElementById("loadSampleBtn");
       const msixStorePill = document.getElementById("msixStorePill");
+      const storeDiagnosticBanner = document.getElementById("storeDiagnosticBanner");
       const licenseToggleBtn = document.getElementById("licenseToggleBtn");
       const licenseDrawer = document.getElementById("licenseDrawer");
       const licenseInput = document.getElementById("licenseInput");
@@ -629,16 +633,38 @@ UI_HTML = r"""<!DOCTYPE html>
           .replace(/"/g, "&quot;");
       }
 
-      function applyLicenseUi(status) {
+      function applyLicenseUi(status, storeRuntimeError) {
         if (status && status.msix_store) {
           isMsixStore = true;
-          if (msixStorePill) msixStorePill.classList.remove("hidden");
+          if (msixStorePill) {
+            msixStorePill.classList.remove("hidden");
+            msixStorePill.innerHTML = '<span class="pill-dot"></span>Microsoft Store Edition &middot; Unlimited';
+          }
+          if (storeDiagnosticBanner) {
+            storeDiagnosticBanner.classList.add("hidden");
+            storeDiagnosticBanner.innerHTML = "";
+          }
           if (licenseToggleBtn) licenseToggleBtn.classList.add("hidden");
           if (licenseDrawer) {
             licenseDrawer.classList.remove("open");
             licenseDrawer.classList.add("hidden");
           }
           previewBanner.classList.add("hidden");
+          return;
+        }
+        if (isMsixStore && storeRuntimeError) {
+          if (msixStorePill) {
+            msixStorePill.classList.remove("hidden");
+            msixStorePill.innerHTML = '<span class="pill-dot"></span>Microsoft Store &middot; Verification Unavailable';
+          }
+          if (storeDiagnosticBanner) {
+            storeDiagnosticBanner.classList.remove("hidden");
+            storeDiagnosticBanner.innerHTML =
+              "<strong>Microsoft Store License Verification Error:</strong> " +
+              esc(storeRuntimeError) +
+              " Your Microsoft Store entitlement could not be verified on this installation, so export is temporarily limited to Free Preview. " +
+              "Please repair or reinstall from Microsoft Store Library, or contact <strong>support@vergedocs.com</strong> for assistance.";
+          }
           return;
         }
         if (!licenseToggleBtn) return;
@@ -1095,7 +1121,7 @@ UI_HTML = r"""<!DOCTYPE html>
           });
           if (!resp.ok) return;
           const boot = await resp.json();
-          if (boot.license) applyLicenseUi(boot.license);
+          if (boot.license) applyLicenseUi(boot.license, boot.store_runtime_error || null);
           if (boot.initial_file && boot.initial_file.content) {
             currentFileName = boot.initial_file.filename || "fire_input.txt";
             currentFileText = boot.initial_file.content;
@@ -1302,13 +1328,36 @@ _LICENSE_DRAWER_HTML = (
 )
 
 
-def _render_ui_html(*, msix_store: bool, csrf_token: str = "", script_nonce: str = "") -> str:
+def _render_ui_html(
+    *,
+    msix_store: bool,
+    csrf_token: str = "",
+    script_nonce: str = "",
+    store_runtime_error: str | None = None,
+) -> str:
     """Render UI HTML, stripping external web-purchase/license chrome server-side in Microsoft Store mode (Policy 10.8)."""
     if msix_store:
-        msix_pill_html = (
-            '<span id="msixStorePill" class="pill">'
-            '<span class="pill-dot"></span>Microsoft Store Edition &middot; Unlimited</span>'
-        )
+        if store_runtime_error:
+            msix_pill_html = (
+                '<span id="msixStorePill" class="pill">'
+                '<span class="pill-dot"></span>Microsoft Store &middot; Verification Unavailable</span>'
+            )
+            escaped_err = html.escape(store_runtime_error, quote=True)
+            store_diag_html = (
+                '<div id="storeDiagnosticBanner" class="banner banner-error" role="alert">'
+                "<strong>Microsoft Store License Verification Error:</strong> "
+                f"{escaped_err} "
+                "Your Microsoft Store entitlement could not be verified on this installation, so export is "
+                "temporarily limited to Free Preview. Please repair or reinstall from Microsoft Store Library, "
+                "or contact <strong>support@vergedocs.com</strong> for assistance."
+                "</div>"
+            )
+        else:
+            msix_pill_html = (
+                '<span id="msixStorePill" class="pill">'
+                '<span class="pill-dot"></span>Microsoft Store Edition &middot; Unlimited</span>'
+            )
+            store_diag_html = '<div id="storeDiagnosticBanner" class="banner banner-error hidden" role="alert"></div>'
         license_btn_html = ""
         license_drawer_html = ""
         footer_line = "&copy; 2026 VergeDocs &middot; support@vergedocs.com"
@@ -1320,6 +1369,7 @@ def _render_ui_html(*, msix_store: bool, csrf_token: str = "", script_nonce: str
             '<span id="msixStorePill" class="pill hidden">'
             '<span class="pill-dot"></span>Microsoft Store Edition &middot; Unlimited</span>'
         )
+        store_diag_html = '<div id="storeDiagnosticBanner" class="banner banner-error hidden" role="alert"></div>'
         license_btn_html = _LICENSE_TOGGLE_BTN_HTML
         license_drawer_html = _LICENSE_DRAWER_HTML
         footer_line = (
@@ -1331,6 +1381,7 @@ def _render_ui_html(*, msix_store: bool, csrf_token: str = "", script_nonce: str
 
     return (
         UI_HTML.replace("__MSIX_STORE_PILL_HTML__", msix_pill_html)
+        .replace("__STORE_DIAGNOSTIC_BANNER_HTML__", store_diag_html)
         .replace("__LICENSE_TOGGLE_BTN_HTML__", license_btn_html)
         .replace("__LICENSE_DRAWER_HTML__", license_drawer_html)
         .replace("__FOOTER_LINE__", footer_line)
@@ -1532,11 +1583,20 @@ def create_server(
 
             if req_path in ("/", "/index.html"):
                 msix = is_msix_packaged()
+                store_runtime_error: str | None = None
+                if msix:
+                    try:
+                        current_status = _effective_license_status()
+                    except LicenseError:
+                        current_status = resolve_license_status(force_preview=True)
+                    if not current_status.licensed:
+                        store_runtime_error = get_windows_store_runtime_error()
                 script_nonce = secrets.token_urlsafe(16)
                 body = _render_ui_html(
                     msix_store=msix,
                     csrf_token=session_csrf_token,
                     script_nonce=script_nonce,
+                    store_runtime_error=store_runtime_error,
                 ).encode("utf-8")
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -1588,11 +1648,17 @@ def create_server(
                         }
                     except OSError:
                         initial_payload = None
+                store_runtime_error = (
+                    get_windows_store_runtime_error()
+                    if (is_msix_packaged() and not status.licensed)
+                    else None
+                )
                 self._send_json(
                     HTTPStatus.OK,
                     {
                         "license": status.to_dict(),
                         "msix_store": status.msix_store,
+                        "store_runtime_error": store_runtime_error,
                         "initial_file": initial_payload,
                     },
                 )

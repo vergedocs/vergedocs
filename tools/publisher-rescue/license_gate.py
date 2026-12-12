@@ -33,6 +33,7 @@ Copyright (c) 2026 VergeDocs — https://vergedocs.com/tools/publisher-rescue/
 from __future__ import annotations
 
 import base64
+import ctypes
 import json
 import os
 import sys
@@ -83,24 +84,136 @@ VALID_TIERS: frozenset[str] = frozenset(TIER_CATALOG.keys())
 # Never embed a private signing key in shipped binaries.
 DEFAULT_PUBLIC_KEY_B64 = "J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM"
 
+# UI-only packaging hint (NEVER grants paid entitlement; disabled in frozen/release builds)
+ENV_MSIX_STORE = "VERGEDOCS_MSIX_STORE"
+
+
+def _get_win32_package_full_name() -> str | None:
+    """Query Win32 GetCurrentPackageFullName strictly from kernel32 (no env var shortcuts)."""
+    if os.name != "nt":
+        return None
+    try:
+        fn = ctypes.windll.kernel32.GetCurrentPackageFullName
+        length = ctypes.c_uint32(0)
+        rc = fn(ctypes.byref(length), None)
+        if rc == 0:
+            return "MSIX_PACKAGE"
+        # ERROR_INSUFFICIENT_BUFFER (122) means we ARE in a package and length holds required size.
+        if rc == 122 and length.value > 0:
+            buf = ctypes.create_unicode_buffer(length.value)
+            rc2 = fn(ctypes.byref(length), buf)
+            if rc2 == 0:
+                return buf.value or "MSIX_PACKAGE"
+    except Exception:
+        return None
+    return None
+
+
+def get_current_package_family_name() -> str | None:
+    """Query Win32 GetCurrentPackageFamilyName when running in a packaged MSIX process."""
+    if os.name != "nt":
+        return None
+    try:
+        fn = ctypes.windll.kernel32.GetCurrentPackageFamilyName
+        length = ctypes.c_uint32(0)
+        rc = fn(ctypes.byref(length), None)
+        if rc == 122 and length.value > 0:
+            buf = ctypes.create_unicode_buffer(length.value)
+            rc2 = fn(ctypes.byref(length), buf)
+            if rc2 == 0 and buf.value:
+                return buf.value
+    except Exception:
+        return None
+    return None
+
+
+def is_release_build() -> bool:
+    """Return True when running inside a frozen PyInstaller executable or real Win32 MSIX package."""
+    return bool(getattr(sys, "frozen", False)) or (_get_win32_package_full_name() is not None)
+
 
 def is_msix_packaged() -> bool:
-    """Return True when running inside a Windows MSIX / Microsoft Store package."""
-    if os.environ.get("VERGEDOCS_MSIX_STORE", "").strip() == "1":
-        return True
-    if sys.platform != "win32":
-        return False
-    try:
-        import ctypes
+    """Detect whether the app is running inside an MSIX package (for Store UI Policy 10.8 only).
 
-        length = ctypes.c_uint32(0)
-        rc = ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), None)
-        if rc == 122 and length.value > 0:  # ERROR_INSUFFICIENT_BUFFER
-            buf = ctypes.create_unicode_buffer(length.value)
-            rc = ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), buf)
-        return rc == 0
+    IMPORTANT: Packaging detection NEVER grants paid license claims. An unpurchased MSIX
+    installation stays in Free Trial mode until an authenticated Windows Store purchase is
+    verified via ``verify_windows_store_entitlement()`` or a valid Ed25519 license is supplied.
+    """
+    if _get_win32_package_full_name() is not None:
+        return True
+    # Dev/pytest-only UI hint for Policy 10.8 rendering tests; strictly disabled in frozen release
+    # builds and NEVER consulted for paid entitlement resolution.
+    if not getattr(sys, "frozen", False) and "pytest" in sys.modules:
+        if os.environ.get(ENV_MSIX_STORE, "").strip() == "1":
+            return True
+    return False
+
+
+def verify_windows_store_entitlement(
+    *,
+    expected_package_family: str | None = None,
+) -> LicenseClaims | None:
+    """Verify an authenticated paid Windows Store purchase via Windows.Services.Store.StoreContext.
+
+    Fails closed (returns ``None``) whenever:
+      - the process is not packaged in a real Win32 MSIX package,
+      - the Windows Store WinRT runtime/StoreContext is unavailable,
+      - the returned StoreAppLicense is inactive, expired, or in trial mode, or
+      - the active package family does not match ``expected_package_family`` (when provided).
+    """
+    if _get_win32_package_full_name() is None:
+        return None
+
+    actual_family = get_current_package_family_name()
+    if expected_package_family and actual_family:
+        if actual_family.strip().lower() != expected_package_family.strip().lower():
+            return None
+
+    try:
+        import asyncio
+        from winrt.windows.services.store import StoreContext  # type: ignore[import-not-found]
     except Exception:
-        return False
+        return None
+
+    try:
+        ctx = StoreContext.get_default()
+        if ctx is None:
+            return None
+
+        async def _fetch() -> Any:
+            return await ctx.get_app_license_async()
+
+        app_license = asyncio.run(_fetch())
+    except Exception:
+        return None
+
+    if app_license is None:
+        return None
+
+    is_active = bool(getattr(app_license, "is_active", False))
+    is_trial = bool(getattr(app_license, "is_trial", True))
+    if not is_active or is_trial:
+        return None
+
+    exp_dt = getattr(app_license, "expiration_date", None)
+    exp_str: str | None = None
+    if isinstance(exp_dt, datetime):
+        exp_utc = exp_dt.astimezone(timezone.utc) if exp_dt.tzinfo else exp_dt.replace(tzinfo=timezone.utc)
+        if exp_utc < datetime.now(timezone.utc) - timedelta(seconds=CLOCK_SKEW_TOLERANCE_SECONDS):
+            return None
+        exp_str = _format_utc(exp_utc)
+
+    return LicenseClaims(
+        mode="licensed",
+        tier="store",
+        holder="Microsoft Store License",
+        seats=1,
+        expires_at=exp_str,
+        max_files=None,
+        allowed_formats=LICENSED_ALLOWED_FORMATS,
+        cli_batch_enabled=True,
+        algorithm="windows-store-context",
+    )
 
 
 class LicenseError(Exception):
@@ -448,17 +561,20 @@ def verify_license(
     )
 
 
-def msix_store_claims() -> LicenseClaims:
-    """Return full unlocked claims for paid Microsoft Store MSIX packages (Policy 10.8)."""
-    return LicenseClaims(
-        mode="licensed",
-        tier="store",
-        holder="Microsoft Store License",
-        seats=1,
-        max_files=None,
-        allowed_formats=LICENSED_ALLOWED_FORMATS,
-        cli_batch_enabled=True,
-        algorithm="msix-store",
+def msix_store_claims(
+    *,
+    expected_package_family: str | None = None,
+) -> LicenseClaims:
+    """Return paid Store claims ONLY after authenticated Windows StoreContext verification.
+
+    Never grants paid access based on MSIX packaging alone or unverified environment variables.
+    """
+    verified = verify_windows_store_entitlement(expected_package_family=expected_package_family)
+    if verified is not None:
+        return verified
+    raise LicenseError(
+        "store_entitlement_unverified",
+        "Microsoft Store purchase could not be verified via Windows StoreContext.",
     )
 
 
@@ -566,6 +682,9 @@ class LicenseGate:
             if not path.is_file():
                 raise LicenseError("public_key_missing", f"Public key file not found: {path}")
             return path.read_bytes()
+        if getattr(sys, "frozen", False):
+            # Compiled production binaries ALWAYS fail closed to the pinned VergeDocs Ed25519 key.
+            return DEFAULT_PUBLIC_KEY_B64
         env_pk = os.environ.get("VERGEDOCS_PUB_PUBLIC_KEY")
         if env_pk and env_pk.strip():
             return env_pk.strip()
@@ -578,19 +697,21 @@ class LicenseGate:
         return DEFAULT_PUBLIC_KEY_B64
 
     def get_claims(self, *, now: datetime | None = None) -> LicenseClaims:
-        """Return validated licensed claims, or Free Trial claims when no token is supplied.
+        """Return validated licensed claims, or Free Trial claims when no verified entitlement exists.
 
-        Inside a paid Microsoft Store MSIX package, full paid features unlock automatically
-        with zero external license-key prompts (Microsoft Store Policy 10.8).
+        Inside a real Windows MSIX package with an active, non-trial Microsoft Store purchase
+        verified via ``verify_windows_store_entitlement()``, paid features unlock automatically.
+        Packaging flags or environment variables alone NEVER grant paid claims.
 
-        When a token IS supplied outside MSIX, invalid/tampered/expired tokens ALWAYS raise
-        ``LicenseError`` rather than silently downgrading to trial mode.
+        When a token IS supplied, invalid/tampered/expired tokens ALWAYS raise ``LicenseError``
+        rather than silently downgrading to trial mode.
         """
-        if is_msix_packaged():
-            return msix_store_claims()
-        if not self._token:
-            return trial_claims()
-        return verify_license(self._token, self._public_key, now=now)
+        if self._token:
+            return verify_license(self._token, self._public_key, now=now)
+        store_claims = verify_windows_store_entitlement()
+        if store_claims is not None:
+            return store_claims
+        return trial_claims()
 
     def activate_token(
         self,

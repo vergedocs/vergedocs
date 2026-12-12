@@ -561,7 +561,8 @@ def test_suite_unified_key_msix_store_mode_and_autoload(
         assert adata["filename"] == "construction_schedule.xer"
         assert adata["format"] == "xer"
 
-        # MSIX Store mode unlocks license + hides .pub and IRS 1099 (Policy 10.1.1 & 10.8)
+        # QA-CRIT-03: VERGEDOCS_MSIX_STORE=1 enables Policy 10.1.1 & 10.8 UI rendering in pytest
+        # while NEVER granting paid claims without authenticated Windows StoreContext verification!
         monkeypatch.setenv("VERGEDOCS_MSIX_STORE", "1")
         assert is_msix_packaged() is True
 
@@ -583,8 +584,8 @@ def test_suite_unified_key_msix_store_mode_and_autoload(
         st_lic, _, raw_lic = _request(("127.0.0.1", port), "GET", "/api/license")
         assert st_lic == 200
         lic_data = json.loads(raw_lic)
-        assert lic_data["license"]["is_licensed"] is True
-        assert lic_data["license"]["msix_store"] is True
+        assert lic_data["license"]["is_licensed"] is False
+        assert lic_data["license"]["msix_store"] is False
 
         st_fmt, _, raw_fmt = _request(("127.0.0.1", port), "GET", "/api/formats")
         fmt_payload = json.loads(raw_fmt)

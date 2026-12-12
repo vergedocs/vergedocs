@@ -798,13 +798,46 @@ def test_msix_store_unlock_and_zero_arg_plus_file_arg_cli_launch(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    import sys
+    import types
+    from unittest import mock
+
+    import license_gate as lg
     from license_gate import is_msix_packaged
 
-    # MSIX Store mode unlocks all formats & removes external paywall URLs (Policy 10.8)
+    # QA-CRIT-03: VERGEDOCS_MSIX_STORE=1 is UI-only in pytest and NEVER grants paid claims!
     monkeypatch.setenv("VERGEDOCS_MSIX_STORE", "1")
     assert is_msix_packaged() is True
-    claims = LicenseGate().get_claims()
+    unverified_claims = LicenseGate().get_claims()
+    assert unverified_claims.is_licensed is False
+    assert unverified_claims.max_files == 3
+    assert unverified_claims.allowed_formats == ("pdf",)
+
+    # Authenticated Windows StoreContext (active, non-trial inside real MSIX) unlocks paid Store tier
+    class _ActiveStoreLicense:
+        is_active = True
+        is_trial = False
+        expiration_date = None
+
+    class _ActiveStoreContext:
+        @staticmethod
+        def get_default():
+            return _ActiveStoreContext()
+
+        async def get_app_license_async(self):
+            return _ActiveStoreLicense()
+
+    fake_store_mod = types.ModuleType("winrt.windows.services.store")
+    fake_store_mod.StoreContext = _ActiveStoreContext  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "winrt", types.ModuleType("winrt"))
+    monkeypatch.setitem(sys.modules, "winrt.windows", types.ModuleType("winrt.windows"))
+    monkeypatch.setitem(sys.modules, "winrt.windows.services", types.ModuleType("winrt.windows.services"))
+    monkeypatch.setitem(sys.modules, "winrt.windows.services.store", fake_store_mod)
+
+    with mock.patch.object(lg, "_get_win32_package_full_name", return_value="VergeDocs.PublisherRescue_1.0.0.0_x64__8wekyb3d8bbwe"):
+        claims = LicenseGate().get_claims()
     assert claims.is_licensed is True
+    assert claims.tier == "store"
     assert claims.max_files is None
     assert claims.allowed_formats == ("pdf", "docx", "pptx")
     banner = app_gui.build_license_banner_text(claims)

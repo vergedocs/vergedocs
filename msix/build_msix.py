@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -66,6 +67,23 @@ def filter_studio_corpus_manifest(raw_json_text: str) -> str:
     return json.dumps(data, indent=2) + "\n"
 
 
+# Windows Store WinRT entitlement modules required in all 3 MSIX packages so
+# StoreContext.get_default().get_app_license_async() resolves paid Store purchases.
+WINRT_STORE_HIDDEN_IMPORTS: tuple[str, ...] = (
+    "winrt",
+    "winrt.runtime",
+    "winrt.windows.foundation",
+    "winrt.windows.services.store",
+)
+
+WINRT_STORE_COLLECT_SUBMODULES: tuple[str, ...] = (
+    "winrt",
+    "winrt.runtime",
+    "winrt.windows.foundation",
+    "winrt.windows.services.store",
+)
+
+
 @dataclass(frozen=True)
 class AppSpec:
     key: str
@@ -78,6 +96,7 @@ class AppSpec:
     extra_paths: tuple[str, ...]
     add_data: tuple[tuple[str, str], ...]
     hidden_imports: tuple[str, ...]
+    collect_submodules: tuple[str, ...] = ()
 
 
 APPS: tuple[AppSpec, ...] = (
@@ -103,7 +122,9 @@ APPS: tuple[AppSpec, ...] = (
             "redactor",
             "tkinter",
             "cryptography.hazmat.primitives.asymmetric.ed25519",
+            *WINRT_STORE_HIDDEN_IMPORTS,
         ),
+        collect_submodules=WINRT_STORE_COLLECT_SUBMODULES,
     ),
     AppSpec(
         key="publisher-rescue",
@@ -123,7 +144,9 @@ APPS: tuple[AppSpec, ...] = (
             "license_gate",
             "tkinter",
             "cryptography.hazmat.primitives.asymmetric.ed25519",
+            *WINRT_STORE_HIDDEN_IMPORTS,
         ),
+        collect_submodules=WINRT_STORE_COLLECT_SUBMODULES,
     ),
     AppSpec(
         key="1099-iris-converter",
@@ -144,7 +167,9 @@ APPS: tuple[AppSpec, ...] = (
             "preflight",
             "tkinter",
             "cryptography.hazmat.primitives.asymmetric.ed25519",
+            *WINRT_STORE_HIDDEN_IMPORTS,
         ),
+        collect_submodules=WINRT_STORE_COLLECT_SUBMODULES,
     ),
 )
 
@@ -208,31 +233,82 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def build_onedir_bundle(
+def _has_winrt_store_entries(normalized_paths: list[str], *, context_label: str) -> None:
+    """Assert that normalized relative paths under winrt/ contain runtime, foundation, and services.store."""
+    if not normalized_paths:
+        raise RuntimeError(
+            f"WinRT Store runtime missing from {context_label}: no files found under _internal/winrt/. "
+            "Install winrt-runtime, winrt-Windows.Foundation, and winrt-Windows.Services.Store in the build Python."
+        )
+    has_store = any(
+        "windows/services/store" in p or "windows_services_store" in p
+        for p in normalized_paths
+    )
+    if not has_store:
+        raise RuntimeError(
+            f"WinRT Store module 'winrt.windows.services.store' missing from {context_label}. "
+            "Paying Microsoft Store customers would be locked out without StoreContext."
+        )
+    has_foundation = any(
+        "windows/foundation" in p or "windows_foundation" in p
+        for p in normalized_paths
+    )
+    if not has_foundation:
+        raise RuntimeError(
+            f"WinRT Foundation module 'winrt.windows.foundation' missing from {context_label}."
+        )
+    has_runtime = any(
+        "runtime" in p or "_winrt" in p
+        for p in normalized_paths
+    )
+    if not has_runtime:
+        raise RuntimeError(
+            f"WinRT Runtime module 'winrt.runtime' missing from {context_label}."
+        )
+
+
+def verify_winrt_bundled_in_stage(stage_app_dir: Path, app: AppSpec) -> None:
+    """Verify at build time that PyInstaller --onedir output bundles WinRT Store runtime under _internal/winrt/."""
+    winrt_dir = stage_app_dir / "_internal" / "winrt"
+    if not winrt_dir.is_dir():
+        raise RuntimeError(
+            f"Build verification failed for {app.key}: missing directory {winrt_dir}. "
+            "Ensure winrt-runtime, winrt-Windows.Foundation, and winrt-Windows.Services.Store are installed."
+        )
+    rel_paths = [
+        p.relative_to(winrt_dir).as_posix().lower()
+        for p in winrt_dir.rglob("*")
+        if p.is_file()
+    ]
+    _has_winrt_store_entries(rel_paths, context_label=f"staged {app.key} ({winrt_dir})")
+
+
+def verify_winrt_bundled_in_msix(msix_path: Path) -> None:
+    """Verify a compiled .msix archive bundles app/_internal/winrt/ and winrt.windows.services.store."""
+    if not msix_path.is_file():
+        raise FileNotFoundError(f"MSIX package not found: {msix_path}")
+    with zipfile.ZipFile(msix_path, "r") as zf:
+        prefix = "app/_internal/winrt/"
+        winrt_members = [
+            name.replace("\\", "/").lower()[len(prefix) :]
+            for name in zf.namelist()
+            if name.replace("\\", "/").lower().startswith(prefix) and not name.endswith("/")
+        ]
+    _has_winrt_store_entries(winrt_members, context_label=f"MSIX archive {msix_path.name}")
+
+
+def build_pyinstaller_command(
     app: AppSpec,
-    stage_app_dir: Path,
+    entry: Path,
     *,
     build_python: Path,
-    tmp_root: Path,
-) -> Path:
-    """Compile a clean-room GUI-subsystem (--windowed) PyInstaller --onedir layout into stage_app_dir."""
-    entry = REPO_ROOT / app.entrypoint_rel
-    if not entry.is_file():
-        entry = REPO_ROOT / app.fallback_entrypoint_rel
-    if not entry.is_file():
-        raise FileNotFoundError(f"Missing entrypoint for {app.key}: {entry}")
-
+    dist_parent: Path,
+    work_dir: Path,
+    spec_dir: Path,
+    extra_add_data: tuple[tuple[Path, str], ...] = (),
+) -> list[str]:
+    """Construct the clean-room PyInstaller --onedir --windowed CLI command for an AppSpec."""
     exe_stem = Path(app.exe_name).stem
-    work_dir = tmp_root / f"msix-pyi-work-{app.key}"
-    dist_parent = tmp_root / f"msix-pyi-dist-{app.key}"
-    spec_dir = tmp_root / f"msix-pyi-spec-{app.key}"
-    data_stage_dir = tmp_root / f"msix-pyi-data-{app.key}"
-
-    for d in (work_dir, dist_parent, spec_dir, data_stage_dir):
-        if d.exists():
-            shutil.rmtree(d, ignore_errors=True)
-        d.mkdir(parents=True, exist_ok=True)
-
     cmd: list[str] = [
         str(build_python),
         "-m",
@@ -262,6 +338,50 @@ def build_onedir_bundle(
         if abs_src.exists():
             cmd.extend(["--add-data", f"{abs_src}{sep}{dst_rel}"])
 
+    for abs_src, dst_rel in extra_add_data:
+        cmd.extend(["--add-data", f"{abs_src}{sep}{dst_rel}"])
+
+    for mod in app.hidden_imports:
+        cmd.extend(["--hidden-import", mod])
+
+    for pkg in app.collect_submodules:
+        cmd.extend(["--collect-submodules", pkg])
+
+    if "winrt" in app.collect_submodules:
+        cmd.extend(["--collect-binaries", "winrt"])
+
+    cmd.append(str(entry))
+    return cmd
+
+
+def build_onedir_bundle(
+    app: AppSpec,
+    stage_app_dir: Path,
+    *,
+    build_python: Path,
+    tmp_root: Path,
+    require_winrt: bool | None = None,
+) -> Path:
+    """Compile a clean-room GUI-subsystem (--windowed) PyInstaller --onedir layout into stage_app_dir."""
+    entry = REPO_ROOT / app.entrypoint_rel
+    if not entry.is_file():
+        entry = REPO_ROOT / app.fallback_entrypoint_rel
+    if not entry.is_file():
+        raise FileNotFoundError(f"Missing entrypoint for {app.key}: {entry}")
+
+    exe_stem = Path(app.exe_name).stem
+    work_dir = tmp_root / f"msix-pyi-work-{app.key}"
+    dist_parent = tmp_root / f"msix-pyi-dist-{app.key}"
+    spec_dir = tmp_root / f"msix-pyi-spec-{app.key}"
+    data_stage_dir = tmp_root / f"msix-pyi-data-{app.key}"
+
+    for d in (work_dir, dist_parent, spec_dir, data_stage_dir):
+        if d.exists():
+            shutil.rmtree(d, ignore_errors=True)
+        d.mkdir(parents=True, exist_ok=True)
+
+    extra_add_data: list[tuple[Path, str]] = []
+
     # C3 fix: For vergedocs-studio, stage ONLY minimal extraction modules + Policy-10.1.1-clean corpus
     if app.key == "vergedocs-studio":
         staged_engine = data_stage_dir / "airgap-engine"
@@ -272,7 +392,7 @@ def build_onedir_bundle(
             if not src_f.is_file():
                 raise FileNotFoundError(f"Missing required Studio runtime module: {src_f}")
             shutil.copy2(src_f, staged_engine / fname)
-        cmd.extend(["--add-data", f"{staged_engine}{sep}airgap-engine"])
+        extra_add_data.append((staged_engine, "airgap-engine"))
 
         corpus_src = REPO_ROOT / "benchmarks" / "corpus"
         if corpus_src.is_dir():
@@ -288,12 +408,17 @@ def build_onedir_bundle(
                     (staged_corpus / item.name).write_text(filtered, encoding="utf-8")
                 else:
                     shutil.copy2(item, staged_corpus / item.name)
-            cmd.extend(["--add-data", f"{staged_corpus}{sep}benchmarks/corpus"])
+            extra_add_data.append((staged_corpus, "benchmarks/corpus"))
 
-    for mod in app.hidden_imports:
-        cmd.extend(["--hidden-import", mod])
-
-    cmd.append(str(entry))
+    cmd = build_pyinstaller_command(
+        app,
+        entry,
+        build_python=build_python,
+        dist_parent=dist_parent,
+        work_dir=work_dir,
+        spec_dir=spec_dir,
+        extra_add_data=tuple(extra_add_data),
+    )
 
     env = os.environ.copy()
     env["PYTHONNOUSERSITE"] = "1"
@@ -329,6 +454,10 @@ def build_onedir_bundle(
     for d in (work_dir, dist_parent, spec_dir, data_stage_dir):
         shutil.rmtree(d, ignore_errors=True)
 
+    should_verify_winrt = (os.name == "nt") if require_winrt is None else require_winrt
+    if should_verify_winrt:
+        verify_winrt_bundled_in_stage(stage_app_dir, app)
+
     return stage_app_dir / app.exe_name
 
 
@@ -357,7 +486,11 @@ def build_one(
     py = resolve_build_python(str(build_python) if build_python else None)
 
     tmp_base = BUILD_TMP_ROOT
-    tmp_base.mkdir(parents=True, exist_ok=True)
+    try:
+        tmp_base.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        tmp_base = Path(tempfile.gettempdir()) / "vergedocs_msix_build"
+        tmp_base.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix=f"vd-msix-{app.key}-", dir=str(tmp_base)) as tmp:
         stage = Path(tmp) / "stage"
@@ -377,6 +510,9 @@ def build_one(
                 f"makeappx pack failed for {app.key} (exit {proc.returncode}):\n"
                 f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
             )
+
+    if os.name == "nt":
+        verify_winrt_bundled_in_msix(out_msix)
 
     return out_msix
 
@@ -424,7 +560,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--makeappx", help="Optional explicit path to makeappx.exe.")
     parser.add_argument("--python", dest="build_python", help="Optional clean-room Python executable.")
+    parser.add_argument(
+        "--verify-msix",
+        action="store_true",
+        help="Verify that existing built .msix packages in msix/dist/ bundle WinRT Store modules (no rebuild).",
+    )
     args = parser.parse_args(argv)
+
+    if args.verify_msix:
+        targets = [a for a in APPS if not args.app or a.key in args.app]
+        for app in targets:
+            msix_path = DIST_DIR / app.msix_name
+            verify_winrt_bundled_in_msix(msix_path)
+            print(f"[OK] WinRT verified inside {msix_path.name}")
+        return 0
 
     built = build_all(
         selected_keys=args.app,

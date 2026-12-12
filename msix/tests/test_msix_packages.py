@@ -8,11 +8,9 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
-from io import BytesIO
 from pathlib import Path
 
 import pytest
-from PIL import Image
 
 MSIX_ROOT = Path(__file__).resolve().parent.parent
 DIST_DIR = MSIX_ROOT / "dist"
@@ -21,6 +19,20 @@ if str(MSIX_ROOT) not in sys.path:
 
 import build_msix  # noqa: E402
 import update_publisher_id  # noqa: E402
+
+
+def _read_png_dimensions(raw_png: bytes) -> tuple[int, int]:
+    """Read (width, height) from a PNG IHDR chunk without requiring external Pillow."""
+    assert raw_png[:8] == b"\x89PNG\r\n\x1a\n", "Not a valid PNG signature"
+    assert raw_png[12:16] == b"IHDR", "Missing PNG IHDR chunk"
+    width, height = struct.unpack(">II", raw_png[16:24])
+    return int(width), int(height)
+
+
+def _require_built_msix(msix_path: Path) -> None:
+    """Require compiled .msix on Windows; skip cleanly on non-Windows when dist/ is absent."""
+    if not msix_path.is_file() and sys.platform != "win32":
+        pytest.skip(f"Compiled MSIX archive {msix_path.name} requires Windows makeappx.exe build")
 
 NS = {
     "pkg": "http://schemas.microsoft.com/appx/manifest/foundation/windows10",
@@ -84,6 +96,7 @@ def _read_pe_subsystem(pe_bytes: bytes) -> int:
 @pytest.mark.parametrize("app", build_msix.APPS, ids=lambda a: a.key)
 def test_msix_package_exists_and_valid_zip(app: build_msix.AppSpec) -> None:
     msix_path = DIST_DIR / app.msix_name
+    _require_built_msix(msix_path)
     assert msix_path.is_file(), f"Missing compiled MSIX: {msix_path}"
     assert msix_path.stat().st_size > 1_000_000, f"MSIX unexpectedly small: {msix_path}"
 
@@ -111,11 +124,14 @@ def test_msix_package_exists_and_valid_zip(app: build_msix.AppSpec) -> None:
             assert "Assets/StoreIcon300x300.png" not in names, (
                 f"Unused StoreIcon300x300.png should not be packaged inside {app.msix_name}"
             )
+            build_msix.verify_winrt_bundled_in_msix(msix_path)
 
 
 def test_sha256sums_match_compiled_msix_files() -> None:
     sums_path = MSIX_ROOT / "SHA256SUMS.txt"
     assert sums_path.is_file()
+    if not any((DIST_DIR / a.msix_name).is_file() for a in build_msix.APPS) and sys.platform != "win32":
+        pytest.skip("Compiled MSIX archives in msix/dist/ require Windows makeappx.exe build")
     entries: dict[str, str] = {}
     for line in sums_path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
@@ -135,12 +151,13 @@ def test_sha256sums_match_compiled_msix_files() -> None:
 @pytest.mark.parametrize("app", build_msix.APPS, ids=lambda a: a.key)
 def test_manifest_xml_valid_inside_msix_and_on_disk(app: build_msix.AppSpec) -> None:
     disk_manifest = (MSIX_ROOT / app.key / "AppxManifest.xml").read_bytes()
-    with zipfile.ZipFile(DIST_DIR / app.msix_name, "r") as zf:
-        packed_manifest = zf.read("AppxManifest.xml")
-
     sources = [("disk", disk_manifest)]
-    if app.key in REBUILT_ONEDIR_GUI_APPS:
-        sources.append(("msix", packed_manifest))
+    msix_path = DIST_DIR / app.msix_name
+    if msix_path.is_file() or sys.platform == "win32":
+        with zipfile.ZipFile(msix_path, "r") as zf:
+            packed_manifest = zf.read("AppxManifest.xml")
+        if app.key in REBUILT_ONEDIR_GUI_APPS:
+            sources.append(("msix", packed_manifest))
 
     for source_label, raw_xml in sources:
         root = _parse_manifest_xml(raw_xml)
@@ -183,17 +200,18 @@ def test_exact_icon_dimensions_on_disk_and_in_msix(app: build_msix.AppSpec) -> N
     for icon_name, expected_size in all_disk_icons.items():
         disk_path = assets_dir / icon_name
         assert disk_path.is_file(), f"Missing icon on disk: {disk_path}"
-        with Image.open(disk_path) as im:
-            assert im.size == expected_size, f"{disk_path} size {im.size} != {expected_size}"
+        size = _read_png_dimensions(disk_path.read_bytes())
+        assert size == expected_size, f"{disk_path} size {size} != {expected_size}"
 
-    if app.key in REBUILT_ONEDIR_GUI_APPS:
-        with zipfile.ZipFile(DIST_DIR / app.msix_name, "r") as zf:
+    msix_path = DIST_DIR / app.msix_name
+    if app.key in REBUILT_ONEDIR_GUI_APPS and (msix_path.is_file() or sys.platform == "win32"):
+        with zipfile.ZipFile(msix_path, "r") as zf:
             for icon_name, expected_size in PACKAGED_ICON_DIMS.items():
                 packed_bytes = zf.read(f"Assets/{icon_name}")
-                with Image.open(BytesIO(packed_bytes)) as im:
-                    assert im.size == expected_size, (
-                        f"{app.msix_name}!/Assets/{icon_name} size {im.size} != {expected_size}"
-                    )
+                size = _read_png_dimensions(packed_bytes)
+                assert size == expected_size, (
+                    f"{app.msix_name}!/Assets/{icon_name} size {size} != {expected_size}"
+                )
 
 
 def test_storefront_screenshots_dimensions_and_distinctness() -> None:
@@ -203,9 +221,10 @@ def test_storefront_screenshots_dimensions_and_distinctness() -> None:
         pngs = sorted(shots_dir.glob("*.png"))
         assert len(pngs) == 3, f"Expected 3 screenshots in {shots_dir}, found {len(pngs)}"
         for shot in pngs:
-            with Image.open(shot) as im:
-                assert im.size == (1366, 768), f"{shot} size {im.size} != (1366, 768)"
-            digest = _sha256_bytes(shot.read_bytes())
+            raw = shot.read_bytes()
+            size = _read_png_dimensions(raw)
+            assert size == (1366, 768), f"{shot} size {size} != (1366, 768)"
+            digest = _sha256_bytes(raw)
             assert digest not in all_hashes, f"Duplicate screenshot detected: {shot}"
             all_hashes.add(digest)
     assert len(all_hashes) == 9
@@ -341,6 +360,7 @@ def test_store_submissions_doc_present_and_complete() -> None:
 def test_studio_msix_excludes_server_keygen_caches_pyc_and_1099_corpus() -> None:
     """C3 regression: VergeDocs Studio MSIX must bundle ONLY minimal runtime modules & Policy 10.1.1 clean corpus."""
     studio_msix = DIST_DIR / "VergeDocs-Studio-1.0.0-x64.msix"
+    _require_built_msix(studio_msix)
     assert studio_msix.is_file()
     with zipfile.ZipFile(studio_msix, "r") as zf:
         names = zf.namelist()

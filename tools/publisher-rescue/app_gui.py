@@ -72,7 +72,7 @@ TRIAL_BANNER_TEXT = (
 
 def build_license_banner_text(claims: LicenseClaims) -> str:
     """Return a clear, honest status banner string for the active license state."""
-    if claims.algorithm == "msix-store":
+    if claims.tier == "store" or claims.algorithm in {"msix-store", "windows-store-context"}:
         return (
             "Microsoft Store Edition — Full offline bulk conversion to PDF, DOCX, and PPTX unlocked "
             "with zero cloud uploads."

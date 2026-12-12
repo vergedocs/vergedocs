@@ -1,0 +1,90 @@
+name: Build Windows MSIX Packages
+
+on:
+  push:
+    paths:
+      - "msix/**"
+      - "tools/**"
+      - "suite/**"
+      - ".github/workflows/build-windows-msix.yml"
+  pull_request:
+    paths:
+      - "msix/**"
+      - "tools/**"
+      - "suite/**"
+      - ".github/workflows/build-windows-msix.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows-msix:
+    name: Build & Verify Windows MSIX (WinRT Store Bundling)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyInstaller, Cryptography, and WinRT Store runtime
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller cryptography pillow pytest winrt-runtime winrt-Windows.Foundation winrt-Windows.Services.Store
+
+      - name: Verify WinRT StoreContext imports in build Python
+        shell: pwsh
+        run: |
+          python -c "import winrt, winrt.runtime, winrt.windows.foundation; from winrt.windows.services.store import StoreContext; print('WinRT StoreContext verified:', StoreContext)"
+
+      - name: Build all 3 VergeDocs MSIX packages
+        shell: pwsh
+        run: |
+          $py = (python -c "import sys; print(sys.executable)").Trim()
+          python msix/build_msix.py --python "$py"
+
+      - name: Hard-fail if app/_internal/winrt/ or winrt.windows.services.store is missing from any built .msix
+        shell: pwsh
+        run: |
+          python -c "
+          import sys, zipfile
+          from pathlib import Path
+          sys.path.insert(0, str(Path('msix').resolve()))
+          import build_msix
+
+          for app in build_msix.APPS:
+              msix_path = build_msix.DIST_DIR / app.msix_name
+              if not msix_path.is_file():
+                  raise SystemExit(f'FATAL: Missing built MSIX archive: {msix_path}')
+
+              # Primary verifier from build_msix.py
+              build_msix.verify_winrt_bundled_in_msix(msix_path)
+
+              # Explicit archive member check for app/_internal/winrt/ and winrt.windows.services.store
+              with zipfile.ZipFile(msix_path, 'r') as zf:
+                  members = [n.replace('\\\\', '/').lower() for n in zf.namelist()]
+                  winrt_files = [m for m in members if m.startswith('app/_internal/winrt/') and not m.endswith('/')]
+                  if not winrt_files:
+                      raise SystemExit(f'FATAL: app/_internal/winrt/ missing from {msix_path.name}')
+                  store_files = [
+                      m for m in winrt_files
+                      if 'windows/services/store' in m or 'windows_services_store' in m
+                  ]
+                  if not store_files:
+                      raise SystemExit(f'FATAL: winrt.windows.services.store missing from {msix_path.name}')
+                  print(f'[VERIFIED] {msix_path.name}: {len(winrt_files)} winrt file(s), {len(store_files)} store file(s)')
+          "
+
+      - name: Run MSIX verification test suite
+        shell: pwsh
+        run: |
+          python -m pytest -v msix/tests

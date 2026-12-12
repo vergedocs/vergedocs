@@ -170,6 +170,20 @@ def is_msix_packaged() -> bool:
     return False
 
 
+def get_windows_store_runtime_error() -> str | None:
+    """Return a diagnostic message if the WinRT StoreContext runtime cannot be imported, else None."""
+    try:
+        from winrt.windows.services.store import StoreContext  # type: ignore[import-not-found]
+
+        _ = StoreContext
+        return None
+    except Exception as exc:
+        return (
+            "Windows Store entitlement runtime (winrt.windows.services.store) could not be loaded "
+            f"({type(exc).__name__}: {exc})."
+        )
+
+
 def verify_windows_store_entitlement(
     *,
     expected_package_family: str | None = None,
