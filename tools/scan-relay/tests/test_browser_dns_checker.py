@@ -433,7 +433,10 @@ def test_scan_relay_configurator_rbac_150mb_and_tier_routing(site_url: str) -> N
 
         page.goto(f"{site_url}/tools/scan-relay/", wait_until="networkidle")
 
-        # 1. Enter real Enterprise Object ID, Application Client ID, LAN Bind IP, and Copier Subnet
+        # 1. Expand advanced LAN/RBAC disclosure (collapsed by default per P1-1) and enter real IDs
+        adv_details = page.locator("details.vd-w1-advanced")
+        if adv_details.count() > 0 and adv_details.get_attribute("open") is None:
+            adv_details.locator("summary").click()
         page.fill("#vd-scan-ip", "192.168.50.10")
         page.fill("#vd-scan-allowed-ips", "192.168.50.0/24")
         page.fill("#vd-scan-sender", "scans@clinic-alpha.example")
