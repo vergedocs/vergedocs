@@ -326,3 +326,26 @@ def test_zero_horizontal_overflow_and_hygiene_desktop_mobile(browser, site_url, 
     assert console_errors == []
     assert page_errors == []
     context.close()
+
+
+def test_scan_recommendation_tracks_checkout_mode_and_fleet(browser, site_url):
+    page = browser.new_page()
+    try:
+        page.goto(f"{site_url}/tools/scan-relay/")
+        cta = page.locator("[data-w1-rec-btn]")
+        for fleet, sku, price in [
+            ("1-3", "single", 99), ("4-15", "multi", 149),
+            ("16-250", "msp5", 290), ("251+", "msp-unlimited", 625),
+        ]:
+            page.locator(f'[data-w1-fleet="{fleet}"]').click()
+            slot = f"scan-relay-{sku}-stripe"
+            expect(cta).to_have_attribute("data-checkout-slot", slot)
+            cta.click()
+            expect(page.locator("[data-modal-meta]")).to_contain_text(f"${price} one-time")
+            page.locator(".vd-modal-close").click()
+            url = f"https://buy.stripe.com/{sku}"
+            page.evaluate("([slot, url]) => window.VERGEDOCS_CHECKOUT_URLS[slot] = url", [slot, url])
+            page.locator(f'[data-w1-fleet="{fleet}"]').click()
+            expect(cta).to_have_attribute("href", url)
+    finally:
+        page.close()

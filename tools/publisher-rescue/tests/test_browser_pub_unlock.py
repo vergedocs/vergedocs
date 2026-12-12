@@ -295,8 +295,8 @@ def test_production_pubkey_parity_and_forged_or_wrong_product_rejection():
             msg = page.locator("[data-pub-license-msg]").inner_text().lower()
             assert expected_substr in msg
             assert page.locator("[data-pub-license-banner]").get_attribute("data-license-state") == "trial"
-            assert page.locator('[data-pub-format="docx"]').is_disabled()
-            assert page.locator('[data-pub-format="pptx"]').is_disabled()
+            assert page.locator('[data-pub-format="docx"].is-locked-cta').is_enabled()
+            assert page.locator('[data-pub-format="pptx"].is-locked-cta').is_enabled()
 
         assert console_errors == []
         browser.close()
@@ -409,9 +409,12 @@ def test_browser_pub_free_trial_eol_audit_and_webcrypto_unlock_e2e(tmp_path: Pat
 
         banner = page.locator("[data-pub-license-banner]")
         assert banner.get_attribute("data-license-state") == "trial"
-        assert page.locator('[data-pub-format="docx"]').is_disabled()
-        assert page.locator('[data-pub-format="pptx"]').is_disabled()
-        assert page.locator('[data-pub-format="all"]').is_disabled()
+        for fmt in ("docx", "pptx", "all"):
+            page.locator(f'[data-pub-format="{fmt}"]').click()
+            meta = page.locator("[data-modal-meta]").inner_text()
+            assert "Solo" in meta and "$49" in meta and "5 valid .pub files" in meta
+            page.locator(".vd-modal-close").click()
+            assert page.locator('[data-pub-format="pdf"]').get_attribute("aria-pressed") == "true"
 
         # 2. Free EOL Audit HTML report for ALL 5 files (zero key required!)
         with page.expect_download() as dl_html_info:
@@ -447,6 +450,10 @@ def test_browser_pub_free_trial_eol_audit_and_webcrypto_unlock_e2e(tmp_path: Pat
             assert "calendar_05.pdf" not in pdf_members
             _assert_valid_pdf_14(zf.read("bulletin_01.pdf"), 'Autumn "Community" Bulletin -- Oct 2026')
 
+        page.locator("[data-pub-export-notice]").get_by_role("button", name="Unlock All 5 Files ($49)").click()
+        assert "5 valid .pub files" in page.locator("[data-modal-meta]").inner_text()
+        page.locator(".vd-modal-close").click()
+
         # 4. Reject tampered / wrong-product (vd_1099_v1) / expired tokens
         page.locator("[data-pub-license-details] summary").click()
         for label, bad_token, expected_substr in [
@@ -466,7 +473,7 @@ def test_browser_pub_free_trial_eol_audit_and_webcrypto_unlock_e2e(tmp_path: Pat
             msg = page.locator("[data-pub-license-msg]").inner_text().lower()
             assert expected_substr in msg, f"{label}: expected {expected_substr!r} in {msg!r}"
             assert banner.get_attribute("data-license-state") == "trial"
-            assert page.locator('[data-pub-format="docx"]').is_disabled()
+            assert page.locator('[data-pub-format="docx"].is-locked-cta').is_enabled()
 
         # 5. Unlock with real Ed25519-signed vd_pub_v1 (pub_rescue_solo) token!
         page.locator("[data-pub-license-input]").fill(valid_solo.token)
@@ -554,8 +561,8 @@ def test_browser_pub_free_trial_eol_audit_and_webcrypto_unlock_e2e(tmp_path: Pat
         )
         page.locator("[data-pub-license-clear]").click()
         assert banner.get_attribute("data-license-state") == "trial"
-        assert page.locator('[data-pub-format="docx"]').is_disabled()
-        assert page.locator('[data-pub-format="pptx"]').is_disabled()
+        assert page.locator('[data-pub-format="docx"].is-locked-cta').is_enabled()
+        assert page.locator('[data-pub-format="pptx"].is-locked-cta').is_enabled()
         assert page.evaluate("() => localStorage.getItem('vergedocs_pub_license_v1')") is None
 
         assert console_errors == [], f"Console errors: {console_errors}"

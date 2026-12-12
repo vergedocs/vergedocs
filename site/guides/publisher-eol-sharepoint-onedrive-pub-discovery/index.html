@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Audit SharePoint, OneDrive &amp; File Shares for .pub Files Before Oct 2026 — VergeDocs</title>
-  <meta name="description" content="PowerShell and PnP inventory workflow to locate every Microsoft Publisher (.pub) file across Windows file servers and SharePoint Online before October 2026 EOL.">
+  <title>Audit SharePoint, OneDrive &amp; File Shares for .pub Files After Publisher’s Retirement — VergeDocs</title>
+  <meta name="description" content="PowerShell and PnP inventory workflow to locate every Microsoft Publisher (.pub) file across Windows file servers and SharePoint Online after Publisher’s October 2026 retirement.">
   <link rel="canonical" href="https://vergedocs.com/guides/publisher-eol-sharepoint-onedrive-pub-discovery/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-  <meta property="og:title" content="Audit SharePoint, OneDrive &amp; File Shares for .pub Files Before Oct 2026 — VergeDocs">
-  <meta property="og:description" content="PowerShell and PnP inventory workflow to locate every Microsoft Publisher (.pub) file across Windows file servers and SharePoint Online before October 2026 EOL.">
+  <meta property="og:title" content="Audit SharePoint, OneDrive &amp; File Shares for .pub Files After Publisher’s Retirement — VergeDocs">
+  <meta property="og:description" content="PowerShell and PnP inventory workflow to locate every Microsoft Publisher (.pub) file across Windows file servers and SharePoint Online after Publisher’s October 2026 retirement.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/guides/publisher-eol-sharepoint-onedrive-pub-discovery/">
   <link rel="stylesheet" href="/assets/style.css">
@@ -17,8 +17,8 @@
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "Audit SharePoint, OneDrive & File Shares for .pub Files Before Oct 2026 — VergeDocs",
-  "description": "PowerShell and PnP inventory workflow to locate every Microsoft Publisher (.pub) file across Windows file servers and SharePoint Online before October 2026 EOL.",
+  "headline": "Audit SharePoint, OneDrive & File Shares for .pub Files After Publisher’s Retirement — VergeDocs",
+  "description": "PowerShell and PnP inventory workflow to locate every Microsoft Publisher (.pub) file across Windows file servers and SharePoint Online after Publisher’s October 2026 retirement.",
   "datePublished": "2026-12-09",
   "dateModified": "2026-12-09",
   "url": "https://vergedocs.com/guides/publisher-eol-sharepoint-onedrive-pub-discovery/",
@@ -60,7 +60,7 @@
       "name": "What is the licensing cost?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Perpetual one-time licenses are $49 (Solo), $149 (Team), and $299 (Organization Unlimited) — zero recurring fees."
+        "text": "Perpetual one-time licenses are $49 (Solo), $149 (Team), and $299 (Agency) — zero recurring fees."
       }
     }
   ]
@@ -146,11 +146,12 @@
       <div class="vd-container">
         <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/guides/">Technical Guides</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Publisher Eol Sharepoint Onedrive Pub Discovery</span></nav>
         <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Publisher Oct 2026 EOL · M365 &amp; SharePoint Administrators &middot; 5 min migration playbook</span>
-        <h1 class="vd-h1">Audit network shares &amp; SharePoint for <code>.pub</code> files before Oct 2026.</h1>
+        <h1 class="vd-h1">Audit network shares &amp; SharePoint for <code>.pub</code> files after Publisher’s retirement.</h1>
         <p class="vd-lead">Most IT teams underestimate how many <code class="vd-inline-code">.pub</code> files sit inside departmental SharePoint document libraries and legacy SMB shares. Run a fast read-only discovery sweep across file servers and SharePoint Online, rank folders by volume and recency, and schedule offline batch conversion.</p>
         <div class="vd-btn-row">
           <a class="vd-btn vd-btn--primary" href="/tools/publisher-rescue/">Get Publisher Rescue ($49–$299) &rarr;</a>
           <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-PublisherRescue-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
+          <a class="vd-btn vd-btn--outline-light" href="/tools/pub-eol-calculator/">Calculate Publisher Migration Costs (Free)</a>
         </div>
       </div>
     </section>
@@ -274,7 +275,7 @@ print(&quot;Converted:&quot;, len(rows) - len(bad), &quot;| Failed:&quot;, len(b
           </details>
           <details class="vd-faq-item">
             <summary>What is the licensing cost?</summary>
-            <div class="vd-faq-body"><p>Perpetual one-time licenses are $49 (Solo), $149 (Team), and $299 (Organization Unlimited) — zero recurring fees.</p></div>
+            <div class="vd-faq-body"><p>Perpetual one-time licenses are $49 (Solo), $149 (Team), and $299 (Agency) — zero recurring fees.</p></div>
           </details>
         </div>
       </div>

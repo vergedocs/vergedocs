@@ -1560,3 +1560,8 @@
     flex: 1 1 100%;
   }
 }
+
+.is-locked-cta::before {
+  content: "🔒";
+  margin-right: 0.35em;
+}

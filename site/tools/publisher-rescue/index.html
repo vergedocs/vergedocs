@@ -51,7 +51,6 @@
       background: var(--vd-pine);
       color: var(--vd-emerald);
     }
-    .vd-pub-format-btn.is-locked,
     .vd-pub-format-btn:disabled {
       opacity: 0.56;
       cursor: not-allowed;
@@ -342,8 +341,9 @@
             Microsoft 365 disabled Publisher in October 2026, locking churches, nonprofits, schools, and SMBs out of decades of bulletins, pew sheets, brochures, and flyers. <strong>VergeDocs Publisher Rescue</strong> bulk-converts entire folders to PDF, DOCX, and PPTX with a full EOL Audit Report — without Publisher installed, without cloud uploads, and without a $469/yr or $719 Markzware bill.
           </p>
           <div class="vd-btn-row">
-            <a class="vd-btn vd-btn--primary" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-PublisherRescue-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
-            <a class="vd-btn vd-btn--outline-light" href="#publisher-pricing">Choose License ($49&ndash;$299)</a>
+            <a class="vd-btn vd-btn--primary" href="#pub-inspector">Audit a Local .pub Folder in Browser (Free)</a>
+            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-PublisherRescue-1.0.0-win64.exe">Download Windows Desktop App (.exe)</a>
+            <a class="vd-btn vd-btn--outline-light" href="/tools/pub-eol-calculator/">Calculate Publisher Migration Costs (Free)</a>
           </div>
           <p class="vd-trial-note">
             Free desktop trial converts up to <strong>3 PDFs per run</strong> (browser trial: <strong>3 text-recovery PDFs per batch</strong>) &mdash; 100% offline, zero telemetry. <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener">Verify SHA-256 on GitHub (v1.0.0)</a>
@@ -523,9 +523,9 @@ Outputs:
 
                 <div class="vd-pub-format-bar" role="group" aria-label="Browser text-recovery export target format">
                   <button type="button" class="vd-pub-format-btn is-active" aria-pressed="true" data-pub-format="pdf">Text PDF</button>
-                  <button type="button" class="vd-pub-format-btn is-locked" aria-pressed="false" aria-disabled="true" disabled data-pub-format="docx">Text DOCX</button>
-                  <button type="button" class="vd-pub-format-btn is-locked" aria-pressed="false" aria-disabled="true" disabled data-pub-format="pptx">Text PPTX</button>
-                  <button type="button" class="vd-pub-format-btn is-locked" aria-pressed="false" aria-disabled="true" disabled data-pub-format="all">All 3 (ZIP)</button>
+                  <button type="button" class="vd-pub-format-btn is-locked-cta" aria-pressed="false" data-pub-format="docx">Text DOCX</button>
+                  <button type="button" class="vd-pub-format-btn is-locked-cta" aria-pressed="false" data-pub-format="pptx">Text PPTX</button>
+                  <button type="button" class="vd-pub-format-btn is-locked-cta" aria-pressed="false" data-pub-format="all">All 3 (ZIP)</button>
                 </div>
               </div>
 
@@ -594,6 +594,30 @@ Outputs:
       </div>
     </section>
 
+    <section id="demo-walkthrough" class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head vd-section-head--center">
+          <h2 class="vd-h2">See a five-file Publisher audit in 35 seconds</h2>
+          <p class="vd-lead">Follow the sample archive from folder inventory to recovered text and the free three-PDF export.</p>
+        </div>
+        <div class="vd-video-card">
+          <div class="vd-video-bar">
+            <span class="vd-video-bar-title">Publisher Rescue &middot; Browser walkthrough</span>
+            <span>HD &middot; 0:35 &middot; English captions</span>
+          </div>
+          <div class="vd-video-frame">
+            <video class="vd-video-el" controls preload="none" playsinline poster="/assets/demos/vergedocs-publisher-rescue-demo-poster.png">
+              <source src="/assets/demos/vergedocs-publisher-rescue-demo.mp4" type="video/mp4">
+              <track kind="captions" src="/assets/demos/vergedocs-publisher-rescue-demo.vtt" srclang="en" label="English" default>
+            </video>
+          </div>
+          <div class="vd-video-foot">
+            <a class="vd-btn vd-btn--pine vd-btn--sm" href="#pub-inspector">Try the browser audit</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="cost-comparison" class="vd-section vd-section--white">
       <div class="vd-container">
         <div class="vd-section-head">
@@ -619,9 +643,16 @@ Outputs:
               <tr class="vd-compare-row--vergedocs">
                 <td>VergeDocs Publisher Rescue <span class="vd-compare-badge">One-Time</span></td>
                 <td class="vd-compare-price">$49 Solo / $149 Team / $299 Agency</td>
-                <td><span class="vd-pill-ok">Recursive Batch + CSV Audit</span></td>
+                <td><span class="vd-pill-ok">Recursive CSV/HTML audit</span></td>
                 <td><span class="vd-pill-ok">Native .pub Parser</span></td>
                 <td><span class="vd-pill-ok">100% Local Offline</span></td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/asleepattheterminal/pubbridge">PubBridge</a> (open source)</td>
+                <td>Free for Windows and Mac</td>
+                <td>Batch .pub conversion to IDML</td>
+                <td>Yes. Edit IDML in InDesign or Affinity Publisher.</td>
+                <td>Offline. Choose Publisher Rescue for folder audits or direct PDF, DOCX and PPTX exports.</td>
               </tr>
               <tr>
                 <td><strong>Markzware OmniMarkz + InDesign</strong></td>
@@ -670,6 +701,8 @@ Outputs:
             <div class="vd-trial-sha">
               SHA-256: <code>fe54ab99ef7e69b9acbc874af69538b9041f485219793a604a3b3733ee3062f9</code> &middot; <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener">Verify on GitHub Releases</a>
             </div>
+            <p>Windows SmartScreen may flag this unsigned app. In PowerShell, run <code>Get-FileHash .\VergeDocs-PublisherRescue-1.0.0-win64.exe -Algorithm SHA256</code> from the download folder and compare the full hash above before opening it.</p>
+            <p>On macOS or a locked-down PC, <a href="#pub-inspector">audit your .pub folder in your browser</a> without an .exe.</p>
           </div>
           <div class="vd-trial-bar-actions">
             <a class="vd-btn vd-btn--pine vd-btn--sm" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-PublisherRescue-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
@@ -679,7 +712,7 @@ Outputs:
         <div class="vd-pub-entitlement-box" data-pub-entitlement-matrix>
           <h3>Trial Terms, $29 Studio vs. $49 Rescue Solo &amp; Seat / Organization Rights</h3>
           <p>
-            Need a quick multi-format viewer across 19 formats, or dedicated recursive <code>.pub</code> archive migration? Compare exact entitlements, PDF fidelity, folder processing, and seat rights before choosing a license:
+            Need a quick multi-format viewer across 14 legacy formats, or dedicated recursive <code>.pub</code> archive migration? Compare exact entitlements, PDF fidelity, folder processing, and seat rights before choosing a license:
           </p>
           <div class="vd-table-wrap" tabindex="0">
             <table class="vd-w1-table">
@@ -701,7 +734,7 @@ Outputs:
                 <tr>
                   <td><strong>VergeDocs Studio Solo</strong> ($29 once)</td>
                   <td>1 seat &middot; 1 organization</td>
-                  <td>Ad-hoc single-file viewer/exporter (PDF, Markdown, CSV, JSON) across 19 formats incl. <code>.pub</code></td>
+                  <td>Ad-hoc single-file viewer/exporter (PDF, Markdown, CSV, JSON) across 14 legacy formats incl. <code>.pub</code></td>
                   <td>Single-file inspection only &mdash; <strong>no</strong> recursive <code>.pub</code> bulk folder mirroring, DOCX/PPTX batch, or EOL audit</td>
                 </tr>
                 <tr>

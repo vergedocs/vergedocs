@@ -234,6 +234,7 @@
         name: "MSP Unlimited",
         price: "$625 one-time",
         cardId: "tier-msp-unlimited",
+        slot: "scan-relay-msp-unlimited-stripe",
         detail: "251+ MFPs or unlimited managed client sites. Multi-tenant sender-domain routing + 30-day secret-expiry alerts."
       };
     }
@@ -242,6 +243,7 @@
         name: "Multi-Site",
         price: "$290 one-time",
         cardId: "tier-msp-5site",
+        slot: "scan-relay-msp5-stripe",
         detail: "Up to 250 MFPs across one organization's branch offices. Native Windows Service & Docker."
       };
     }
@@ -250,6 +252,7 @@
         name: "Office",
         price: "$149 one-time",
         cardId: "tier-multi-device",
+        slot: "scan-relay-multi-stripe",
         detail: "Up to 15 MFPs for one office organization with IP allowlist & up to 150 MB upload sessions."
       };
     }
@@ -257,6 +260,7 @@
       name: "Single Site",
       price: "$99 one-time",
       cardId: "tier-single-site",
+      slot: "scan-relay-single-stripe",
       detail: "1 office site (up to 3 MFPs). Fits under $100 discretionary card limits — native Windows Service & Docker."
     };
   }
@@ -468,12 +472,19 @@
 
     var activeCodeText = "";
     var canCopyActive = true;
-    var activeTierCardId = "tier-single-site";
 
     function render() {
       var brand = BRAND_PROFILES[state.brand] || BRAND_PROFILES.ricoh;
       var tier = getRecommendedTier(state.fleet, state.ownership, state.auth);
-      activeTierCardId = tier.cardId;
+      if (recTierBtn) {
+        var label = "Get " + tier.name + " (" + tier.price + ")";
+        recTierBtn.setAttribute("data-checkout-slot", tier.slot);
+        recTierBtn.setAttribute("data-product-name", "VergeDocs Scan Relay — " + tier.name);
+        recTierBtn.setAttribute("data-product-price", tier.price);
+        recTierBtn.setAttribute("data-original-label", label);
+        recTierBtn.textContent = label;
+        if (window.VergeDocsSyncCheckoutSlots) window.VergeDocsSyncCheckoutSlots(root);
+      }
 
       var cfg = {
         bindIp: bindInput ? bindInput.value.trim() : "",
@@ -639,19 +650,6 @@
       copyBtn.addEventListener("click", function () {
         if (!canCopyActive) return;
         copyTextWithFeedback(activeCodeText, copyBtn, "Copy Snippet");
-      });
-    }
-
-    if (recTierBtn) {
-      recTierBtn.addEventListener("click", function () {
-        document.querySelectorAll(".vd-w1-card-highlight").forEach(function (el) {
-          el.classList.remove("vd-w1-card-highlight");
-        });
-        var card = document.getElementById(activeTierCardId);
-        if (card) {
-          card.classList.add("vd-w1-card-highlight");
-          card.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
       });
     }
 

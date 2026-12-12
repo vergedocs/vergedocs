@@ -406,7 +406,9 @@
         waitlistBtn.setAttribute("data-checkout-slot", m.vdTier.slot);
         waitlistBtn.setAttribute("data-product-name", m.vdTier.productName);
         waitlistBtn.setAttribute("data-product-price", m.vdTier.productPrice);
-        waitlistBtn.textContent = "Lock In " + m.vdTier.shortName + " (" + fmtUsd(m.vdTier.price) + ")";
+        waitlistBtn.textContent = "Get " + m.vdTier.shortName + " (" + fmtUsd(m.vdTier.price) + ")";
+        waitlistBtn.setAttribute("data-original-label", waitlistBtn.textContent);
+        if (window.VergeDocsSyncCheckoutSlots) window.VergeDocsSyncCheckoutSlots(root);
       }
     }
 
