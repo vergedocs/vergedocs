@@ -580,8 +580,34 @@ def test_provision_billing_vps_script() -> None:
         "openssl enc -aes-256-cbc",
         "/etc/cron.d/vergedocs-billing-backup",
         "/healthz",
+        "VERGEDOCS_BILLING_ENV=production",
+        "VERGEDOCS_BILLING_HOST=0.0.0.0",
+        "VERGEDOCS_BILLING_PORT=8088",
+        "VERGEDOCS_FULFILLMENTS_DB=/data/fulfillments.db",
+        "VERGEDOCS_LEGAL_ENTITY=VergeDocs",
+        "VERGEDOCS_SIGNING_KEY_PEM_FILE=/secrets/ed25519_private.pem",
+        "VERGEDOCS_ADMIN_TOKEN=REPLACE_WITH_ADMIN_TOKEN",
+        "STRIPE_SECRET_KEY=REPLACE_WITH_STRIPE_SECRET_KEY",
+        "STRIPE_WEBHOOK_SECRET=REPLACE_WITH_STRIPE_WHSEC",
+        "STRIPE_TOLERANCE_SECONDS=300",
+        "GUMROAD_SELLER_ID=REPLACE_WITH_GUMROAD_SELLER_ID",
+        "GUMROAD_WEBHOOK_SECRET=REPLACE_WITH_GUMROAD_SECRET",
+        "VERGEDOCS_MAIL_PROVIDER=resend",
+        "RESEND_API_KEY=REPLACE_WITH_RESEND_API_KEY",
+        "VERGEDOCS_MAIL_FROM=VergeDocs Billing <billing@vergedocs.com>",
+        "VERGEDOCS_MAIL_REPLY_TO=support@vergedocs.com",
+        "VERGEDOCS_ALLOW_DRY_RUN=0",
+        "VERGEDOCS_ALLOW_UNVERIFIED_SIGNING_KEY=0",
+        "VERGEDOCS_DEBUG_RETURN_TOKEN=0",
+        "VERGEDOCS_ALLOW_GUMROAD_TEST=0",
+        "ensure_env_var()",
     ):
         assert expected in prov_sh, f"Missing expected provisioning step {expected!r}"
+    # Canonical signing key env var must be emitted in fresh .env instead of legacy alias
+    assert "VERGEDOCS_SIGNING_PRIVATE_KEY_FILE=" not in prov_sh
+    # Ensure zero real secret prefixes are committed in provisioner template
+    for forbidden_secret in ("sk_live_", "whsec_", "re_"):
+        assert f"={forbidden_secret}" not in prov_sh, f"Unexpected secret prefix {forbidden_secret!r}"
 
 
 # ---------------------------------------------------------------------------

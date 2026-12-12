@@ -143,26 +143,94 @@ if [[ -n "${APP_SRC_DIR}" && -d "${APP_SRC_DIR}" ]]; then
   cp -a "${APP_SRC_DIR}/." "${INSTALL_ROOT}/app/"
 fi
 
+ensure_env_var() {
+  local env_file="$1"
+  local key="$2"
+  local value="$3"
+  if ! grep -qE "^${key}=" "${env_file}"; then
+    if [[ -s "${env_file}" && -n "$(tail -c 1 "${env_file}")" ]]; then
+      printf '\n' >>"${env_file}"
+    fi
+    printf '%s=%s\n' "${key}" "${value}" >>"${env_file}"
+  fi
+}
+
 if [[ ! -f "${INSTALL_ROOT}/.env" ]]; then
   cat <<'EOF' >"${INSTALL_ROOT}/.env"
-# VergeDocs Billing Server Environment (fill secrets before live webhook traffic)
+# VergeDocs Billing Server Environment (replace REPLACE_WITH_* placeholders before live traffic)
+VERGEDOCS_BILLING_ENV=production
 VERGEDOCS_BILLING_HOST=0.0.0.0
 VERGEDOCS_BILLING_PORT=8088
 VERGEDOCS_FULFILLMENTS_DB=/data/fulfillments.db
-VERGEDOCS_SIGNING_PRIVATE_KEY_FILE=/secrets/ed25519_private.pem
+# Single runtime flip for /health, receipts, and license emails (update to approved legal entity post-LLC)
+VERGEDOCS_LEGAL_ENTITY=VergeDocs
+# Canonical path to mounted Ed25519 PKCS#8 signing key (pre-baked pubkey: J4n2gAMnM4kPvvvxsZolXL630i9tHytzFlJz9rlEQQM)
+VERGEDOCS_SIGNING_KEY_PEM_FILE=/secrets/ed25519_private.pem
+# Required for authenticated GET /health diagnostics (>= 32-byte random URL-safe token)
+VERGEDOCS_ADMIN_TOKEN=REPLACE_WITH_ADMIN_TOKEN
+# Stripe live API + webhook signing credentials (STRIPE_SECRET_KEY required in prod for line-item verification)
+STRIPE_SECRET_KEY=REPLACE_WITH_STRIPE_SECRET_KEY
 STRIPE_WEBHOOK_SECRET=REPLACE_WITH_STRIPE_WHSEC
+STRIPE_TOLERANCE_SECONDS=300
+# Optional strict Stripe Price/Product ID -> canonical SKU JSON overrides
+# VERGEDOCS_STRIPE_PRICE_MAP_JSON={}
+# VERGEDOCS_STRIPE_PRODUCT_MAP_JSON={}
+# Gumroad Ping verification credentials
 GUMROAD_SELLER_ID=REPLACE_WITH_GUMROAD_SELLER_ID
 GUMROAD_WEBHOOK_SECRET=REPLACE_WITH_GUMROAD_SECRET
+# Transactional license delivery mailer (resend | postmark | smtp; dry_run forbidden in production)
 VERGEDOCS_MAIL_PROVIDER=resend
 RESEND_API_KEY=REPLACE_WITH_RESEND_API_KEY
+VERGEDOCS_MAIL_FROM=VergeDocs Billing <billing@vergedocs.com>
+VERGEDOCS_MAIL_REPLY_TO=support@vergedocs.com
+# Optional alternative mailer transports (uncomment if switching VERGEDOCS_MAIL_PROVIDER)
+# POSTMARK_SERVER_TOKEN=REPLACE_WITH_POSTMARK_SERVER_TOKEN
+# SMTP_HOST=
+# SMTP_PORT=587
+# SMTP_USERNAME=
+# SMTP_PASSWORD=
+# SMTP_USE_STARTTLS=1
+# SMTP_USE_SSL=0
+# VERGEDOCS_MAIL_API_ENDPOINT=
+# VERGEDOCS_MAIL_TIMEOUT=15
+# Production fail-closed safety guards (MUST remain 0 / unset in production)
+VERGEDOCS_ALLOW_DRY_RUN=0
+VERGEDOCS_ALLOW_UNVERIFIED_SIGNING_KEY=0
+VERGEDOCS_DEBUG_RETURN_TOKEN=0
+VERGEDOCS_ALLOW_GUMROAD_TEST=0
+# VERGEDOCS_ACCEPTED_PUBLIC_KEYS=
 EOF
-  chmod 0600 "${INSTALL_ROOT}/.env"
+else
+  # Idempotently backfill any newly required keys without overwriting existing values
+  ensure_env_var "${INSTALL_ROOT}/.env" "VERGEDOCS_BILLING_ENV" "production"
+  ensure_env_var "${INSTALL_ROOT}/.env" "VERGEDOCS_BILLING_HOST" "0.0.0.0"
+  ensure_env_var "${INSTALL_ROOT}/.env" "VERGEDOCS_BILLING_PORT" "8088"
+  ensure_env_var "${INSTALL_ROOT}/.env" "VERGEDOCS_FULFILLMENTS_DB" "/data/fulfillments.db"
+  ensure_env_var "${INSTALL_ROOT}/.env" "VERGEDOCS_LEGAL_ENTITY" "VergeDocs"
+  if ! grep -qE '^VERGEDOCS_SIGNING_(KEY_PEM_FILE|PRIVATE_KEY_FILE|PRIVATE_KEY)=' "${INSTALL_ROOT}/.env"; then
+    ensure_env_var "${INSTALL_ROOT}/.env" "VERGEDOCS_SIGNING_KEY_PEM_FILE" "/secrets/ed25519_private.pem"
+  fi
+  ensure_env_var "${INSTALL_ROOT}/.env" "VERGEDOCS_ADMIN_TOKEN" "REPLACE_WITH_ADMIN_TOKEN"
+  ensure_env_var "${INSTALL_ROOT}/.env" "STRIPE_SECRET_KEY" "REPLACE_WITH_STRIPE_SECRET_KEY"
+  ensure_env_var "${INSTALL_ROOT}/.env" "STRIPE_WEBHOOK_SECRET" "REPLACE_WITH_STRIPE_WHSEC"
+  ensure_env_var "${INSTALL_ROOT}/.env" "STRIPE_TOLERANCE_SECONDS" "300"
+  ensure_env_var "${INSTALL_ROOT}/.env" "GUMROAD_SELLER_ID" "REPLACE_WITH_GUMROAD_SELLER_ID"
+  ensure_env_var "${INSTALL_ROOT}/.env" "GUMROAD_WEBHOOK_SECRET" "REPLACE_WITH_GUMROAD_SECRET"
+  ensure_env_var "${INSTALL_ROOT}/.env" "VERGEDOCS_MAIL_PROVIDER" "resend"
+  ensure_env_var "${INSTALL_ROOT}/.env" "RESEND_API_KEY" "REPLACE_WITH_RESEND_API_KEY"
+  ensure_env_var "${INSTALL_ROOT}/.env" "VERGEDOCS_MAIL_FROM" "VergeDocs Billing <billing@vergedocs.com>"
+  ensure_env_var "${INSTALL_ROOT}/.env" "VERGEDOCS_MAIL_REPLY_TO" "support@vergedocs.com"
+  ensure_env_var "${INSTALL_ROOT}/.env" "VERGEDOCS_ALLOW_DRY_RUN" "0"
+  ensure_env_var "${INSTALL_ROOT}/.env" "VERGEDOCS_ALLOW_UNVERIFIED_SIGNING_KEY" "0"
+  ensure_env_var "${INSTALL_ROOT}/.env" "VERGEDOCS_DEBUG_RETURN_TOKEN" "0"
+  ensure_env_var "${INSTALL_ROOT}/.env" "VERGEDOCS_ALLOW_GUMROAD_TEST" "0"
 fi
+chmod 0600 "${INSTALL_ROOT}/.env"
 
 if [[ ! -f "${INSTALL_ROOT}/secrets/backup.passphrase" ]]; then
   openssl rand -base64 48 >"${INSTALL_ROOT}/secrets/backup.passphrase"
-  chmod 0600 "${INSTALL_ROOT}/secrets/backup.passphrase"
 fi
+chmod 0600 "${INSTALL_ROOT}/secrets/backup.passphrase"
 
 cat <<'EOF' >"${INSTALL_ROOT}/docker-compose.yml"
 services:
@@ -230,7 +298,8 @@ PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
 EOF
 chmod 0644 /etc/cron.d/vergedocs-billing-backup
 
-if [[ -f "${INSTALL_ROOT}/app/Dockerfile" && -f "${INSTALL_ROOT}/secrets/ed25519_private.pem" ]]; then
+if [[ -f "${INSTALL_ROOT}/app/Dockerfile" && -f "${INSTALL_ROOT}/secrets/ed25519_private.pem" ]] \
+  && ! grep -qE '^[^#]*REPLACE_WITH_' "${INSTALL_ROOT}/.env"; then
   echo "Building and starting vergedocs-billing container..."
   docker compose -f "${INSTALL_ROOT}/docker-compose.yml" up -d --build
   for _ in $(seq 1 15); do
@@ -248,7 +317,7 @@ if [[ -f "${INSTALL_ROOT}/app/Dockerfile" && -f "${INSTALL_ROOT}/secrets/ed25519
     exit 1
   fi
 else
-  echo "NOTE: Place billing-server/ files in ${INSTALL_ROOT}/app and Ed25519 private key in ${INSTALL_ROOT}/secrets/ed25519_private.pem, then run:"
+  echo "NOTE: Place billing-server/ files in ${INSTALL_ROOT}/app, mount Ed25519 private key in ${INSTALL_ROOT}/secrets/ed25519_private.pem, and replace all REPLACE_WITH_* placeholders in ${INSTALL_ROOT}/.env, then run:"
   echo "  docker compose -f ${INSTALL_ROOT}/docker-compose.yml up -d --build"
   echo "  curl -fsS http://127.0.0.1:8088/healthz"
 fi
