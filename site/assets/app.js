@@ -7,8 +7,7 @@
 
   /* Day-1 Checkout Slot Map:
    * Paste live Stripe Payment Link or Gumroad URLs per slot to activate direct checkout.
-   * Empty slots open the Early Access / Airgap Evaluation Request modal posting to /api/waitlist
-   * with automatic graceful fallback to prefilled mailto:billing@vergedocs.com.
+   * Empty slots open the Early Access / Airgap Evaluation Request modal posting to /api/waitlist.
    */
   window.VERGEDOCS_CHECKOUT_URLS = window.VERGEDOCS_CHECKOUT_URLS || {
     "cloud-free": "",
@@ -273,8 +272,7 @@
 
   /* 5. Early Access & Airgap Evaluation Lead Capture Modal
    *    POSTs JSON to /api/waitlist with strict stored===true contract,
-   *    monotonic modalRequestId race protection, and graceful fallback
-   *    to prefilled mailto:billing@vergedocs.com.
+   *    monotonic modalRequestId race protection, and user-initiated retry.
    */
   var modalEl = null;
   var currentSlotState = { slot: "", product: "", price: "" };
@@ -544,49 +542,44 @@
     };
   }
 
-  function buildMailtoHref(state, email, company) {
-    var subject = encodeURIComponent(
-      "VergeDocs Request: " + state.product + (state.price ? " (" + state.price + ")" : "")
-    );
-    var lines = [
-      "Hello VergeDocs Billing,",
-      "",
-      "I would like early access / evaluation provisioning for:",
-      "- Product: " + state.product
-    ];
-    if (state.price) lines.push("- Tier: " + state.price);
-    lines.push("- Slot: " + state.slot);
-    if (email) lines.push("- Work Email: " + email);
-    if (company) lines.push("- Company: " + company);
-    lines.push("", "Notes / deployment size (optional):", "");
-    return "mailto:billing@vergedocs.com?subject=" + subject + "&body=" + encodeURIComponent(lines.join("\n"));
-  }
+  var retryMessage = "We couldn't verify that your request was saved. Please try again.";
 
-  function buildPlainSummary(state, email, company) {
-    var lines = [
-      "Product: " + state.product,
-      state.price ? "Tier: " + state.price : null,
-      "Slot: " + state.slot,
-      email ? "Work Email: " + email : null,
-      company ? "Company: " + company : null,
-      "Contact: billing@vergedocs.com"
-    ].filter(Boolean);
-    return lines.join("\n");
+  async function submitWaitlist(payload) {
+    try {
+      var response = await window.fetch("/api/waitlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify(Object.assign(payload, attribution))
+      });
+      var data = await response.json();
+      // Suppression is terminal even if a response also includes delivery flags.
+      if (data && (data.suppressed === true || data.status === "suppressed")) {
+        return {
+          suppressed: true,
+          label: "Preferences unchanged",
+          message: "Your email preferences are unchanged. No further action is needed."
+        };
+      }
+      if (response.ok && data && data.ok === true && data.stored === true) {
+        return signupResult(data, payload.email, payload.product);
+      }
+    } catch (_err) {
+      // The server may have received the request. Only retry on user action.
+    }
+    return null;
   }
 
   function ensureModal() {
     if (modalEl) return modalEl;
-    var wrap = document.createElement("div");
+    var wrap = document.createElement("dialog");
     wrap.className = "vd-modal-backdrop";
-    wrap.setAttribute("role", "dialog");
-    wrap.setAttribute("aria-modal", "true");
     wrap.setAttribute("aria-labelledby", "vd-modal-title");
     wrap.innerHTML = [
       '<div class="vd-modal">',
       '  <div class="vd-modal-head">',
       '    <div>',
       '      <span class="vd-eyebrow" data-modal-eyebrow style="margin-bottom:6px;color:#2E5A44;">VergeDocs &middot; Priority Launch Access</span>',
-      '      <h3 id="vd-modal-title" class="vd-h3">Reserve Launch Pricing</h3>',
+      '      <h2 id="vd-modal-title" class="vd-h3">Reserve Launch Pricing</h2>',
       '    </div>',
       '    <button type="button" class="vd-modal-close" data-modal-close aria-label="Close">&times;</button>',
       '  </div>',
@@ -595,26 +588,24 @@
       '  <form class="vd-modal-form" data-modal-form novalidate>',
       '    <div class="vd-field">',
       '      <label for="vd-lead-email">Email Address</label>',
-      '      <input id="vd-lead-email" name="email" type="email" class="vd-input" required autocomplete="email" placeholder="you@company.com">',
+      '      <input id="vd-lead-email" name="email" autofocus aria-describedby="vd-lead-error" type="email" class="vd-input" required autocomplete="email" placeholder="you@company.com">',
       '    </div>',
       '    <div class="vd-field">',
       '      <label for="vd-lead-company">Company / Organization <span style="font-weight:400;color:#62756E;">(optional)</span></label>',
       '      <input id="vd-lead-company" name="company" type="text" class="vd-input" autocomplete="organization" placeholder="Optional — for invoice / team seats">',
       '    </div>',
-      '    <p class="vd-modal-error" data-modal-error role="alert" hidden></p>',
+      '    <p id="vd-lead-error" class="vd-modal-error" data-modal-error role="alert" hidden></p>',
       '    <div class="vd-btn-row" style="margin-top:4px;">',
       '      <button type="submit" class="vd-btn vd-btn--pine" data-modal-submit>Notify Me &amp; Lock Launch Price</button>',
       '      <button type="button" class="vd-btn vd-btn--outline" data-modal-close>Cancel</button>',
       '    </div>',
-      '    <p class="vd-modal-sublink">No spam &mdash; 1 email when checkout opens. Need a W-9 or PO today? <a data-modal-mailto href="mailto:billing@vergedocs.com">Email billing@vergedocs.com</a></p>',
+      '    <p class="vd-modal-sublink">One launch alert. <span data-modal-billing>Need a W-9 or PO today? <a href="mailto:billing@vergedocs.com">Email billing@vergedocs.com</a></span></p>',
       '  </form>',
       '  <div class="vd-modal-result" data-modal-result role="status" hidden>',
       '    <span class="vd-modal-badge" data-result-badge></span>',
-      '    <p data-result-msg></p>',
+      '    <p id="vd-result-msg" data-result-msg></p>',
       '    <div class="vd-btn-row" style="margin-top:0;">',
-      '      <a class="vd-btn vd-btn--pine" data-result-mailto href="mailto:billing@vergedocs.com">Email billing@vergedocs.com</a>',
-      '      <button type="button" class="vd-btn vd-btn--outline" data-result-copy hidden>Copy Details</button>',
-      '      <button type="button" class="vd-btn vd-btn--outline" data-modal-close>Done</button>',
+      '      <button type="button" class="vd-btn vd-btn--pine" data-modal-close aria-describedby="vd-result-msg">Done</button>',
       '    </div>',
       '  </div>',
       '</div>'
@@ -626,142 +617,70 @@
     var companyInput = wrap.querySelector("#vd-lead-company");
     var errorEl = wrap.querySelector("[data-modal-error]");
     var submitBtn = wrap.querySelector("[data-modal-submit]");
-    var directMailto = wrap.querySelector("[data-modal-mailto]");
     var resultEl = wrap.querySelector("[data-modal-result]");
     var resultBadge = wrap.querySelector("[data-result-badge]");
     var resultMsg = wrap.querySelector("[data-result-msg]");
-    var resultMailto = wrap.querySelector("[data-result-mailto]");
-    var resultCopy = wrap.querySelector("[data-result-copy]");
-
-    function syncMailto() {
-      var href = buildMailtoHref(currentSlotState, emailInput.value.trim(), companyInput.value.trim());
-      directMailto.setAttribute("href", href);
-      resultMailto.setAttribute("href", href);
-    }
-
-    emailInput.addEventListener("input", syncMailto);
-    companyInput.addEventListener("input", syncMailto);
-
-    resultCopy.addEventListener("click", function () {
-      var summary = buildPlainSummary(currentSlotState, emailInput.value.trim(), companyInput.value.trim());
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(summary).then(function () {
-          resultCopy.textContent = "Copied";
-          setTimeout(function () { resultCopy.textContent = "Copy Details"; }, 1600);
-        });
-      }
-    });
-
-    function showResult(mode, email, company, slotState, data) {
-      var st = slotState || currentSlotState;
-      form.hidden = true;
-      resultEl.hidden = false;
-      var href = buildMailtoHref(st, email, company);
-      resultMailto.setAttribute("href", href);
-      var doneBtn = resultEl.querySelector("[data-modal-close]");
-      var orgSuffix = company ? " · " + company : "";
-      if (mode === "recorded") {
-        var result = signupResult(data, email, st.product);
-        resultBadge.textContent = result.label;
-        resultMsg.textContent = result.message;
-        resultMailto.hidden = true;
-        resultCopy.hidden = true;
-        if (doneBtn) doneBtn.className = "vd-btn vd-btn--pine";
-      } else {
-        resultBadge.textContent = "Direct Request Ready";
-        resultMsg.textContent =
-          "Your request for " + st.product + " (" + email + orgSuffix +
-          ") is prepared. Click below to send it directly to billing@vergedocs.com for immediate provisioning.";
-        resultMailto.hidden = false;
-        resultMailto.textContent = "Email billing@vergedocs.com";
-        resultMailto.className = "vd-btn vd-btn--pine";
-        resultCopy.hidden = false;
-        if (doneBtn) doneBtn.className = "vd-btn vd-btn--outline";
-      }
-    }
-
-    form.addEventListener("submit", function (ev) {
+    form.addEventListener("submit", async function (ev) {
       ev.preventDefault();
+      if (form.hidden || submitBtn.disabled) return;
       var email = emailInput.value.trim();
       var company = companyInput.value.trim();
       errorEl.hidden = true;
       errorEl.textContent = "";
+      emailInput.removeAttribute("aria-invalid");
 
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
         errorEl.textContent = "Please enter a valid email address so we can send your launch link.";
         errorEl.hidden = false;
+        emailInput.setAttribute("aria-invalid", "true");
         emailInput.focus();
         return;
       }
 
       var requestId = ++modalRequestSeq;
       activeModalRequestId = requestId;
-      var submittedState = {
-        slot: currentSlotState.slot,
-        product: currentSlotState.product,
-        price: currentSlotState.price
-      };
-
-      var prevLabel = submitBtn.textContent;
       submitBtn.disabled = true;
-      submitBtn.textContent = "Locking in...";
+      submitBtn.textContent = "Submitting…";
+      emailInput.readOnly = companyInput.readOnly = true;
+      wrap.querySelector("[data-modal-billing]").hidden = true;
 
-      var payload = {
+      var result = await submitWaitlist({
         email: email,
         company: company,
-        slot: submittedState.slot,
-        product: submittedState.product,
-        price: submittedState.price,
+        slot: currentSlotState.slot,
+        product: currentSlotState.product,
+        price: currentSlotState.price,
         page: window.location.pathname
-      };
+      });
+      if (requestId !== activeModalRequestId || !wrap.open) return;
 
-      if (typeof window.fetch !== "function") {
+      emailInput.readOnly = companyInput.readOnly = false;
+      if (!result) {
+        errorEl.textContent = retryMessage;
+        errorEl.hidden = false;
         submitBtn.disabled = false;
-        submitBtn.textContent = prevLabel;
-        showResult("fallback", email, company, submittedState);
+        submitBtn.textContent = "Try again";
+        submitBtn.focus();
         return;
       }
 
-      window.fetch("/api/waitlist", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json"
-        },
-        body: JSON.stringify(Object.assign(payload, attribution))
-      })
-        .then(function (res) {
-          if (!res.ok) throw new Error("HTTP " + res.status);
-          return res.json();
-        })
-        .then(function (data) {
-          if (requestId !== activeModalRequestId) return;
-          submitBtn.disabled = false;
-          submitBtn.textContent = prevLabel;
-          if (data && data.ok === true && data.stored === true) {
-            showResult("recorded", email, company, submittedState, data);
-          } else {
-            showResult("fallback", email, company, submittedState);
-          }
-        })
-        .catch(function () {
-          if (requestId !== activeModalRequestId) return;
-          submitBtn.disabled = false;
-          submitBtn.textContent = prevLabel;
-          showResult("fallback", email, company, submittedState);
-        });
+      if (result.suppressed) {
+        emailInput.value = companyInput.value = "";
+      }
+      form.hidden = true;
+      wrap.querySelector("[data-modal-desc]").hidden = true;
+      wrap.querySelector("[data-modal-meta]").hidden = true;
+      wrap.querySelector("[data-modal-eyebrow]").hidden = true;
+      resultBadge.hidden = !!result.suppressed;
+      resultBadge.textContent = result.label;
+      resultMsg.textContent = result.message;
+      resultEl.hidden = false;
+      resultEl.querySelector("[data-modal-close]").focus();
     });
 
     wrap.addEventListener("click", function (e) {
       if (e.target === wrap || e.target.hasAttribute("data-modal-close")) {
-        activeModalRequestId = ++modalRequestSeq;
-        wrap.classList.remove("is-open");
-      }
-    });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && wrap.classList.contains("is-open")) {
-        activeModalRequestId = ++modalRequestSeq;
-        wrap.classList.remove("is-open");
+        wrap.close();
       }
     });
 
@@ -780,6 +699,10 @@
     activeModalRequestId = ++modalRequestSeq;
     currentSlotState = { slot: slot, product: product, price: price };
     var modal = ensureModal();
+    modal.querySelector("[data-modal-eyebrow]").hidden = false;
+    modal.querySelector("[data-modal-desc]").hidden = false;
+    modal.querySelector("[data-modal-meta]").hidden = false;
+    modal.querySelector("[data-modal-billing]").hidden = false;
     modal.querySelector("[data-modal-eyebrow]").textContent = isAirgap
       ? "VergeDocs · Airgap VPC Evaluation"
       : "VergeDocs · Priority Launch Access (Early Jan 2027)";
@@ -813,10 +736,9 @@
     submitBtn.disabled = false;
     submitBtn.textContent = isAirgap ? "Request Airgap Evaluation" : "Notify Me & Lock Launch Price";
 
-    var href = buildMailtoHref(currentSlotState, emailInput.value.trim(), companyInput.value.trim());
-    modal.querySelector("[data-modal-mailto]").setAttribute("href", href);
-
-    modal.classList.add("is-open");
+    emailInput.removeAttribute("aria-invalid");
+    emailInput.readOnly = companyInput.readOnly = false;
+    modal.showModal();
     emailInput.focus();
   }
 
@@ -859,8 +781,9 @@
         msgEl.hidden = !text;
       }
 
-      form.addEventListener("submit", function (ev) {
+      form.addEventListener("submit", async function (ev) {
         ev.preventDefault();
+        if (submitBtn && submitBtn.disabled) return;
         var email = emailInput ? emailInput.value.trim() : "";
         setMsg("", "");
 
@@ -881,71 +804,46 @@
           price = selected.dataset.price;
         }
 
-        var prevLabel = submitBtn ? submitBtn.textContent : "Lock Launch Price";
         if (submitBtn) {
           submitBtn.disabled = true;
-          submitBtn.textContent = "Locking in...";
+          submitBtn.textContent = "Submitting…";
         }
-
-        var payload = {
+        if (plan) plan.disabled = true;
+        emailInput.readOnly = true;
+        var result = await submitWaitlist({
           email: email,
           company: "",
           slot: slot,
           product: product,
           price: price,
           page: window.location.pathname
-        };
-
-        if (typeof window.fetch !== "function") {
+        });
+        emailInput.readOnly = false;
+        if (!result) {
+          if (plan) plan.disabled = false;
+          setMsg("is-error", retryMessage);
           if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.textContent = prevLabel;
+            submitBtn.textContent = "Try again";
+            submitBtn.focus();
           }
-          setMsg("is-error", "Could not submit right now — email billing@vergedocs.com to lock launch pricing.");
           return;
         }
 
-        if (plan) plan.disabled = true;
-        window.fetch("/api/waitlist", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Accept": "application/json"
-          },
-          body: JSON.stringify(Object.assign(payload, attribution))
-        })
-          .then(function (res) {
-            if (!res.ok) throw new Error("HTTP " + res.status);
-            return res.json();
-          })
-          .then(function (data) {
-            if (data && data.ok === true && data.stored === true) {
-              var result = signupResult(data, email, product);
-              form.classList.add("is-submitted");
-              if (emailInput) emailInput.disabled = true;
-              if (submitBtn) {
-                submitBtn.disabled = true;
-                submitBtn.textContent = result.label;
-              }
-              setMsg("is-ok", result.message);
-            } else {
-              if (submitBtn) {
-                submitBtn.disabled = false;
-                submitBtn.textContent = prevLabel;
-              }
-              setMsg("is-error", "Could not confirm your reservation right now — email billing@vergedocs.com directly.");
-            }
-          })
-          .catch(function () {
-            if (submitBtn) {
-              submitBtn.disabled = false;
-              submitBtn.textContent = prevLabel;
-            }
-            setMsg("is-error", "Could not reach waitlist server — email billing@vergedocs.com to lock launch pricing.");
-          })
-          .finally(function () {
-            if (plan && !form.classList.contains("is-submitted")) plan.disabled = false;
-          });
+        emailInput.disabled = true;
+        if (submitBtn) submitBtn.textContent = result.label;
+        if (result.suppressed) {
+          emailInput.value = "";
+          form.classList.add("is-suppressed");
+          setMsg("", result.message);
+        } else {
+          form.classList.add("is-submitted");
+          setMsg("is-ok", result.message);
+        }
+        if (msgEl) {
+          msgEl.tabIndex = -1;
+          msgEl.focus();
+        }
       });
     });
   }

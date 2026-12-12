@@ -227,6 +227,8 @@ class FakeElement {
     for (const fn of fns) fn(evObj);
   }
   focus() {}
+  showModal() { this.open = true; }
+  close() { this.open = false; }
   closest(sel) {
     const parts = sel.split(',').map(s => s.trim());
     let cur = this;
@@ -269,30 +271,26 @@ class FakeElement {
     const companyInput = new FakeElement('input', { id: 'vd-lead-company', name: 'company' });
     const errorEl = new FakeElement('p', { 'data-modal-error': '' });
     const submitBtn = new FakeElement('button', { 'data-modal-submit': '' }, 'Notify Me');
-    const directMailto = new FakeElement('a', { 'data-modal-mailto': '' });
+    const billing = new FakeElement('span', { 'data-modal-billing': '' });
     const closeBtn = new FakeElement('button', { 'data-modal-close': '' }, 'Cancel');
     form.appendChild(emailInput);
     form.appendChild(companyInput);
     form.appendChild(errorEl);
     form.appendChild(submitBtn);
-    form.appendChild(directMailto);
+    form.appendChild(billing);
     form.appendChild(closeBtn);
 
     const resultEl = new FakeElement('div', { 'data-modal-result': '' });
     resultEl.hidden = true;
     const resultBadge = new FakeElement('span', { 'data-result-badge': '' });
     const resultMsg = new FakeElement('p', { 'data-result-msg': '' });
-    const resultMailto = new FakeElement('a', { 'data-result-mailto': '' });
-    const resultCopy = new FakeElement('button', { 'data-result-copy': '' }, 'Copy Details');
     const doneBtn = new FakeElement('button', { 'data-modal-close': '' }, 'Done');
     resultEl.appendChild(resultBadge);
     resultEl.appendChild(resultMsg);
-    resultEl.appendChild(resultMailto);
-    resultEl.appendChild(resultCopy);
     resultEl.appendChild(doneBtn);
 
     this.appendChild(new FakeElement('span', { 'data-modal-eyebrow': '' }));
-    this.appendChild(new FakeElement('h3', { id: 'vd-modal-title' }));
+    this.appendChild(new FakeElement('h2', { id: 'vd-modal-title' }));
     this.appendChild(new FakeElement('p', { 'data-modal-desc': '' }));
     this.appendChild(new FakeElement('div', { 'data-modal-meta': '' }));
     this.appendChild(form);
@@ -395,7 +393,7 @@ sandbox.VERGEDOCS_CHECKOUT_URLS['1099-standard-stripe'] = '';
 sandbox.VergeDocsSyncCheckoutSlots(documentObj);
 
 (async () => {
-  // 3. Waitlist contract: { ok: true } WITHOUT stored===true MUST show fallback, NOT confirmed!
+  // 3. A response missing stored===true must leave the form available for retry.
   sandbox.VergeDocsOpenWaitlist({ slot: '1099-standard-stripe', product: '1099 Standard', price: '$49' });
   const modal = body.querySelector('.vd-modal-backdrop') || body.children[body.children.length - 1];
   const form = modal.querySelector('[data-modal-form]');
@@ -409,15 +407,17 @@ sandbox.VergeDocsSyncCheckoutSlots(documentObj);
   assert.strictEqual(pendingFetches.length, 1);
   pendingFetches.shift().resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
   await new Promise(r => setTimeout(r, 15));
-  assert.strictEqual(resultEl.hidden, false);
-  assert.strictEqual(badge.textContent, 'Direct Request Ready');
+  assert.strictEqual(resultEl.hidden, true);
+  assert.strictEqual(form.hidden, false);
+  assert.strictEqual(emailInput.value, 'buyer@example.com');
+  assert.match(form.querySelector('[data-modal-error]').textContent, /try again/i);
+  assert.strictEqual(form.querySelector('[data-modal-submit]').disabled, false);
 
-  // 4. Waitlist contract: { ok: true, stored: true } shows confirmed
-  sandbox.VergeDocsOpenWaitlist({ slot: '1099-standard-stripe', product: '1099 Standard', price: '$49' });
-  emailInput.value = 'buyer@example.com';
+  // 4. Retrying with a durable write shows the recorded result.
   form.dispatchEvent({ type: 'submit', preventDefault: () => {} });
   pendingFetches.shift().resolve({ ok: true, status: 201, json: async () => ({ ok: true, stored: true, id: 'lead:1' }) });
   await new Promise(r => setTimeout(r, 15));
+  assert.strictEqual(resultEl.hidden, false);
   assert.strictEqual(badge.textContent, 'Priority Launch Rate Locked');
   assert.ok(msg.textContent.includes('1099 Standard'));
 

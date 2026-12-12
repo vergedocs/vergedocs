@@ -24,9 +24,9 @@ def page(browser):
 
     def local_only(route):
         path = urlsplit(route.request.url).path
-        if path in ("/1099/", "/pricing/"):
+        if path in ("/", "/1099/", "/pricing/", "/tools/1099-converter/"):
             route.fulfill(path=SITE / path.strip("/") / "index.html")
-        elif path in ("/assets/app.js", "/assets/style.css"):
+        elif path in ("/assets/app.js", "/assets/style.css", "/assets/portals.css", "/assets/wave1-tools.js"):
             route.fulfill(path=SITE / path.lstrip("/"))
         else:
             route.abort()
@@ -70,6 +70,96 @@ def test_signup_messages_and_first_touch(page, response):
             expect(msg).to_contain_text("click the confirmation link")
             if response.get("doi_email_sent") is False:
                 expect(msg).to_contain_text("billing@vergedocs.com")
+
+
+@pytest.mark.parametrize("tier, price", [("standard", 49), ("firm", 149)])
+def test_converter_suppression_and_retry(page, tier, price):
+    payloads = []
+    responses = [
+        (200, {"ok": True, "stored": False, "suppressed": True, "status": "suppressed"}),
+        (503, {"ok": False, "stored": False}),
+        (201, {"ok": True, "stored": True, "doi_status": "pending", "doi_email_sent": True}),
+    ]
+
+    def respond(route):
+        payloads.append(route.request.post_data_json)
+        status, body = responses.pop(0)
+        route.fulfill(status=status, json=body)
+
+    page.route("**/api/waitlist", respond)
+    page.goto(ORIGIN + "/tools/1099-converter/?utm_source=cpa&utm_medium=tool#converter-pricing")
+    slot = f"1099-{tier}-stripe"
+    opener = page.locator(f'[data-checkout-slot="{slot}"]')
+    opener.press("Enter")
+    dialog = page.get_by_role("dialog")
+    email = dialog.get_by_label("Email Address")
+    expect(email).to_be_focused()
+    email.fill("withdrawn@example.org")
+    email.press("Enter")
+    expect(dialog.get_by_role("status")).to_contain_text("preferences are unchanged")
+    expect(dialog.get_by_role("link")).to_have_count(0)
+    expect(dialog.get_by_role("button")).to_have_count(2)  # Close and Done
+    expect(dialog).not_to_contain_text("withdrawn@example.org")
+    done = dialog.get_by_role("button", name="Done")
+    expect(done).to_be_focused()
+    done.press("Enter")
+    expect(opener).to_be_focused()
+    assert len(payloads) == 1
+
+    opener.press("Enter")
+    expect(email).to_have_value("")
+    email.fill("buyer@example.org")
+    company = dialog.get_by_label("Company")
+    company.fill("Sample Practice")
+    company.press("Enter")
+    expect(dialog.get_by_role("alert")).to_contain_text("try again")
+    expect(dialog.get_by_role("status")).to_have_count(0)
+    expect(dialog.get_by_role("link")).to_have_count(0)
+    expect(email).to_have_value("buyer@example.org")
+    expect(company).to_have_value("Sample Practice")
+    retry = dialog.get_by_role("button", name="Try again")
+    expect(retry).to_be_focused()
+    assert len(payloads) == 2
+    retry.press("Enter")
+    expect(dialog.get_by_role("status")).to_contain_text("click the confirmation link")
+    page.keyboard.press("Escape")
+    expect(opener).to_be_focused()
+    assert payloads[1] == payloads[2]
+    for payload in payloads:
+        assert payload["slot"] == slot
+        assert payload["price"] == f"${price} one-time"
+        assert payload["utm_source"] == "cpa"
+        assert payload["page"] == "/tools/1099-converter/"
+
+
+@pytest.mark.parametrize("suppression", [{"suppressed": True}, {"status": "suppressed"}])
+def test_inline_retry_then_suppression_overrides_success_flags(page, suppression):
+    requests = []
+
+    def respond(route):
+        requests.append(route.request.post_data_json)
+        if len(requests) == 1:
+            route.abort()
+        else:
+            route.fulfill(json={"ok": True, "stored": True, "doi_status": "confirmed", **suppression})
+
+    page.route("**/api/waitlist", respond)
+    page.goto(ORIGIN + "/")
+    form = page.locator("[data-inline-waitlist]")
+    plan = form.get_by_role("combobox")
+    plan.select_option("1099-standard-stripe")
+    email = form.get_by_role("textbox")
+    email.fill("buyer@example.org")
+    email.press("Enter")
+    expect(form.get_by_role("alert")).to_contain_text("try again")
+    expect(email).to_have_value("buyer@example.org")
+    expect(plan).to_be_enabled()
+    form.get_by_role("button", name="Try again").click()
+    expect(form.get_by_role("status")).to_contain_text("preferences are unchanged")
+    expect(form.get_by_role("button")).to_have_count(0)
+    expect(form).not_to_contain_text("confirmed")
+    assert len(requests) == 2 and requests[0] == requests[1]
+    assert requests[1]["slot"] == "1099-standard-stripe"
 
 
 def test_inline_checkout_uses_only_live_matching_plans(page):

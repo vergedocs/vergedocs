@@ -29,7 +29,7 @@ Optional lead-storage bindings in **Cloudflare Dashboard -> Workers & Pages -> `
 ### Option B — 1-Click Drag-and-Drop (Static Only, Zero CLI)
 1. Go to **Cloudflare Dashboard -> Workers & Pages -> Create -> Pages -> Direct Upload**.
 2. Name the project **`vergedocs`** and drag **`C:\work\vergedocs\site`** into the upload box.
-3. Click **Deploy site**. (If `/api/waitlist` is unbound on Direct Upload, the lead modal automatically falls back to a prefilled `mailto:billing@vergedocs.com` + one-click Copy Details confirmation state.)
+3. Click **Deploy site**. Verify that `/api/waitlist` is bound and saves requests. If storage is unavailable, the form keeps the entered details for a manual retry. Suppressed addresses receive a neutral acknowledgment with no follow-up action.
 
 ---
 
