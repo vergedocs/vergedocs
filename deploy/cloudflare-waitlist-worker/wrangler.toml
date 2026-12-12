@@ -1,9 +1,14 @@
 # VergeDocs Waitlist & Early Access Cloudflare Worker
-# Setup:
-#   1. npx wrangler kv namespace create VERGEDOCS_WAITLIST
-#   2. Replace REPLACE_WITH_VERGEDOCS_WAITLIST_KV_ID below with the generated KV namespace ID
-#   3. npx wrangler secret put ADMIN_EXPORT_TOKEN
-#   4. npx wrangler deploy
+# Setup (Preferred Cloudflare D1 + Optional Resend Transactional DOI):
+#   1. npx wrangler d1 create vergedocs-waitlist
+#   2. Replace REPLACE_WITH_WAITLIST_D1_DATABASE_ID below with the generated D1 database ID
+#   3. npx wrangler d1 execute vergedocs-waitlist --remote --file=schema.sql
+#   4. npx wrangler secret put ADMIN_EXPORT_TOKEN
+#   5. (Optional DOI email) npx wrangler secret put RESEND_API_KEY
+#   6. npx wrangler deploy
+#
+# Legacy KV Fallback (only used when WAITLIST_DB is not bound):
+#   - npx wrangler kv namespace create VERGEDOCS_WAITLIST
 #
 # © 2026 VergeDocs — https://vergedocs.com
 
@@ -15,6 +20,14 @@ workers_dev = false
 routes = [
   { pattern = "vergedocs.com/api/waitlist*", zone_name = "vergedocs.com" }
 ]
+
+[vars]
+RESEND_FROM = "VergeDocs <notify@mail.vergedocs.com>"
+
+[[d1_databases]]
+binding = "WAITLIST_DB"
+database_name = "vergedocs-waitlist"
+database_id = "REPLACE_WITH_WAITLIST_D1_DATABASE_ID"
 
 [[kv_namespaces]]
 binding = "VERGEDOCS_WAITLIST"

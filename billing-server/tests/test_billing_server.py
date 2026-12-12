@@ -195,7 +195,7 @@ def _http_request(
 # ---------------------------------------------------------------------------
 
 
-def test_catalog_has_all_16_commercial_skus_with_unique_identifiers() -> None:
+def test_catalog_has_all_19_commercial_skus_with_unique_identifiers() -> None:
     expected_skus = {
         "scan_relay_single",
         "scan_relay_office",
@@ -213,11 +213,14 @@ def test_catalog_has_all_16_commercial_skus_with_unique_identifiers() -> None:
         "api_ultra_monthly",
         "airgap_standard_annual",
         "airgap_enterprise_annual",
+        "mailveil_team_25",
+        "mailveil_business_150",
+        "mailveil_enterprise",
     }
-    assert len(SKUS) == 16
+    assert len(SKUS) == 19
     assert set(SKU_BY_ID.keys()) == expected_skus
-    assert len({s.stripe_slot for s in SKUS}) == 16
-    assert len({s.stripe_lookup_key for s in SKUS}) == 16
+    assert len({s.stripe_slot for s in SKUS}) == 19
+    assert len({s.stripe_lookup_key for s in SKUS}) == 19
     for spec in SKUS:
         assert spec.price_usd > 0
         assert get_sku(spec.sku) == spec
@@ -491,7 +494,7 @@ def test_health_endpoint(live_server: dict[str, Any]) -> None:
     assert data_adm["status"] == "ok"
     assert data_adm["ok"] is True
     assert data_adm["service"] == "vergedocs-billing"
-    assert data_adm["catalog_skus"] == 16
+    assert data_adm["catalog_skus"] == 19
     assert data_adm["public_key_b64url"] == live_server["issuer"].public_key_b64url
     assert data_adm["fulfillments_count"] == 0
 
@@ -826,7 +829,7 @@ def test_setup_stripe_catalog_dry_run_covers_all_site_checkout_slots(
 
     result = plan_or_apply_stripe_catalog(dry_run=True, site_dir=SITE_DIR)
     assert result["dry_run"] is True
-    assert result["sku_count"] == 16
+    assert result["sku_count"] == 19
     assert result["missing_site_slots"] == []
 
     # Verify 1:1 coverage of EVERY data-checkout-slot in site/**/*.html

@@ -1,19 +1,26 @@
 /**
  * VergeDocs Waitlist & Early Access Cloudflare Worker
  * Routes:
- *   - POST    /api/waitlist         Store validated lead in KV (VERGEDOCS_WAITLIST)
- *   - OPTIONS /api/waitlist         CORS preflight (204)
- *   - GET     /api/waitlist         Authenticated lead export (JSON or ?format=csv)
- *   - GET     /api/waitlist/health  Liveness probe (no secrets, no counts)
+ *   - POST    /api/waitlist          Store validated lead in D1 (WAITLIST_DB) or KV fallback
+ *   - OPTIONS /api/waitlist          CORS preflight (204)
+ *   - GET     /api/waitlist          Authenticated lead export (single-query D1 or KV fallback; JSON or ?format=csv)
+ *   - GET     /api/waitlist/confirm  Transactional double opt-in (DOI) confirmation (?token=...)
+ *   - GET     /api/waitlist/health   Liveness probe (no secrets, no counts)
  *
  * Bindings:
- *   - env.VERGEDOCS_WAITLIST  (Cloudflare KV Namespace)
+ *   - env.WAITLIST_DB         (Preferred: Cloudflare D1 Database — eliminates KV 50-subrequest export cliff)
+ *   - env.VERGEDOCS_WAITLIST  (Legacy fallback: Cloudflare KV Namespace)
+ *   - env.WAITLIST_KV         (Legacy Pages fallback: Cloudflare KV Namespace)
  *   - env.ADMIN_EXPORT_TOKEN  (Wrangler Secret; required for GET /api/waitlist)
+ *   - env.RESEND_API_KEY      (Optional Secret; enables transactional 16 C.F.R. § 316.3 DOI emails via Resend)
+ *   - env.RESEND_FROM         (Optional Var; defaults to "VergeDocs <notify@mail.vergedocs.com>")
  *
  * © 2026 VergeDocs — https://vergedocs.com
  */
 
 const MAX_BODY_BYTES = 8 * 1024; // 8 KiB
+export const DEFAULT_RESEND_FROM = "VergeDocs <notify@mail.vergedocs.com>";
+const RESEND_API_ENDPOINT = "https://api.resend.com/emails";
 
 const ALLOWED_ORIGINS = new Set([
   "https://vergedocs.com",
@@ -28,6 +35,52 @@ const STRICT_EMAIL_RE =
   /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 
 const CSV_FORMULA_PREFIX_RE = /^[\t\r\n ]*[=+\-@]|^[\t\r]/;
+const DOI_TOKEN_RE = /^[0-9a-f]{32,128}$/i;
+
+const D1_UPSERT_LEAD_SQL = `
+INSERT INTO waitlist_leads (
+  id, email_norm, email, company, slot, product, price, page, notes, country,
+  doi_token_hash, doi_status, created_at, confirmed_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL)
+ON CONFLICT(email_norm) DO UPDATE SET
+  email = excluded.email,
+  company = CASE WHEN excluded.company != '' THEN excluded.company ELSE waitlist_leads.company END,
+  slot = CASE WHEN excluded.slot != '' THEN excluded.slot ELSE waitlist_leads.slot END,
+  product = CASE WHEN excluded.product != '' THEN excluded.product ELSE waitlist_leads.product END,
+  price = CASE WHEN excluded.price != '' THEN excluded.price ELSE waitlist_leads.price END,
+  page = CASE WHEN excluded.page != '' THEN excluded.page ELSE waitlist_leads.page END,
+  notes = CASE WHEN excluded.notes != '' THEN excluded.notes ELSE waitlist_leads.notes END,
+  country = COALESCE(excluded.country, waitlist_leads.country),
+  doi_token_hash = CASE
+    WHEN waitlist_leads.doi_status = 'confirmed' THEN waitlist_leads.doi_token_hash
+    ELSE excluded.doi_token_hash
+  END,
+  doi_status = CASE
+    WHEN waitlist_leads.doi_status = 'confirmed' THEN 'confirmed'
+    ELSE 'pending'
+  END
+RETURNING id, doi_status, created_at, confirmed_at
+`.trim();
+
+const D1_SELECT_SUPPRESSED_SQL =
+  "SELECT email_norm, reason FROM suppressed WHERE email_norm = ? LIMIT 1";
+
+const D1_SELECT_BY_DOI_TOKEN_HASH_SQL = `
+SELECT l.id, l.email_norm, l.product, l.doi_status, l.confirmed_at, s.email_norm AS suppressed_email
+FROM waitlist_leads l
+LEFT JOIN suppressed s ON s.email_norm = l.email_norm
+WHERE l.doi_token_hash = ?
+LIMIT 1
+`.trim();
+
+const D1_CONFIRM_LEAD_SQL =
+  "UPDATE waitlist_leads SET doi_status = 'confirmed', confirmed_at = COALESCE(confirmed_at, ?) WHERE id = ?";
+
+const D1_EXPORT_ALL_LEADS_SQL = `
+SELECT id, email, company, slot, product, price, page, notes, country, doi_status, created_at, confirmed_at
+FROM waitlist_leads
+ORDER BY created_at ASC, id ASC
+`.trim();
 
 export function isAllowedOrigin(origin) {
   if (!origin || typeof origin !== "string") return false;
@@ -76,6 +129,10 @@ export function isValidEmail(email) {
   return STRICT_EMAIL_RE.test(email);
 }
 
+export function normalizeEmail(email) {
+  return stripControlChars(email, 254).toLowerCase();
+}
+
 export function constantTimeEqual(a, b) {
   if (typeof a !== "string" || typeof b !== "string") return false;
   const encoder = new TextEncoder();
@@ -103,25 +160,49 @@ export function escapeCsvCell(value) {
   return str;
 }
 
-export function leadsToCsv(leads) {
-  const columns = [
-    "id",
-    "received_at",
-    "email",
-    "company",
-    "slot",
-    "product",
-    "price",
-    "page",
-    "notes",
-    "country"
-  ];
+export function leadsToCsv(leads, { includeDoi = false } = {}) {
+  const columns = includeDoi
+    ? [
+        "id",
+        "received_at",
+        "email",
+        "company",
+        "slot",
+        "product",
+        "price",
+        "page",
+        "notes",
+        "country",
+        "doi_status",
+        "confirmed_at"
+      ]
+    : [
+        "id",
+        "received_at",
+        "email",
+        "company",
+        "slot",
+        "product",
+        "price",
+        "page",
+        "notes",
+        "country"
+      ];
   const lines = [columns.join(",")];
   for (const lead of leads) {
     const row = columns.map((col) => escapeCsvCell(lead && lead[col] != null ? lead[col] : ""));
     lines.push(row.join(","));
   }
   return lines.join("\r\n") + "\r\n";
+}
+
+function escapeHtml(value) {
+  return String(value == null ? "" : value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function generateRandomHex(byteLength = 8) {
@@ -134,6 +215,32 @@ function generateRandomHex(byteLength = 8) {
   return out;
 }
 
+export async function sha256Hex(value) {
+  const bytes = new TextEncoder().encode(String(value));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const view = new Uint8Array(digest);
+  let hex = "";
+  for (const b of view) {
+    hex += b.toString(16).padStart(2, "0");
+  }
+  return hex;
+}
+
+function getD1Binding(env) {
+  if (env && env.WAITLIST_DB && typeof env.WAITLIST_DB.prepare === "function") {
+    return env.WAITLIST_DB;
+  }
+  return null;
+}
+
+function getKvBinding(env) {
+  const kv = env && (env.VERGEDOCS_WAITLIST || env.WAITLIST_KV);
+  if (kv && typeof kv.put === "function") {
+    return kv;
+  }
+  return null;
+}
+
 function jsonResponse(payload, status, extraHeaders = {}) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -144,6 +251,111 @@ function jsonResponse(payload, status, extraHeaders = {}) {
       ...extraHeaders
     }
   });
+}
+
+function htmlResponse(title, heading, message, status) {
+  const body = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>${escapeHtml(title)}</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:48px auto;padding:0 20px;color:#111827;line-height:1.5}
+    main{border:1px solid #e5e7eb;border-radius:10px;padding:24px}
+    h1{font-size:1.25rem;margin:0 0 12px}
+    p{margin:0 0 12px;color:#374151}
+    footer{margin-top:20px;font-size:.85rem;color:#6b7280}
+    a{color:#1d4ed8}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>${escapeHtml(heading)}</h1>
+    <p>${escapeHtml(message)}</p>
+    <p><a href="https://vergedocs.com/">Return to VergeDocs</a></p>
+  </main>
+  <footer>&copy; 2026 VergeDocs</footer>
+</body>
+</html>`;
+  return new Response(body, {
+    status,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"
+    }
+  });
+}
+
+function resolvePublicOrigin(request, env) {
+  if (env && typeof env.WAITLIST_PUBLIC_ORIGIN === "string" && env.WAITLIST_PUBLIC_ORIGIN.trim()) {
+    return env.WAITLIST_PUBLIC_ORIGIN.trim().replace(/\/+$/, "");
+  }
+  try {
+    return new URL(request.url).origin;
+  } catch {
+    return "https://vergedocs.com";
+  }
+}
+
+/**
+ * Dispatch strictly transactional double opt-in (DOI) confirmation email via Resend Free REST API.
+ * Strictly 16 C.F.R. § 316.3 transactional: confirms receipt of the user's request and provides
+ * the verification link with zero promotional or marketing copy.
+ */
+export async function sendResendDoiEmail(env, { to, product, confirmUrl }) {
+  const apiKey = env && typeof env.RESEND_API_KEY === "string" ? env.RESEND_API_KEY.trim() : "";
+  if (!apiKey) {
+    return { attempted: false, sent: false };
+  }
+  const from =
+    (env && typeof env.RESEND_FROM === "string" && env.RESEND_FROM.trim()) ||
+    DEFAULT_RESEND_FROM;
+  const safeProduct = stripControlChars(product, 200) || "VergeDocs waitlist";
+  const subject = "Confirm your VergeDocs waitlist request";
+  const text = [
+    `We received your request to verify this email address for ${safeProduct}.`,
+    "",
+    "To complete your confirmation, open this transactional verification link:",
+    confirmUrl,
+    "",
+    "If you did not submit this request, you may ignore this message and no further emails will be sent.",
+    "",
+    "© 2026 VergeDocs — https://vergedocs.com"
+  ].join("\n");
+
+  const html = [
+    "<!doctype html><html><body style=\"font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111827;line-height:1.5\">",
+    `<p>We received your request to verify this email address for <strong>${escapeHtml(safeProduct)}</strong>.</p>`,
+    `<p>To complete your confirmation, open this transactional verification link:</p>`,
+    `<p><a href="${escapeHtml(confirmUrl)}">Confirm email address</a></p>`,
+    `<p style="font-size:12px;color:#4b5563">Direct link: ${escapeHtml(confirmUrl)}</p>`,
+    "<p style=\"font-size:12px;color:#4b5563\">If you did not submit this request, you may ignore this message and no further emails will be sent.</p>",
+    "<p style=\"font-size:12px;color:#6b7280\">&copy; 2026 VergeDocs &mdash; https://vergedocs.com</p>",
+    "</body></html>"
+  ].join("");
+
+  try {
+    const res = await fetch(RESEND_API_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        from,
+        to: [to],
+        subject,
+        text,
+        html
+      })
+    });
+    return { attempted: true, sent: Boolean(res && res.ok), status: res ? res.status : 0 };
+  } catch {
+    return { attempted: true, sent: false, status: 0 };
+  }
 }
 
 async function handlePostWaitlist(request, env) {
@@ -189,7 +401,7 @@ async function handlePostWaitlist(request, env) {
     return jsonResponse({ ok: false, error: "Request body must be a JSON object." }, 400, corsHeaders);
   }
 
-  const email = stripControlChars(body.email, 254).toLowerCase();
+  const email = normalizeEmail(body.email);
   if (!isValidEmail(email)) {
     return jsonResponse({ ok: false, error: "Please provide a valid work email address." }, 400, corsHeaders);
   }
@@ -200,8 +412,79 @@ async function handlePostWaitlist(request, env) {
   const price = stripControlChars(body.price, 80);
   const page = stripControlChars(body.page, 200);
   const notes = stripControlChars(body.notes, 1000);
+  const country = request.cf && typeof request.cf.country === "string" ? request.cf.country : null;
 
-  if (!env || !env.VERGEDOCS_WAITLIST || typeof env.VERGEDOCS_WAITLIST.put !== "function") {
+  const db = getD1Binding(env);
+  if (db) {
+    try {
+      const suppressedRow = await db.prepare(D1_SELECT_SUPPRESSED_SQL).bind(email).first();
+      if (suppressedRow) {
+        return jsonResponse(
+          { ok: true, stored: false, suppressed: true, status: "suppressed" },
+          200,
+          corsHeaders
+        );
+      }
+
+      const iso = new Date().toISOString();
+      const id = `lead:${iso}:${generateRandomHex(8)}`;
+      const doiToken = generateRandomHex(32);
+      const doiTokenHash = await sha256Hex(doiToken);
+
+      const saved = await db
+        .prepare(D1_UPSERT_LEAD_SQL)
+        .bind(
+          id,
+          email,
+          email,
+          company,
+          slot,
+          product,
+          price,
+          page,
+          notes,
+          country,
+          doiTokenHash,
+          iso
+        )
+        .first();
+
+      const persistedId = saved && typeof saved.id === "string" ? saved.id : id;
+      const doiStatus = saved && typeof saved.doi_status === "string" ? saved.doi_status : "pending";
+      const deduplicated = persistedId !== id;
+
+      let doiEmailSent = false;
+      if (doiStatus !== "confirmed") {
+        const confirmUrl = `${resolvePublicOrigin(request, env)}/api/waitlist/confirm?token=${encodeURIComponent(doiToken)}`;
+        const mailResult = await sendResendDoiEmail(env, { to: email, product, confirmUrl });
+        doiEmailSent = mailResult.sent;
+      }
+
+      return jsonResponse(
+        {
+          ok: true,
+          stored: true,
+          status: deduplicated ? "updated" : "recorded",
+          id: persistedId,
+          deduplicated,
+          doi_status: doiStatus,
+          doi_email_sent: doiEmailSent
+        },
+        deduplicated ? 200 : 201,
+        corsHeaders
+      );
+    } catch {
+      return jsonResponse(
+        { ok: false, stored: false, error: "Failed to persist waitlist entry." },
+        503,
+        corsHeaders
+      );
+    }
+  }
+
+  // Legacy KV fallback (100% backward compatible when WAITLIST_DB is not bound)
+  const kv = getKvBinding(env);
+  if (!kv) {
     return jsonResponse(
       { ok: false, stored: false, error: "Waitlist storage is not configured." },
       503,
@@ -223,11 +506,11 @@ async function handlePostWaitlist(request, env) {
     page,
     notes,
     received_at: iso,
-    country: request.cf && typeof request.cf.country === "string" ? request.cf.country : null
+    country
   };
 
   try {
-    await env.VERGEDOCS_WAITLIST.put(key, JSON.stringify(record));
+    await kv.put(key, JSON.stringify(record));
   } catch {
     return jsonResponse(
       { ok: false, stored: false, error: "Failed to persist waitlist entry." },
@@ -237,6 +520,118 @@ async function handlePostWaitlist(request, env) {
   }
 
   return jsonResponse({ ok: true, stored: true, id: key }, 201, corsHeaders);
+}
+
+async function handleConfirmWaitlist(request, env, url) {
+  const accept = (request.headers.get("Accept") || "").toLowerCase();
+  const wantsJson = accept.includes("application/json");
+  const token = (url.searchParams.get("token") || "").trim();
+
+  if (!token || !DOI_TOKEN_RE.test(token)) {
+    if (wantsJson) {
+      return jsonResponse({ ok: false, confirmed: false, error: "Invalid confirmation token." }, 400);
+    }
+    return htmlResponse(
+      "Invalid Confirmation Link — VergeDocs",
+      "Invalid confirmation link",
+      "The waitlist confirmation link is missing or malformed.",
+      400
+    );
+  }
+
+  const db = getD1Binding(env);
+  if (!db) {
+    if (wantsJson) {
+      return jsonResponse(
+        { ok: false, confirmed: false, error: "Waitlist database is not configured." },
+        503
+      );
+    }
+    return htmlResponse(
+      "Service Unavailable — VergeDocs",
+      "Confirmation temporarily unavailable",
+      "Waitlist confirmation storage is not currently configured.",
+      503
+    );
+  }
+
+  try {
+    const tokenHash = await sha256Hex(token.toLowerCase());
+    const row = await db.prepare(D1_SELECT_BY_DOI_TOKEN_HASH_SQL).bind(tokenHash).first();
+    if (!row) {
+      if (wantsJson) {
+        return jsonResponse(
+          { ok: false, confirmed: false, error: "Confirmation token not found." },
+          404
+        );
+      }
+      return htmlResponse(
+        "Link Not Found — VergeDocs",
+        "Confirmation link not found",
+        "This confirmation link is invalid or has been replaced by a newer request.",
+        404
+      );
+    }
+
+    if (row.suppressed_email) {
+      if (wantsJson) {
+        return jsonResponse(
+          { ok: false, confirmed: false, suppressed: true, error: "Email address is suppressed." },
+          410
+        );
+      }
+      return htmlResponse(
+        "Address Suppressed — VergeDocs",
+        "Email address suppressed",
+        "This email address is on the suppression list and cannot be confirmed.",
+        410
+      );
+    }
+
+    const alreadyConfirmed = row.doi_status === "confirmed";
+    const confirmedAt = row.confirmed_at || new Date().toISOString();
+
+    if (!alreadyConfirmed) {
+      await db.prepare(D1_CONFIRM_LEAD_SQL).bind(confirmedAt, row.id).run();
+    }
+
+    if (wantsJson) {
+      return jsonResponse(
+        {
+          ok: true,
+          confirmed: true,
+          already_confirmed: alreadyConfirmed,
+          id: row.id,
+          doi_status: "confirmed",
+          confirmed_at: confirmedAt
+        },
+        200
+      );
+    }
+
+    const productLabel = row.product ? ` for ${row.product}` : "";
+    return htmlResponse(
+      "Waitlist Confirmed — VergeDocs",
+      alreadyConfirmed ? "Email already confirmed" : "Email confirmed",
+      alreadyConfirmed
+        ? `Your waitlist request${productLabel} was already confirmed.`
+        : `Your email address has been confirmed${productLabel}.`,
+      200
+    );
+  } catch {
+    if (wantsJson) {
+      return jsonResponse(
+        { ok: false, confirmed: false, error: "Failed to confirm waitlist entry." },
+        503
+      );
+    }
+    return htmlResponse(
+      "Confirmation Error — VergeDocs",
+      "Unable to complete confirmation",
+      "Please try opening the confirmation link again in a few moments.",
+      503
+    );
+  }
 }
 
 async function handleGetWaitlist(request, env, url) {
@@ -257,7 +652,52 @@ async function handleGetWaitlist(request, env, url) {
     });
   }
 
-  if (!env.VERGEDOCS_WAITLIST || typeof env.VERGEDOCS_WAITLIST.list !== "function") {
+  const format = (url.searchParams.get("format") || "json").toLowerCase();
+
+  // Preferred: Single-query Cloudflare D1 export (eliminates KV's 50-subrequest limit)
+  const db = getD1Binding(env);
+  if (db) {
+    try {
+      const result = await db.prepare(D1_EXPORT_ALL_LEADS_SQL).all();
+      const rows = Array.isArray(result && result.results) ? result.results : [];
+      const leads = rows.map((row) => ({
+        id: row.id,
+        received_at: row.created_at,
+        created_at: row.created_at,
+        email: row.email,
+        company: row.company || "",
+        slot: row.slot || "",
+        product: row.product || "",
+        price: row.price || "",
+        page: row.page || "",
+        notes: row.notes || "",
+        country: row.country ?? null,
+        doi_status: row.doi_status || "pending",
+        confirmed_at: row.confirmed_at ?? null
+      }));
+
+      if (format === "csv") {
+        const csv = leadsToCsv(leads, { includeDoi: true });
+        return new Response(csv, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/csv; charset=utf-8",
+            "Content-Disposition": 'attachment; filename="vergedocs-waitlist.csv"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff"
+          }
+        });
+      }
+
+      return jsonResponse({ ok: true, count: leads.length, leads }, 200);
+    } catch {
+      return jsonResponse({ ok: false, error: "Failed to export waitlist leads." }, 503);
+    }
+  }
+
+  // Legacy KV fallback
+  const kv = getKvBinding(env);
+  if (!kv || typeof kv.list !== "function") {
     return jsonResponse({ ok: false, error: "Waitlist storage is not configured." }, 503);
   }
 
@@ -265,7 +705,7 @@ async function handleGetWaitlist(request, env, url) {
   let cursor = undefined;
   let complete = false;
   while (!complete) {
-    const listed = await env.VERGEDOCS_WAITLIST.list({
+    const listed = await kv.list({
       prefix: "lead:",
       ...(cursor ? { cursor } : {})
     });
@@ -283,7 +723,7 @@ async function handleGetWaitlist(request, env, url) {
 
   const leads = [];
   for (const key of keys) {
-    const raw = await env.VERGEDOCS_WAITLIST.get(key);
+    const raw = await kv.get(key);
     if (!raw) continue;
     try {
       const parsed = JSON.parse(raw);
@@ -295,7 +735,6 @@ async function handleGetWaitlist(request, env, url) {
     }
   }
 
-  const format = (url.searchParams.get("format") || "json").toLowerCase();
   if (format === "csv") {
     const csv = leadsToCsv(leads);
     return new Response(csv, {
@@ -325,6 +764,15 @@ export default {
         });
       }
       return jsonResponse({ ok: true, service: "vergedocs-waitlist" }, 200);
+    }
+
+    if (pathname === "/api/waitlist/confirm") {
+      if (method !== "GET") {
+        return jsonResponse({ ok: false, error: "Method not allowed." }, 405, {
+          "Allow": "GET"
+        });
+      }
+      return handleConfirmWaitlist(request, env, url);
     }
 
     if (pathname === "/api/waitlist") {

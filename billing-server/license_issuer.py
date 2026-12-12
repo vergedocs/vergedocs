@@ -9,23 +9,27 @@ verifiers embedded inside:
   - tools/1099-converter/license_gate.py      (vd_1099_v1)
   - VergeDocs Suite                           (vd_suite_v1)
   - VergeDocs Cloud API + MCP                 (vd_api_v1)
+  - MailVeil for Microsoft 365                (MV1)
 
 Token wire format:
     <token_prefix>.<base64url_canonical_json_payload>.<base64url_ed25519_sig>
 
 Copyright (c) 2026 VergeDocs — https://vergedocs.com — billing@vergedocs.com
+Copyright (c) 2026 MailVeil — https://mailveil.app
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
@@ -52,6 +56,7 @@ LICENSE_ID_PREFIX_BY_LINE: dict[str, str] = {
     "suite": "VD-SUITE",
     "cloud_api": "VD-API",
     "airgap": "VD-AIRGAP",
+    "mailveil": "MV",
 }
 
 SUPPORTED_TOKEN_PREFIXES = frozenset(
@@ -62,8 +67,22 @@ SUPPORTED_TOKEN_PREFIXES = frozenset(
         "vd_1099_v1",
         "vd_suite_v1",
         "vd_api_v1",
+        "MV1",
     }
 )
+
+# MailVeil MV1 offline entitlement issuer constants (matching m3-pii-guard/src/lib/entitlement.ts)
+MAILVEIL_TOKEN_PREFIX = "MV1"
+MAILVEIL_ISSUER = "mailveil.app"
+MAILVEIL_DEFAULT_KEY_ID = "mv-2026-01"
+MAILVEIL_TIER_MAX_SEATS: dict[str, int | None] = {
+    "free": 1,
+    "team_25": 25,
+    "business_150": 150,
+    "enterprise_unlimited": None,
+}
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+_UNSET: Any = object()
 
 
 class LicenseIssuanceError(Exception):
@@ -224,6 +243,81 @@ def _generate_license_id(product_line: str, now: datetime) -> str:
     return f"{prefix}-{stamp}-{suffix}"
 
 
+def _normalize_mailveil_domain(domain: str) -> str:
+    """Normalize a MailVeil tenant/internal domain identically to entitlement.ts."""
+    return str(domain or "").strip().lower().lstrip("@").rstrip(".")
+
+
+def _normalize_mailveil_email(email: str | None) -> str | None:
+    """Normalize a MailVeil mailbox email identically to entitlement.ts."""
+    raw = str(email or "").strip().lower()
+    if not raw or any(ch.isspace() for ch in raw):
+        return None
+    at = raw.rfind("@")
+    if at <= 0 or at >= len(raw) - 1:
+        return None
+    local = raw[:at]
+    dom = _normalize_mailveil_domain(raw[at + 1 :])
+    if not local or not dom or "." not in dom:
+        return None
+    return f"{local}@{dom}"
+
+
+def hash_mailveil_seat_mailbox(email: str, entitlement_id: str | None = None) -> str:
+    """Compute SHA-256 hex digest for privacy-preserving MailVeil seat rosters.
+
+    Matches ``hashSeatMailbox(email, entitlementId)`` in ``m3-pii-guard/src/lib/entitlement.ts``.
+    """
+    norm = _normalize_mailveil_email(email) or str(email or "").strip().lower()
+    payload = f"{entitlement_id.strip()}:{norm}" if entitlement_id else norm
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _dedupe_normalized_domains(domains: Sequence[str] | None) -> list[str]:
+    if not domains:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in domains:
+        norm = _normalize_mailveil_domain(raw)
+        if not norm or "." not in norm:
+            raise ValueError(f"Invalid MailVeil domain: {raw!r}")
+        if norm not in seen:
+            seen.add(norm)
+            out.append(norm)
+    return out
+
+
+def _dedupe_normalized_emails(emails: Sequence[str] | None, *, field_name: str) -> list[str]:
+    if not emails:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in emails:
+        norm = _normalize_mailveil_email(raw)
+        if not norm:
+            raise ValueError(f"Invalid email in {field_name}: {raw!r}")
+        if norm not in seen:
+            seen.add(norm)
+            out.append(norm)
+    return out
+
+
+def _dedupe_seat_hashes(hashes: Sequence[str] | None) -> list[str]:
+    if not hashes:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in hashes:
+        norm = str(raw or "").strip().lower()
+        if not _SHA256_HEX_RE.match(norm):
+            raise ValueError(f"Invalid SHA-256 seat hash: {raw!r}")
+        if norm not in seen:
+            seen.add(norm)
+            out.append(norm)
+    return out
+
+
 def build_claims_for_sku(
     spec: SkuSpec,
     *,
@@ -370,6 +464,47 @@ def build_claims_for_sku(
             "expires_at": expires_str,
         }
 
+    elif spec.product_line == "mailveil":
+        if exp_dt is None:
+            exp_dt = now + timedelta(days=spec.default_days_valid or 35)
+            expires_str = _format_utc(exp_dt)
+        extra = extra_claims or {}
+        norm_email = _normalize_mailveil_email(clean_email)
+        raw_domains = extra.get("tenantDomains")
+        if isinstance(raw_domains, (list, tuple)) and raw_domains:
+            tenant_domains = _dedupe_normalized_domains(raw_domains)
+        elif norm_email:
+            tenant_domains = [norm_email.rsplit("@", 1)[1]]
+        else:
+            tenant_domains = ["tenant.invalid"]
+        raw_internal = extra.get("allowedInternalDomains")
+        internal_domains = (
+            _dedupe_normalized_domains(raw_internal)
+            if isinstance(raw_internal, (list, tuple))
+            else []
+        )
+        kid_val = str(extra.get("kid") or extra.get("keyId") or MAILVEIL_DEFAULT_KEY_ID).strip()
+        iss_val = str(extra.get("iss") or MAILVEIL_ISSUER).strip()
+        payload = {
+            "v": 1,
+            "iss": iss_val,
+            "sub": holder,
+            "entitlementId": resolved_license_id,
+            "keyId": kid_val,
+            "kid": kid_val,
+            "tier": spec.tier,
+            "tenantDomains": tenant_domains,
+            "allowedInternalDomains": internal_domains,
+            "seatLimit": spec.max_seats,
+            "issuedAt": int(now.timestamp() * 1000),
+            "expiresAt": int(exp_dt.timestamp() * 1000),
+            "sku": spec.sku,
+            "org": holder,
+            "email": clean_email,
+        }
+        if spec.max_seats is not None and norm_email and "assignedSeats" not in extra and "assignedSeatHashes" not in extra:
+            payload["assignedSeats"] = [norm_email]
+
     else:  # pragma: no cover - guarded by ProductLine literal
         raise LicenseIssuanceError(f"Unsupported product_line: {spec.product_line!r}")
 
@@ -382,7 +517,7 @@ def build_claims_for_sku(
 
 
 class LicenseIssuer:
-    """Unified Ed25519 license issuer supporting all 16 VergeDocs SKUs."""
+    """Unified Ed25519 license issuer supporting all VergeDocs & MailVeil SKUs."""
 
     def __init__(self, private_key: Ed25519PrivateKey | bytes | str) -> None:
         self._private_key = (
@@ -461,6 +596,195 @@ class LicenseIssuer:
             payload=payload,
             public_key_b64url=self._public_key_b64url,
         )
+
+    def issue_mailveil_token(
+        self,
+        sku: str | SkuSpec,
+        *,
+        sub: str,
+        tenant_domains: Sequence[str],
+        email: str = "",
+        entitlement_id: str | None = None,
+        kid: str = MAILVEIL_DEFAULT_KEY_ID,
+        iss: str = MAILVEIL_ISSUER,
+        allowed_internal_domains: Sequence[str] | None = None,
+        seat_limit: int | None = _UNSET,
+        assigned_seats: Sequence[str] | None = None,
+        allowed_mailboxes: Sequence[str] | None = None,
+        assigned_seat_hashes: Sequence[str] | None = None,
+        issued_at: datetime | None = None,
+        expires_at: datetime | None = None,
+        days_valid: int | None = None,
+        refresh_after: datetime | None = None,
+    ) -> IssuedLicense:
+        """Issue an offline-verifiable MailVeil MV1 Ed25519 tenant entitlement token."""
+        return issue_mailveil_token(
+            self._private_key,
+            sku,
+            sub=sub,
+            tenant_domains=tenant_domains,
+            email=email,
+            entitlement_id=entitlement_id,
+            kid=kid,
+            iss=iss,
+            allowed_internal_domains=allowed_internal_domains,
+            seat_limit=seat_limit,
+            assigned_seats=assigned_seats,
+            allowed_mailboxes=allowed_mailboxes,
+            assigned_seat_hashes=assigned_seat_hashes,
+            issued_at=issued_at,
+            expires_at=expires_at,
+            days_valid=days_valid,
+            refresh_after=refresh_after,
+        )
+
+
+def issue_mailveil_token(
+    private_key: LicenseIssuer | Ed25519PrivateKey | bytes | str,
+    sku: str | SkuSpec,
+    *,
+    sub: str,
+    tenant_domains: Sequence[str],
+    email: str = "",
+    entitlement_id: str | None = None,
+    kid: str = MAILVEIL_DEFAULT_KEY_ID,
+    iss: str = MAILVEIL_ISSUER,
+    allowed_internal_domains: Sequence[str] | None = None,
+    seat_limit: int | None = _UNSET,
+    assigned_seats: Sequence[str] | None = None,
+    allowed_mailboxes: Sequence[str] | None = None,
+    assigned_seat_hashes: Sequence[str] | None = None,
+    issued_at: datetime | None = None,
+    expires_at: datetime | None = None,
+    days_valid: int | None = None,
+    refresh_after: datetime | None = None,
+) -> IssuedLicense:
+    """Issue a signed MailVeil MV1 offline Ed25519 tenant entitlement token.
+
+    Emits ``MV1.<b64url-payload>.<b64url-ed25519-sig>`` signing ``MV1.<b64url-payload>``
+    with payload claims byte-compatible with ``m3-pii-guard/src/lib/entitlement.ts``.
+    """
+    spec = sku if isinstance(sku, SkuSpec) else get_sku(sku)
+    if spec.product_line != "mailveil":
+        raise ValueError(
+            f"SKU {spec.sku!r} belongs to product_line {spec.product_line!r}, expected 'mailveil'."
+        )
+
+    if isinstance(private_key, LicenseIssuer):
+        priv_key = private_key._private_key
+    elif isinstance(private_key, Ed25519PrivateKey):
+        priv_key = private_key
+    else:
+        priv_key = load_private_key(private_key)
+
+    clean_sub = (sub or "").strip()
+    if not clean_sub:
+        raise ValueError("sub (tenant subject) must be a non-empty string.")
+    clean_iss = (iss or "").strip()
+    if not clean_iss:
+        raise ValueError("iss must be a non-empty string.")
+    clean_kid = (kid or "").strip()
+    if not clean_kid:
+        raise ValueError("kid must be a non-empty string.")
+
+    norm_tenant_domains = _dedupe_normalized_domains(tenant_domains)
+    if not norm_tenant_domains:
+        raise ValueError("At least one valid dotted tenant domain is required.")
+    norm_internal_domains = _dedupe_normalized_domains(allowed_internal_domains)
+
+    tier_max = MAILVEIL_TIER_MAX_SEATS.get(spec.tier)
+    resolved_seat_limit: int | None = spec.max_seats if seat_limit is _UNSET else seat_limit
+    if resolved_seat_limit is not None:
+        if isinstance(resolved_seat_limit, bool) or not isinstance(resolved_seat_limit, int) or resolved_seat_limit <= 0:
+            raise ValueError("seat_limit must be None or a positive integer.")
+        if tier_max is not None and resolved_seat_limit > tier_max:
+            raise ValueError(
+                f"seat_limit={resolved_seat_limit} exceeds max {tier_max} for tier {spec.tier!r}."
+            )
+    elif tier_max is not None:
+        raise ValueError(f"Tier {spec.tier!r} requires a non-null seat_limit (<= {tier_max}).")
+
+    norm_assigned_seats = _dedupe_normalized_emails(assigned_seats, field_name="assigned_seats")
+    norm_allowed_mailboxes = _dedupe_normalized_emails(allowed_mailboxes, field_name="allowed_mailboxes")
+    norm_seat_hashes = _dedupe_seat_hashes(assigned_seat_hashes)
+
+    merged_explicit_count = len(set(norm_assigned_seats) | set(norm_allowed_mailboxes))
+    total_assigned = merged_explicit_count + len(norm_seat_hashes)
+    if resolved_seat_limit is not None and total_assigned > resolved_seat_limit:
+        raise ValueError(
+            f"Assigned seat roster ({total_assigned}) exceeds seat_limit ({resolved_seat_limit})."
+        )
+
+    if expires_at is not None and days_valid is not None:
+        raise ValueError("Specify either expires_at or days_valid, not both.")
+
+    now = (issued_at or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    if expires_at is not None:
+        exp_dt = expires_at.astimezone(timezone.utc)
+    elif days_valid is not None:
+        if days_valid <= 0:
+            raise ValueError("days_valid must be a positive integer.")
+        exp_dt = now + timedelta(days=days_valid)
+    else:
+        exp_dt = now + timedelta(days=spec.default_days_valid or 35)
+
+    issued_ms = int(now.timestamp() * 1000)
+    expires_ms = int(exp_dt.timestamp() * 1000)
+    if expires_ms <= issued_ms:
+        raise ValueError("expires_at must be strictly after issued_at.")
+
+    refresh_ms: int | None = None
+    if refresh_after is not None:
+        refresh_dt = refresh_after.astimezone(timezone.utc)
+        refresh_ms = int(refresh_dt.timestamp() * 1000)
+        if refresh_ms < issued_ms or refresh_ms > expires_ms:
+            raise ValueError("refresh_after must fall between issued_at and expires_at.")
+
+    resolved_entitlement_id = (entitlement_id or "").strip() or _generate_license_id("mailveil", now)
+
+    payload: dict[str, Any] = {
+        "v": 1,
+        "iss": clean_iss,
+        "sub": clean_sub,
+        "entitlementId": resolved_entitlement_id,
+        "keyId": clean_kid,
+        "kid": clean_kid,
+        "tier": spec.tier,
+        "tenantDomains": norm_tenant_domains,
+        "allowedInternalDomains": norm_internal_domains,
+        "seatLimit": resolved_seat_limit,
+        "issuedAt": issued_ms,
+        "expiresAt": expires_ms,
+    }
+    if norm_assigned_seats:
+        payload["assignedSeats"] = norm_assigned_seats
+    if norm_allowed_mailboxes:
+        payload["allowedMailboxes"] = norm_allowed_mailboxes
+    if norm_seat_hashes:
+        payload["assignedSeatHashes"] = norm_seat_hashes
+    if refresh_ms is not None:
+        payload["refreshAfter"] = refresh_ms
+
+    canonical_json = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    payload_b64 = _b64url_encode(canonical_json)
+    signing_input = f"{MAILVEIL_TOKEN_PREFIX}.{payload_b64}".encode("ascii")
+    signature = priv_key.sign(signing_input)
+    token = f"{MAILVEIL_TOKEN_PREFIX}.{payload_b64}.{_b64url_encode(signature)}"
+
+    return IssuedLicense(
+        token=token,
+        license_id=resolved_entitlement_id,
+        sku=spec.sku,
+        product_line=spec.product_line,
+        token_prefix=MAILVEIL_TOKEN_PREFIX,
+        tier=spec.tier,
+        holder=clean_sub,
+        email=(email or "").strip(),
+        issued_at=_format_utc(now),
+        expires_at=_format_utc(exp_dt),
+        payload=payload,
+        public_key_b64url=export_public_key_b64url(priv_key),
+    )
 
 
 def verify_token(
