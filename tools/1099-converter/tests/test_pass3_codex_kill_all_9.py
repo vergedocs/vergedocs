@@ -916,7 +916,7 @@ def test_codex_31_1099_entitlement_clarity_and_zero_brand_leaks():
     assert "Free Preview = 3 masked rows" in html
     assert "100-row portal ZIP splitting" in html
     assert "recursive CLI multi-folder batch automation" in html
-    assert "unlimited seats per firm" in html.lower()
+    assert "5 seats" in html.lower()
     assert "data-w1-ed25519-purchase-notice" in html
 
     # Zero personal name / legacy brand leaks across our owned production files
