@@ -47,6 +47,85 @@
   ]
 }
   </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "@id": "https://vergedocs.com/tools/scan-relay/#software",
+  "name": "VergeDocs Scan Relay",
+  "url": "https://vergedocs.com/tools/scan-relay/",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": [
+    "Windows",
+    "Linux"
+  ],
+  "description": "On-premises SMTP listener for scanners that delivers mail through Microsoft Graph using OAuth 2.0.",
+  "featureList": [
+    "Source IP allowlist",
+    "Fixed sender mailbox",
+    "Microsoft Graph delivery"
+  ],
+  "publisher": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com/"
+  },
+  "offers": [
+    {
+      "@type": "Offer",
+      "name": "Single Site",
+      "price": "99",
+      "priceCurrency": "USD",
+      "url": "https://vergedocs.com/tools/scan-relay/#scan-relay-pricing"
+    },
+    {
+      "@type": "Offer",
+      "name": "Office",
+      "price": "149",
+      "priceCurrency": "USD",
+      "url": "https://vergedocs.com/tools/scan-relay/#scan-relay-pricing"
+    },
+    {
+      "@type": "Offer",
+      "name": "Multi-Site",
+      "price": "290",
+      "priceCurrency": "USD",
+      "url": "https://vergedocs.com/tools/scan-relay/#scan-relay-pricing"
+    },
+    {
+      "@type": "Offer",
+      "name": "MSP Unlimited",
+      "price": "625",
+      "priceCurrency": "USD",
+      "url": "https://vergedocs.com/tools/scan-relay/#scan-relay-pricing"
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Which address should I allow for a network scanner?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Identify the system that opens the SMTP connection. A standalone copier usually sends from its own network interface. A capture application may send from a workstation or server."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I use Scan Relay on a network that mandates STARTTLS?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The example listener accepts plaintext SMTP on a restricted LAN. If policy requires encrypted transport from the scanner, use a TLS-capable endpoint. Graph HTTPS protects only the onward connection."
+      }
+    }
+  ]
+}
+  </script>
 </head>
 <body>
   <header class="vd-header">
@@ -93,12 +172,11 @@
     <section class="vd-hero vd-hero--compact">
       <div class="vd-container">
         <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Copier Scan Rescue</span></nav>
-        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>M365 Basic Auth (Dec 2026) &amp; RejectDirectSend (Nov 2026) &middot; 30 Model Guides</span>
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Microsoft 365 mail diagnostics &middot; 30 Model Guides</span>
         <h1 class="vd-h1">Fix Microsoft 365 <code>535 5.7.139</code> &amp; <code>550 5.7.68</code> across every office copier fleet.</h1>
-        <p class="vd-lead">
-          Microsoft 365's Nov&ndash;Dec 2026 double pincer&mdash;SMTP Basic Auth retirement (<code>535 5.7.139</code>) and <code>RejectDirectSend</code> GA (<code>550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code>)&mdash;breaks Scan-to-Email across legacy MFPs, while Microsoft Entra High Volume Email (HVE) enforces an internal-only restriction and hard <strong>10 MB max message cap</strong>. Use our <a href="/tools/scan-relay/#fleet-diagnostic" style="color:var(--vd-emerald);text-decoration:underline;">interactive M365 diagnostic &amp; PowerShell wizard</a> or select your model below.
-        </p>
+        <p class="vd-lead">Match the controller and firmware to a guide below. Start with the job report, then compare the saved SMTP fields with a working route.</p>
         <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--outline-light" href="/tools/m365-smtp-fix-generator/">Free M365 SMTP fix generator</a>
           <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Open Scan Relay Wizard ($99&ndash;$625) &rarr;</a>
           <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
         </div>
@@ -117,7 +195,7 @@
     <section class="vd-section">
       <div class="vd-container">
         <div class="vd-callout" style="margin-bottom:32px;">
-          <strong>Nov&ndash;Dec 2026 M365 Outage Alert:</strong> Both <code>535 5.7.139 Authentication unsuccessful</code> and <code>550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code> (<code>Set-OrganizationConfig -RejectDirectSend $true</code>) are solved permanently by pointing your LAN copiers to local <strong>VergeDocs Scan Relay</strong> (Microsoft Graph OAuth 2.0 over HTTPS 443)&mdash;delivering to internal &amp; external recipients past Entra HVE's <strong>10 MB max message cap</strong> with zero $5,000&ndash;$15,000 hardware swap.
+          <strong>Which route failed?</strong> Read the <a href="/blog/m365-smtp-535-5-7-139-copier-scan-relay-guide/">Microsoft 365 copier troubleshooting guide</a> to distinguish rejected credentials from blocked Direct Send.
         </div>
         <div class="vd-grid-3">
           <article class="vd-card">
@@ -126,7 +204,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Ricoh IM C2000 / IM C3000 / IM C4500 / IM C6000</h3>
-            <p>Transmission Failed / SMTP Error 535 5.7.139 Authentication unsuccessful</p>
+            <p>Trace a signed-in scanner’s sender address.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/ricoh-im-c-series-m365-scan-to-email/">Open model fix &rarr;</a>
             </div>
@@ -137,7 +215,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Ricoh Aficio MP C3003 / MP C3503 / MP C4504 / MP 4055</h3>
-            <p>Connection with SMTP server failed (535 5.7.139 or TLS 1.0/1.1 Handshake Error)</p>
+            <p>Isolate name resolution on a classic Aficio controller.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/ricoh-mp-series-legacy-smtp-535-5-7-139/">Open model fix &rarr;</a>
             </div>
@@ -148,7 +226,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Canon imageRUNNER ADVANCE DX C5800 / C3900 / 6800i</h3>
-            <p>TX Result #801 / #806 — Server Authentication Error (535 5.7.139)</p>
+            <p>Check Send communication settings and the DX certificate policy.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/canon-imagerunner-advance-dx-m365-scan/">Open model fix &rarr;</a>
             </div>
@@ -159,7 +237,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Canon imageRUNNER ADVANCE C5235 / C5255 / C5540i / C5550i</h3>
-            <p>Error #801 / #839 — Failed to authenticate with SMTP server</p>
+            <p>Trace an older ADVANCE job through its TX report.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/canon-imagerunner-legacy-c5200-c5500-smtp/">Open model fix &rarr;</a>
             </div>
@@ -170,7 +248,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Canon i-SENSYS / imageCLASS MF754Cdw / MF656Cdw / MF455dw</h3>
-            <p>Error #801 / #841 — SMTP AUTH rejected by smtp.office365.com</p>
+            <p>Find the separate SMTP port control on imageCLASS and i-SENSYS.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/canon-i-sensys-mf-m365-basic-auth-fix/">Open model fix &rarr;</a>
             </div>
@@ -181,7 +259,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Brother MFC-L8900CDW / MFC-L6900DW / MFC-L9610CDN / MFC-L8610CDW</h3>
-            <p>Send Error: Server Timeout or Authentication Failed (535 5.7.139)</p>
+            <p>Separate the SMTP test from a panel shortcut.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/brother-mfc-l-series-m365-535-5-7-139/">Open model fix &rarr;</a>
             </div>
@@ -191,8 +269,8 @@
               <span class="vd-pill-mono">Brother</span>
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
-            <h3 class="vd-h3">Brother DCP-L5650DN / MFC-L5900DW / HL-L8360CDW (via Scan Server)</h3>
-            <p>Test E-mail Send Failed — 535 5.7.139 Basic Auth Disabled</p>
+            <h3 class="vd-h3">Brother DCP-L5650DN / MFC-L5900DW and PC scanning</h3>
+            <p>Identify the computer or scanner that submits mail.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/brother-hl-l-dcp-l-scan-to-email-relay/">Open model fix &rarr;</a>
             </div>
@@ -203,7 +281,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">HP LaserJet Enterprise MFP M528 / M635 / M725 / E62655</h3>
-            <p>Unable to send email — Invalid credentials / 535 5.7.139 from smtp.office365.com</p>
+            <p>Follow the outgoing server assignment used by Digital Send.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/hp-laserjet-enterprise-mfp-m365-smtp/">Open model fix &rarr;</a>
             </div>
@@ -214,7 +292,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">HP Color LaserJet Managed MFP E77822 / E87640 / E87750</h3>
-            <p>Digital Send Failure 535 5.7.139 Authentication Unsuccessful</p>
+            <p>Check a managed Quick Set against the fleet mail policy.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/hp-color-laserjet-managed-e778-e876-scan/">Open model fix &rarr;</a>
             </div>
@@ -225,7 +303,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">HP LaserJet Pro MFP 4101fdw / M428fdw / OfficeJet Pro 9025e</h3>
-            <p>Connection to SMTP server failed (535 5.7.139)</p>
+            <p>Repair the individual outgoing email profile.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/hp-officejet-pro-laserjet-pro-m365-relay/">Open model fix &rarr;</a>
             </div>
@@ -236,7 +314,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Xerox AltaLink C8130 / C8145 / C8155 / B8145 / B8170</h3>
-            <p>Job Status Error 016-772 / 016-781 — SMTP Login Failed (535 5.7.139)</p>
+            <p>Pin the SMTP server instead of relying on DNS discovery.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/xerox-altalink-c8100-b8100-m365-smtp/">Open model fix &rarr;</a>
             </div>
@@ -247,7 +325,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Xerox VersaLink C405 / C605 / C7020 / C7120 / B7025</h3>
-            <p>Fault Code 016-772 / 016-781 — Authentication unsuccessful (535 5.7.139)</p>
+            <p>Enable Email Submission inside the installed app.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/xerox-versalink-c405-c7020-b7100-scan/">Open model fix &rarr;</a>
             </div>
@@ -258,7 +336,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Xerox WorkCentre 7835 / 7845 / 7855 / 5855 / 6655</h3>
-            <p>016-772 / 016-798 SMTP Auth or TLS Negotiation Failure</p>
+            <p>Inspect the Connection Encryption tab in CentreWare.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/xerox-workcentre-7800-5800-535-5-7-139/">Open model fix &rarr;</a>
             </div>
@@ -269,7 +347,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Konica Minolta bizhub C300i / C360i / C450i / C650i / 450i</h3>
-            <p>TX Result: Server Connection Error / Auth NG (535 5.7.139)</p>
+            <p>Trace sender selection through user authentication.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/konica-minolta-bizhub-i-series-m365-scan/">Open model fix &rarr;</a>
             </div>
@@ -280,7 +358,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Konica Minolta bizhub C258 / C308 / C368 / C458 / C554e</h3>
-            <p>Deleted due to Error — SMTP Authentication Failed (535 5.7.139)</p>
+            <p>Distinguish the standard port from the separate SSL port.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/konica-minolta-bizhub-c258-c368-legacy-smtp/">Open model fix &rarr;</a>
             </div>
@@ -291,7 +369,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Kyocera TASKalfa 2553ci / 3554ci / 4054ci / 5053ci / 6054ci</h3>
-            <p>Error 1102 / 2201 — Failed to connect or authenticate SMTP (535 5.7.139)</p>
+            <p>Separate an SMTP timeout from a large scan failure.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/kyocera-taskalfa-2553ci-3554ci-m365-smtp/">Open model fix &rarr;</a>
             </div>
@@ -302,7 +380,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Kyocera ECOSYS M3655idn / M3660idn / M2640idw / MA4500ix</h3>
-            <p>Error 1102 / 1101 — Wrong Username/Password or Basic Auth Disabled</p>
+            <p>Resolve send codes in Command Center RX.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/kyocera-ecosys-m3655idn-m2640idw-scan-fix/">Open model fix &rarr;</a>
             </div>
@@ -313,7 +391,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Sharp MX-3070N / MX-4071 / MX-5071 / MX-6070V / MX-M4070</h3>
-            <p>CE-01 / CE-02 / CE-03 — SMTP Authentication Error (535 5.7.139)</p>
+            <p>Review both servers behind a CE-02 report.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/sharp-mx-series-legacy-m365-535-5-7-139/">Open model fix &rarr;</a>
             </div>
@@ -324,7 +402,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Sharp BP-50C31 / BP-55C26 / BP-70C45 / BP-70C65</h3>
-            <p>CE-02 / CE-05 — M365 SMTP AUTH Rejected (535 5.7.139)</p>
+            <p>Choose the SMTP service used by image sends.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/sharp-bp-series-modern-scan-relay/">Open model fix &rarr;</a>
             </div>
@@ -335,7 +413,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Toshiba e-STUDIO 2515AC / 3515AC / 4525AC / 5525AC</h3>
-            <p>Error Code 3C10 / 3C22 — SMTP Authentication Failed (535 5.7.139)</p>
+            <p>Read the outbound TopAccess job code.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/toshiba-e-studio-3515ac-4525ac-m365-scan/">Open model fix &rarr;</a>
             </div>
@@ -346,7 +424,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Toshiba e-STUDIO 2505AC / 4505AC / 5506AC / 6506AC</h3>
-            <p>Error 3C10 / 3C20 — TLS or SMTP Basic Auth Rejected</p>
+            <p>Separate a receive-side TIFF fault from a send timeout.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/toshiba-e-studio-legacy-5506ac-smtp-fix/">Open model fix &rarr;</a>
             </div>
@@ -357,7 +435,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Lexmark CX725 / XC4140 / CX930 / MX722 / XM5365</h3>
-            <p>SMTP Error 535 5.7.139 — Authentication Unsuccessful</p>
+            <p>Align primary gateway and device-initiated mail settings.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/lexmark-cx-xc-series-m365-scan-to-email/">Open model fix &rarr;</a>
             </div>
@@ -368,7 +446,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Epson WorkForce Enterprise AM-C4000 / AM-C5000 / WF-C20600 / WF-C21000</h3>
-            <p>Communication Error: Authentication Method Not Supported / 535 5.7.139</p>
+            <p>Read Web Config’s mail connection test before editing a preset.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/epson-workforce-enterprise-am-c-wf-c-smtp/">Open model fix &rarr;</a>
             </div>
@@ -379,7 +457,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">FUJIFILM Apeos C3070 / C4570 / ApeosPort-VII / DocuCentre-VII</h3>
-            <p>016-772 / 016-781 SMTP Server Authentication Failed</p>
+            <p>Enable the send port in Internet Services.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/fujifilm-apeos-c3070-c4570-m365-smtp/">Open model fix &rarr;</a>
             </div>
@@ -390,7 +468,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">RISO ComColor GD7330 / GD9630 / FT5230 / FW5230</h3>
-            <p>SMTP Send Error — 535 5.7.139 Basic Auth Disabled</p>
+            <p>Check Mail Capacity when Communication Test passes.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/riso-comcolor-gd-ft-m365-scan-relay/">Open model fix &rarr;</a>
             </div>
@@ -401,7 +479,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">OKI MC873dn / MC573dn / ES5473 MFP / MB562dnw</h3>
-            <p>SMTP Error 535 5.7.139 / TLS Handshake Failure</p>
+            <p>Work through the panel’s SMTP settings warning.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/oki-mc873-mc573-m365-535-5-7-139/">Open model fix &rarr;</a>
             </div>
@@ -411,8 +489,8 @@
               <span class="vd-pill-mono">Panasonic</span>
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
-            <h3 class="vd-h3">Panasonic Workio DP-MB310 / DP-MB545 / KX-MB2170 / KV-S1057C</h3>
-            <p>SMTP Auth Failed (535 5.7.139) or Unsupported TLS Version</p>
+            <h3 class="vd-h3">Panasonic KX-MB781 / DP-MB and KX-MB workflows</h3>
+            <p>Choose scan delivery instead of error notifications.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/panasonic-dp-mb-kx-mb-m365-scan-fix/">Open model fix &rarr;</a>
             </div>
@@ -423,7 +501,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Dell Smart Printer S3845cdn / H825cdw / C3765dnf / B5465dnf</h3>
-            <p>016-772 / SMTP Auth Rejected (535 5.7.139)</p>
+            <p>Choose an SMTP port the Dell web form accepts.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/dell-s3845cdn-h825cdw-legacy-smtp-relay/">Open model fix &rarr;</a>
             </div>
@@ -434,7 +512,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Fujitsu / Ricoh PFU fi-7300NX / N7100E Network Scanner</h3>
-            <p>Failed to send email — 535 5.7.139 Authentication unsuccessful</p>
+            <p>Locate the mail client in a network scanner workflow.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/fujitsu-fi-series-scansnap-network-m365/">Open model fix &rarr;</a>
             </div>
@@ -445,7 +523,7 @@
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
             <h3 class="vd-h3">Lanier / Savin / Gestetner MP C3004 / MP C4504 / IM C3000 / IM C4500 (Ricoh OEM)</h3>
-            <p>Transmission Failed — 535 5.7.139 Basic Auth Disabled</p>
+            <p>Match a rebadged controller to its Web Image Monitor layout.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/lanier-savin-gestetner-ricoh-oem-m365-smtp/">Open model fix &rarr;</a>
             </div>
@@ -454,11 +532,26 @@
       </div>
     </section>
 
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head"><h2 class="vd-h2">Choosing a scan route</h2></div>
+        <div class="vd-faq-list">
+          <details class="vd-faq-item">
+            <summary>Which address should I allow for a network scanner?</summary>
+            <div class="vd-faq-body"><p>Identify the system that opens the SMTP connection. A standalone copier usually sends from its own network interface. A capture application may send from a workstation or server.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>Can I use Scan Relay on a network that mandates STARTTLS?</summary>
+            <div class="vd-faq-body"><p>The example listener accepts plaintext SMTP on a restricted LAN. If policy requires encrypted transport from the scanner, use a TLS-capable endpoint. Graph HTTPS protects only the onward connection.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
     <section class="vd-section vd-section--cypress">
       <div class="vd-container">
         <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
           <span class="vd-eyebrow">One-Time Perpetual License · 30-Day Money-Back Guarantee</span>
-          <h2 class="vd-h2">Restore Scan-to-Email in 10 minutes with zero monthly SaaS fees.</h2>
+          <h2 class="vd-h2">Plan a local Scan Relay deployment.</h2>
           <p class="vd-lead">Single Site ($99, 3 MFPs), Office ($149, 15 MFPs), Multi-Site ($290, 250 MFPs), or MSP Unlimited ($625) — runs strictly on your LAN with free 10-scan Windows trial.</p>
           <div class="vd-btn-row" style="justify-content:center;">
             <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Open Scan Relay Diagnostic Wizard</a>

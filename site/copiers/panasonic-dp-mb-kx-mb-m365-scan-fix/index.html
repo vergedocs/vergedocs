@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fix Microsoft 365 535 5.7.139 &amp; 550 5.7.68 on Panasonic Workio DP-MB310 / DP-MB545 / KX-MB2170 / KV-S1057C — VergeDocs Scan Relay</title>
-  <meta name="description" content="Fix Microsoft 365 SMTP Basic Auth (535 5.7.139) and RejectDirectSend (550 5.7.68 TenantInboundAttribution) on Panasonic (Workio DP-MB310 / DP-MB545 / KX-MB2170 / KV-S1057C) via a local LAN-to-Graph OAuth 2.0 relay without Entra HVE&#x27;s 10 MB cap.">
+  <title>Panasonic KX-MB781 scan to email for Microsoft 365 | VergeDocs</title>
+  <meta name="description" content="Choose scan delivery instead of error notifications. Configure Panasonic KX-MB781 for a local SMTP relay on TCP 25.">
   <link rel="canonical" href="https://vergedocs.com/copiers/panasonic-dp-mb-kx-mb-m365-scan-fix/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-  <meta property="og:title" content="Fix Microsoft 365 535 5.7.139 &amp; 550 5.7.68 on Panasonic Workio DP-MB310 / DP-MB545 / KX-MB2170 / KV-S1057C — VergeDocs Scan Relay">
-  <meta property="og:description" content="Fix Microsoft 365 SMTP Basic Auth (535 5.7.139) and RejectDirectSend (550 5.7.68 TenantInboundAttribution) on Panasonic (Workio DP-MB310 / DP-MB545 / KX-MB2170 / KV-S1057C) via a local LAN-to-Graph OAuth 2.0 relay without Entra HVE&#x27;s 10 MB cap.">
+  <meta property="og:title" content="Panasonic KX-MB781 scan to email for Microsoft 365 | VergeDocs">
+  <meta property="og:description" content="Choose scan delivery instead of error notifications. Configure Panasonic KX-MB781 for a local SMTP relay on TCP 25.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/copiers/panasonic-dp-mb-kx-mb-m365-scan-fix/">
   <link rel="stylesheet" href="/assets/style.css">
@@ -17,10 +17,11 @@
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "Fix Microsoft 365 535 5.7.139 & 550 5.7.68 on Panasonic Workio DP-MB310 / DP-MB545 / KX-MB2170 / KV-S1057C — VergeDocs Scan Relay",
-  "description": "Fix Microsoft 365 SMTP Basic Auth (535 5.7.139) and RejectDirectSend (550 5.7.68 TenantInboundAttribution) on Panasonic (Workio DP-MB310 / DP-MB545 / KX-MB2170 / KV-S1057C) via a local LAN-to-Graph OAuth 2.0 relay without Entra HVE's 10 MB cap.",
+  "about": {"@id": "https://vergedocs.com/tools/scan-relay/#software"},
+  "headline": "Panasonic KX-MB781 scan to email for Microsoft 365 | VergeDocs",
+  "description": "Choose scan delivery instead of error notifications. Configure Panasonic KX-MB781 for a local SMTP relay on TCP 25.",
   "datePublished": "2026-12-09",
-  "dateModified": "2026-12-09",
+  "dateModified": "2026-12-12",
   "url": "https://vergedocs.com/copiers/panasonic-dp-mb-kx-mb-m365-scan-fix/",
   "author": {
     "@type": "Organization",
@@ -32,38 +33,6 @@
     "name": "VergeDocs",
     "url": "https://vergedocs.com"
   }
-}
-  </script>
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {
-      "@type": "Question",
-      "name": "Do I need a firmware upgrade on my Panasonic Workio DP-MB310 / DP-MB545 / KX-MB2170 / KV-S1057C for this fix?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "No. Because the Panasonic device continues speaking standard LAN SMTP to VergeDocs Scan Relay on your internal network, even end-of-support firmware works cleanly with modern Microsoft Graph OAuth 2.0 and TLS 1.3."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Does VergeDocs Scan Relay store scanned documents on disk or in the cloud?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "No. Scan Relay is 100% on-premises software. Scanned PDFs flow in memory from your copier directly to your Microsoft 365 tenant over HTTPS (`graph.microsoft.com`) and are never written to disk."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "What does VergeDocs Scan Relay cost?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "One-time perpetual licensing starts at $99 (Single Site, 3 MFPs), $149 (Office, 15 MFPs), $290 (Multi-Site, 250 MFPs), and $625 (MSP Unlimited) — backed by a 30-day money-back guarantee and a free 10-scan Windows trial."
-      }
-    }
-  ]
 }
   </script>
   <script type="application/ld+json">
@@ -86,8 +55,87 @@
     {
       "@type": "ListItem",
       "position": 3,
-      "name": "Panasonic Fix",
+      "name": "Panasonic KX-MB781",
       "item": "https://vergedocs.com/copiers/panasonic-dp-mb-kx-mb-m365-scan-fix/"
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "@id": "https://vergedocs.com/tools/scan-relay/#software",
+  "name": "VergeDocs Scan Relay",
+  "url": "https://vergedocs.com/tools/scan-relay/",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": [
+    "Windows",
+    "Linux"
+  ],
+  "description": "On-premises SMTP listener for scanners that delivers mail through Microsoft Graph using OAuth 2.0.",
+  "featureList": [
+    "Source IP allowlist",
+    "Fixed sender mailbox",
+    "Microsoft Graph delivery"
+  ],
+  "publisher": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com/"
+  },
+  "offers": [
+    {
+      "@type": "Offer",
+      "name": "Single Site",
+      "price": "99",
+      "priceCurrency": "USD",
+      "url": "https://vergedocs.com/tools/scan-relay/#scan-relay-pricing"
+    },
+    {
+      "@type": "Offer",
+      "name": "Office",
+      "price": "149",
+      "priceCurrency": "USD",
+      "url": "https://vergedocs.com/tools/scan-relay/#scan-relay-pricing"
+    },
+    {
+      "@type": "Offer",
+      "name": "Multi-Site",
+      "price": "290",
+      "priceCurrency": "USD",
+      "url": "https://vergedocs.com/tools/scan-relay/#scan-relay-pricing"
+    },
+    {
+      "@type": "Offer",
+      "name": "MSP Unlimited",
+      "price": "625",
+      "priceCurrency": "USD",
+      "url": "https://vergedocs.com/tools/scan-relay/#scan-relay-pricing"
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "What if the Panasonic web form has no port field?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Check the exact DP-MB or KX-MB manual for its fixed transport and firmware options. Use the dedicated port 25 example only if the device supports standard plaintext SMTP on that port."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can a KV-S1057C use this web menu?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "A USB scanner relies on its capture application. Locate an SMTP output action there and authorize the sending workstation if it supports direct SMTP. Leave printer-specific fields alone."
+      }
     }
   ]
 }
@@ -138,11 +186,12 @@
     <section class="vd-hero vd-hero--compact">
       <div class="vd-container vd-hero-grid">
         <div>
-        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/copiers/">Copier Scan Rescue</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Panasonic Fix</span></nav>
-          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Panasonic · M365 SMTP 535 5.7.139 &amp; 550 5.7.68 Rescue</span>
-          <h1 class="vd-h1">Fix M365 <code>535 5.7.139</code> &amp; <code>550 5.7.68</code> on Panasonic (Workio DP-MB310 / DP-MB545 / KX-MB2170 / KV-S1057C).</h1>
-          <p class="vd-lead">Microsoft 365&#x27;s Nov–Dec 2026 cutoffs—SMTP Basic Auth retirement (<code class="vd-inline-code">535 5.7.139</code>) and <code class="vd-inline-code">RejectDirectSend</code> GA (<code class="vd-inline-code">550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code>)—break Scan-to-Email on Panasonic Workio DP-MB310 / DP-MB545 / KX-MB2170 / KV-S1057C with <code class="vd-inline-code">SMTP Auth Failed (535 5.7.139) or Unsupported TLS Version</code>, while Microsoft Entra High Volume Email (HVE) caps messages at 10 MB internal-only. Point Panasonic <code class="vd-inline-code">Device Web Utility</code> to a local VergeDocs Scan Relay on your LAN that forwards directly to Microsoft Graph over OAuth 2.0.</p>
+        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/copiers/">Copier Scan Rescue</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Panasonic KX-MB781</span></nav>
+          <span class="vd-eyebrow">Microsoft 365 · Scan to email</span>
+          <h1 class="vd-h1">Panasonic KX-MB781 scan to email</h1>
+          <p class="vd-lead">On the LAN-equipped KX-MB781, confirm the scan goes via the email server. The PC attachment mode and automatic error reports use separate controls.</p>
           <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--outline-light" href="/tools/m365-smtp-fix-generator/">Free M365 SMTP fix generator</a>
             <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Open Scan Relay Wizard ($99–$625) &rarr;</a>
             <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
           </div>
@@ -159,226 +208,101 @@
 
         <div class="vd-spec-grid" aria-label="Copier diagnostic summary">
           <div class="vd-spec-item">
-            <span class="vd-spec-label">Brand &amp; Series</span>
-            <span class="vd-spec-val">Panasonic Workio DP-MB310 / DP-MB545 / KX-MB2170 / KV-S1057C</span>
+            <span class="vd-spec-label">Model family</span>
+            <span class="vd-spec-val">Panasonic KX-MB781 / DP-MB and KX-MB workflows</span>
           </div>
           <div class="vd-spec-item">
-            <span class="vd-spec-label">Observed Symptom</span>
-            <span class="vd-spec-val vd-spec-val--accent">SMTP Auth Failed (535 5.7.139) or Unsupported TLS Version</span>
+            <span class="vd-spec-label">Admin path</span>
+            <span class="vd-spec-val">Device web browser → Device Configuration → E-MAIL FEATURE</span>
           </div>
           <div class="vd-spec-item">
-            <span class="vd-spec-label">Admin Console Path</span>
-            <span class="vd-spec-val">Device Web Utility (Network &gt; E-mail &gt; SMTP Server Settings)</span>
-          </div>
-          <div class="vd-spec-item">
-            <span class="vd-spec-label">Hardware Limitation</span>
-            <span class="vd-spec-val">Legacy Panasonic office MFPs and workgroup scanners rely strictly on legacy SMTP AUTH and TLS 1.0/1.2.</span>
+            <span class="vd-spec-label">Example route</span>
+            <span class="vd-spec-val">10.42.29.41 → 10.42.29.10 · TCP 25</span>
           </div>
         </div>
       </div>
     </section>
-
-    <section class="vd-section vd-section--white">
+    <section class="vd-section">
       <div class="vd-container">
-        <div class="vd-section-head">
-          <span class="vd-eyebrow">M365 SMTP vs Microsoft Graph OAuth 2.0 Diagnostics</span>
-          <h2 class="vd-h2">Why direct M365 SMTP fails on Panasonic and how Scan Relay fixes it.</h2>
-        </div>
+        <div class="vd-section-head"><h2 class="vd-h2">Choose scan delivery instead of error notifications</h2></div>
         <div class="vd-table-wrap">
           <table class="vd-table">
-            <thead>
-              <tr>
-                <th>Delivery Path</th>
-                <th>Diagnostic Behavior</th>
-                <th>Outcome</th>
-              </tr>
-            </thead>
+            <thead><tr><th scope="col">Result</th><th scope="col">What to check</th></tr></thead>
             <tbody>
-              <tr>
-                <td><strong>Legacy Direct SMTP (smtp.office365.com:587)</strong></td>
-                <td>Broken — Cannot negotiate Modern Auth with Exchange Online.</td>
-                <td><span class="vd-pill-mono">Fails 535 5.7.139</span></td>
-              </tr>
-              <tr>
-                <td><strong>Exchange Online Direct Send (Port 25)</strong></td>
-                <td>Blocked by RejectDirectSend (GA Nov 2026) with <code class="vd-inline-code">550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code>; static IP &amp; internal-only</td>
-                <td><span class="vd-pill-mono">Fails 550 5.7.68</span></td>
-              </tr>
-              <tr>
-                <td><strong>Microsoft Entra High Volume Email (HVE)</strong></td>
-                <td>Hard 10 MB max message cap (breaks multi-page color scans), internal-only restriction, plus Azure billing</td>
-                <td><span class="vd-pill-mono">10 MB Cap / Internal Only</span></td>
-              </tr>
-              <tr>
-                <td><strong>Third-Party Cloud SMTP Relay (SMTP2GO / Mailgun)</strong></td>
-                <td>Recurring $150–$750/yr SaaS billing + routes scanned PDFs through external third-party mail servers</td>
-                <td><span class="vd-pill-mono">Monthly Fee + Off-LAN</span></td>
-              </tr>
-              <tr>
-                <td><strong>VergeDocs Scan Relay (Local LAN -&gt; MS Graph)</strong></td>
-                <td>Local SMTP :2525 on your LAN + Entra ID OAuth 2.0 Mail.Send direct to M365 (internal + external, &gt;10 MB via upload sessions)</td>
-                <td><span class="vd-pill-mono">Recommended ($99 One-Time)</span></td>
-              </tr>
+              <tr><td>Mail program opens on PC</td><td>The Push Scan attachment workflow uses desktop software. Switch to a supported via-email-server destination to test hardware submission.</td></tr>
+              <tr><td>Alerts arrive but scans do not</td><td>Review E-MAIL FEATURE separately from ERROR NOTIFY. Register a scan destination through the browser on supported LAN models.</td></tr>
             </tbody>
           </table>
         </div>
-        <div class="vd-callout" style="margin-top:28px;">
-          <strong>Solves Both Nov&ndash;Dec 2026 Cutoffs (<code>535 5.7.139</code> + <code>550 5.7.68 RejectDirectSend</code>):</strong> Enabling <code>RejectDirectSend</code> (GA Nov 2026) bounces Direct Send with <code>550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code>, while Microsoft Entra High Volume Email (HVE) enforces an <strong>internal-only restriction and hard 10 MB max message cap</strong>. Generate your scoped Exchange Online RBAC PowerShell script in 30 seconds with the <a href="/tools/scan-relay/#fleet-diagnostic" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">interactive Scan Relay diagnostic wizard</a> or <a href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">download the free Windows trial (.exe)</a>.
-        </div>
+        <p>Check the installed firmware against the model-specific manual. See the <a href="https://help.na.panasonic.com/wp-content/uploads/2023/02/KXMB271_KXMB781_OI_PFQX2722ZC_ENG.pdf#page=56">reference for Panasonic administrators</a>. Related models may use different labels or codes.</p>
       </div>
     </section>
-
     <section class="vd-section">
       <div class="vd-container">
-        <div class="vd-section-head">
-          <span class="vd-eyebrow">4-Step Local Relay Fix</span>
-          <h2 class="vd-h2">Restore Panasonic Scan-to-Email permanently.</h2>
+        <div class="vd-section-head"><h2 class="vd-h2">Panasonic KX-MB781 mail settings</h2></div>
+        <p>Device web browser → Device Configuration → E-MAIL FEATURE</p>
+        <p>Use these example values only on an isolated network that permits unencrypted SMTP. If the device requires TLS, keep that policy and use a compatible encrypted endpoint.</p>
+        <div class="vd-table-wrap">
+          <table class="vd-table">
+            <thead><tr><th scope="col">Control</th><th scope="col">Example value</th></tr></thead>
+            <tbody>
+              <tr><td>SMTP server name</td><td>10.42.29.10</td></tr>
+              <tr><td>SMTP port if available</td><td>25</td></tr>
+              <tr><td>Transport encryption if available</td><td>Off for this isolated LAN only</td></tr>
+              <tr><td>Send authentication</td><td>None · source IP restricted</td></tr>
+              <tr><td>Sender email</td><td>kx-mb781@example.com</td></tr>
+            </tbody>
+          </table>
         </div>
-        <ol class="vd-step-list" style="max-width:860px;">
-          <li class="vd-step-card">
-            <div class="vd-step-head">
-              <span class="vd-step-num">01</span>
-              <h3 class="vd-h3">Verify Exchange Online Basic Auth status before changing Panasonic settings</h3>
-            </div>
-            <p>Confirm the failure is tenant SMTP AUTH retirement (<code class="vd-inline-code">535 5.7.139</code>) rather than a blocked mailbox.</p>
-            <div class="vd-code-box">
-              <div class="vd-code-head">
-                <span>Step 01 Command / Config</span>
-                <button type="button" class="vd-copy-btn" data-copy-target="#copier-step-1">Copy</button>
-              </div>
-              <pre id="copier-step-1"><code># ExchangeOnlineManagement PowerShell diagnostic
-Get-TransportConfig | Select-Object SmtpClientAuthenticationDisabled
-Get-CASMailbox -Identity &quot;scans@yourdomain.com&quot; | Select-Object SmtpClientAuthenticationDisabled</code></pre>
-            </div>
-          </li>
-          <li class="vd-step-card">
-            <div class="vd-step-head">
-              <span class="vd-step-num">02</span>
-              <h3 class="vd-h3">Create a least-privilege Entra ID App Registration scoped to the scanner mailbox</h3>
-            </div>
-            <p>Grant Application permission <code class="vd-inline-code">Mail.Send</code> in Microsoft Graph, grant admin consent, and lock the app strictly to <code class="vd-inline-code">scans@yourdomain.com</code> with Exchange Application RBAC.</p>
-            <div class="vd-code-box">
-              <div class="vd-code-head">
-                <span>Step 02 Command / Config</span>
-                <button type="button" class="vd-copy-btn" data-copy-target="#copier-step-2">Copy</button>
-              </div>
-              <pre id="copier-step-2"><code>New-ServicePrincipal -AppId &quot;&lt;ENTRA_APP_ID&gt;&quot; -ObjectId &quot;&lt;ENTERPRISE_APP_OBJECT_ID&gt;&quot;
-New-ManagementRoleAssignment -App &quot;&lt;ENTRA_APP_ID&gt;&quot; \
-  -Role &quot;Application Mail.Send&quot; \
-  -CustomResourceScope &quot;scans@yourdomain.com&quot; </code></pre>
-            </div>
-          </li>
-          <li class="vd-step-card">
-            <div class="vd-step-head">
-              <span class="vd-step-num">03</span>
-              <h3 class="vd-h3">Run VergeDocs Scan Relay on a local server and allowlist your Panasonic static IP</h3>
-            </div>
-            <p>Deploy Scan Relay as a Windows Service, Linux daemon, or local Docker container and restrict <code class="vd-inline-code">allowed_client_ips</code> strictly to your copier VLAN IPs.</p>
-            <div class="vd-code-box">
-              <div class="vd-code-head">
-                <span>Step 03 Command / Config</span>
-                <button type="button" class="vd-copy-btn" data-copy-target="#copier-step-3">Copy</button>
-              </div>
-              <pre id="copier-step-3"><code>{
-  &quot;listen_host&quot;: &quot;0.0.0.0&quot;,
-  &quot;listen_port&quot;: 2525,
-  &quot;allowed_client_ips&quot;: [&quot;192.168.10.41&quot;],
-  &quot;tenant_id&quot;: &quot;&lt;YOUR_TENANT_ID&gt;&quot;,
-  &quot;client_id&quot;: &quot;&lt;YOUR_APP_CLIENT_ID&gt;&quot;,
-  &quot;client_secret&quot;: &quot;&lt;YOUR_CLIENT_SECRET&gt;&quot;,
-  &quot;sender_mailbox&quot;: &quot;scans@yourdomain.com&quot;
-}</code></pre>
-            </div>
-          </li>
-          <li class="vd-step-card">
-            <div class="vd-step-head">
-              <span class="vd-step-num">04</span>
-              <h3 class="vd-h3">Update Panasonic (Device Web Utility (Network &gt; E-mail &gt; SMTP Server Settings)) and run Web Utility &gt; Network &gt; E-mail &gt; Connection Test</h3>
-            </div>
-            <p>Open <code class="vd-inline-code">Device Web Utility (Network &gt; E-mail &gt; SMTP Server Settings)</code>, set the SMTP Server to your local Scan Relay IP (e.g. <code class="vd-inline-code">192.168.10.15</code>), set Port to <code class="vd-inline-code">2525</code>, disable external SMTP Auth on the LAN hop, and run <code class="vd-inline-code">Web Utility &gt; Network &gt; E-mail &gt; Connection Test</code>.</p>
-            <div class="vd-code-box">
-              <div class="vd-code-head">
-                <span>Step 04 Command / Config</span>
-                <button type="button" class="vd-copy-btn" data-copy-target="#copier-step-4">Copy</button>
-              </div>
-              <pre id="copier-step-4"><code># Verify local relay acceptance from the printer subnet before testing on glass
-python -c &#x27;
-import smtplib
-with smtplib.SMTP(&quot;192.168.10.15&quot;, 2525, timeout=10) as s:
-    s.sendmail(&quot;scans@yourdomain.com&quot;, [&quot;it-admin@yourdomain.com&quot;],
-               &quot;Subject: Copier Relay Test\r\n\r\nMicrosoft Graph OAuth 2.0 OK.&quot;)
-print(&quot;Local Scan Relay accepted test message.&quot;)
-&#x27;</code></pre>
-            </div>
-          </li>
-        </ol>
       </div>
     </section>
-
     <section class="vd-section">
       <div class="vd-container">
-        <div class="vd-section-head">
-          <span class="vd-eyebrow">Technical FAQ</span>
-          <h2 class="vd-h2">Frequently asked engineering questions.</h2>
-        </div>
-        <div class="vd-faq-list">
-          <details class="vd-faq-item" open>
-            <summary>Do I need a firmware upgrade on my Panasonic Workio DP-MB310 / DP-MB545 / KX-MB2170 / KV-S1057C for this fix?</summary>
-            <div class="vd-faq-body"><p>No. Because the Panasonic device continues speaking standard LAN SMTP to VergeDocs Scan Relay on your internal network, even end-of-support firmware works cleanly with modern Microsoft Graph OAuth 2.0 and TLS 1.3.</p></div>
-          </details>
-          <details class="vd-faq-item">
-            <summary>Does VergeDocs Scan Relay store scanned documents on disk or in the cloud?</summary>
-            <div class="vd-faq-body"><p>No. Scan Relay is 100% on-premises software. Scanned PDFs flow in memory from your copier directly to your Microsoft 365 tenant over HTTPS (<code class="vd-inline-code">graph.microsoft.com</code>) and are never written to disk.</p></div>
-          </details>
-          <details class="vd-faq-item">
-            <summary>What does VergeDocs Scan Relay cost?</summary>
-            <div class="vd-faq-body"><p>One-time perpetual licensing starts at $99 (Single Site, 3 MFPs), $149 (Office, 15 MFPs), $290 (Multi-Site, 250 MFPs), and $625 (MSP Unlimited) — backed by a 30-day money-back guarantee and a free 10-scan Windows trial.</p></div>
-          </details>
-        </div>
-      </div>
-    </section>
-    <section class="vd-section vd-section--white">
-      <div class="vd-container">
-        <div class="vd-section-head">
-          <span class="vd-eyebrow">Continue Exploring</span>
-          <h2 class="vd-h2">Related formats, solutions, and rescue guides.</h2>
-        </div>
-        <div class="vd-grid-3">
-          <article class="vd-card">
-            <span class="vd-card-tag">Related Reference</span>
-            <h3 class="vd-h3">All 30 Copier Brand Guides</h3>
-            <div class="vd-card-links">
-              <a class="vd-link-arrow" href="/copiers/">Read reference &rarr;</a>
-            </div>
-          </article>
-          <article class="vd-card">
-            <span class="vd-card-tag">Related Reference</span>
-            <h3 class="vd-h3">MSP &amp; IT Fleet Scan Relay Solution</h3>
-            <div class="vd-card-links">
-              <a class="vd-link-arrow" href="/solutions/msp-copier-scan-relay/">Read reference &rarr;</a>
-            </div>
-          </article>
-          <article class="vd-card">
-            <span class="vd-card-tag">Related Reference</span>
-            <h3 class="vd-h3">General M365 535 5.7.139 Walkthrough</h3>
-            <div class="vd-card-links">
-              <a class="vd-link-arrow" href="/guides/fix-microsoft-365-535-5-7-139-copier-scan/">Read reference &rarr;</a>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-    <section class="vd-section vd-section--cypress">
-      <div class="vd-container">
-        <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
-          <span class="vd-eyebrow">Zero Monthly Copier Relay Fees · 30-Day Money-Back Guarantee</span>
-          <h2 class="vd-h2">Keep your existing hardware fleet scanning to Microsoft 365.</h2>
-          <p class="vd-lead">One-time perpetual licensing ($99 Single Site, $149 Office, $290 Multi-Site, $625 MSP Unlimited). Runs locally on Windows, Linux, or Docker with a free 10-scan trial.</p>
-          <div class="vd-btn-row" style="justify-content:center;">
-            <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Open Scan Relay Wizard ($99–$625)</a>
-            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
+        <div class="vd-section-head"><h2 class="vd-h2">Scan Relay configuration for Panasonic KX-MB781</h2></div>
+        <p>Merge these fields into <code>relay.json</code> after configuring Graph in the wizard. Replace 10.42.29.10 with the listener interface, 10.42.29.41 with the reserved source and kx-mb781@example.com with your authorized mailbox.</p>
+        <div class="vd-code-box">
+          <div class="vd-code-head">
+            <span>Panasonic KX-MB781 · relay.json</span>
+            <button type="button" class="vd-copy-btn" data-copy-target="#copier-step-3">Copy</button>
           </div>
+          <pre id="copier-step-3"><code>{
+  "smtp": {
+    "host": "10.42.29.10",
+    "port": 25,
+    "allowed_ips": [
+      "10.42.29.41"
+    ]
+  },
+  "graph": {
+    "default_sender": "kx-mb781@example.com",
+    "force_default_sender": true
+  }
+}</code></pre>
         </div>
+        <p>Restrict TCP 25 to 10.42.29.41. Scan Relay sends through Microsoft Graph over HTTPS 443. For <a href="https://learn.microsoft.com/exchange/mail-flow-best-practices/how-to-set-up-a-multifunction-device-or-application-to-send-email-using-microsoft-365-or-office-365">direct submission</a> to smtp.office365.com on 587, check STARTTLS and TLS 1.2 or later.</p>
+      </div>
+    </section>
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head"><h2 class="vd-h2">Panasonic KX-MB781 questions</h2></div>
+        <div class="vd-faq-list">
+          <details class="vd-faq-item">
+            <summary>What if the Panasonic web form has no port field?</summary>
+            <div class="vd-faq-body"><p>Check the exact DP-MB or KX-MB manual for its fixed transport and firmware options. Use the dedicated port 25 example only if the device supports standard plaintext SMTP on that port.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>Can a KV-S1057C use this web menu?</summary>
+            <div class="vd-faq-body"><p>A USB scanner relies on its capture application. Locate an SMTP output action there and authorize the sending workstation if it supports direct SMTP. Leave printer-specific fields alone.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head"><h2 class="vd-h2">Microsoft 365 delivery</h2></div>
+        <p>For 535 5.7.139 or 550 5.7.68, <a href="/blog/m365-smtp-535-5-7-139-copier-scan-relay-guide/">compare SMTP authentication and Direct Send failures</a>.</p>
+        <p><a href="/tools/scan-relay/#scan-relay-pricing">VergeDocs Scan Relay for Windows and Linux</a> · Single Site $99 · Office $149 · Multi-Site $290 · MSP Unlimited $625</p>
+        <p><a href="/solutions/msp-copier-scan-relay/">Fleet deployment</a> · <a href="/copiers/">All copier guides</a></p>
       </div>
     </section>
   </main>
