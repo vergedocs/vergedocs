@@ -59,7 +59,7 @@ def ingest_document(path: str) -> dict:
                 "Yes. Every VergeDocs extraction returns section-aware `chunks`, clean `markdown`, and typed `metadata` dictionaries that drop directly into LlamaIndex `Document` objects.",
             ),
         ],
-        "primary_cta": ("Explore Airgap VPC", "/airgap/"),
+        "primary_cta": ("Studio · $29 Solo / $79 Team", "/pricing/#suite"),
         "secondary_cta": ("View Public Benchmarks", "/benchmarks/"),
         "related_links": [
             ("VergeDocs vs Unstructured", "/compare/vergedocs-vs-unstructured/"),
@@ -117,7 +117,7 @@ vergedocs extract financial_ledger.ods --markdown""",
             ),
         ],
         "primary_cta": ("Try Live Playground", "/playground/"),
-        "secondary_cta": ("Deploy Airgap VPC", "/airgap/"),
+        "secondary_cta": ("Studio · $29 Solo / $79 Team", "/pricing/#suite"),
         "related_links": [
             ("VergeDocs vs MarkItDown", "/compare/vergedocs-vs-markitdown/"),
             ("VergeDocs vs LibreOffice Headless", "/compare/vergedocs-vs-libreoffice-headless/"),
@@ -231,7 +231,7 @@ docker run -d --name vergedocs-airgap \\
                 "On our reproducible local CPU benchmark suite (Python 3.12, AMD64, 0 GPUs), VergeDocs measures `3.79 ms` median p50 and `7.23 ms` worst-case p95 with `22/22` structural invariants preserved.",
             ),
         ],
-        "primary_cta": ("Deploy Airgap VPC", "/airgap/"),
+        "primary_cta": ("Studio · $29 Solo / $79 Team", "/pricing/#suite"),
         "secondary_cta": ("Air-Gapped RAG VPC Guide", "/guides/air-gapped-rag-document-ingestion-vpc/"),
         "related_links": [
             ("Air-Gapped RAG VPC Architecture", "/guides/air-gapped-rag-document-ingestion-vpc/"),
@@ -288,7 +288,7 @@ vergedocs extract construction_schedule.xer --json --out schedule.json""",
             ),
         ],
         "primary_cta": ("View Public Benchmarks", "/benchmarks/"),
-        "secondary_cta": ("Deploy Airgap VPC", "/airgap/"),
+        "secondary_cta": ("Studio · $29 Solo / $79 Team", "/pricing/#suite"),
         "related_links": [
             ("VergeDocs vs LibreOffice Headless", "/compare/vergedocs-vs-libreoffice-headless/"),
             ("Microsoft Access (.mdb) Format", "/formats/ms-access-mdb/"),
@@ -404,7 +404,7 @@ print("Critical:", doc["metadata"]["critical_task_count"])
             ),
         ],
         "primary_cta": ("Try .xer in Playground", "/playground/"),
-        "secondary_cta": ("Deploy Airgap VPC", "/airgap/"),
+        "secondary_cta": ("Studio · $29 Solo / $79 Team", "/pricing/#suite"),
         "related_links": [
             ("Extract P6 XER Critical Path in Python", "/guides/extract-primavera-p6-xer-critical-path-python/"),
             ("Parse .mpp Without Windows COM", "/guides/parse-ms-project-mpp-without-windows-com/"),
@@ -426,7 +426,7 @@ print("Critical:", doc["metadata"]["critical_task_count"])
         ],
         "vergedocs_wins": [
             "Zero third-party cloud middleman — scanned medical charts, HR packets, legal contracts, and financial forms travel strictly from your LAN copier to your local relay and straight to your Microsoft 365 tenant over OAuth 2.0 / Graph.",
-            "One-time perpetual license ($99 single site, $249 multi-site, $399–$625 MSP tiers) instead of recurring monthly SaaS subscriptions across every client tenant.",
+            "One-time perpetual license ($99 Single Site, $149 Office, $290 Multi-Site for up to 250 MFPs in one organization, or $625 MSP Unlimited) instead of recurring monthly SaaS subscriptions across every client tenant.",
             "Zero disk retention of scanned PDF attachments, strict LAN IP allowlisting, and no SPF/DKIM third-party relay records required because mail sends natively through your own M365 tenant.",
         ],
         "table_rows": [
@@ -436,7 +436,7 @@ print("Critical:", doc["metadata"]["critical_task_count"])
             ("SPF / DKIM / DMARC Changes", "None required (native Microsoft 365 tenant send)", "Requires adding SMTP2GO SPF/DKIM DNS records"),
             ("Requires Local Host (Windows/Linux/Docker)", "Yes — lightweight local service on existing VM/PC", "No local host required"),
             ("Marketing / Bulk Transactional Analytics", "Out of scope (focused strictly on scan/device relay)", "Full bounce, webhook, and delivery dashboard"),
-            ("MSP Multi-Client Economics", "One-time 5-tenant ($399) or Unlimited ($625) key", "Ongoing per-client or pooled monthly SaaS billing"),
+            ("MSP Multi-Client Economics", "$290 Multi-Site (up to 250 MFPs in one organization) or $625 MSP Unlimited", "Ongoing per-client or pooled monthly SaaS billing"),
         ],
         "architecture_note": "If you need bulk transactional app email with delivery analytics, SMTP2GO is an excellent SaaS platform. If you just need legacy office copiers to keep scanning sensitive PDFs into Microsoft 365 without monthly fees or external relays, VergeDocs Scan Relay is built for that exact job.",
         "code_snippet": """# Local Scan Relay architecture (Zero third-party mail cloud):
@@ -462,9 +462,10 @@ print("Critical:", doc["metadata"]["critical_task_count"])
             ),
             (
                 "Can MSPs deploy VergeDocs Scan Relay across multiple client offices?",
-                "Yes. One-time MSP licenses ($399 for up to 5 tenants or $625 for unlimited tenants) let MSPs standardize copier remediation across clients with zero recurring per-mailbox fees.",
+                "Yes. MSP Unlimited ($625 one-time for unlimited client sites) lets MSPs standardize copier remediation across clients with zero recurring per-mailbox fees.",
             ),
         ],
+        "waitlist": True,
         "primary_cta": ("Open Scan Relay Wizard ($99–$625)", "/tools/scan-relay/"),
         "secondary_cta": ("Download Free Windows Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe"),
         "related_links": [

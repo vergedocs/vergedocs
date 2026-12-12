@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
 """Deterministic SEO, Format, Solution, Copier, 1099 & Guide generator for VergeDocs.
 
-Builds static directories and deadline guides in site/ and updates sitemap.xml.
+Builds static directories and deadline guides in site/ and updates sitemap.xml and llms.txt.
 
 Brand: VergeDocs (https://vergedocs.com, support@vergedocs.com, billing@vergedocs.com)
 """
 
 from __future__ import annotations
 
+from functools import cache
 import html
 import json
 from pathlib import Path
+import re
+import sys
 
-from seo_deadlines import DEADLINES, Guide
-from seo_data_1099 import GUIDES_1099
-from seo_data_compare import COMPARISONS
-from seo_data_copiers import COPIERS
-from seo_data_formats import FORMATS
-from seo_data_guides import GUIDES
-from seo_data_solutions import SOLUTIONS
+if not __package__:  # Support both the standalone builder and imports from the test suite.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.seo_deadlines import DEADLINES, Guide
+from scripts.seo_data_1099 import GUIDES_1099
+from scripts.seo_data_compare import COMPARISONS
+from scripts.seo_data_copiers import COPIERS
+from scripts.seo_data_formats import FORMATS
+from scripts.seo_data_guides import GUIDES
+from scripts.seo_data_solutions import SOLUTIONS
 
 BASE_URL = "https://vergedocs.com"
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -75,6 +81,20 @@ FORMAT_WIDGET_EXT: dict[str, str] = {
 }
 
 
+ORGANIZATION = {
+    "@type": "Organization",
+    "@id": BASE_URL + "/#organization",
+    "name": "VergeDocs",
+    "url": BASE_URL + "/",
+}
+WEBSITE = {
+    "@type": "WebSite",
+    "@id": BASE_URL + "/#website",
+    "name": "VergeDocs",
+    "url": BASE_URL + "/",
+}
+
+
 def esc(text: str) -> str:
     return html.escape(text, quote=True)
 
@@ -96,40 +116,21 @@ def json_ld_script(payload: dict) -> str:
     return f'  <script type="application/ld+json">\n{raw}\n  </script>'
 
 
-def render_header(active_path: str = "", wave_one: bool = False) -> str:
+def render_header(wave_one: bool = False) -> str:
     nav_items = [
-        ("/playground/", "Playground"),
-        ("/formats/", "Formats"),
-        ("/solutions/", "Solutions"),
-        ("/docs/", "Docs"),
-        ("/security/", "Security"),
-        ("/benchmarks/", "Benchmarks"),
-        ("/blog/", "Blog"),
+        ("/tools/1099-converter/", "1099 Converter"),
+        ("/tools/scan-relay/", "Scan Relay"),
+        ("/tools/publisher-rescue/", "Publisher Rescue"),
+        ("/pricing/#suite", "Studio"),
+        ("/errors/", "Free Tools"),
+        ("/pricing/", "Pricing"),
     ]
-    if wave_one:
-        nav_items = [
-            ("/tools/1099-converter/", "1099 Converter"),
-            ("/tools/scan-relay/", "Scan Relay"),
-            ("/tools/publisher-rescue/", "Publisher Rescue"),
-            ("/pricing/#suite", "Studio"),
-            ("/errors/", "Free Tools"),
-            ("/pricing/", "Pricing"),
-        ]
     desktop_links = "\n".join(
-        f'          <li><a href="{href}"{" aria-current=\"page\"" if href == active_path else ""}>{esc(label)}</a></li>'
-        for href, label in nav_items
+        f'          <li><a href="{href}">{esc(label)}</a></li>' for href, label in nav_items
     )
-    mobile_items = [("/", "Home")] + nav_items
-    if not wave_one:
-        mobile_items += [
-            ("/roi/", "ROI"),
-            ("/tools/1099-converter/", "1099 Converter"),
-            ("/tools/scan-relay/", "Scan Relay"),
-            ("/tools/publisher-rescue/", "Publisher Rescue"),
-        ]
+    mobile_items = [("/", "Home")] + nav_items if wave_one else nav_items
     mobile_links = "\n".join(
-        f'        <li><a href="{href}"{" aria-current=\"page\"" if href == active_path else ""}>{esc(label)}</a></li>'
-        for href, label in mobile_items
+        f'        <li><a href="{href}">{esc(label)}</a></li>' for href, label in mobile_items
     )
     return f"""  <header class="vd-header">
     <div class="vd-container vd-nav">
@@ -172,6 +173,7 @@ def render_footer(wave_one: bool = False) -> str:
         <a href="/privacy/">Privacy</a>
         <a href="/terms/">Terms</a>
         <a href="mailto:support@vergedocs.com">Support</a>
+        <span>© 2026 VergeDocs</span>
       </div>
     </div>
   </footer>"""
@@ -207,7 +209,7 @@ def render_footer(wave_one: bool = False) -> str:
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>
             <li><a href="/compare/">Parser Comparisons</a></li>
-            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
             <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
           </ul>
         </div>
@@ -225,11 +227,42 @@ def render_footer(wave_one: bool = False) -> str:
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; api.vergedocs.com</span>
       </div>
     </div>
   </footer>"""
+
+
+def preview(path: str) -> tuple[str, str]:
+    """Use the published 1280 × 720 walkthrough posters for social previews."""
+    if any(word in path for word in ("1099", "iris", "irs-fire")):
+        product, alt = "1099", "VergeDocs 1099 Converter showing FIRE totals and the IRIS CSV preflight check"
+    elif any(word in path for word in ("copier", "scan-relay", "m365", "smtp")):
+        product, alt = "scan-relay", "VergeDocs Scan Relay showing how copier email reaches Microsoft 365"
+    elif any(word in path for word in ("publisher", "pub-eol", "-pub-")):
+        product, alt = "publisher-rescue", "VergeDocs Publisher Rescue showing a folder of archived .pub files"
+    else:
+        product, alt = "playground", "VergeDocs Playground showing a Visio flowchart and extracted text"
+    return f"{BASE_URL}/assets/demos/vergedocs-{product}-demo-poster.png", alt
+
+
+def social_tags(title: str, description: str, path: str, og_type: str) -> str:
+    image, alt = preview(path)
+    return f"""  <meta property="og:title" content="{esc(title)}">
+  <meta property="og:description" content="{esc(description)}">
+  <meta property="og:type" content="{esc(og_type)}">
+  <meta property="og:url" content="{esc(BASE_URL + path)}">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="{image}">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="{esc(alt)}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{esc(title)}">
+  <meta name="twitter:description" content="{esc(description)}">
+  <meta name="twitter:image" content="{image}">
+  <meta name="twitter:image:alt" content="{esc(alt)}">"""
 
 
 def render_document(
@@ -240,7 +273,6 @@ def render_document(
     og_type: str,
     json_ld_blocks: list[dict],
     body_html: str,
-    active_path: str = "",
     wave_one: bool = False,
     extra_scripts: list[str] | None = None,
 ) -> str:
@@ -256,16 +288,13 @@ def render_document(
   <meta name="description" content="{esc(description)}">
   <link rel="canonical" href="{esc(canonical)}">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-  <meta property="og:title" content="{esc(title)}">
-  <meta property="og:description" content="{esc(description)}">
-  <meta property="og:type" content="{esc(og_type)}">
-  <meta property="og:url" content="{esc(canonical)}">
+{social_tags(title, description, canonical_path, og_type)}
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
 {ld_html}
 </head>
 <body>
-{render_header(active_path, wave_one)}
+{render_header(wave_one)}
 
   <main>
 {body_html}
@@ -318,17 +347,17 @@ def faq_ld(faqs: list[tuple[str, str]]) -> dict:
             {
                 "@type": "Question",
                 "name": q,
-                "acceptedAnswer": {"@type": "Answer", "text": a},
+                "acceptedAnswer": {"@type": "Answer", "text": a.replace("`", "")},
             }
             for q, a in faqs
         ],
     }
 
 
-def render_faqs_section(faqs: list[tuple[str, str]], eyebrow: str = "Technical FAQ") -> str:
+def render_faq_list(faqs: list[tuple[str, str]], expand_first: bool = True) -> str:
     items = []
     for idx, (q, a) in enumerate(faqs):
-        open_attr = " open" if idx == 0 else ""
+        open_attr = " open" if expand_first and idx == 0 else ""
         items.append(
             f"""          <details class="vd-faq-item"{open_attr}>
             <summary>{esc(q)}</summary>
@@ -336,15 +365,19 @@ def render_faqs_section(faqs: list[tuple[str, str]], eyebrow: str = "Technical F
           </details>"""
         )
     items_html = "\n".join(items)
+    return f"""        <div class="vd-faq-list">
+{items_html}
+        </div>"""
+
+
+def render_faqs_section(faqs: list[tuple[str, str]], eyebrow: str = "Technical FAQ") -> str:
     return f"""    <section class="vd-section">
       <div class="vd-container">
         <div class="vd-section-head">
           <span class="vd-eyebrow">{esc(eyebrow)}</span>
           <h2 class="vd-h2">Frequently asked engineering questions.</h2>
         </div>
-        <div class="vd-faq-list">
-{items_html}
-        </div>
+{render_faq_list(faqs)}
       </div>
     </section>"""
 
@@ -355,7 +388,7 @@ def render_related_section(related_links: list[tuple[str, str]]) -> str:
             <span class="vd-card-tag">Related Reference</span>
             <h3 class="vd-h3">{esc(label)}</h3>
             <div class="vd-card-links">
-              <a class="vd-link-arrow" href="{esc(href)}">Read reference &rarr;</a>
+              <a class="vd-link-arrow" href="{esc(href)}">{'Studio · $29 Solo / $79 Team' if href == '/pricing/#suite' else 'Read reference &rarr;'}</a>
             </div>
           </article>"""
         for label, href in related_links
@@ -395,6 +428,22 @@ def render_inline_waitlist(
     )
 
 
+def render_tool_waitlist(entry: dict, indent: str) -> str:
+    if not entry.get("waitlist"):
+        return ""
+    tools = {
+        "/tools/1099-converter/": ("1099-standard-stripe", "1099 IRIS Converter — Standard", "1099 Standard", "$49"),
+        "/tools/publisher-rescue/": ("publisher-rescue-solo-stripe", "Publisher Rescue — Solo", "Publisher Rescue Solo", "$49"),
+        "/tools/scan-relay/": ("scan-relay-single-stripe", "Scan Relay — Single Site (Up to 3 MFPs)", "Scan Relay Single Site", "$99"),
+    }
+    slot, product, label, price = tools[entry["primary_cta"][1]]
+    return "\n" + render_inline_waitlist(
+        input_id="launch-email", slot=slot, product=f"VergeDocs {product}", price=f"{price} one-time",
+        label_html=f"<strong>{label} · {price} one-time</strong> — Get an email when licenses open.",
+        indent=indent,
+    )
+
+
 def render_bottom_cta(
     *,
     eyebrow: str,
@@ -402,13 +451,19 @@ def render_bottom_cta(
     lead: str,
     primary_cta: tuple[str, str],
     secondary_cta: tuple[str, str],
+    studio: bool = False,
 ) -> str:
+    lead_html = esc(lead)
+    if studio and "/pricing/#suite" in (primary_cta[1], secondary_cta[1]):
+        heading = "Open legacy files locally with VergeDocs Studio."
+        lead_html = ('View and export individual files across 14 formats, or <a href="/pricing/#tools">'
+                     'compare migration tools</a> for 1099 files, copier scans and Publisher archives.')
     return f"""    <section class="vd-section vd-section--cypress">
       <div class="vd-container">
         <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
           <span class="vd-eyebrow">{esc(eyebrow)}</span>
           <h2 class="vd-h2">{esc(heading)}</h2>
-          <p class="vd-lead">{esc(lead)}</p>
+          <p class="vd-lead">{lead_html}</p>
           <div class="vd-btn-row" style="justify-content:center;">
             <a class="vd-btn vd-btn--primary" href="{esc(primary_cta[1])}">{esc(primary_cta[0])}</a>
             <a class="vd-btn vd-btn--outline-light" href="{esc(secondary_cta[1])}">{esc(secondary_cta[0])}</a>
@@ -425,7 +480,8 @@ def collection_ld_doc(title: str, description: str, canonical_path: str) -> dict
         "name": title,
         "description": description,
         "url": f"{BASE_URL}{canonical_path}",
-        "isPartOf": {"@type": "WebSite", "name": "VergeDocs", "url": BASE_URL},
+        "isPartOf": WEBSITE,
+        "publisher": ORGANIZATION,
     }
 
 
@@ -433,19 +489,26 @@ def tech_article_ld(title: str, description: str, canonical_path: str) -> dict:
     return {
         "@context": "https://schema.org",
         "@type": "TechArticle",
+        "@id": f"{BASE_URL}{canonical_path}#article",
+        "mainEntityOfPage": {"@type": "WebPage", "@id": BASE_URL + canonical_path},
+        "image": preview(canonical_path)[0],
         "headline": title,
         "description": description,
         "datePublished": PUBLISHED_DATE,
         "dateModified": PUBLISHED_DATE,
         "url": f"{BASE_URL}{canonical_path}",
-        "author": {"@type": "Organization", "name": "VergeDocs", "url": BASE_URL},
-        "publisher": {"@type": "Organization", "name": "VergeDocs", "url": BASE_URL},
+        "author": ORGANIZATION,
+        "publisher": ORGANIZATION,
     }
 
 
 # ---------------------------------------------------------------------------
 # 1. Formats Hub (/formats/index.html) & 12 Format Pages (/formats/<slug>/)
 # ---------------------------------------------------------------------------
+
+
+def directory_count(hub: str, entries: list[dict]) -> int:
+    return len(entries) + sum(g.path.startswith(f"/{hub}/") for g in DEADLINES)
 
 
 def build_hub_page() -> str:
@@ -499,7 +562,7 @@ def build_hub_page() -> str:
     body_html = f"""    <section class="vd-hero vd-hero--compact">
       <div class="vd-container">
 {render_breadcrumbs(crumbs)}
-        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Technical Reference Directory &middot; {len(FORMATS) + len(COMPARISONS) + len(GUIDES) + len(SOLUTIONS) + len(COPIERS) + len(GUIDES_1099)} Reference Guides</span>
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Technical Reference Directory &middot; {len(FORMATS) + len(COMPARISONS) + len(GUIDES) + len(SOLUTIONS) + len(COPIERS) + len(GUIDES_1099) + len(DEADLINES)} Reference Guides</span>
         <h1 class="vd-h1">Enterprise Formats, Comparisons &amp; Rescue Directories.</h1>
         <p class="vd-lead">
           Binary file specifications, honest head-to-head parser comparisons, industry blueprints, copier M365 SMTP rescue guides, and IRS 1099 FIRE-to-IRIS playbooks.
@@ -507,12 +570,12 @@ def build_hub_page() -> str:
         <div class="vd-btn-row">
           <a class="vd-btn vd-btn--primary" href="#formats">12 Format Specs</a>
           <a class="vd-btn vd-btn--outline-light" href="/solutions/">6 Vertical Solutions</a>
-          <a class="vd-btn vd-btn--outline-light" href="/guides/">All {len(GUIDES)} Technical Guides</a>
+          <a class="vd-btn vd-btn--outline-light" href="/guides/">All {directory_count('guides', GUIDES)} Technical Guides</a>
         </div>
         <div class="vd-hero-meta">
           <span><strong>Copiers:</strong> <a href="/copiers/" style="color:var(--vd-emerald);text-decoration:underline;">{len(COPIERS)} Brand Guides</a></span>
-          <span><strong>IRS 1099:</strong> <a href="/1099/" style="color:var(--vd-emerald);text-decoration:underline;">{len(GUIDES_1099)} FIRE/IRIS Guides</a></span>
-          <span><strong>Comparisons:</strong> <a href="/compare/" style="color:var(--vd-emerald);text-decoration:underline;">{len(COMPARISONS)} Head-to-Head</a></span>
+          <span><strong>IRS 1099:</strong> <a href="/1099/" style="color:var(--vd-emerald);text-decoration:underline;">{directory_count('1099', GUIDES_1099)} FIRE/IRIS Guides</a></span>
+          <span><strong>Comparisons:</strong> <a href="/compare/" style="color:var(--vd-emerald);text-decoration:underline;">{directory_count('compare', COMPARISONS)} Head-to-Head</a></span>
         </div>
       </div>
     </section>
@@ -551,12 +614,12 @@ def build_hub_page() -> str:
       <div class="vd-container">
         <div class="vd-section-head">
           <span class="vd-eyebrow">03 &middot; Featured Error Resolution &amp; Migration Playbooks</span>
-          <h2 class="vd-h2">Featured enterprise rescue guides (45 total in library).</h2>
+          <h2 class="vd-h2">Featured enterprise rescue guides.</h2>
           <p class="vd-lead">
             Explore Publisher October 2026 EOL migrations, MCP client configs, AI framework wrappers, and air-gapped VPC blueprints.
           </p>
           <div class="vd-btn-row">
-            <a class="vd-btn vd-btn--pine" href="/guides/">Browse All {len(GUIDES)} Technical Guides &rarr;</a>
+            <a class="vd-btn vd-btn--pine" href="/guides/">Browse All {directory_count('guides', GUIDES)} Technical Guides &rarr;</a>
           </div>
         </div>
         <div class="vd-grid-2">
@@ -567,10 +630,10 @@ def build_hub_page() -> str:
 
 {render_bottom_cta(
     eyebrow="Offline Desktop Suite & Live Playground",
-    heading="Open legacy formats locally with VergeDocs Suite or test in the browser.",
-    lead="Inspect 19 proprietary enterprise formats 100% offline with VergeDocs Suite ($29–$79 one-time, 30-day money-back guarantee), or test .xer, IRS FIRE 1099, and .eml locally in the Live Playground.",
-    primary_cta=("Explore VergeDocs Suite & Tools", "/pricing/#suite"),
-    secondary_cta=("Download Suite Free Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-Suite-1.0.0-win64.exe"),
+    heading="Open legacy formats locally with VergeDocs Studio or test in the browser.",
+    lead="Inspect 14 legacy formats 100% offline with VergeDocs Studio ($29–$79 one-time, 30-day money-back guarantee), or test .xer, IRS FIRE 1099, and .eml locally in the Live Playground.",
+    primary_cta=("Explore VergeDocs Studio & Tools", "/pricing/#suite"),
+    secondary_cta=("Download Studio Free Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-Suite-1.0.0-win64.exe"),
 )}"""
 
     return render_document(
@@ -580,7 +643,6 @@ def build_hub_page() -> str:
         og_type="website",
         json_ld_blocks=[collection_ld_doc(title, description, canonical_path), breadcrumb_ld(crumbs, canonical_path)],
         body_html=body_html,
-        active_path="/formats/",
     )
 
 
@@ -616,7 +678,7 @@ def build_format_page(fmt: dict) -> str:
           <div class="vd-btn-row">
             <a class="vd-btn vd-btn--primary" href="{esc(fmt['primary_cta'][1])}">{esc(fmt['primary_cta'][0])} &rarr;</a>
             <a class="vd-btn vd-btn--outline-light" href="{esc(fmt['secondary_cta'][1])}">{esc(fmt['secondary_cta'][0])}</a>
-          </div>
+          </div>{render_tool_waitlist(fmt, '          ')}
         </div>
 
         <div class="vd-spec-grid" aria-label="Binary and container specification summary">
@@ -692,12 +754,13 @@ def build_format_page(fmt: dict) -> str:
     software_ld = {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
+        "@id": f"{BASE_URL}{canonical_path}#software",
         "name": f"VergeDocs {fmt['short_name']} Extractor",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Linux, Windows, macOS, Docker",
         "url": f"{BASE_URL}{canonical_path}",
         "description": fmt["description"],
-        "publisher": {"@type": "Organization", "name": "VergeDocs", "url": BASE_URL},
+        "publisher": ORGANIZATION,
         "offers": {
             "@type": "Offer",
             "price": "0",
@@ -711,9 +774,9 @@ def build_format_page(fmt: dict) -> str:
         description=fmt["description"],
         canonical_path=canonical_path,
         og_type="article",
-        json_ld_blocks=[software_ld, faq_ld(fmt["faqs"]), breadcrumb_ld(crumbs, canonical_path)],
+        json_ld_blocks=[tech_article_ld(fmt["title"], fmt["description"], canonical_path),
+                        software_ld, faq_ld(fmt["faqs"]), breadcrumb_ld(crumbs, canonical_path)],
         body_html=body_html,
-        active_path="/formats/",
         extra_scripts=['  <script src="/assets/format-widget.js" defer></script>'],
     )
 
@@ -725,10 +788,10 @@ def build_format_page(fmt: dict) -> str:
 
 def build_compare_hub_page() -> str:
     canonical_path = "/compare/"
-    title = "VergeDocs Parser Comparisons — Head-to-Head Architecture Guides"
+    title = "VergeDocs comparisons for document parsing and migration"
     description = (
-        "Fair engineering comparisons between VergeDocs and LlamaParse, Unstructured, MarkItDown, IBM Docling, "
-        "Apache Tika, LibreOffice Headless, MPXJ, and SMTP2GO."
+        "Compare options for IRS 1099 preparation, Publisher recovery, Microsoft 365 copier email "
+        "and document parsing with tools such as Apache Tika, LlamaParse and Unstructured."
     )
     crumbs = [("Home", "/"), ("Comparisons", None)]
     cards = "\n".join(
@@ -745,7 +808,7 @@ def build_compare_hub_page() -> str:
     body_html = f"""    <section class="vd-hero vd-hero--compact">
       <div class="vd-container">
 {render_breadcrumbs(crumbs)}
-        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Architecture Trade-Offs &middot; {len(COMPARISONS)} Comparisons</span>
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Architecture Trade-Offs &middot; {directory_count('compare', COMPARISONS)} Comparisons</span>
         <h1 class="vd-h1">Honest head-to-head parser &amp; relay comparisons.</h1>
         <p class="vd-lead">
           Every document stack has clear lanes. Compare VergeDocs against PDF OCR engines, JVM libraries, LibreOffice subprocesses, and cloud SMTP relays without marketing spin.
@@ -770,7 +833,7 @@ def build_compare_hub_page() -> str:
     heading="Verify extraction invariants on your own files.",
     lead="Test Primavera .xer, IRS FIRE 1099, and .eml locally in the Playground or run our open benchmark corpus.",
     primary_cta=("Try Live Playground", "/playground/"),
-    secondary_cta=("Deploy Airgap VPC", "/airgap/"),
+    secondary_cta=("Studio · $29 Solo / $79 Team", "/pricing/#suite"),
 )}"""
     return render_document(
         title=title,
@@ -807,7 +870,7 @@ def build_compare_page(cmp: dict) -> str:
         <div class="vd-btn-row">
           <a class="vd-btn vd-btn--primary" href="{esc(cmp['primary_cta'][1])}">{esc(cmp['primary_cta'][0])} &rarr;</a>
           <a class="vd-btn vd-btn--outline-light" href="{esc(cmp['secondary_cta'][1])}">{esc(cmp['secondary_cta'][0])}</a>
-        </div>
+        </div>{render_tool_waitlist(cmp, '        ')}
       </div>
     </section>
 
@@ -892,6 +955,7 @@ def build_compare_page(cmp: dict) -> str:
     lead="Zero credit card required for the browser Playground or MIT Open Core CLI. Offline Ed25519 Airgap keys available for private VPC pilots.",
     primary_cta=cmp["primary_cta"],
     secondary_cta=cmp["secondary_cta"],
+    studio=True,
 )}"""
 
     return render_document(
@@ -911,10 +975,10 @@ def build_compare_page(cmp: dict) -> str:
 
 def build_guides_hub_page() -> str:
     canonical_path = "/guides/"
-    title = f"Technical Rescue, Publisher EOL, MCP & RAG Guides ({len(GUIDES)}) — VergeDocs"
+    title = f"Technical Rescue, Publisher EOL, MCP & RAG Guides ({directory_count('guides', GUIDES)}) — VergeDocs"
     description = (
-        "Complete library of 45 step-by-step engineering playbooks: Publisher October 2026 EOL migrations, "
-        "MCP client setups (Claude, Cursor, Windsurf, VS Code, Cline), AI framework integrations, and Airgap RAG guides."
+        "Step-by-step guides to Publisher recovery, Microsoft 365 copier email, "
+        "MCP clients, AI framework integrations and private document retrieval."
     )
     crumbs = [("Home", "/"), ("Technical Guides", None)]
     guide_cards = "\n".join(
@@ -931,7 +995,7 @@ def build_guides_hub_page() -> str:
     body_html = f"""    <section class="vd-hero vd-hero--compact">
       <div class="vd-container">
 {render_breadcrumbs(crumbs)}
-        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Engineering Playbooks &middot; {len(GUIDES)} Guides</span>
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Engineering Playbooks &middot; {directory_count('guides', GUIDES)} Guides</span>
         <h1 class="vd-h1">Technical Rescue, Publisher EOL &amp; MCP Setup Guides.</h1>
         <p class="vd-lead">
           Copy-paste commands, MCP client configs, AI framework loaders, and zero-egress compliance architectures for 2026 enterprise migrations.
@@ -953,10 +1017,10 @@ def build_guides_hub_page() -> str:
 
 {render_bottom_cta(
     eyebrow="Specialized Directories",
-    heading="Need Copier 535.5.7.139 models or IRS 1099 box mappings?",
-    lead="Browse 30 brand/model M365 SMTP rescue guides or 18 IRS FIRE-to-IRIS mapping & rejection guides.",
+    heading="Need copier settings or IRS 1099 box mappings?",
+    lead="Browse 30 brand/model M365 SMTP rescue guides or IRS FIRE-to-IRIS mapping & rejection guides.",
     primary_cta=("30 Copier Rescue Guides", "/copiers/"),
-    secondary_cta=("18 IRS 1099 Guides", "/1099/"),
+    secondary_cta=("IRS 1099 Guides", "/1099/"),
 )}"""
     return render_document(
         title=title,
@@ -969,6 +1033,9 @@ def build_guides_hub_page() -> str:
 
 
 def build_guide_page(guide: dict) -> str:
+    calculator = ""
+    if guide.get("waitlist") and guide["primary_cta"][1] == "/tools/publisher-rescue/":
+        calculator = '\n          <a class="vd-btn vd-btn--outline-light" href="/tools/pub-eol-calculator/">Calculate Publisher Migration Costs (Free)</a>'
     canonical_path = f"/guides/{guide['slug']}/"
     short_crumb = guide["slug"].replace("-", " ").title()
     crumbs = [("Home", "/"), ("Technical Guides", "/guides/"), (short_crumb, None)]
@@ -1006,8 +1073,8 @@ def build_guide_page(guide: dict) -> str:
         <p class="vd-lead">{render_inline_code(guide['lead'])}</p>
         <div class="vd-btn-row">
           <a class="vd-btn vd-btn--primary" href="{esc(guide['primary_cta'][1])}">{esc(guide['primary_cta'][0])} &rarr;</a>
-          <a class="vd-btn vd-btn--outline-light" href="{esc(guide['secondary_cta'][1])}">{esc(guide['secondary_cta'][0])}</a>
-        </div>
+          <a class="vd-btn vd-btn--outline-light" href="{esc(guide['secondary_cta'][1])}">{esc(guide['secondary_cta'][0])}</a>{calculator}
+        </div>{render_tool_waitlist(guide, '        ')}
       </div>
     </section>
 
@@ -1049,6 +1116,7 @@ def build_guide_page(guide: dict) -> str:
     lead="Need purchase-order invoicing, offline Ed25519 Airgap keys, or volume desktop licenses? Reach billing@vergedocs.com directly.",
     primary_cta=guide["primary_cta"],
     secondary_cta=guide["secondary_cta"],
+    studio=True,
 )}"""
 
     return render_document(
@@ -1110,10 +1178,10 @@ def build_solutions_hub_page() -> str:
 
 {render_bottom_cta(
     eyebrow="Evaluate Offline or Estimate Savings",
-    heading="Model infrastructure savings or deploy an evaluation container today.",
-    lead="Zero cloud lock-in. Test Open Core free or request an offline Ed25519 Airgap evaluation key.",
+    heading="Compare costs for local document processing.",
+    lead="Estimate infrastructure costs or compare one-time Studio licenses for desktop use.",
     primary_cta=("Open ROI Calculator", "/roi/"),
-    secondary_cta=("Deploy Airgap VPC", "/airgap/"),
+    secondary_cta=("Studio · $29 Solo / $79 Team", "/pricing/#suite"),
 )}"""
     return render_document(
         title=title,
@@ -1122,7 +1190,6 @@ def build_solutions_hub_page() -> str:
         og_type="website",
         json_ld_blocks=[collection_ld_doc(title, description, canonical_path), breadcrumb_ld(crumbs, canonical_path)],
         body_html=body_html,
-        active_path="/solutions/",
     )
 
 
@@ -1189,7 +1256,7 @@ def build_solution_page(sol: dict) -> str:
           <div class="vd-btn-row">
             <a class="vd-btn vd-btn--primary" href="{esc(sol['primary_cta'][1])}">{esc(sol['primary_cta'][0])} &rarr;</a>
             <a class="vd-btn vd-btn--outline-light" href="{esc(sol['secondary_cta'][1])}">{esc(sol['secondary_cta'][0])}</a>
-          </div>
+          </div>{render_tool_waitlist(sol, '          ')}
         </div>
         <div class="vd-spec-grid" aria-label="Sector deployment profile">
 {spec_items}
@@ -1241,6 +1308,7 @@ def build_solution_page(sol: dict) -> str:
     lead="Review our Security & Trust Center or compute TCO inside the interactive ROI Calculator.",
     primary_cta=sol["primary_cta"],
     secondary_cta=sol["secondary_cta"],
+    studio=True,
 )}"""
 
     return render_document(
@@ -1250,7 +1318,6 @@ def build_solution_page(sol: dict) -> str:
         og_type="article",
         json_ld_blocks=[tech_article_ld(sol["title"], sol["description"], canonical_path), faq_ld(sol["faqs"]), breadcrumb_ld(crumbs, canonical_path)],
         body_html=body_html,
-        active_path="/solutions/",
     )
 
 
@@ -1259,23 +1326,41 @@ def build_solution_page(sol: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
+@cache
+def product_ld(slug: str) -> dict:
+    """Use the authored product page as the source of software IDs and prices."""
+    page = (SITE_DIR / "tools" / slug / "index.html").read_text(encoding="utf-8")
+    blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)
+    app, = (node for node in map(json.loads, blocks) if node["@type"] == "SoftwareApplication")
+    return app
+
+
+def offer_summary(slug: str, separator: str = ", ") -> str:
+    return separator.join(f"{offer['name']} ${offer['price']}" for offer in product_ld(slug)["offers"])
+
+
 def build_copiers_hub_page() -> str:
     canonical_path = "/copiers/"
-    title = f"Fix M365 SMTP 535 5.7.139 & 550 5.7.68 on {len(COPIERS)} Copier Models — VergeDocs Scan Relay"
+    title = f"Microsoft 365 scan to email for {len(COPIERS)} copier models | VergeDocs"
     description = (
-        "Model-specific guides to fix Microsoft 365 Basic Auth retirement (535 5.7.139) and RejectDirectSend "
-        "(550 5.7.68 TenantInboundAttribution) across Ricoh, Canon, HP, Xerox, Konica Minolta, Brother, Kyocera, "
-        "Sharp, Toshiba, Lexmark, and Epson MFPs using a local Graph OAuth 2.0 relay."
+        "Find your copier’s SMTP menu, interpret its job report and compare Microsoft 365 "
+        "delivery settings for errors 535 5.7.139 and 550 5.7.68."
     )
     crumbs = [("Home", "/"), ("Copier Scan Rescue", None)]
+    faqs = [
+        ("Which address should I allow for a network scanner?",
+         "Identify the system that opens the SMTP connection. A standalone copier usually sends from its own network interface. A capture application may send from a workstation or server."),
+        ("Can I use Scan Relay on a network that mandates STARTTLS?",
+         "The example listener accepts plaintext SMTP on a restricted LAN. If policy requires encrypted transport from the scanner, use a TLS-capable endpoint. Graph HTTPS protects only the onward connection."),
+    ]
     cards = "\n".join(
         f"""          <article class="vd-card">
             <div class="vd-card-meta-row">
               <span class="vd-pill-mono">{esc(c['brand'])}</span>
               <span class="vd-pill-muted">535 &amp; 550 Fix</span>
             </div>
-            <h3 class="vd-h3">{esc(c['brand'])} {esc(c['models'])}</h3>
-            <p>{esc(c['symptom'])}</p>
+            <h3 class="vd-h3">{esc(c['family'])}</h3>
+            <p>{esc(c['topic'])}.</p>
             <div class="vd-card-links">
               <a class="vd-link-arrow" href="/copiers/{esc(c['slug'])}/">Open model fix &rarr;</a>
             </div>
@@ -1285,14 +1370,14 @@ def build_copiers_hub_page() -> str:
     body_html = f"""    <section class="vd-hero vd-hero--compact">
       <div class="vd-container">
 {render_breadcrumbs(crumbs)}
-        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>M365 Basic Auth (Dec 2026) &amp; RejectDirectSend (Nov 2026) &middot; {len(COPIERS)} Model Guides</span>
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Microsoft 365 mail diagnostics &middot; {len(COPIERS)} Model Guides</span>
         <h1 class="vd-h1">Fix Microsoft 365 <code>535 5.7.139</code> &amp; <code>550 5.7.68</code> across every office copier fleet.</h1>
-        <p class="vd-lead">
-          Microsoft 365's Nov&ndash;Dec 2026 double pincer&mdash;SMTP Basic Auth retirement (<code>535 5.7.139</code>) and <code>RejectDirectSend</code> GA (<code>550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code>)&mdash;breaks Scan-to-Email across legacy MFPs, while Microsoft Entra High Volume Email (HVE) enforces an internal-only restriction and hard <strong>10 MB max message cap</strong>. Use our <a href="/tools/scan-relay/#fleet-diagnostic" style="color:var(--vd-emerald);text-decoration:underline;">interactive M365 diagnostic &amp; PowerShell wizard</a> or select your model below.
-        </p>
+        <p class="vd-lead">Match the controller and firmware to a guide below. Start with the job report, then compare the saved SMTP fields with a working route.</p>
         <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--outline-light" href="/tools/m365-smtp-fix-generator/">Free M365 SMTP fix generator</a>
           <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Open Scan Relay Wizard ($99&ndash;$625) &rarr;</a>
           <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
+          <a class="vd-btn vd-btn--outline-light" href="/tools/m365-smtp-fix-generator/">Generate an M365 SMTP Fix (Free)</a>
         </div>
 {render_inline_waitlist(
     input_id="wl-copiers-hub-email",
@@ -1308,7 +1393,7 @@ def build_copiers_hub_page() -> str:
     <section class="vd-section">
       <div class="vd-container">
         <div class="vd-callout" style="margin-bottom:32px;">
-          <strong>Nov&ndash;Dec 2026 M365 Outage Alert:</strong> Both <code>535 5.7.139 Authentication unsuccessful</code> and <code>550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code> (<code>Set-OrganizationConfig -RejectDirectSend $true</code>) are solved permanently by pointing your LAN copiers to local <strong>VergeDocs Scan Relay</strong> (Microsoft Graph OAuth 2.0 over HTTPS 443)&mdash;delivering to internal &amp; external recipients past Entra HVE's <strong>10 MB max message cap</strong> with zero $5,000&ndash;$15,000 hardware swap.
+          <strong>Which route failed?</strong> Read the <a href="/blog/m365-smtp-535-5-7-139-copier-scan-relay-guide/">Microsoft 365 copier troubleshooting guide</a> to distinguish rejected credentials from blocked Direct Send.
         </div>
         <div class="vd-grid-3">
 {cards}
@@ -1316,67 +1401,75 @@ def build_copiers_hub_page() -> str:
       </div>
     </section>
 
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head"><h2 class="vd-h2">Choosing a scan route</h2></div>
+{render_faq_list(faqs, expand_first=False)}
+      </div>
+    </section>
 {render_bottom_cta(
     eyebrow="One-Time Perpetual License · 30-Day Money-Back Guarantee",
-    heading="Restore Scan-to-Email in 10 minutes with zero monthly SaaS fees.",
+    heading="Plan a local Scan Relay deployment.",
     lead="Single Site ($99, 3 MFPs), Office ($149, 15 MFPs), Multi-Site ($290, 250 MFPs), or MSP Unlimited ($625) — runs strictly on your LAN with free 10-scan Windows trial.",
     primary_cta=("Open Scan Relay Diagnostic Wizard", "/tools/scan-relay/"),
     secondary_cta=("Download Free Windows Trial (.exe)", "https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe"),
 )}"""
+    models = {
+        "@context": "https://schema.org",
+        "@type": "ItemList",
+        "name": "Microsoft 365 copier guides",
+        "numberOfItems": len(COPIERS),
+        "itemListElement": [
+            {"@type": "ListItem", "position": position, "name": c["family"],
+             "url": f"{BASE_URL}/copiers/{c['slug']}/"}
+            for position, c in enumerate(COPIERS, start=1)
+        ],
+    }
     return render_document(
         title=title,
         description=description,
         canonical_path=canonical_path,
         og_type="website",
-        json_ld_blocks=[collection_ld_doc(title, description, canonical_path), breadcrumb_ld(crumbs, canonical_path)],
+        json_ld_blocks=[collection_ld_doc(title, description, canonical_path), breadcrumb_ld(crumbs, canonical_path),
+                        product_ld("scan-relay"), faq_ld(faqs), models],
         body_html=body_html,
     )
 
 
 def build_copier_page(copier: dict) -> str:
-    canonical_path = f"/copiers/{copier['slug']}/"
-    crumbs = [("Home", "/"), ("Copier Scan Rescue", "/copiers/"), (f"{copier['brand']} Fix", None)]
+    slug = copier["slug"]
+    canonical_path = f"/copiers/{slug}/"
+    model = copier["model"]
+    title = f"{model} scan to email for Microsoft 365 | VergeDocs"
+    port = copier["port"]
+    description = f"{copier['topic']}. Configure {model} for a local SMTP relay on TCP {port}."
+    crumbs = [("Home", "/"), ("Copier Scan Rescue", "/copiers/"), (model, None)]
+    generator = f"/tools/m365-smtp-fix-generator/?brand={slug.split('-')[0]}"
+    subnet = f"10.42.{copier['subnet']}"
+    host, client = f"{subnet}.10", f"{subnet}.41"
+    sender = copier["sender"]
+    settings = [host, str(port), "Off for this isolated LAN only", "None · source IP restricted", sender]
+    config = {
+        "smtp": {"host": host, "port": port, "allowed_ips": [client]},
+        "graph": {"default_sender": sender, "force_default_sender": True},
+    }
+    faqs = copier["faqs"]
 
-    diag_rows = "\n".join(
-        f"""              <tr>
-                <td><strong>{esc(method)}</strong></td>
-                <td>{render_inline_code(behavior)}</td>
-                <td><span class="vd-pill-mono">{esc(status)}</span></td>
-              </tr>"""
-        for method, behavior, status in copier["diagnostic_rows"]
-    )
-
-    step_blocks = []
-    for idx, (st_title, st_body, st_code) in enumerate(copier["steps"], start=1):
-        code_id = f"copier-step-{idx}"
-        step_blocks.append(
-            f"""          <li class="vd-step-card">
-            <div class="vd-step-head">
-              <span class="vd-step-num">0{idx}</span>
-              <h3 class="vd-h3">{esc(st_title)}</h3>
-            </div>
-            <p>{render_inline_code(st_body)}</p>
-            <div class="vd-code-box">
-              <div class="vd-code-head">
-                <span>Step 0{idx} Command / Config</span>
-                <button type="button" class="vd-copy-btn" data-copy-target="#{code_id}">Copy</button>
-              </div>
-              <pre id="{code_id}"><code>{esc(st_code)}</code></pre>
-            </div>
-          </li>"""
-        )
-    steps_html = "\n".join(step_blocks)
+    def rows(pairs):
+        return "\n".join(f"              <tr><td>{esc(k)}</td><td>{esc(v)}</td></tr>" for k, v in pairs)
 
     body_html = f"""    <section class="vd-hero vd-hero--compact">
       <div class="vd-container vd-hero-grid">
         <div>
 {render_breadcrumbs(crumbs)}
-          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>{esc(copier['category'])}</span>
-          <h1 class="vd-h1">{copier['h1']}</h1>
-          <p class="vd-lead">{render_inline_code(copier['lead'])}</p>
+          <span class="vd-eyebrow">Microsoft 365 · Scan to email</span>
+          <h1 class="vd-h1">{esc(model)} scan to email</h1>
+          <p class="vd-lead">{esc(copier['lead'])}</p>
           <div class="vd-btn-row">
-            <a class="vd-btn vd-btn--primary" href="{esc(copier['primary_cta'][1])}">{esc(copier['primary_cta'][0])} &rarr;</a>
-            <a class="vd-btn vd-btn--outline-light" href="{esc(copier['secondary_cta'][1])}">{esc(copier['secondary_cta'][0])}</a>
+            <a class="vd-btn vd-btn--outline-light" href="{esc(generator)}">Free M365 SMTP fix generator</a>
+            <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Open Scan Relay Wizard ($99–$625) &rarr;</a>
+            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
+            <a class="vd-btn vd-btn--outline-light" href="{esc(generator)}">Generate an M365 SMTP Fix (Free)</a>
           </div>
 {render_inline_waitlist(
     input_id=f"wl-copier-{copier['slug']}-email",
@@ -1390,79 +1483,86 @@ def build_copier_page(copier: dict) -> str:
 
         <div class="vd-spec-grid" aria-label="Copier diagnostic summary">
           <div class="vd-spec-item">
-            <span class="vd-spec-label">Brand &amp; Series</span>
-            <span class="vd-spec-val">{esc(copier['brand'])} {esc(copier['models'])}</span>
+            <span class="vd-spec-label">Model family</span>
+            <span class="vd-spec-val">{esc(copier['family'])}</span>
           </div>
           <div class="vd-spec-item">
-            <span class="vd-spec-label">Observed Symptom</span>
-            <span class="vd-spec-val vd-spec-val--accent">{esc(copier['symptom'])}</span>
+            <span class="vd-spec-label">Admin path</span>
+            <span class="vd-spec-val">{esc(copier['menu'])}</span>
           </div>
           <div class="vd-spec-item">
-            <span class="vd-spec-label">Admin Console Path</span>
-            <span class="vd-spec-val">{esc(copier['admin_ui'])}</span>
-          </div>
-          <div class="vd-spec-item">
-            <span class="vd-spec-label">Hardware Limitation</span>
-            <span class="vd-spec-val">{esc(copier['tls_note'])}</span>
+            <span class="vd-spec-label">Example route</span>
+            <span class="vd-spec-val">{client} → {host} · TCP {port}</span>
           </div>
         </div>
       </div>
     </section>
-
-    <section class="vd-section vd-section--white">
+    <section class="vd-section">
       <div class="vd-container">
-        <div class="vd-section-head">
-          <span class="vd-eyebrow">M365 SMTP vs Microsoft Graph OAuth 2.0 Diagnostics</span>
-          <h2 class="vd-h2">Why direct M365 SMTP fails on {esc(copier['brand'])} and how Scan Relay fixes it.</h2>
-        </div>
+        <div class="vd-section-head"><h2 class="vd-h2">{esc(copier['topic'])}</h2></div>
         <div class="vd-table-wrap">
           <table class="vd-table">
-            <thead>
-              <tr>
-                <th>Delivery Path</th>
-                <th>Diagnostic Behavior</th>
-                <th>Outcome</th>
-              </tr>
-            </thead>
+            <thead><tr><th scope="col">Result</th><th scope="col">What to check</th></tr></thead>
             <tbody>
-{diag_rows}
+{rows(copier['diagnostics'])}
             </tbody>
           </table>
         </div>
-        <div class="vd-callout" style="margin-top:28px;">
-          <strong>Solves Both Nov&ndash;Dec 2026 Cutoffs (<code>535 5.7.139</code> + <code>550 5.7.68 RejectDirectSend</code>):</strong> Enabling <code>RejectDirectSend</code> (GA Nov 2026) bounces Direct Send with <code>550 5.7.68 TenantInboundAttribution; Direct Send not allowed</code>, while Microsoft Entra High Volume Email (HVE) enforces an <strong>internal-only restriction and hard 10 MB max message cap</strong>. Generate your scoped Exchange Online RBAC PowerShell script in 30 seconds with the <a href="/tools/scan-relay/#fleet-diagnostic" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">interactive Scan Relay diagnostic wizard</a> or <a href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe" style="color:var(--vd-steel);text-decoration:underline;font-weight:600;">download the free Windows trial (.exe)</a>.
-        </div>
+        <p>Check the installed firmware against the model-specific manual. See the <a href="{esc(copier['reference'])}">reference for {esc(model.split()[0])} administrators</a>. Related models may use different labels or codes.</p>
       </div>
     </section>
-
     <section class="vd-section">
       <div class="vd-container">
-        <div class="vd-section-head">
-          <span class="vd-eyebrow">4-Step Local Relay Fix</span>
-          <h2 class="vd-h2">Restore {esc(copier['brand'])} Scan-to-Email permanently.</h2>
+        <div class="vd-section-head"><h2 class="vd-h2">{esc(model)} mail settings</h2></div>
+        <p>{esc(copier['menu'])}</p>
+        <p>Use these example values only on an isolated network that permits unencrypted SMTP. If the device requires TLS, keep that policy and use a compatible encrypted endpoint.</p>
+        <div class="vd-table-wrap">
+          <table class="vd-table">
+            <thead><tr><th scope="col">Control</th><th scope="col">Example value</th></tr></thead>
+            <tbody>
+{rows(zip(copier['controls'], settings, strict=True))}
+            </tbody>
+          </table>
         </div>
-        <ol class="vd-step-list" style="max-width:860px;">
-{steps_html}
-        </ol>
       </div>
     </section>
-
-{render_faqs_section(copier['faqs'])}
-{render_related_section(copier['related_links'])}
-{render_bottom_cta(
-    eyebrow="Zero Monthly Copier Relay Fees · 30-Day Money-Back Guarantee",
-    heading="Keep your existing hardware fleet scanning to Microsoft 365.",
-    lead="One-time perpetual licensing ($99 Single Site, $149 Office, $290 Multi-Site, $625 MSP Unlimited). Runs locally on Windows, Linux, or Docker with a free 10-scan trial.",
-    primary_cta=copier["primary_cta"],
-    secondary_cta=copier["secondary_cta"],
-)}"""
-
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head"><h2 class="vd-h2">Scan Relay configuration for {esc(model)}</h2></div>
+        <p>Merge these fields into <code>relay.json</code> after configuring Graph in the wizard. Replace {host} with the listener interface, {client} with the reserved source and {esc(sender)} with your authorized mailbox.</p>
+        <div class="vd-code-box">
+          <div class="vd-code-head">
+            <span>{esc(model)} · relay.json</span>
+            <button type="button" class="vd-copy-btn" data-copy-target="#copier-step-3">Copy</button>
+          </div>
+          <pre id="copier-step-3"><code>{html.escape(json.dumps(config, indent=2), quote=False)}</code></pre>
+        </div>
+        <p>Restrict TCP {port} to {client}. Scan Relay sends through Microsoft Graph over HTTPS 443. For <a href="https://learn.microsoft.com/exchange/mail-flow-best-practices/how-to-set-up-a-multifunction-device-or-application-to-send-email-using-microsoft-365-or-office-365">direct submission</a> to smtp.office365.com on 587, check STARTTLS and TLS 1.2 or later.</p>
+      </div>
+    </section>
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head"><h2 class="vd-h2">{esc(model)} questions</h2></div>
+{render_faq_list(faqs, expand_first=False)}
+      </div>
+    </section>
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head"><h2 class="vd-h2">Microsoft 365 delivery</h2></div>
+        <p>For 535 5.7.139 or 550 5.7.68, <a href="/blog/m365-smtp-535-5-7-139-copier-scan-relay-guide/">compare SMTP authentication and Direct Send failures</a>.</p>
+        <p><a href="/tools/scan-relay/#scan-relay-pricing">VergeDocs Scan Relay for Windows and Linux</a> · {esc(offer_summary("scan-relay", " · "))}</p>
+        <p><a href="/solutions/msp-copier-scan-relay/">Fleet deployment</a> · <a href="/copiers/">All copier guides</a></p>
+      </div>
+    </section>"""
+    app = product_ld("scan-relay")
+    article = tech_article_ld(title, description, canonical_path)
+    article.update(dateModified="2026-12-12", about={"@id": app["@id"]}, citation=[copier["reference"]])
     return render_document(
-        title=copier["title"],
-        description=copier["description"],
+        title=title,
+        description=description,
         canonical_path=canonical_path,
         og_type="article",
-        json_ld_blocks=[tech_article_ld(copier["title"], copier["description"], canonical_path), faq_ld(copier["faqs"]), breadcrumb_ld(crumbs, canonical_path)],
+        json_ld_blocks=[article, breadcrumb_ld(crumbs, canonical_path), app, faq_ld(faqs)],
         body_html=body_html,
     )
 
@@ -1474,7 +1574,7 @@ def build_copier_page(copier: dict) -> str:
 
 def build_1099_hub_page() -> str:
     canonical_path = "/1099/"
-    title = f"IRS 1099 FIRE-to-IRIS Mappings & Rejection Guides ({len(GUIDES_1099)}) — VergeDocs"
+    title = f"IRS 1099 FIRE-to-IRIS Mappings & Rejection Guides ({directory_count('1099', GUIDES_1099)}) — VergeDocs"
     description = (
         "IRS FIRE closed Nov 19, 2026 (TY 2026 1099-NEC due Feb 1, 2027). Complete field-mapping and rejection guides "
         "for converting IRS Publication 1220 750-byte FIRE files into IRS IRIS CSV/XML offline on Mac & Windows."
@@ -1497,7 +1597,7 @@ def build_1099_hub_page() -> str:
     body_html = f"""    <section class="vd-hero vd-hero--compact">
       <div class="vd-container">
 {render_breadcrumbs(crumbs)}
-        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>IRS FIRE Closed Nov 19, 2026 &middot; TY 2026 1099-NEC Due Feb 1, 2027 &middot; {len(GUIDES_1099)} Guides</span>
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>IRS FIRE Closed Nov 19, 2026 &middot; TY 2026 1099-NEC Due Feb 1, 2027 &middot; {directory_count('1099', GUIDES_1099)} Guides</span>
         <h1 class="vd-h1">IRS 1099 FIRE-to-IRIS Form Mappings &amp; Rejection Rescue.</h1>
         <p class="vd-lead">
           <strong>IRS FIRE permanently closed November 19, 2026</strong> (TY 2026 1099-NEC due <strong>Feb 1, 2027</strong>). Validate 750-byte Publication 1220 files, eliminate Excel's exact IRIS rejection (<code>"Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits"</code>), and unlock unlimited unmasked 100-row IRIS CSV/ZIP export <strong>100% natively in your Mac or Windows browser</strong> (zero <code>.exe</code> required) or via the offline Windows app&mdash;<strong>$49 / $149 once</strong> instead of Yearli's <strong>$7.79/form</strong> peak fees or Sovos <strong>$669+/yr</strong>.
@@ -1505,6 +1605,7 @@ def build_1099_hub_page() -> str:
         <div class="vd-btn-row">
           <a class="vd-btn vd-btn--primary" href="/tools/1099-converter/">Open Browser 1099 Converter ($49 / $149) &rarr;</a>
           <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
+          <a class="vd-btn vd-btn--outline-light" href="/tools/iris-error-debugger/">Validate an Existing IRIS CSV (Free)</a>
         </div>
 {render_inline_waitlist(
     input_id="wl-1099-hub-email",
@@ -1568,6 +1669,7 @@ def build_1099_page(item: dict) -> str:
           <div class="vd-btn-row">
             <a class="vd-btn vd-btn--primary" href="{esc(item['primary_cta'][1])}">{esc(item['primary_cta'][0])} &rarr;</a>
             <a class="vd-btn vd-btn--outline-light" href="{esc(item['secondary_cta'][1])}">{esc(item['secondary_cta'][0])}</a>
+            <a class="vd-btn vd-btn--outline-light" href="/tools/iris-error-debugger/">Validate an Existing IRIS CSV (Free)</a>
           </div>
 {render_inline_waitlist(
     input_id=f"wl-1099-{item['slug']}-email",
@@ -1705,7 +1807,7 @@ def build_deadline_page(guide: Guide) -> str:
     tool_label = "1099 IRIS Converter" if guide.topic == "practice" else name
     hub = guide.path.split("/")[1]
     label = {"1099": "1099 guides", "guides": "Guides", "compare": "Comparisons", "errors": "Error guides"}[hub]
-    crumbs = [("Home", "/"), (label, f"/{hub}/"), (name, None)]
+    crumbs = [("Home", "/"), (label, f"/{hub}/"), (guide.title, None)]
     season = {"scan": "Microsoft 365 · December 2026", "pub": "Publisher retirement · October 2026"}.get(
         guide.topic, "IRS IRIS · 2026 tax year · 2027 filing season")
     form = render_inline_waitlist(
@@ -1713,8 +1815,13 @@ def build_deadline_page(guide: Guide) -> str:
         label_html=f"<strong>{name} · {price}</strong> &nbsp; Join the launch waitlist.",
     )
     references = "\n".join(f'<li><a href="{esc(url)}">{esc(text)}</a></li>' for text, url in guide.sources)
-    article = tech_article_ld(guide.title, guide.lead, guide.path)
-    article.update(datePublished="2026-12-12", dateModified="2026-12-12")
+    title = f"{guide.title} | VergeDocs"
+    article = tech_article_ld(title, guide.lead, guide.path)
+    article.update(
+        datePublished="2026-12-12", dateModified="2026-12-12",
+        about={"@id": product_ld(tool)["@id"]},
+        citation=[url for _, url in guide.sources],
+    )
     body = f"""    <section class="vd-hero vd-hero--compact">
       <div class="vd-container">
 {render_breadcrumbs(crumbs)}
@@ -1751,7 +1858,7 @@ def build_deadline_page(guide: Guide) -> str:
         </aside>
       </div>
     </section>"""
-    return render_document(title=f"{guide.title} | VergeDocs", description=guide.lead,
+    return render_document(title=title, description=guide.lead,
                            canonical_path=guide.path, og_type="article", wave_one=True,
                            json_ld_blocks=[article, breadcrumb_ld(crumbs, guide.path)], body_html=body)
 
@@ -1773,7 +1880,7 @@ def deadline_links(hub: str, page: str) -> str:
     return page.replace("  </main>", section + "  </main>")
 
 
-def build_sitemap_xml() -> tuple[str, int]:
+def sitemap_entries() -> list[tuple[str, str, str]]:
     entries: list[tuple[str, str, str]] = list(EXISTING_SITEMAP_URLS)
     entries.append(("/formats/", "weekly", "0.9"))
     for fmt in FORMATS:
@@ -1795,19 +1902,18 @@ def build_sitemap_xml() -> tuple[str, int]:
         entries.append((f"/1099/{g1099['slug']}/", "monthly", "0.8"))
 
     entries.extend((g.path, "monthly", "0.85") for g in DEADLINES)
-    seen: set[str] = set()
-    unique_entries: list[tuple[str, str, str]] = []
-    for item in entries:
-        if item[0] in seen:
-            raise ValueError(f"Duplicate sitemap URL detected: {item[0]}")
-        seen.add(item[0])
-        unique_entries.append(item)
+    if len({path for path, _, _ in entries}) != len(entries):
+        raise ValueError("Duplicate sitemap URL")
+    return entries
 
+
+def build_sitemap_xml() -> tuple[str, int]:
+    entries = sitemap_entries()
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     ]
-    for path, changefreq, priority in unique_entries:
+    for path, changefreq, priority in entries:
         lines.extend(
             [
                 "  <url>",
@@ -1818,7 +1924,86 @@ def build_sitemap_xml() -> tuple[str, int]:
             ]
         )
     lines.append("</urlset>\n")
-    return "\n".join(lines), len(unique_entries)
+    return "\n".join(lines), len(entries)
+
+
+def build_llms_txt() -> str:
+    """Keep curated starting points short and index each canonical guide once."""
+    lines = [
+        "# VergeDocs",
+        "",
+        "> VergeDocs builds local tools for IRS 1099 preparation, Microsoft 365 copier email, "
+        "Publisher recovery and legacy document parsing.",
+    ]
+
+    def section(heading: str):
+        lines.extend(["", f"## {heading}", ""])
+
+    def link(path: str, label: str, summary: str = ""):
+        lines.append(f"- [{label}]({BASE_URL}{path})" + (f" — {summary}" if summary else ""))
+
+    section("Products and pricing")
+    link("/", "VergeDocs", "Compare local tools, browser previews and Windows trials.")
+    products = {
+        "1099-converter": "Convert 750-byte FIRE records into IRS IRIS CSV batches locally. Filing is separate.",
+        "scan-relay": "Route copier SMTP mail to Microsoft 365 through Microsoft Graph from a Windows or Linux host.",
+        "publisher-rescue": "Recover .pub text in the browser or convert folders to PDF, DOCX and PPTX on Windows.",
+    }
+    for slug, summary in products.items():
+        link(f"/tools/{slug}/", product_ld(slug)["name"], f"{summary} {offer_summary(slug)} (one-time).")
+    link("/pricing/", "VergeDocs Studio and pricing",
+         "Compare the 14-format viewer ($29 Solo or $79 Team), migration licenses, trial limits and Cloud API plans.")
+
+    section("Free troubleshooting tools")
+    link("/tools/iris-error-debugger/", "IRIS CSV error debugger", "Check local CSVs for upload errors.")
+    link("/tools/m365-smtp-fix-generator/", "Microsoft 365 SMTP fix generator",
+         "Select a copier brand and error code for diagnostics and a checklist.")
+    link("/tools/pub-eol-calculator/", "Publisher migration calculator", "Estimate archive conversion work.")
+
+    section("2026–2027 deadline guides and comparisons")
+    for guide in DEADLINES:
+        link(guide.path, guide.title, guide.lead)
+
+    section("Microsoft 365 copier guides")
+    link("/copiers/", "Copier scan-to-email directory", "Match a model family to the SMTP settings on its controller.")
+    for copier in sorted(COPIERS, key=lambda item: item["model"].casefold()):
+        link(f"/copiers/{copier['slug']}/", copier["model"], copier["topic"] + ".")
+
+    section("Developer and deployment resources")
+    link("/docs/", "Developer documentation", "REST API, Python and Node SDKs, CLI and MCP server.")
+    link("/playground/", "Browser playground", "Inspect files locally and preview Markdown, tables and JSON chunks.")
+    link("/airgap/", "VergeDocs Airgap", "Self-host document parsing in a private network.")
+    link("/benchmarks/", "Parser benchmarks", "Review structural checks, fixture results and concurrency tests.")
+    link("/roi/", "Cost calculator", "Compare per-page and self-hosted processing costs.")
+    link("/security/", "Trust Center", "Review the component inventory and data handling.")
+
+    deadlines = {g.path for g in DEADLINES}
+    entries = sitemap_entries()
+    directories = {
+        "errors": "Error guides",
+        "blog": "Engineering articles",
+        "1099": "1099 FIRE to IRIS mappings",
+        "formats": "File formats",
+        "compare": "Comparisons",
+        "solutions": "Industry solutions",
+        "guides": "Technical guides",
+    }
+    for hub, heading in directories.items():
+        section(heading)
+        link(f"/{hub}/", "Browse " + heading.lower() if hub != "1099" else "Browse 1099 mappings")
+        for path, _, _ in entries:
+            if path.startswith(f"/{hub}/") and path != f"/{hub}/" and path not in deadlines:
+                page = (SITE_DIR / path.lstrip("/") / "index.html").read_text(encoding="utf-8")
+                title = html.unescape(page.split("<title>", 1)[1].split("</title>", 1)[0])
+                link(path, title.removesuffix(" — VergeDocs"))
+
+    section("Contact and policies")
+    link("/privacy/", "Privacy policy")
+    link("/terms/", "Terms of service")
+    link("/sitemap.xml", "XML sitemap")
+    lines.extend(["- Support and technical questions — support@vergedocs.com",
+                  "- Billing and purchase orders — billing@vergedocs.com", "", "© 2026 VergeDocs", ""])
+    return "\n".join(lines)
 
 
 def write_page(rel_path: str, content: str) -> Path:
@@ -1864,7 +2049,8 @@ def main() -> None:
     for guide in DEADLINES:
         generated.append(write_page(guide.path.lstrip("/") + "index.html", build_deadline_page(guide)))
 
-    # 7. Update sitemap.xml and preserve IndexNow verification key file
+    # 7. Publish discovery files after rendering the pages they describe.
+    write_page("llms.txt", build_llms_txt())
     sitemap_xml, url_count = build_sitemap_xml()
     sitemap_path = SITE_DIR / "sitemap.xml"
     sitemap_path.write_text(sitemap_xml, encoding="utf-8", newline="\n")

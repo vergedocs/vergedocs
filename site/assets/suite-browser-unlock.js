@@ -1,11 +1,11 @@
-/* VergeDocs Suite — Browser-Native WebCrypto Ed25519 Unlock & Multi-File Batch ZIP Exporter
+/* VergeDocs Studio — Browser-Native WebCrypto Ed25519 Unlock & Multi-File Batch ZIP Exporter
  * 100% client-side in-browser RAM processing — zero uploads, zero external network requests.
  * Works natively on macOS, Linux, and Windows browsers with zero .exe download required.
  *
  * Offline Ed25519 token format (exact parity with billing-server/license_issuer.py & suite/license_gate.py):
  *   vd_suite_v1.<base64url_canonical_json_payload>.<base64url_ed25519_sig>
  *
- * © 2026 VergeDocs — https://vergedocs.com
+ * © 2026 VergeDocs
  */
 (function () {
   "use strict";
@@ -219,7 +219,7 @@
             return {
               valid: false,
               code: "license_invalid_tier",
-              message: "Unsupported VergeDocs Suite tier '" + (tier || "missing") + "'."
+              message: "Unsupported VergeDocs Studio tier '" + (tier || "missing") + "'."
             };
           }
 
@@ -758,7 +758,7 @@
     });
 
     var manifest = {
-      generator: "VergeDocs Suite Browser Batch Exporter",
+      generator: "VergeDocs Studio Browser Batch Exporter",
       schema: "vergedocs.suite.batch.v1",
       generated_at: new Date().toISOString(),
       zero_upload: true,

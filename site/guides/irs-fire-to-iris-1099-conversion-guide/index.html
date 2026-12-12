@@ -11,12 +11,28 @@
   <meta property="og:description" content="How CPAs, controllers, and payroll engineers validate 750-byte IRS FIRE 1099 files and convert them to IRS IRIS CSV/XML offline without Excel leading-zero bugs or cloud PII leaks.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/guides/irs-fire-to-iris-1099-conversion-guide/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs 1099 Converter showing FIRE totals and the IRIS CSV preflight check">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="IRS FIRE Publication 1220 to IRIS 1099 Conversion Guide (Zero SSN Uploads) — VergeDocs">
+  <meta name="twitter:description" content="How CPAs, controllers, and payroll engineers validate 750-byte IRS FIRE 1099 files and convert them to IRS IRIS CSV/XML offline without Excel leading-zero bugs or cloud PII leaks.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs 1099 Converter showing FIRE totals and the IRIS CSV preflight check">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
+  "@id": "https://vergedocs.com/guides/irs-fire-to-iris-1099-conversion-guide/#article",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/guides/irs-fire-to-iris-1099-conversion-guide/"
+  },
+  "image": "https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png",
   "headline": "IRS FIRE Publication 1220 to IRIS 1099 Conversion Guide (Zero SSN Uploads) — VergeDocs",
   "description": "How CPAs, controllers, and payroll engineers validate 750-byte IRS FIRE 1099 files and convert them to IRS IRIS CSV/XML offline without Excel leading-zero bugs or cloud PII leaks.",
   "datePublished": "2026-12-09",
@@ -24,13 +40,15 @@
   "url": "https://vergedocs.com/guides/irs-fire-to-iris-1099-conversion-guide/",
   "author": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   },
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   }
 }
   </script>
@@ -44,7 +62,7 @@
       "name": "Can I test the FIRE parser safely before buying VergeDocs 1099 Converter?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. Open `/playground/` and click the built-in synthetic IRS FIRE 1099 sample (or test your own file 100% locally in your browser — zero uploads) to see live tie-out verification and leading-zero preservation."
+        "text": "Yes. Open /playground/ and click the built-in synthetic IRS FIRE 1099 sample (or test your own file 100% locally in your browser — zero uploads) to see live tie-out verification and leading-zero preservation."
       }
     },
     {
@@ -52,7 +70,7 @@
       "name": "Why does the Open Core CLI mask TINs while 1099 Converter exports full TINs?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "The MIT Open Core CLI is designed for engineering audits and RAG pipelines, so it masks SSNs/EINs (`***-**-XXXX`) by default to prevent accidental PII leaks into vector indexes. VergeDocs 1099 Converter is built for local CPA/payroll IRIS filing where unmasked TINs are required locally."
+        "text": "The MIT Open Core CLI is designed for engineering audits and RAG pipelines, so it masks SSNs/EINs (***-**-XXXX) by default to prevent accidental PII leaks into vector indexes. VergeDocs 1099 Converter is built for local CPA/payroll IRIS filing where unmasked TINs are required locally."
       }
     },
     {
@@ -148,7 +166,8 @@
         <form class="vd-inline-waitlist" data-inline-waitlist data-slot="1099-standard-stripe" data-product="VergeDocs 1099 IRIS Converter — Standard" data-price="$49 one-time" novalidate>
           <span class="vd-inline-waitlist-label"><strong>1099 Standard · $49 one-time</strong> — Get an email when licenses open.</span>
           <div class="vd-inline-waitlist-row">
-            <input type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" aria-label="Email address for launch notification" placeholder="you@company.com">
+            <label class="sr-only" for="launch-email">Work email address</label>
+            <input id="launch-email" type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" placeholder="you@company.com">
             <button type="submit" class="vd-btn vd-btn--primary vd-btn--sm" data-inline-waitlist-submit>Lock Launch Price</button>
           </div>
           <p class="vd-inline-waitlist-msg" data-inline-waitlist-msg role="status" aria-live="polite" hidden></p>
@@ -366,7 +385,7 @@ print(&quot;Truncated ZIPs found:&quot;, len(bad_zips))
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>
             <li><a href="/compare/">Parser Comparisons</a></li>
-            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
             <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
           </ul>
         </div>
@@ -384,7 +403,7 @@ print(&quot;Truncated ZIPs found:&quot;, len(bad_zips))
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; api.vergedocs.com</span>
       </div>
     </div>

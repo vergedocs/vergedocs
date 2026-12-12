@@ -11,12 +11,28 @@
   <meta property="og:description" content="Process attorney-client privileged Outlook (.pst) and (.msg) email archives into thread-ordered Markdown, RFC 5322 headers, and SHA-256 attachment inventories inside a zero-egress VPC.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/guides/extract-outlook-pst-ediscovery-markdown/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Extract Outlook (.pst) Archives to eDiscovery Markdown &amp; JSON Offline — VergeDocs">
+  <meta name="twitter:description" content="Process attorney-client privileged Outlook (.pst) and (.msg) email archives into thread-ordered Markdown, RFC 5322 headers, and SHA-256 attachment inventories inside a zero-egress VPC.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
+  "@id": "https://vergedocs.com/guides/extract-outlook-pst-ediscovery-markdown/#article",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/guides/extract-outlook-pst-ediscovery-markdown/"
+  },
+  "image": "https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png",
   "headline": "Extract Outlook (.pst) Archives to eDiscovery Markdown & JSON Offline — VergeDocs",
   "description": "Process attorney-client privileged Outlook (.pst) and (.msg) email archives into thread-ordered Markdown, RFC 5322 headers, and SHA-256 attachment inventories inside a zero-egress VPC.",
   "datePublished": "2026-12-09",
@@ -24,13 +40,15 @@
   "url": "https://vergedocs.com/guides/extract-outlook-pst-ediscovery-markdown/",
   "author": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   },
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   }
 }
   </script>
@@ -44,7 +62,7 @@
       "name": "Does VergeDocs handle both .pst archives and individual .msg / .eml files?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. `.eml` is supported natively in MIT Open Core (and `/playground/`), while binary `.pst` and `.msg` are supported in VergeDocs Airgap, Cloud API, and Suite."
+        "text": "Yes. .eml is supported natively in MIT Open Core (and /playground/), while binary .pst and .msg are supported in VergeDocs Airgap, Cloud API, and Suite."
       }
     },
     {
@@ -52,7 +70,7 @@
       "name": "Can I test RFC 5322 email thread parsing in the browser right now?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. Open `/playground/` and click the eDiscovery `.eml` thread sample to inspect header extraction, multi-turn thread splitting, and attachment SHA-256 digests 100% locally."
+        "text": "Yes. Open /playground/ and click the eDiscovery .eml thread sample to inspect header extraction, multi-turn thread splitting, and attachment SHA-256 digests 100% locally."
       }
     },
     {
@@ -142,7 +160,7 @@
         <h1 class="vd-h1">Extract Outlook (<code>.pst</code>) archives into eDiscovery Markdown offline.</h1>
         <p class="vd-lead">Litigation holds, regulatory productions, and internal investigations often dump custodian mail as binary <code class="vd-inline-code">.pst</code> archives. This guide shows how legal-engineering teams extract folder trees, clean email threads, and hashed attachment manifests strictly inside an isolated VPC.</p>
         <div class="vd-btn-row">
-          <a class="vd-btn vd-btn--primary" href="/pricing/#suite">Studio · $29 Solo / $79 Team</a>
+          <a class="vd-btn vd-btn--primary" href="/pricing/#suite">Studio · $29 Solo / $79 Team &rarr;</a>
           <a class="vd-btn vd-btn--outline-light" href="/formats/outlook-pst/">Outlook (.pst) Format Spec</a>
         </div>
       </div>
@@ -346,7 +364,7 @@ print(&quot;Attachments:&quot;, doc[&quot;metadata&quot;][&quot;attachments_coun
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>
             <li><a href="/compare/">Parser Comparisons</a></li>
-            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
             <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
           </ul>
         </div>
@@ -364,7 +382,7 @@ print(&quot;Attachments:&quot;, doc[&quot;metadata&quot;][&quot;attachments_coun
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; api.vergedocs.com</span>
       </div>
     </div>

@@ -76,14 +76,14 @@ vergedocs extract custodian_thread.eml --json --out thread_audit.json""",
             ),
             (
                 "Can paralegals inspect individual .pst, .msg, or .wpd files without running Docker?",
-                "Yes. VergeDocs Suite provides a standalone offline desktop viewer and exporter for Windows and Linux workstations.",
+                "Yes. VergeDocs Studio provides a standalone offline desktop viewer and exporter for Windows and Linux workstations.",
             ),
             (
                 "Are password-protected .pst or .wpd exhibits bypassed?",
                 "No. Encrypted files are reported cleanly in structured error metadata without attempting password cracking.",
             ),
         ],
-        "primary_cta": ("Deploy Airgap VPC", "/airgap/"),
+        "primary_cta": ("Studio · $29 Solo / $79 Team", "/pricing/#suite"),
         "secondary_cta": ("Review Security Architecture", "/security/"),
         "related_links": [
             ("Extract Outlook .pst Offline", "/guides/extract-outlook-pst-ediscovery-markdown/"),
@@ -217,7 +217,7 @@ docker run -d --name vergedocs-hipaa-airgap -p 127.0.0.1:8080:8080 \\
 # Relay authenticates to Entra ID Mail.Send scoped strictly to clinic-scans@healthorg.example""",
             ),
             (
-                "Convert patient .pub handouts offline before October 2026",
+                "Convert patient .pub handouts offline after Publisher’s retirement",
                 "Run Publisher Rescue on a local admin workstation to convert clinical `.pub` libraries to PDF and DOCX without uploading files to external websites.",
                 """publisher-rescue convert "D:\\Clinic_Handouts" --output "D:\\Migrated_Handouts" --formats pdf,docx --recursive""",
             ),
@@ -241,7 +241,7 @@ docker run -d --name vergedocs-hipaa-airgap -p 127.0.0.1:8080:8080 \\
                 "Yes. VergeDocs Airgap extracts typed tables from `.mdb` and `.accdb` directly over HTTP JSON for immediate SQLite/DuckDB loading.",
             ),
         ],
-        "primary_cta": ("Deploy Airgap VPC", "/airgap/"),
+        "primary_cta": ("Studio · $29 Solo / $79 Team", "/pricing/#suite"),
         "secondary_cta": ("Explore Scan Relay", "/tools/scan-relay/"),
         "related_links": [
             ("Air-Gapped RAG VPC Architecture", "/guides/air-gapped-rag-document-ingestion-vpc/"),
@@ -321,7 +321,7 @@ docker load -i vergedocs-airgap-oci.tar""",
                 "Yes. `pip install vergedocs` and `npx vergedocs` provide 13 native formats under MIT with zero network dependencies, and `vergedocs/airgap` supports local `VERGEDOCS_EVAL_MODE=1` evaluation.",
             ),
         ],
-        "primary_cta": ("Deploy Airgap VPC", "/airgap/"),
+        "primary_cta": ("Studio · $29 Solo / $79 Team", "/pricing/#suite"),
         "secondary_cta": ("Ed25519 License Architecture", "/guides/ed25519-offline-airgap-license-verification/"),
         "related_links": [
             ("Kubernetes Zero-Egress NetworkPolicy", "/guides/kubernetes-networkpolicy-zero-egress-document-parser/"),
@@ -398,6 +398,7 @@ python -c 'import csv; r=list(csv.DictReader(open("iris_export.csv"))); print(su
                 "Yes — test synthetic data in `/playground/` (100% browser-local) or audit structure with MIT Open Core `vergedocs`.",
             ),
         ],
+        "waitlist": True,
         "primary_cta": ("Get 1099 Converter ($49 / $149)", "/tools/1099-converter/"),
         "secondary_cta": ("Browse 18 1099 & IRIS Guides", "/1099/"),
         "related_links": [
@@ -418,7 +419,7 @@ python -c 'import csv; r=list(csv.DictReader(open("iris_export.csv"))); print(su
             "Copier Compatibility": "Ricoh, Canon, HP, Xerox, Konica, Brother, Kyocera, Sharp+",
             "Auth Upstream": "Entra ID OAuth 2.0 + Microsoft Graph Mail.Send",
             "LAN Security": "Strict Copier Static IP Allowlist · 0 Attachment Disk Storage",
-            "MSP Pricing": "$99 Single · $249 Multi · $399 MSP 5-Pack · $625 Unlimited",
+            "MSP Pricing": "$99 Single Site · $149 Office · $290 Multi-Site · $625 MSP Unlimited",
         },
         "pain_points": [
             (
@@ -465,7 +466,7 @@ python -c 'import smtplib; s=smtplib.SMTP("192.168.10.15",2525); s.sendmail("sca
         "faqs": [
             (
                 "Which Scan Relay license fits an MSP managing 20+ SMB clients?",
-                "MSP 5-Site Pack ($399 one-time) covers up to 5 client deployments, while MSP Unlimited ($625 one-time) covers unlimited client sites permanently with zero recurring fees.",
+                "Multi-Site ($290 one-time) covers up to 250 MFPs within one organization, while MSP Unlimited ($625 one-time) covers unlimited client sites permanently with zero recurring fees.",
             ),
             (
                 "Does Scan Relay require opening inbound firewall ports from the internet?",
@@ -476,6 +477,7 @@ python -c 'import smtplib; s=smtplib.SMTP("192.168.10.15",2525); s.sendmail("sca
                 "See our side-by-side breakdown at `/compare/vergedocs-vs-smtp2go-scan-relay/`.",
             ),
         ],
+        "waitlist": True,
         "primary_cta": ("Get Scan Relay ($99–$625)", "/tools/scan-relay/"),
         "secondary_cta": ("Browse 30 Copier Brand Guides", "/copiers/"),
         "related_links": [

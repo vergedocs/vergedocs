@@ -11,6 +11,16 @@
   <meta property="og:description" content="How to validate 9-digit SSN/EIN rules (000/666/900 SSN blocks, valid IRS EIN prefixes) and 4-character Name Control derivation locally before filing in IRS IRIS to prevent rejections and CP2100 B-Notices.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/errors/irs-iris-tin-name-control-mismatch/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs 1099 Converter showing FIRE totals and the IRIS CSV preflight check">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Fix IRS IRIS TIN Format (000/666/900 SSN, EIN Prefix) &amp; Name Control Errors — VergeDocs">
+  <meta name="twitter:description" content="How to validate 9-digit SSN/EIN rules (000/666/900 SSN blocks, valid IRS EIN prefixes) and 4-character Name Control derivation locally before filing in IRS IRIS to prevent rejections and CP2100 B-Notices.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs 1099 Converter showing FIRE totals and the IRIS CSV preflight check">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <style>
@@ -189,21 +199,29 @@
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "Fix IRS IRIS TIN Format (000/666/900 SSN, EIN Prefix) & Name Control Errors \u2014 VergeDocs",
+  "headline": "Fix IRS IRIS TIN Format (000/666/900 SSN, EIN Prefix) & Name Control Errors — VergeDocs",
   "description": "How to validate 9-digit SSN/EIN rules (000/666/900 SSN blocks, valid IRS EIN prefixes) and 4-character Name Control derivation locally before filing in IRS IRIS to prevent rejections and CP2100 B-Notices.",
   "datePublished": "2026-12-11",
   "dateModified": "2026-12-11",
   "url": "https://vergedocs.com/errors/irs-iris-tin-name-control-mismatch/",
   "author": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   },
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
-  }
+    "url": "https://vergedocs.com/"
+  },
+  "@id": "https://vergedocs.com/errors/irs-iris-tin-name-control-mismatch/#article",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/errors/irs-iris-tin-name-control-mismatch/"
+  },
+  "image": "https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png"
 }
   </script>
   <script type="application/ld+json">
@@ -213,10 +231,10 @@
   "mainEntity": [
     {
       "@type": "Question",
-      "name": "Can an SSN legitimately start with 900\u2013999 on a Form 1099?",
+      "name": "Can an SSN legitimately start with 900–999 on a Form 1099?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "No SSN starts with 900\u2013999. However, an IRS Individual Taxpayer Identification Number (ITIN) starts with 9 and has specific valid 4th\u20135th digits (50\u201365, 70\u201388, 90\u201392, 94\u201399). If a vendor gave you an ITIN, mark TIN Type as SSN/ITIN (Type 2) and confirm the 4th\u20135th digits are in the valid ITIN range."
+        "text": "No SSN starts with 900–999. However, an IRS Individual Taxpayer Identification Number (ITIN) starts with 9 and has specific valid 4th–5th digits (50–65, 70–88, 90–92, 94–99). If a vendor gave you an ITIN, mark TIN Type as SSN/ITIN (Type 2) and confirm the 4th–5th digits are in the valid ITIN range."
       }
     },
     {
@@ -397,7 +415,7 @@ Row 19: Name_Control  = &quot;THE &quot;         [WARNING: Strip leading &#x27;T
               <tr>
                 <td><span class="vd-err-code-chip">Individual / Sole Proprietor (SSN)</span></td>
                 <td>9 digits; area != 000, 666, 900–999; group != 00; serial != 0000</td>
-                <td>First 4 chars of legal LAST name: &#x27;O\&#x27;Connor&#x27; -&gt; OCON; &#x27;De La Cruz&#x27; -&gt; DELA</td>
+                <td>First four characters of the legal last name</td>
               </tr>
               <tr>
                 <td><span class="vd-err-code-chip">ITIN (Individual Taxpayer ID)</span></td>
@@ -484,8 +502,8 @@ with open(&quot;ty2026_1099nec.csv&quot;, encoding=&quot;utf-8-sig&quot;, newlin
                 <button type="button" class="vd-copy-btn" data-copy-target="#err-step-2">Copy</button>
               </div>
               <pre id="err-step-2" tabindex="0"><code># Disregarded Single-Member LLC (W-9 Box 3a Individual/Sole Proprietor):
-W-9 Line 1 (Legal Name):    Jane M. Alvarez      -&gt; IRIS Recipient Name (First/Last)
-W-9 Line 2 (DBA / LLC):     Alvarez Design LLC   -&gt; Optional Business / DBA Line 2
+W-9 Line 1 (Legal Name):    [Owner legal name]   -&gt; IRIS Recipient Name (First/Last)
+W-9 Line 2 (DBA / LLC):     Example Design LLC   -&gt; Optional Business / DBA Line 2
 W-9 TIN:                    SSN (or owner EIN)   -&gt; TIN Type must match Line 1 owner!</code></pre>
             </div>
           </li>
@@ -631,7 +649,7 @@ W-9 TIN:                    SSN (or owner EIN)   -&gt; TIN Type must match Line 
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; support@vergedocs.com</span>
       </div>
     </div>

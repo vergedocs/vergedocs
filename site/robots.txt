@@ -5,8 +5,8 @@ User-agent: PerplexityBot
 User-agent: Perplexity-User
 User-agent: Claude-SearchBot
 User-agent: Claude-User
-Allow: /
 Disallow: /api/
+Allow: /
 
 # Opt out of training crawlers
 User-agent: GPTBot
@@ -18,7 +18,7 @@ Disallow: /
 
 # Other crawlers
 User-agent: *
-Allow: /
 Disallow: /api/
+Allow: /
 
 Sitemap: https://vergedocs.com/sitemap.xml

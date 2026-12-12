@@ -11,12 +11,28 @@
   <meta property="og:description" content="PowerShell and PnP inventory workflow to locate every Microsoft Publisher (.pub) file across Windows file servers and SharePoint Online after Publisher’s October 2026 retirement.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/guides/publisher-eol-sharepoint-onedrive-pub-discovery/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-publisher-rescue-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Publisher Rescue showing a folder of archived .pub files">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Audit SharePoint, OneDrive &amp; File Shares for .pub Files After Publisher’s Retirement — VergeDocs">
+  <meta name="twitter:description" content="PowerShell and PnP inventory workflow to locate every Microsoft Publisher (.pub) file across Windows file servers and SharePoint Online after Publisher’s October 2026 retirement.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-publisher-rescue-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Publisher Rescue showing a folder of archived .pub files">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
+  "@id": "https://vergedocs.com/guides/publisher-eol-sharepoint-onedrive-pub-discovery/#article",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/guides/publisher-eol-sharepoint-onedrive-pub-discovery/"
+  },
+  "image": "https://vergedocs.com/assets/demos/vergedocs-publisher-rescue-demo-poster.png",
   "headline": "Audit SharePoint, OneDrive & File Shares for .pub Files After Publisher’s Retirement — VergeDocs",
   "description": "PowerShell and PnP inventory workflow to locate every Microsoft Publisher (.pub) file across Windows file servers and SharePoint Online after Publisher’s October 2026 retirement.",
   "datePublished": "2026-12-09",
@@ -24,13 +40,15 @@
   "url": "https://vergedocs.com/guides/publisher-eol-sharepoint-onedrive-pub-discovery/",
   "author": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   },
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   }
 }
   </script>
@@ -44,7 +62,7 @@
       "name": "Does Publisher Rescue require Microsoft Publisher to be installed?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "No. VergeDocs parses OLE2 `.pub` binaries natively without needing an active Microsoft Publisher desktop installation."
+        "text": "No. VergeDocs parses OLE2 .pub binaries natively without needing an active Microsoft Publisher desktop installation."
       }
     },
     {
@@ -52,7 +70,7 @@
       "name": "Can we extract .pub text directly into an internal RAG search index too?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. Both `vergedocs/airgap` and the VergeDocs Cloud API extract clean story text and Markdown from `.pub` files for enterprise search."
+        "text": "Yes. Both vergedocs/airgap and the VergeDocs Cloud API extract clean story text and Markdown from .pub files for enterprise search."
       }
     },
     {
@@ -149,7 +167,8 @@
         <form class="vd-inline-waitlist" data-inline-waitlist data-slot="publisher-rescue-solo-stripe" data-product="VergeDocs Publisher Rescue — Solo" data-price="$49 one-time" novalidate>
           <span class="vd-inline-waitlist-label"><strong>Publisher Rescue Solo · $49 one-time</strong> — Get an email when licenses open.</span>
           <div class="vd-inline-waitlist-row">
-            <input type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" aria-label="Email address for launch notification" placeholder="you@company.com">
+            <label class="sr-only" for="launch-email">Work email address</label>
+            <input id="launch-email" type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" placeholder="you@company.com">
             <button type="submit" class="vd-btn vd-btn--primary vd-btn--sm" data-inline-waitlist-submit>Lock Launch Price</button>
           </div>
           <p class="vd-inline-waitlist-msg" data-inline-waitlist-msg role="status" aria-live="polite" hidden></p>
@@ -359,7 +378,7 @@ print(&quot;Converted:&quot;, len(rows) - len(bad), &quot;| Failed:&quot;, len(b
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>
             <li><a href="/compare/">Parser Comparisons</a></li>
-            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
             <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
           </ul>
         </div>
@@ -377,7 +396,7 @@ print(&quot;Converted:&quot;, len(rows) - len(bad), &quot;| Failed:&quot;, len(b
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; api.vergedocs.com</span>
       </div>
     </div>

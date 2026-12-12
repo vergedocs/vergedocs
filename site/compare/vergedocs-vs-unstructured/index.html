@@ -11,12 +11,28 @@
   <meta property="og:description" content="Honest comparison of VergeDocs vs Unstructured.io for enterprise RAG pipelines: dependency weight, legacy binary coverage (.mpp, .xer, .vsdx, .pst), and zero-egress Airgap Docker.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/compare/vergedocs-vs-unstructured/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="VergeDocs vs Unstructured — Enterprise Dark Format Parsing Comparison">
+  <meta name="twitter:description" content="Honest comparison of VergeDocs vs Unstructured.io for enterprise RAG pipelines: dependency weight, legacy binary coverage (.mpp, .xer, .vsdx, .pst), and zero-egress Airgap Docker.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
+  "@id": "https://vergedocs.com/compare/vergedocs-vs-unstructured/#article",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/compare/vergedocs-vs-unstructured/"
+  },
+  "image": "https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png",
   "headline": "VergeDocs vs Unstructured — Enterprise Dark Format Parsing Comparison",
   "description": "Honest comparison of VergeDocs vs Unstructured.io for enterprise RAG pipelines: dependency weight, legacy binary coverage (.mpp, .xer, .vsdx, .pst), and zero-egress Airgap Docker.",
   "datePublished": "2026-12-09",
@@ -24,13 +40,15 @@
   "url": "https://vergedocs.com/compare/vergedocs-vs-unstructured/",
   "author": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   },
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   }
 }
   </script>
@@ -44,7 +62,7 @@
       "name": "Can VergeDocs run alongside Unstructured in the same Python worker?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. Because `vergedocs` has zero third-party dependencies, installing it introduces zero version conflicts with `unstructured`, `torch`, or `pydantic`."
+        "text": "Yes. Because vergedocs has zero third-party dependencies, installing it introduces zero version conflicts with unstructured, torch, or pydantic."
       }
     },
     {
@@ -52,7 +70,7 @@
       "name": "How does OpenDocument (.ods) parsing differ between VergeDocs and Unstructured?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Unstructured converts `.ods` by spawning LibreOffice in the background. VergeDocs parses ISO/IEC 26300 `content.xml` directly in Python memory (`5.02 ms` median p50 on our benchmark fixture) with zero LibreOffice install."
+        "text": "Unstructured converts .ods by spawning LibreOffice in the background. VergeDocs parses ISO/IEC 26300 content.xml directly in Python memory (5.02 ms median p50 on our benchmark fixture) with zero LibreOffice install."
       }
     },
     {
@@ -60,7 +78,7 @@
       "name": "Does VergeDocs include an MCP server out of the box?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. Both `vergedocs mcp` (Python) and `npx vergedocs mcp` (Node.js) provide a zero-dependency stdio JSON-RPC 2.0 MCP server for Claude Desktop and Cursor."
+        "text": "Yes. Both vergedocs mcp (Python) and npx vergedocs mcp (Node.js) provide a zero-dependency stdio JSON-RPC 2.0 MCP server for Claude Desktop and Cursor."
       }
     }
   ]
@@ -369,7 +387,7 @@ vergedocs extract financial_ledger.ods --markdown</code></pre>
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>
             <li><a href="/compare/">Parser Comparisons</a></li>
-            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
             <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
           </ul>
         </div>
@@ -387,7 +405,7 @@ vergedocs extract financial_ledger.ods --markdown</code></pre>
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; api.vergedocs.com</span>
       </div>
     </div>

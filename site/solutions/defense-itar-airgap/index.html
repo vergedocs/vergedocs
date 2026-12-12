@@ -11,12 +11,28 @@
   <meta property="og:description" content="Zero-egress, offline-licensed Docker container (vergedocs/airgap) with embedded Ed25519 verification and signed OCI tarballs for SCIF, FedRAMP boundary, and OT enclaves.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/solutions/defense-itar-airgap/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Defense, ITAR &amp; Disconnected Enclave Document Parsing — VergeDocs">
+  <meta name="twitter:description" content="Zero-egress, offline-licensed Docker container (vergedocs/airgap) with embedded Ed25519 verification and signed OCI tarballs for SCIF, FedRAMP boundary, and OT enclaves.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
+  "@id": "https://vergedocs.com/solutions/defense-itar-airgap/#article",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/solutions/defense-itar-airgap/"
+  },
+  "image": "https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png",
   "headline": "Defense, ITAR & Disconnected Enclave Document Parsing — VergeDocs",
   "description": "Zero-egress, offline-licensed Docker container (vergedocs/airgap) with embedded Ed25519 verification and signed OCI tarballs for SCIF, FedRAMP boundary, and OT enclaves.",
   "datePublished": "2026-12-09",
@@ -24,13 +40,15 @@
   "url": "https://vergedocs.com/solutions/defense-itar-airgap/",
   "author": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   },
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   }
 }
   </script>
@@ -60,7 +78,7 @@
       "name": "Can we run Open Core MIT formats without a commercial license first?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. `pip install vergedocs` and `npx vergedocs` provide 13 native formats under MIT with zero network dependencies, and `vergedocs/airgap` supports local `VERGEDOCS_EVAL_MODE=1` evaluation."
+        "text": "Yes. pip install vergedocs and npx vergedocs provide 13 native formats under MIT with zero network dependencies, and vergedocs/airgap supports local VERGEDOCS_EVAL_MODE=1 evaluation."
       }
     }
   ]
@@ -143,7 +161,7 @@
           <h1 class="vd-h1">Zero-egress document parsing built for ITAR, SCIF &amp; disconnected enclaves.</h1>
           <p class="vd-lead">Classified networks, defense primes, utilities, and OT environments cannot permit outbound license heartbeats, telemetry beacons, or SaaS API uploads. VergeDocs Airgap ships as a deterministic, non-root Linux container verified by offline Ed25519 cryptographic keys.</p>
           <div class="vd-btn-row">
-            <a class="vd-btn vd-btn--primary" href="/pricing/#suite">Studio · $29 Solo / $79 Team</a>
+            <a class="vd-btn vd-btn--primary" href="/pricing/#suite">Studio · $29 Solo / $79 Team &rarr;</a>
             <a class="vd-btn vd-btn--outline-light" href="/guides/ed25519-offline-airgap-license-verification/">Ed25519 License Architecture</a>
           </div>
         </div>
@@ -345,7 +363,7 @@ docker load -i vergedocs-airgap-oci.tar</code></pre>
         <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
           <span class="vd-eyebrow">Deploy With Confidence</span>
           <h2 class="vd-h2">Open legacy files locally with VergeDocs Studio.</h2>
-          <p class="vd-lead">Review our Security &amp; Trust Center or compute TCO inside the interactive ROI Calculator.</p>
+          <p class="vd-lead">View and export individual files across 14 formats, or <a href="/pricing/#tools">compare migration tools</a> for 1099 files, copier scans and Publisher archives.</p>
           <div class="vd-btn-row" style="justify-content:center;">
             <a class="vd-btn vd-btn--primary" href="/pricing/#suite">Studio · $29 Solo / $79 Team</a>
             <a class="vd-btn vd-btn--outline-light" href="/guides/ed25519-offline-airgap-license-verification/">Ed25519 License Architecture</a>
@@ -387,7 +405,7 @@ docker load -i vergedocs-airgap-oci.tar</code></pre>
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>
             <li><a href="/compare/">Parser Comparisons</a></li>
-            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
             <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
           </ul>
         </div>
@@ -405,7 +423,7 @@ docker load -i vergedocs-airgap-oci.tar</code></pre>
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; api.vergedocs.com</span>
       </div>
     </div>

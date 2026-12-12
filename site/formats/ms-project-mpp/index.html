@@ -11,12 +11,52 @@
   <meta property="og:description" content="Extract WBS hierarchy, task durations, total float, critical path, and predecessor graphs from binary Microsoft Project (.mpp) files without Windows COM or JVM bloat.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/formats/ms-project-mpp/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Parse Microsoft Project (.mpp) Files to JSON &amp; Markdown — VergeDocs">
+  <meta name="twitter:description" content="Extract WBS hierarchy, task durations, total float, critical path, and predecessor graphs from binary Microsoft Project (.mpp) files without Windows COM or JVM bloat.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://vergedocs.com/formats/ms-project-mpp/#article",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/formats/ms-project-mpp/"
+  },
+  "image": "https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png",
+  "headline": "Parse Microsoft Project (.mpp) Files to JSON & Markdown — VergeDocs",
+  "description": "Extract WBS hierarchy, task durations, total float, critical path, and predecessor graphs from binary Microsoft Project (.mpp) files without Windows COM or JVM bloat.",
+  "datePublished": "2026-12-09",
+  "dateModified": "2026-12-09",
+  "url": "https://vergedocs.com/formats/ms-project-mpp/",
+  "author": {
+    "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com/"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
   "@type": "SoftwareApplication",
+  "@id": "https://vergedocs.com/formats/ms-project-mpp/#software",
   "name": "VergeDocs Microsoft Project (.mpp) Extractor",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Linux, Windows, macOS, Docker",
@@ -24,8 +64,9 @@
   "description": "Extract WBS hierarchy, task durations, total float, critical path, and predecessor graphs from binary Microsoft Project (.mpp) files without Windows COM or JVM bloat.",
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   },
   "offers": {
     "@type": "Offer",
@@ -45,7 +86,7 @@
       "name": "Can VergeDocs parse .mpp files on Linux Docker without Microsoft Project installed?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. VergeDocs Airgap parses `.mpp` binary structures directly inside a Linux container without Windows COM, Wine, or a desktop Microsoft Project license."
+        "text": "Yes. VergeDocs Airgap parses .mpp binary structures directly inside a Linux container without Windows COM, Wine, or a desktop Microsoft Project license."
       }
     },
     {
@@ -61,7 +102,7 @@
       "name": "Can defense or infrastructure teams parse .mpp schedules with zero internet egress?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. Deploy `vergedocs/airgap` on an internal Docker or Kubernetes network with outbound egress blocked (`--network=none` or deny-all egress). Licenses verify locally via embedded Ed25519 keys."
+        "text": "Yes. Deploy vergedocs/airgap on an internal Docker or Kubernetes network with outbound egress blocked (--network=none or deny-all egress). Licenses verify locally via embedded Ed25519 keys."
       }
     }
   ]
@@ -140,12 +181,12 @@
       <div class="vd-container vd-hero-grid">
         <div>
         <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/formats/">Formats &amp; Specs</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Microsoft Project (.mpp)</span></nav>
-          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Project Schedules &middot; Airgap VPC · Cloud API · Suite</span>
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Project Schedules &middot; Airgap VPC · Cloud API · Studio</span>
           <h1 class="vd-h1">Parse Microsoft Project (.mpp) schedules into structured JSON &amp; Markdown.</h1>
           <p class="vd-lead">Binary Microsoft Project (.mpp) files lock critical-path schedules, WBS trees, and resource allocations inside proprietary OLE2 Compound File streams. VergeDocs extracts typed task tables and RAG-ready Markdown via zero-egress Airgap Docker or ephemeral Cloud API — with zero Windows COM automation.</p>
           <div class="vd-btn-row">
-            <a class="vd-btn vd-btn--primary" href="/pricing/#suite">VergeDocs Suite Offline ($29–$79) &rarr;</a>
-            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-Suite-1.0.0-win64.exe">Download Suite Free Trial (.exe)</a>
+            <a class="vd-btn vd-btn--primary" href="/pricing/#suite">VergeDocs Studio Offline ($29–$79) &rarr;</a>
+            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-Suite-1.0.0-win64.exe">Download Studio Free Trial (.exe)</a>
           </div>
         </div>
 
@@ -344,8 +385,8 @@ VERGEDOCS_URL=http://127.0.0.1:8080 vergedocs extract substation_upgrade.mpp --m
           <h2 class="vd-h2">Inspect and export legacy enterprise files offline — zero cloud uploads.</h2>
           <p class="vd-lead">Start with a free offline Windows trial or browser preview. One-time perpetual licenses backed by our 30-day money-back guarantee.</p>
           <div class="vd-btn-row" style="justify-content:center;">
-            <a class="vd-btn vd-btn--primary" href="/pricing/#suite">VergeDocs Suite Offline ($29–$79)</a>
-            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-Suite-1.0.0-win64.exe">Download Suite Free Trial (.exe)</a>
+            <a class="vd-btn vd-btn--primary" href="/pricing/#suite">VergeDocs Studio Offline ($29–$79)</a>
+            <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-Suite-1.0.0-win64.exe">Download Studio Free Trial (.exe)</a>
           </div>
         </div>
       </div>
@@ -384,7 +425,7 @@ VERGEDOCS_URL=http://127.0.0.1:8080 vergedocs extract substation_upgrade.mpp --m
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>
             <li><a href="/compare/">Parser Comparisons</a></li>
-            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
             <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
           </ul>
         </div>
@@ -402,7 +443,7 @@ VERGEDOCS_URL=http://127.0.0.1:8080 vergedocs extract substation_upgrade.mpp --m
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; api.vergedocs.com</span>
       </div>
     </div>

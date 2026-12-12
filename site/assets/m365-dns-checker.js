@@ -1,7 +1,7 @@
 /* VergeDocs Live M365 Scan-to-Email DNS & 550 5.7.68 / 535 5.7.139 Risk Checker
  * Queries public DNS over HTTPS (Cloudflare DoH) directly from the browser.
  * Zero credentials, zero tenant secrets, zero raw innerHTML.
- * © 2026 VergeDocs — https://vergedocs.com
+ * © 2026 VergeDocs
  */
 (function () {
   "use strict";

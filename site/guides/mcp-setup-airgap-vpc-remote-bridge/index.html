@@ -11,12 +11,28 @@
   <meta property="og:description" content="Unlock all 19 enterprise formats (.mpp, .pub, .mdb, .accdb, .pst, .msg, .wpd) in Claude, Cursor, and VS Code while keeping files inside your private Airgap container.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/guides/mcp-setup-airgap-vpc-remote-bridge/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Bridge MCP Clients to Zero-Egress VergeDocs Airgap Docker — VergeDocs">
+  <meta name="twitter:description" content="Unlock all 19 enterprise formats (.mpp, .pub, .mdb, .accdb, .pst, .msg, .wpd) in Claude, Cursor, and VS Code while keeping files inside your private Airgap container.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
+  "@id": "https://vergedocs.com/guides/mcp-setup-airgap-vpc-remote-bridge/#article",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/guides/mcp-setup-airgap-vpc-remote-bridge/"
+  },
+  "image": "https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png",
   "headline": "Bridge MCP Clients to Zero-Egress VergeDocs Airgap Docker — VergeDocs",
   "description": "Unlock all 19 enterprise formats (.mpp, .pub, .mdb, .accdb, .pst, .msg, .wpd) in Claude, Cursor, and VS Code while keeping files inside your private Airgap container.",
   "datePublished": "2026-12-09",
@@ -24,13 +40,15 @@
   "url": "https://vergedocs.com/guides/mcp-setup-airgap-vpc-remote-bridge/",
   "author": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   },
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   }
 }
   </script>
@@ -52,7 +70,7 @@
       "name": "What happens if I pass an .mpp or .pst file without setting VERGEDOCS_URL?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "The MCP tool returns a clear structured message explaining that `.mpp`/`.pst`/`.mdb`/`.pub`/`.wpd` require a local Airgap container or VergeDocs Cloud API URL."
+        "text": "The MCP tool returns a clear structured message explaining that .mpp/.pst/.mdb/.pub/.wpd require a local Airgap container or VergeDocs Cloud API URL."
       }
     },
     {
@@ -60,7 +78,7 @@
       "name": "Where can I inspect full MCP tool schemas?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "See `/docs/` for complete `list_formats` and `extract_document` JSON-RPC schemas."
+        "text": "See /docs/ for complete list_formats and extract_document JSON-RPC schemas."
       }
     }
   ]
@@ -346,7 +364,7 @@ echo &#x27;{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:1,&quot;method&qu
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>
             <li><a href="/compare/">Parser Comparisons</a></li>
-            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
             <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
           </ul>
         </div>
@@ -364,7 +382,7 @@ echo &#x27;{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:1,&quot;method&qu
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; api.vergedocs.com</span>
       </div>
     </div>

@@ -11,12 +11,28 @@
   <meta property="og:description" content="Set up VergeDocs&#x27; zero-dependency stdio MCP server in 60 seconds so Claude Desktop and Cursor can read Primavera .xer, Visio .vsdx, MS Project .mpp, Access, Outlook, and IRS FIRE files.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/guides/mcp-server-legacy-enterprise-documents/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Connect Claude Desktop &amp; Cursor to Legacy Enterprise Documents via MCP — VergeDocs">
+  <meta name="twitter:description" content="Set up VergeDocs&#x27; zero-dependency stdio MCP server in 60 seconds so Claude Desktop and Cursor can read Primavera .xer, Visio .vsdx, MS Project .mpp, Access, Outlook, and IRS FIRE files.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
+  "@id": "https://vergedocs.com/guides/mcp-server-legacy-enterprise-documents/#article",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/guides/mcp-server-legacy-enterprise-documents/"
+  },
+  "image": "https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png",
   "headline": "Connect Claude Desktop & Cursor to Legacy Enterprise Documents via MCP — VergeDocs",
   "description": "Set up VergeDocs' zero-dependency stdio MCP server in 60 seconds so Claude Desktop and Cursor can read Primavera .xer, Visio .vsdx, MS Project .mpp, Access, Outlook, and IRS FIRE files.",
   "datePublished": "2026-12-09",
@@ -24,13 +40,15 @@
   "url": "https://vergedocs.com/guides/mcp-server-legacy-enterprise-documents/",
   "author": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   },
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   }
 }
   </script>
@@ -52,7 +70,7 @@
       "name": "What tools does the VergeDocs MCP server expose?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "It exposes `list_formats` (reports locally available and Airgap/Cloud formats) and `extract_document` (returns structured metadata, typed tables, RAG Markdown, and chunks)."
+        "text": "It exposes list_formats (reports locally available and Airgap/Cloud formats) and extract_document (returns structured metadata, typed tables, RAG Markdown, and chunks)."
       }
     },
     {
@@ -60,7 +78,7 @@
       "name": "Does the MCP server send my local files to vergedocs.com?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "No. Native Open Core formats parse 100% locally in process. Files are only sent over HTTP if you explicitly configure `VERGEDOCS_URL` (e.g., to your own local Airgap Docker container or Cloud API)."
+        "text": "No. Native Open Core formats parse 100% locally in process. Files are only sent over HTTP if you explicitly configure VERGEDOCS_URL (e.g., to your own local Airgap Docker container or Cloud API)."
       }
     }
   ]
@@ -142,7 +160,7 @@
         <h1 class="vd-h1">Give AI agents an MCP server for legacy enterprise documents.</h1>
         <p class="vd-lead">AI coding assistants and desktop agents can read code and Markdown natively — but stall the moment an engineer points them at a Primavera <code class="vd-inline-code">.xer</code> schedule, a Visio <code class="vd-inline-code">.vsdx</code> diagram, an <code class="vd-inline-code">.ods</code> ledger, or a Microsoft Project <code class="vd-inline-code">.mpp</code> plan. VergeDocs ships a built-in zero-dependency stdio MCP server in both Python and Node.js.</p>
         <div class="vd-btn-row">
-          <a class="vd-btn vd-btn--primary" href="/pricing/#suite">Studio · $29 Solo / $79 Team</a>
+          <a class="vd-btn vd-btn--primary" href="/pricing/#suite">Studio · $29 Solo / $79 Team &rarr;</a>
           <a class="vd-btn vd-btn--outline-light" href="/playground/">Try Live Playground</a>
         </div>
       </div>
@@ -360,7 +378,7 @@ docker run -d --name vergedocs-airgap -p 127.0.0.1:8080:8080 \
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>
             <li><a href="/compare/">Parser Comparisons</a></li>
-            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
             <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
           </ul>
         </div>
@@ -378,7 +396,7 @@ docker run -d --name vergedocs-airgap -p 127.0.0.1:8080:8080 \
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; api.vergedocs.com</span>
       </div>
     </div>

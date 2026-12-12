@@ -1,6 +1,6 @@
 /* VergeDocs — Microsoft Publisher Oct 2026 EOL Migration Cost & Risk Calculator
  * 100% Client-Side Modeler & Standalone Executive Migration Brief Exporter
- * © 2026 VergeDocs — https://vergedocs.com
+ * © 2026 VergeDocs
  */
 
 (function () {
@@ -278,7 +278,7 @@
       "  <h2>3. Next Step for IT &amp; Procurement</h2>",
       "  <p>Run a zero-upload folder audit or 3-file free trial at <strong>https://vergedocs.com/tools/publisher-rescue/</strong> or request a W-9 / Purchase Order invoice from <strong>billing@vergedocs.com</strong>.</p>",
       "</div>",
-      "<div class='foot'><span>Generated locally via vergedocs.com/tools/pub-eol-calculator/ (0 bytes uploaded)</span><span>&copy; 2026 VergeDocs</span></div>",
+      "<div class='foot'><span>Generated locally via vergedocs.com/tools/pub-eol-calculator/ (0 bytes uploaded)</span><span>© 2026 VergeDocs</span></div>",
       "</div></body></html>"
     ].join("\n");
   }

@@ -227,3 +227,17 @@ def test_playground_redaction_is_repeatable(page):
             assert audit["total_redactions"] == 0
         else:
             assert audit == direct
+
+
+@pytest.mark.parametrize("path", [
+    "/1099/quickbooks-desktop-fire-to-iris-csv/",
+    "/copiers/ricoh-im-c-series-m365-scan-to-email/",
+])
+def test_guide_metadata_under_published_csp(page, path):
+    page.goto(ORIGIN + path)
+    expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", ORIGIN + path)
+    blocks = page.locator('head script[type="application/ld+json"]').all_text_contents()
+    nodes = {node["@type"]: node for node in map(json.loads, blocks)}
+    assert nodes["TechArticle"]["url"] == ORIGIN + path
+    page.locator("[data-inline-waitlist-submit]").click()
+    expect(page.locator("[data-inline-waitlist-msg]")).to_be_visible()

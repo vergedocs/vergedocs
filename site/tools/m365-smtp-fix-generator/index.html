@@ -3,10 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>M365 535 5.7.139 &amp; 550 5.7.68 Copier SMTP Fix &amp; PowerShell Generator — VergeDocs</title>
-  <meta name="description" content="Free M365 Scan-to-Email remediation generator for 18 copier and scanner brands including Ricoh, Canon, Brother, HP and Xerox. Generates read-only Exchange Online PowerShell diagnostics and brand-specific SMTP checklists.">
+  <title>Microsoft 365 copier SMTP fix generator | VergeDocs</title>
+  <meta name="description" content="Choose a copier brand and error code to generate a scan-to-email checklist and read-only Exchange Online PowerShell diagnostics.">
   <link rel="canonical" href="https://vergedocs.com/tools/m365-smtp-fix-generator/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="Microsoft 365 copier SMTP fix generator | VergeDocs">
+  <meta property="og:description" content="Choose a copier brand and error code to generate a scan-to-email checklist and read-only Exchange Online PowerShell diagnostics.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vergedocs.com/tools/m365-smtp-fix-generator/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-scan-relay-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Scan Relay showing how copier email reaches Microsoft 365">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Microsoft 365 copier SMTP fix generator | VergeDocs">
+  <meta name="twitter:description" content="Choose a copier brand and error code to generate a scan-to-email checklist and read-only Exchange Online PowerShell diagnostics.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-scan-relay-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Scan Relay showing how copier email reaches Microsoft 365">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <style>
@@ -242,9 +256,11 @@
     "description": "Free interactive Microsoft 365 SMTP remediation tool for 18 copier and scanner brands. Generates read-only Exchange Online PowerShell diagnostics, brand-specific printer SMTP panel checklists, and 3-year relay cost comparisons.",
     "publisher": {
       "@type": "Organization",
+      "@id": "https://vergedocs.com/#organization",
       "name": "VergeDocs",
-      "url": "https://vergedocs.com"
-    }
+      "url": "https://vergedocs.com/"
+    },
+    "@id": "https://vergedocs.com/tools/m365-smtp-fix-generator/#software"
   }
   </script>
   <script type="application/ld+json">
@@ -254,29 +270,55 @@
     "mainEntity": [
       {
         "@type": "Question",
-        "name": "Does the generated Exchange Online PowerShell script make destructive changes to my M365 tenant?",
+        "name": "Are the generated Exchange Online PowerShell commands safe to run in production?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. The primary diagnostic block uses strictly read-only Exchange Online cmdlets (Get-OrganizationConfig, Get-TransportConfig, Get-CASMailbox, Get-InboundConnector, and Test-NetConnection) so IT admins and MSPs can safely verify SMTP AUTH, RejectDirectSend, and connector state before changing anything."
+          "text": "Yes. Every diagnostic cmdlet in the generated script is strictly read-only (Get-OrganizationConfig, Get-TransportConfig, Get-CASMailbox, Get-InboundConnector, and Test-NetConnection). Optional Graph RBAC scoping lines are clearly separated and commented so nothing changes without your explicit review."
         }
       },
       {
         "@type": "Question",
-        "name": "Why did our Ricoh, Canon, Brother, or Xerox copier start failing with 535 5.7.139 or 550 5.7.68?",
+        "name": "Can I fix 535 5.7.139 or 550 5.7.68 without turning off Security Defaults or MFA?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Microsoft 365 Security Defaults, Conditional Access, and Exchange Online's end-of-December 2026 default SMTP Basic Auth deprecation milestone block legacy SMTP AUTH (535 5.7.139; temporary admin opt-in only delays permanent removal), while RejectDirectSend blocks unauthenticated Direct Send (550 5.7.68 TenantInboundAttribution). Older MFPs cannot complete Entra OAuth 2.0 or TLS 1.2+ handshakes natively. Pointing the copier to a local LAN SMTP-to-Graph relay restores scanning without weakening tenant security."
+          "text": "Yes. Re-enabling Basic Auth or turning off RejectDirectSend weakens tenant security and triggers Microsoft compliance alerts. Running a local LAN SMTP-to-Graph relay keeps Security Defaults, Conditional Access, MFA, and RejectDirectSend strictly enabled while letting any legacy copier scan over local LAN SMTP."
         }
       },
       {
         "@type": "Question",
-        "name": "Why isn't Microsoft High Volume Email (HVE) enough for office scan-to-email?",
+        "name": "How do I verify if my domain's MX, SPF, or DMARC records are also blocking Direct Send?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Microsoft HVE restricts delivery to internal recipients only, requires Azure pay-as-you-go billing, enforces a 2,000 external/internal threshold structure, and imposes a strict 10 MB maximum message size that multi-page color PDF scans regularly exceed."
+          "text": "Use our free Live M365 Scan-to-Email DNS Checker on the Scan Relay page to inspect live MX, SPF lookup counts, and DMARC policies in seconds and export a Markdown ticket report."
         }
       }
     ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/tools/m365-smtp-fix-generator/#webpage",
+    "url": "https://vergedocs.com/tools/m365-smtp-fix-generator/",
+    "name": "Microsoft 365 copier SMTP fix generator | VergeDocs",
+    "description": "Choose a copier brand and error code to generate a scan-to-email checklist and read-only Exchange Online PowerShell diagnostics.",
+    "image": "https://vergedocs.com/assets/demos/vergedocs-scan-relay-demo-poster.png",
+    "isPartOf": {
+      "@type": "WebSite",
+      "@id": "https://vergedocs.com/#website",
+      "name": "VergeDocs",
+      "url": "https://vergedocs.com/"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "@id": "https://vergedocs.com/#organization",
+      "name": "VergeDocs",
+      "url": "https://vergedocs.com/"
+    },
+    "mainEntity": {
+      "@id": "https://vergedocs.com/tools/m365-smtp-fix-generator/#software"
+    }
   }
   </script>
 </head>
@@ -609,7 +651,7 @@ Fix: Keep Security Defaults ON + Local LAN SMTP -&gt; Graph OAuth</code></pre>
             <li><a href="/airgap/">VergeDocs Airgap</a></li>
             <li><a href="/benchmarks/">Benchmarks</a></li>
             <li><a href="/blog/">Engineering Blog</a></li>
-            <li><a href="/pricing/#suite">VergeDocs Suite</a></li>
+            <li><a href="/pricing/#suite">VergeDocs Studio</a></li>
             <li><a href="/pricing/">All Pricing</a></li>
           </ul>
         </div>
@@ -635,7 +677,7 @@ Fix: Keep Security Defaults ON + Local LAN SMTP -&gt; Graph OAuth</code></pre>
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; support@vergedocs.com</span>
       </div>
     </div>

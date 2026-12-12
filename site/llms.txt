@@ -1,44 +1,218 @@
 # VergeDocs
 
-> Local tools for 1099 IRIS filing preparation, Microsoft 365 copier email and Microsoft Publisher recovery.
+> VergeDocs builds local tools for IRS 1099 preparation, Microsoft 365 copier email, Publisher recovery and legacy document parsing.
+
+## Products and pricing
+
+- [VergeDocs](https://vergedocs.com/) — Compare local tools, browser previews and Windows trials.
+- [VergeDocs 1099 Converter](https://vergedocs.com/tools/1099-converter/) — Convert 750-byte FIRE records into IRS IRIS CSV batches locally. Filing is separate. Standard $49, Practice $149 (one-time).
+- [VergeDocs Scan Relay](https://vergedocs.com/tools/scan-relay/) — Route copier SMTP mail to Microsoft 365 through Microsoft Graph from a Windows or Linux host. Single Site $99, Office $149, Multi-Site $290, MSP Unlimited $625 (one-time).
+- [VergeDocs Publisher Rescue](https://vergedocs.com/tools/publisher-rescue/) — Recover .pub text in the browser or convert folders to PDF, DOCX and PPTX on Windows. Solo $49, Team $149, Agency $299 (one-time).
+- [VergeDocs Studio and pricing](https://vergedocs.com/pricing/) — Compare the 14-format viewer ($29 Solo or $79 Team), migration licenses, trial limits and Cloud API plans.
 
 ## Free troubleshooting tools
-- [Error guides](https://vergedocs.com/errors/): Find fixes by rejection message or error code.
-- [IRIS CSV debugger](https://vergedocs.com/tools/iris-error-debugger/): Check local CSV files before uploading.
-- [Microsoft 365 SMTP fix generator](https://vergedocs.com/tools/m365-smtp-fix-generator/): Review copier configuration and migration options.
-- [Publisher EOL calculator](https://vergedocs.com/tools/pub-eol-calculator/): Estimate archive migration work.
 
-## Offline Desktop Migration Tools & Free Windows Trials (v1.0.0)
-- [VergeDocs 1099 Converter](https://vergedocs.com/tools/1099-converter/): Local conversion of IRS FIRE Pub. 1220 (750-byte) records into IRIS portal CSV batches for seven supported 1099 forms ($49 Standard / $149 Practice). Free trial: 3 payees, 100% offline, zero telemetry.
-- [VergeDocs Publisher Rescue](https://vergedocs.com/tools/publisher-rescue/): Offline bulk `.pub` to PDF/DOCX/PPTX folder converter for Microsoft Publisher Oct 2026 EOL ($49-$299). Free trial: 3 PDFs, 100% offline, zero telemetry.
-- [VergeDocs Scan Relay](https://vergedocs.com/tools/scan-relay/): Local LAN SMTP-to-Microsoft Graph OAuth 2.0 relay fixing M365 `535 5.7.139` on legacy copiers ($99-$625). Free trial: 10 scans & 1 copier, 100% local, zero telemetry.
-- [VergeDocs Suite](https://vergedocs.com/pricing/#suite): Offline 14-format commercial viewer & batch exporter ($29 Solo / $79 Team). Free trial: 5 batch files, 100% offline, zero telemetry.
-- [GitHub Releases v1.0.0 & SHA-256 Checksums](https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0): Signed SHA-256 checksums and direct Windows 64-bit `.exe` downloads.
+- [IRIS CSV error debugger](https://vergedocs.com/tools/iris-error-debugger/) — Check local CSVs for upload errors.
+- [Microsoft 365 SMTP fix generator](https://vergedocs.com/tools/m365-smtp-fix-generator/) — Select a copier brand and error code for diagnostics and a checklist.
+- [Publisher migration calculator](https://vergedocs.com/tools/pub-eol-calculator/) — Estimate archive conversion work.
 
-## Core Platform & Portals
-- [Home](https://vergedocs.com/): Overview of VergeDocs legacy document parsing and local migration tools.
-- [Live Browser Playground](https://vergedocs.com/playground/): Zero-upload client-side inspector for legacy binary enterprise files in browser RAM.
-- [Benchmarks](https://vergedocs.com/benchmarks/): Verified 6-fixture structural and 60-fixture multi-format + adversarial security benchmark results.
-- [Pricing](https://vergedocs.com/pricing/): Cloud API + MCP, Migration Tools, Viewer Suite, and direct Free Windows Trial (.exe) downloads.
-- [Documentation](https://vergedocs.com/docs/): REST API, Python/Node SDKs and MCP server reference.
-- [Security & Trust](https://vergedocs.com/security/): Zero-retention RAM-only architecture, offline Ed25519 keys, and adversarial zip/OLE2 hardening.
-- [ROI Calculator](https://vergedocs.com/roi/): TCO comparison vs. SaaS parsers, JVM/LibreOffice infrastructure, and hardware replacement.
+## 2026–2027 deadline guides and comparisons
 
-## Engineering & Compliance Blog
-- [Engineering & Compliance Blog Hub](https://vergedocs.com/blog/): Deep technical specifications, migration runbooks, and parser benchmarks.
-- [IRS FIRE to IRIS 2026 Migration Guide](https://vergedocs.com/blog/irs-fire-to-iris-2026-750-byte-migration-guide/): Exact Pub. 1220 750-byte B-record positions (amounts 55-270, Foreign 287, Names 288-367), per-form FATCA byte positions (1099-MISC: 548, 1099-DIV: 587, 1099-INT: 600, 1099-B: 619), and 100-row `(tax_year, payer_tin, form_type)` IRIS Portal batching.
-- [Microsoft 365 535 5.7.139 Copier Scan-to-Email Guide](https://vergedocs.com/blog/m365-smtp-535-5-7-139-copier-scan-relay-guide/): Direct Send vs. Entra HVE vs. LAN Graph API OAuth 2.0 relay comparison, Exchange Online RBAC PowerShell, and Ricoh/Canon/Xerox/Brother menu paths.
-- [Deterministic Legacy Document Extraction Benchmarks](https://vergedocs.com/blog/deterministic-legacy-document-extraction-benchmarks/): Zero-JVM, zero-egress parser engineering breakdown and verified 60-fixture accuracy, latency, memory, and adversarial benchmarks.
+- [QuickBooks Desktop 1099 FIRE to IRS IRIS CSV](https://vergedocs.com/1099/quickbooks-desktop-fire-to-iris-csv/) — Use QuickBooks Desktop reports to reconcile contractor payments. Convert a genuine FIRE export separately, then check recipient identifiers before filing.
+- [Sage 50, 100 and 300 FIRE to IRIS migration](https://vergedocs.com/1099/sage-50-100-300-fire-to-iris-migration/) — Check whether your Sage workflow produces usable Pub. 1220 records, diagnose CRLF padding and compare the cost of Aatrix filing with self-filing.
+- [Dynamics GP and NetSuite 1099 FIRE exports to IRIS](https://vergedocs.com/1099/dynamics-gp-netsuite-fire-to-iris-export/) — Map legacy B-record amounts, reconcile subsidiaries and design a Practice CLI batch for multiple payers without mixing their returns.
+- [2026 1099-NEC $2,000 threshold and IRIS TCC checklist](https://vergedocs.com/1099/2026-1099-nec-2000-threshold-iris-tcc-checklist/) — Apply the OBBBA service payment threshold to tax year 2026, check exceptions and plan for the February 1, 2027 filing deadline.
+- [Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits](https://vergedocs.com/errors/irs-iris-zip-code-5-9-12-digits-excel/) — Fix the IRIS ZIP code error by comparing the original address, Excel’s stored value and the actual CSV bytes before you upload again.
+- [IRIS error “File uploaded must be in CSV format”](https://vergedocs.com/errors/irs-iris-file-must-be-csv-format-xlsx-bom/) — Distinguish a renamed XLSX workbook from UTF-16 text, a UTF-8 BOM or a delimiter problem using four bytes from the rejected file.
+- [IRIS correction CSV rejected? Trace FIRE G/C records and URIDs](https://vergedocs.com/errors/irs-iris-correction-csv-g-c-rejected/) — Separate legacy correction indicators from original returns, identify the accepted record and choose the right IRIS correction or replacement path.
+- [Yearli vs Track1099 vs Tax1099 vs Sovos vs offline IRIS](https://vergedocs.com/compare/vergedocs-1099-vs-yearli-track1099-tax1099-sovos/) — Compare first-year 1099 costs at 25, 100, 250 and 1,000 forms. Include staff time, recipient delivery and the work left after conversion.
+- [Scan Relay vs Microsoft HVE for copier email](https://vergedocs.com/compare/vergedocs-scan-relay-vs-microsoft-hve/) — Compare Microsoft High Volume Email’s 10 MB message cap and internal delivery with Graph uploads, external recipients and local relay costs.
+- [451 5.7.3 STARTTLS is required on a Microsoft 365 copier](https://vergedocs.com/errors/m365-451-5-7-3-starttls-tls12-copier/) — Read the last successful SMTP step, distinguish old TLS firmware from a certificate failure and check the device’s Microsoft 365 submission settings.
+- [Exchange Online Application RBAC for copier Mail.Send](https://vergedocs.com/guides/exchange-online-application-rbac-copier-mail-send/) — Move a scan relay from legacy Application Access Policies to mailbox-scoped Exchange roles without tenant-wide Graph Mail.Send consent.
+- [Publisher Rescue vs OmniMarkz vs PubBridge vs LibreOffice](https://vergedocs.com/compare/vergedocs-publisher-rescue-vs-markzware-pubbridge-libreoffice/) — Choose a .pub converter by the result you need after Publisher’s October 2026 retirement, from editable IDML to bulk PDF and searchable text.
+- [Convert Microsoft Publisher .pub to Canva, Affinity or Word](https://vergedocs.com/guides/convert-microsoft-publisher-pub-to-canva-affinity-word/) — Pick PDF, IDML, DOCX or PPTX for the next editor. Check which Publisher elements remain editable and which need rebuilding.
+- [Open .pub files on a Mac or Chromebook without Publisher](https://vergedocs.com/guides/open-convert-pub-files-on-mac-chromebook/) — Inspect a local Publisher file in the browser, recover readable text and identify when you need a desktop layout converter.
+- [Microsoft Publisher removed from Microsoft 365? Open .pub files](https://vergedocs.com/errors/microsoft-publisher-removed-from-microsoft-365-cannot-open-pub/) — Diagnose missing Publisher shortcuts after an Office update, inventory a Windows share with PowerShell and recover urgent publications.
 
-## Technical Directories
-- [Format Directory](https://vergedocs.com/formats/): Deep-dives for 12 legacy enterprise binary and structured formats.
-- [1099 FIRE-to-IRIS Guides](https://vergedocs.com/1099/): Per-form box mappings and rejection triage guides.
-- [Copier 535.5.7.139 Guides](https://vergedocs.com/copiers/): 30 brand and model M365 scan-to-email remediation guides.
-- [Industry Solutions](https://vergedocs.com/solutions/): Construction/AEC, legal eDiscovery, defense/ITAR, tax/CPA, and healthcare workflows.
-- [Technical Guides](https://vergedocs.com/guides/): Hands-on extraction and integration guides.
-- [Parser Comparisons](https://vergedocs.com/compare/): VergeDocs vs. Unstructured, LlamaParse, Apache Tika, LibreOffice, and MPXJ.
+## Microsoft 365 copier guides
 
-## Contact
-- Support: support@vergedocs.com
-- Billing & POs: billing@vergedocs.com
-- Copyright: © 2026 VergeDocs
+- [Copier scan-to-email directory](https://vergedocs.com/copiers/) — Match a model family to the SMTP settings on its controller.
+- [Brother DCP-L5650DN](https://vergedocs.com/copiers/brother-hl-l-dcp-l-scan-to-email-relay/) — Identify the computer or scanner that submits mail.
+- [Brother MFC-L8900CDW](https://vergedocs.com/copiers/brother-mfc-l-series-m365-535-5-7-139/) — Separate the SMTP test from a panel shortcut.
+- [Canon ADVANCE DX C5800](https://vergedocs.com/copiers/canon-imagerunner-advance-dx-m365-scan/) — Check Send communication settings and the DX certificate policy.
+- [Canon imageRUNNER C5235](https://vergedocs.com/copiers/canon-imagerunner-legacy-c5200-c5500-smtp/) — Trace an older ADVANCE job through its TX report.
+- [Canon MF754Cdw](https://vergedocs.com/copiers/canon-i-sensys-mf-m365-basic-auth-fix/) — Find the separate SMTP port control on imageCLASS and i-SENSYS.
+- [Dell H825cdw](https://vergedocs.com/copiers/dell-s3845cdn-h825cdw-legacy-smtp-relay/) — Choose an SMTP port the Dell web form accepts.
+- [Epson AM-C4000](https://vergedocs.com/copiers/epson-workforce-enterprise-am-c-wf-c-smtp/) — Read Web Config’s mail connection test before editing a preset.
+- [FUJIFILM Apeos C3070](https://vergedocs.com/copiers/fujifilm-apeos-c3070-c4570-m365-smtp/) — Enable the send port in Internet Services.
+- [HP LaserJet Enterprise M528](https://vergedocs.com/copiers/hp-laserjet-enterprise-mfp-m365-smtp/) — Follow the outgoing server assignment used by Digital Send.
+- [HP LaserJet Pro M428fdw](https://vergedocs.com/copiers/hp-officejet-pro-laserjet-pro-m365-relay/) — Repair the individual outgoing email profile.
+- [HP Managed E77822](https://vergedocs.com/copiers/hp-color-laserjet-managed-e778-e876-scan/) — Check a managed Quick Set against the fleet mail policy.
+- [Konica Minolta bizhub C258](https://vergedocs.com/copiers/konica-minolta-bizhub-c258-c368-legacy-smtp/) — Distinguish the standard port from the separate SSL port.
+- [Konica Minolta bizhub C360i](https://vergedocs.com/copiers/konica-minolta-bizhub-i-series-m365-scan/) — Trace sender selection through user authentication.
+- [Kyocera ECOSYS M3655idn](https://vergedocs.com/copiers/kyocera-ecosys-m3655idn-m2640idw-scan-fix/) — Resolve send codes in Command Center RX.
+- [Kyocera TASKalfa 3554ci](https://vergedocs.com/copiers/kyocera-taskalfa-2553ci-3554ci-m365-smtp/) — Separate an SMTP timeout from a large scan failure.
+- [Lexmark CX725](https://vergedocs.com/copiers/lexmark-cx-xc-series-m365-scan-to-email/) — Align primary gateway and device-initiated mail settings.
+- [OKI MC573dn](https://vergedocs.com/copiers/oki-mc873-mc573-m365-535-5-7-139/) — Work through the panel’s SMTP settings warning.
+- [Panasonic KX-MB781](https://vergedocs.com/copiers/panasonic-dp-mb-kx-mb-m365-scan-fix/) — Choose scan delivery instead of error notifications.
+- [PFU N7100E](https://vergedocs.com/copiers/fujitsu-fi-series-scansnap-network-m365/) — Locate the mail client in a network scanner workflow.
+- [Ricoh IM C3000](https://vergedocs.com/copiers/ricoh-im-c-series-m365-scan-to-email/) — Trace a signed-in scanner’s sender address.
+- [Ricoh MP C3003](https://vergedocs.com/copiers/ricoh-mp-series-legacy-smtp-535-5-7-139/) — Isolate name resolution on a classic Aficio controller.
+- [RISO ComColor FT5230](https://vergedocs.com/copiers/riso-comcolor-gd-ft-m365-scan-relay/) — Check Mail Capacity when Communication Test passes.
+- [Savin MP C4504](https://vergedocs.com/copiers/lanier-savin-gestetner-ricoh-oem-m365-smtp/) — Match a rebadged controller to its Web Image Monitor layout.
+- [Sharp BP-70C45](https://vergedocs.com/copiers/sharp-bp-series-modern-scan-relay/) — Choose the SMTP service used by image sends.
+- [Sharp MX-3070N](https://vergedocs.com/copiers/sharp-mx-series-legacy-m365-535-5-7-139/) — Review both servers behind a CE-02 report.
+- [Toshiba e-STUDIO 3515AC](https://vergedocs.com/copiers/toshiba-e-studio-3515ac-4525ac-m365-scan/) — Read the outbound TopAccess job code.
+- [Toshiba e-STUDIO 5506AC](https://vergedocs.com/copiers/toshiba-e-studio-legacy-5506ac-smtp-fix/) — Separate a receive-side TIFF fault from a send timeout.
+- [Xerox AltaLink C8130](https://vergedocs.com/copiers/xerox-altalink-c8100-b8100-m365-smtp/) — Pin the SMTP server instead of relying on DNS discovery.
+- [Xerox VersaLink C405](https://vergedocs.com/copiers/xerox-versalink-c405-c7020-b7100-scan/) — Enable Email Submission inside the installed app.
+- [Xerox WorkCentre 7845](https://vergedocs.com/copiers/xerox-workcentre-7800-5800-535-5-7-139/) — Inspect the Connection Encryption tab in CentreWare.
+
+## Developer and deployment resources
+
+- [Developer documentation](https://vergedocs.com/docs/) — REST API, Python and Node SDKs, CLI and MCP server.
+- [Browser playground](https://vergedocs.com/playground/) — Inspect files locally and preview Markdown, tables and JSON chunks.
+- [VergeDocs Airgap](https://vergedocs.com/airgap/) — Self-host document parsing in a private network.
+- [Parser benchmarks](https://vergedocs.com/benchmarks/) — Review structural checks, fixture results and concurrency tests.
+- [Cost calculator](https://vergedocs.com/roi/) — Compare per-page and self-hosted processing costs.
+- [Trust Center](https://vergedocs.com/security/) — Review the component inventory and data handling.
+
+## Error guides
+
+- [Browse error guides](https://vergedocs.com/errors/)
+- [Fix M365 535 5.7.139 Authentication Unsuccessful on Ricoh, Canon & Xerox Copiers](https://vergedocs.com/errors/m365-535-5-7-139-smtp-auth-disabled/)
+- [Fix M365 550 5.7.68 TenantInboundAttribution & RejectDirectSend Scanner Bounce](https://vergedocs.com/errors/m365-550-5-7-68-direct-send-rejected/)
+- [Fix M365 535 5.7.3 Authentication Unsuccessful (SMTP Basic Auth Retired)](https://vergedocs.com/errors/m365-535-5-7-3-basic-auth-retired/)
+- [Fix M365 Graph API 403 & 10 MB HVE Attachment Limit on Multi-Page Scans](https://vergedocs.com/errors/m365-scan-attachment-over-3mb-403/)
+- [Fix IRS IRIS CSV Column Mismatch & Header Rejections (54-Col 1099-NEC, 59-Col 1099-B)](https://vergedocs.com/errors/irs-iris-csv-column-mismatch/)
+- [Fix IRS FIRE 750-Byte Record Length & C/F Control Total Tie-Out Errors](https://vergedocs.com/errors/irs-fire-750-byte-record-length/)
+- [How to Split 101+ 1099 Returns Into IRS IRIS 100-Row CSV Batches & G/C Quarantines](https://vergedocs.com/errors/irs-iris-100-return-batch-limit/)
+- [Fix IRS IRIS TIN Format (000/666/900 SSN, EIN Prefix) & Name Control Errors](https://vergedocs.com/errors/irs-iris-tin-name-control-mismatch/)
+- [Microsoft Publisher October 2026 EOL Migration Checklist: Audit & Recover .pub Folders](https://vergedocs.com/errors/microsoft-publisher-eol-oct-2026-migration/)
+- [How to Open & Convert .pub Files Without Microsoft Publisher (100% Offline)](https://vergedocs.com/errors/open-pub-files-without-publisher/)
+
+## Engineering articles
+
+- [Browse engineering articles](https://vergedocs.com/blog/)
+- [IRS FIRE to IRIS 2026 Migration Guide: 750-Byte Pub. 1220 Offsets & Batch Rules](https://vergedocs.com/blog/irs-fire-to-iris-2026-750-byte-migration-guide/)
+- [Microsoft 365 535 5.7.139 Copier Scan-to-Email Guide: Direct Send vs. HVE vs. LAN Graph Relay](https://vergedocs.com/blog/m365-smtp-535-5-7-139-copier-scan-relay-guide/)
+- [Deterministic Legacy Document Extraction Without Cloud Egress: Architecture & Benchmarks](https://vergedocs.com/blog/deterministic-legacy-document-extraction-benchmarks/)
+
+## 1099 FIRE to IRIS mappings
+
+- [Browse 1099 mappings](https://vergedocs.com/1099/)
+- [Convert 1099-NEC IRS FIRE (Pub 1220) to IRIS CSV/XML Offline](https://vergedocs.com/1099/1099-nec-fire-to-iris-mapping/)
+- [Convert 1099-MISC IRS FIRE (Pub 1220) to IRIS CSV/XML Offline](https://vergedocs.com/1099/1099-misc-fire-to-iris-mapping/)
+- [Convert 1099-INT IRS FIRE (Pub 1220) to IRIS CSV/XML Offline](https://vergedocs.com/1099/1099-int-fire-to-iris-mapping/)
+- [Convert 1099-DIV IRS FIRE (Pub 1220) to IRIS CSV/XML Offline](https://vergedocs.com/1099/1099-div-fire-to-iris-mapping/)
+- [Convert 1099-R IRS FIRE (Pub 1220) to IRIS CSV/XML Offline](https://vergedocs.com/1099/1099-r-fire-to-iris-mapping/)
+- [Convert 1099-K IRS FIRE (Pub 1220) to IRIS CSV/XML Offline](https://vergedocs.com/1099/1099-k-fire-to-iris-mapping/)
+- [Convert 1099-B IRS FIRE (Pub 1220) to IRIS CSV/XML Offline](https://vergedocs.com/1099/1099-b-fire-to-iris-mapping/)
+- [Convert 1099-S IRS FIRE (Pub 1220) to IRIS CSV/XML Offline](https://vergedocs.com/1099/1099-s-fire-to-iris-mapping/)
+- [Convert 1099-C IRS FIRE (Pub 1220) to IRIS CSV/XML Offline](https://vergedocs.com/1099/1099-c-fire-to-iris-mapping/)
+- [Convert 1099-Q IRS FIRE (Pub 1220) to IRIS CSV/XML Offline](https://vergedocs.com/1099/1099-q-fire-to-iris-mapping/)
+- [Fix IRS FIRE T-Record TCC & IRIS Transmitter Control Code Rejections](https://vergedocs.com/1099/fire-t-record-tcc-transmitter-mismatch/)
+- [Fix IRS B-Record TIN, Type Indicator & Name Control Rejections](https://vergedocs.com/1099/fire-b-record-tin-name-control-rejection/)
+- [Fix IRS FIRE Payee B-Record Amount Scaling & Cent Tie-Out Errors](https://vergedocs.com/1099/fire-payee-b-amount-scaling-cents-tieout/)
+- [Fix IRS FIRE Combined Federal/State (CF/SF) K-Record Code Errors](https://vergedocs.com/1099/fire-state-cfsf-k-record-codes/)
+- [Fix IRS FIRE C-Record & F-Record Control Total Reconciliation Errors](https://vergedocs.com/1099/fire-c-record-f-record-control-totals-error/)
+- [Fix IRS FIRE A-Record Amount Codes Header Mismatches](https://vergedocs.com/1099/fire-a-record-amount-codes-header-mismatch/)
+- [Fix IRS FIRE 750-Byte Record Length, BOM & CRLF Drift Errors](https://vergedocs.com/1099/fire-750-byte-record-length-crlf-drift/)
+- [Fix IRS IRIS CSV Leading-Zero ZIP & TIN Corruption (Excel Bug)](https://vergedocs.com/1099/iris-csv-leading-zero-zip-tin-excel-corruption/)
+
+## File formats
+
+- [Browse file formats](https://vergedocs.com/formats/)
+- [Parse Microsoft Project (.mpp) Files to JSON & Markdown](https://vergedocs.com/formats/ms-project-mpp/)
+- [Parse & Convert Microsoft Publisher (.pub) Files](https://vergedocs.com/formats/ms-publisher-pub/)
+- [Parse Oracle Primavera P6 (.xer) Files to JSON & Markdown](https://vergedocs.com/formats/primavera-p6-xer/)
+- [Parse Microsoft Visio (.vsdx) Diagrams to Graph JSON & Markdown](https://vergedocs.com/formats/ms-visio-vsdx/)
+- [Parse Microsoft Access (.mdb) Databases on Linux & Docker](https://vergedocs.com/formats/ms-access-mdb/)
+- [Parse Microsoft Access (.accdb) Files on Linux Without ODBC](https://vergedocs.com/formats/ms-access-accdb/)
+- [Parse Outlook (.pst) Mail Archives to eDiscovery JSON & Markdown](https://vergedocs.com/formats/outlook-pst/)
+- [Parse Outlook (.msg) Email Files to JSON & Markdown](https://vergedocs.com/formats/outlook-msg/)
+- [Parse Corel WordPerfect (.wpd) Legal Documents to JSON & Markdown](https://vergedocs.com/formats/wordperfect-wpd/)
+- [Parse OpenDocument Spreadsheet (.ods) Files in Python & Docker](https://vergedocs.com/formats/opendocument-ods/)
+- [Parse Microsoft XPS & OpenXPS (.xps / .oxps) Files to Markdown](https://vergedocs.com/formats/xps-oxps/)
+- [Parse IRS FIRE Publication 1220 750-Byte 1099 Files](https://vergedocs.com/formats/irs-fire-1099/)
+
+## Comparisons
+
+- [Browse comparisons](https://vergedocs.com/compare/)
+- [VergeDocs vs LlamaParse — Legacy Enterprise Formats & Airgap VPC Comparison](https://vergedocs.com/compare/vergedocs-vs-llamaparse/)
+- [VergeDocs vs Unstructured — Enterprise Dark Format Parsing Comparison](https://vergedocs.com/compare/vergedocs-vs-unstructured/)
+- [VergeDocs vs Microsoft MarkItDown — Legacy Enterprise Document Comparison](https://vergedocs.com/compare/vergedocs-vs-markitdown/)
+- [VergeDocs vs IBM Docling — PDF Deep Learning vs Legacy Enterprise Formats](https://vergedocs.com/compare/vergedocs-vs-docling/)
+- [VergeDocs vs Apache Tika — Zero-JVM Structured Enterprise Document Extraction](https://vergedocs.com/compare/vergedocs-vs-apache-tika/)
+- [VergeDocs vs LibreOffice Headless (soffice) — Server-Side Parsing Comparison](https://vergedocs.com/compare/vergedocs-vs-libreoffice-headless/)
+- [VergeDocs vs MPXJ — Parsing MS Project (.mpp) & Primavera P6 (.xer) in Python](https://vergedocs.com/compare/vergedocs-vs-mpxj/)
+- [VergeDocs Scan Relay vs SMTP2GO — Fix M365 535 5.7.139 Without Cloud Fees](https://vergedocs.com/compare/vergedocs-vs-smtp2go-scan-relay/)
+
+## Industry solutions
+
+- [Browse industry solutions](https://vergedocs.com/solutions/)
+- [Legal & eDiscovery Document Parsing (.pst, .msg, .wpd, .rtf)](https://vergedocs.com/solutions/legal-ediscovery/)
+- [Construction & EPC Schedule Parsing (.mpp, .xer, .vsdx)](https://vergedocs.com/solutions/construction-scheduling/)
+- [Healthcare & Clinical RAG + Scan-to-Email Infrastructure](https://vergedocs.com/solutions/healthcare-hipaa-rag/)
+- [Defense, ITAR & Disconnected Enclave Document Parsing](https://vergedocs.com/solutions/defense-itar-airgap/)
+- [CPA & Payroll 1099 FIRE-to-IRIS Conversion & Audit](https://vergedocs.com/solutions/accounting-tax-1099/)
+- [MSP & IT Fleet Scan-to-Email Rescue for M365 SMTP 535 5.7.139](https://vergedocs.com/solutions/msp-copier-scan-relay/)
+
+## Technical guides
+
+- [Browse technical guides](https://vergedocs.com/guides/)
+- [How to Fix Microsoft 365 Error 535 5.7.139 on Legacy Copiers & Scanners](https://vergedocs.com/guides/fix-microsoft-365-535-5-7-139-copier-scan/)
+- [Microsoft Publisher October 2026 End-of-Life: Offline Bulk .pub Migration Guide](https://vergedocs.com/guides/microsoft-publisher-october-2026-eol-migration/)
+- [IRS FIRE Publication 1220 to IRIS 1099 Conversion Guide (Zero SSN Uploads)](https://vergedocs.com/guides/irs-fire-to-iris-1099-conversion-guide/)
+- [Air-Gapped RAG Document Ingestion Inside a Private VPC (Zero Egress)](https://vergedocs.com/guides/air-gapped-rag-document-ingestion-vpc/)
+- [How to Extract Primavera P6 (.xer) Critical Path & WBS in Python](https://vergedocs.com/guides/extract-primavera-p6-xer-critical-path-python/)
+- [How to Parse Microsoft Project (.mpp) Files on Linux Without Windows COM](https://vergedocs.com/guides/parse-ms-project-mpp-without-windows-com/)
+- [Extract Outlook (.pst) Archives to eDiscovery Markdown & JSON Offline](https://vergedocs.com/guides/extract-outlook-pst-ediscovery-markdown/)
+- [Convert Corel WordPerfect (.wpd) Legal Archives to UTF-8 Markdown & JSON](https://vergedocs.com/guides/convert-wordperfect-wpd-legal-archives/)
+- [How to Query Legacy Microsoft Access (.mdb / .accdb) Files on Linux Docker](https://vergedocs.com/guides/query-legacy-access-mdb-accdb-linux-docker/)
+- [Connect Claude Desktop & Cursor to Legacy Enterprise Documents via MCP](https://vergedocs.com/guides/mcp-server-legacy-enterprise-documents/)
+- [Migrate School .pub Newsletters & Programs After Publisher’s October 2026 Retirement](https://vergedocs.com/guides/publisher-eol-schools-newsletters-migration/)
+- [Municipal & Government .pub Public Records Archive Guide (Oct 2026 EOL)](https://vergedocs.com/guides/publisher-eol-municipal-government-forms-archive/)
+- [Convert Nonprofit & Church .pub Bulletins Offline (Publisher 2026 EOL)](https://vergedocs.com/guides/publisher-eol-nonprofit-church-bulletins-rescue/)
+- [Audit SharePoint, OneDrive & File Shares for .pub Files After Publisher’s Retirement](https://vergedocs.com/guides/publisher-eol-sharepoint-onedrive-pub-discovery/)
+- [Convert Microsoft Publisher (.pub) Flyers to Editable PowerPoint (.pptx)](https://vergedocs.com/guides/publisher-eol-pub-to-pptx-editable-flyers/)
+- [Convert Microsoft Publisher (.pub) Handbooks to Editable Word (.docx)](https://vergedocs.com/guides/publisher-eol-pub-to-docx-reflowable-handbooks/)
+- [Set Up VergeDocs MCP Server in Claude Desktop (.mpp, .xer, .vsdx, 1099)](https://vergedocs.com/guides/mcp-setup-claude-desktop-legacy-files/)
+- [Configure VergeDocs MCP in Cursor IDE for .xer, .vsdx & .mpp Specs](https://vergedocs.com/guides/mcp-setup-cursor-ide-engineering-docs/)
+- [Configure VergeDocs MCP Server in Windsurf Cascade](https://vergedocs.com/guides/mcp-setup-windsurf-cascade-enterprise-formats/)
+- [Add VergeDocs MCP Server to VS Code Copilot (.vscode/mcp.json)](https://vergedocs.com/guides/mcp-setup-vscode-copilot-mcp-json/)
+- [Connect Cline to VergeDocs MCP Server for Legacy Formats](https://vergedocs.com/guides/mcp-setup-cline-autonomous-file-parsing/)
+- [Bridge MCP Clients to Zero-Egress VergeDocs Airgap Docker](https://vergedocs.com/guides/mcp-setup-airgap-vpc-remote-bridge/)
+- [LangChain Custom DocumentLoader for .mpp, .xer, .vsdx & .ods](https://vergedocs.com/guides/ai-framework-langchain-legacy-document-loader/)
+- [LlamaIndex BaseReader for .xer, .vsdx, .mpp & .pst Files](https://vergedocs.com/guides/ai-framework-llamaindex-dark-format-reader/)
+- [CrewAI Schedule & Diagram Analysis Tool (.xer, .mpp, .vsdx)](https://vergedocs.com/guides/ai-framework-crewai-schedule-analysis-agents/)
+- [Microsoft AutoGen eDiscovery & Legacy File Tools (Zero Egress)](https://vergedocs.com/guides/ai-framework-autogen-ediscovery-agents/)
+- [deepset Haystack Zero-Egress Converter Component](https://vergedocs.com/guides/ai-framework-haystack-airgap-rag-pipeline/)
+- [OpenAI Agents SDK Function Tools for Legacy Files](https://vergedocs.com/guides/ai-framework-openai-agents-sdk-function-tools/)
+- [Dify Knowledge Pipeline Integration with VergeDocs Airgap](https://vergedocs.com/guides/ai-framework-dify-custom-knowledge-extractor/)
+- [Extract Visio (.vsdx) Directed Graphs & Mermaid Diagrams for RAG](https://vergedocs.com/guides/visio-vsdx-directed-graph-rag-mermaid/)
+- [Extract Windows XPS & OXPS (.xps / .oxps) Print Archives on Linux](https://vergedocs.com/guides/extract-xps-oxps-fixed-page-archives/)
+- [Parse OpenDocument (.ods, .odt, .odp) Without LibreOffice](https://vergedocs.com/guides/parse-opendocument-ods-odt-odp-zero-libreoffice/)
+- [WBS-Aware Chunking for Primavera .xer & MS Project .mpp Schedules](https://vergedocs.com/guides/chunking-project-schedules-for-vector-rag/)
+- [Batch-Extract Outlook (.msg) Email Exhibits & Attachment SHA-256 Hashes](https://vergedocs.com/guides/extract-outlook-msg-attachments-and-headers/)
+- [Parse Legacy CP1252 .rtf Court Filings & Statutory Symbols in Python](https://vergedocs.com/guides/parse-legacy-rtf-court-filings-python/)
+- [Shrink Python RAG Containers by Eliminating Poppler, LibreOffice & JVM](https://vergedocs.com/guides/zero-dependency-python-rag-container-alpine/)
+- [How Offline Ed25519 License Verification Works in VergeDocs Airgap](https://vergedocs.com/guides/ed25519-offline-airgap-license-verification/)
+- [Harden Document Parsers with Deny-All Kubernetes NetworkPolicies](https://vergedocs.com/guides/kubernetes-networkpolicy-zero-egress-document-parser/)
+- [Build a Hybrid Document Router: PDF OCR + VergeDocs Dark Formats](https://vergedocs.com/guides/hybrid-pdf-ocr-plus-vergedocs-router/)
+- [Mask Taxpayer TINs & SSNs in IRS FIRE Files Before AI Indexing](https://vergedocs.com/guides/sanitize-1099-tin-pii-before-llm-indexing/)
+- [Migrate Microsoft Access (.mdb / .accdb) Tables to DuckDB & Parquet on Linux](https://vergedocs.com/guides/migrate-access-mdb-accdb-to-duckdb-parquet/)
+- [Normalize Primavera .xer & MS Project .mpp Schedules Into One Schema](https://vergedocs.com/guides/primavera-xer-vs-ms-project-mpp-schema-normalization/)
+- [Classify Legacy OLE2 Binaries (.mpp, .pub, .msg, .vsd) by Magic Bytes & CLSID](https://vergedocs.com/guides/audit-legacy-ole2-compound-files-magic-bytes/)
+- [Parse .xer, .vsdx, .ods & .eml in Node.js 18+ With Zero npm Dependencies](https://vergedocs.com/guides/nodejs-typescript-legacy-document-extraction/)
+- [VergeDocs Cloud API vs Airgap VPC: Honest Compliance Matrix](https://vergedocs.com/guides/vergedocs-cloud-api-vs-airgap-compliance-matrix/)
+
+## Contact and policies
+
+- [Privacy policy](https://vergedocs.com/privacy/)
+- [Terms of service](https://vergedocs.com/terms/)
+- [XML sitemap](https://vergedocs.com/sitemap.xml)
+- Support and technical questions — support@vergedocs.com
+- Billing and purchase orders — billing@vergedocs.com
+
+© 2026 VergeDocs

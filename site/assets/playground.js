@@ -1,7 +1,7 @@
 /* VergeDocs Client-Side Binary Parser & Zero-Upload Playground Engine
  * 100% local in-browser parsing — zero network requests, zero uploads, zero external CDN dependencies.
  * Supports: .xer, .vsdx, .ods, .rtf, .eml, .msg, .mpp, .pub, .wpd, .mdb/.accdb, .xps/.oxps, IRS FIRE 1099, CSV/TSV.
- * © 2026 VergeDocs — https://vergedocs.com
+ * © 2026 VergeDocs
  */
 (function () {
   "use strict";
@@ -2870,7 +2870,7 @@
           "\\fs36\\b MOTION FOR PROTECTIVE ORDER\\b0\\fs24\\par",
           "Pursuant to 45 C.F.R. \\'a7 164.512(e) and Fed. R. Civ. P. 26(c), Respondent submits this motion regarding patient record MRN-482910 (DOB: 1984-05-12, SSN 900-01-8842).\\par",
           "\\fs28\\b I. Statutory Authority \\'a7 164.512\\b0\\fs24\\par",
-          "Counsel of record (claire.sterling@northbridge-legal.example, phone 617-555-0148) certifies that zero unredacted exhibits were transmitted outside enclave host 10.24.18.42.\\par",
+          "Counsel of record (counsel@northbridge-legal.example, phone 617-555-0148) certifies that zero unredacted exhibits were transmitted outside enclave host 10.24.18.42.\\par",
           "\\trowd Exhibit\\cell Document_Type\\cell Bates_Range\\cell Redaction_Profile\\row",
           "\\trowd Exhibit A\\cell Patient Intake Summary\\cell MED-000101 to MED-000118\\cell HIPAA\\row",
           "\\trowd Exhibit B\\cell Substation Schedule (.xer)\\cell ENG-000204 to ENG-000240\\cell Off\\row",
@@ -2889,9 +2889,9 @@
         var payees = [
           { tinType: "1", tin: "990014821", acct: "VEND-1042", ctrl: "NORT", name: "NORTHSTAR CIVIL SURVEY LLC", addr: "410 CONGRESS ST STE 400", city: "BOSTON", state: "MA", zip: "02108", box1: 4850000, box4: 0 },
           { tinType: "1", tin: "990027319", acct: "VEND-1088", ctrl: "CASC", name: "CASCADIA MILLWORK SYSTEMS INC", addr: "1120 NW FLANDERS ST", city: "PORTLAND", state: "OR", zip: "97209", box1: 3125000, box4: 0 },
-          { tinType: "2", tin: "900018842", acct: "CONT-2019", ctrl: "VANC", name: "ELENA VANCE CONSULTING", addr: "84 FEDERAL ST", city: "HOBOKEN", state: "NJ", zip: "07030", box1: 1940050, box4: 465612 },
+          { tinType: "2", tin: "900018842", acct: "CONT-2019", ctrl: "CONT", name: "CONTRACTOR ONE CONSULTING", addr: "84 FEDERAL ST", city: "HOBOKEN", state: "NJ", zip: "07030", box1: 1940050, box4: 465612 },
           { tinType: "1", tin: "990035904", acct: "VEND-1155", ctrl: "HARB", name: "HARBORVIEW ELECTRICAL SUPPLY", addr: "225 WATER ST", city: "NEWARK", state: "NJ", zip: "07102", box1: 6280000, box4: 0 },
-          { tinType: "2", tin: "900024517", acct: "CONT-2084", ctrl: "CHEN", name: "MARCUS CHEN STRUCTURAL PE", addr: "19 STATE ST", city: "HARTFORD", state: "CT", zip: "06103", box1: 1485000, box4: 0 }
+          { tinType: "2", tin: "900024517", acct: "CONT-2084", ctrl: "CONT", name: "CONTRACTOR TWO STRUCTURAL PE", addr: "19 STATE ST", city: "HARTFORD", state: "CT", zip: "06103", box1: 1485000, box4: 0 }
         ];
         var t1 = payees.reduce(function (a, p) { return a + p.box1; }, 0);
         var t4 = payees.reduce(function (a, p) { return a + p.box4; }, 0);
@@ -2913,8 +2913,8 @@
       isBinary: false,
       getData: function () {
         return [
-          'From: "Claire Sterling, Esq." <claire.sterling@northbridge-legal.example>',
-          'To: "David Kowalski" <dkowalski@meridian-infra.example>',
+          'From: "Outside Counsel" <counsel@northbridge-legal.example>',
+          'To: "Records Team" <records@meridian-infra.example>',
           'Cc: "Litigation Support" <litsupport@northbridge-legal.example>',
           'Date: Tue, 17 Mar 2026 14:22:08 -0500',
           'Subject: Re: [MATTER-2026-0418] Substation Delay Claim & HIPAA Subpoena',
@@ -2925,18 +2925,18 @@
           '------=_VD_Boundary_418',
           'Content-Type: text/plain; charset="utf-8"',
           '',
-          'David,',
+          'Records team,',
           '',
           'Please preserve the Primavera .xer baseline and confirm redaction on Claimant SSN 900-01-8842 (MRN-482910, DOB: 1984-05-12) before production.',
           'Call my direct line (617) 555-0148 if outside counsel requests the SHA-256 attachment manifest.',
           '',
-          '-- Claire Sterling',
+          '-- Outside Counsel',
           '------=_VD_Boundary_418',
           'Content-Type: text/csv; name="bates_manifest.csv"',
           'Content-Disposition: attachment; filename="bates_manifest.csv"',
           'Content-Transfer-Encoding: base64',
           '',
-          btoa("bates_id,custodian,status\nNB-000101,dkowalski,responsive\nNB-000102,csterling,privileged\n"),
+          btoa("bates_id,custodian,status\nNB-000101,records,responsive\nNB-000102,counsel,privileged\n"),
           '------=_VD_Boundary_418--'
         ].join("\r\n");
       }

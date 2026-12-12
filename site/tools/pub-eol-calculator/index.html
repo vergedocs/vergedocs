@@ -3,10 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Microsoft Publisher Oct 2026 EOL Migration Cost &amp; Risk Calculator — VergeDocs</title>
-  <meta name="description" content="Free Microsoft Publisher Oct 2026 retirement ROI &amp; risk calculator. Compare manual .pub rebuild hours, Adobe Creative Cloud annual seats, and one-time offline bulk migration — plus download an Executive Migration Brief (HTML).">
+  <title>Publisher migration cost calculator | VergeDocs</title>
+  <meta name="description" content="Estimate the work of rebuilding a Publisher archive. Compare manual conversion with bulk migration and download a report.">
   <link rel="canonical" href="https://vergedocs.com/tools/pub-eol-calculator/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="Publisher migration cost calculator | VergeDocs">
+  <meta property="og:description" content="Estimate the work of rebuilding a Publisher archive. Compare manual conversion with bulk migration and download a report.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vergedocs.com/tools/pub-eol-calculator/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-publisher-rescue-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Publisher Rescue showing a folder of archived .pub files">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Publisher migration cost calculator | VergeDocs">
+  <meta name="twitter:description" content="Estimate the work of rebuilding a Publisher archive. Compare manual conversion with bulk migration and download a report.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-publisher-rescue-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Publisher Rescue showing a folder of archived .pub files">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <style>
@@ -221,9 +235,11 @@
     "description": "Free interactive ROI and risk calculator for Microsoft Publisher Oct 2026 retirement. Calculates manual rebuild hours, Adobe Creative Cloud annual seat cost, and one-time offline bulk conversion savings, with 1-click Executive Migration Brief (HTML) export.",
     "publisher": {
       "@type": "Organization",
+      "@id": "https://vergedocs.com/#organization",
       "name": "VergeDocs",
-      "url": "https://vergedocs.com"
-    }
+      "url": "https://vergedocs.com/"
+    },
+    "@id": "https://vergedocs.com/tools/pub-eol-calculator/#software"
   }
   </script>
   <script type="application/ld+json">
@@ -233,29 +249,55 @@
     "mainEntity": [
       {
         "@type": "Question",
-        "name": "When did Microsoft Publisher reach End of Life in Microsoft 365?",
+        "name": "How are the manual rebuild hours calculated?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Microsoft permanently retired Microsoft Publisher in October 2026 and removed it from Microsoft 365 subscriptions, leaving organizations with legacy .pub archives unable to open or edit files natively."
+          "text": "We benchmark average manual recreation times across church bulletins, school handouts, municipal flyers, and marketing brochures: ~9 minutes/page for clean PDF archiving, ~15 minutes/page for editable Word (.docx) layout rebuilds, ~13 minutes/page for PowerPoint (.pptx), and ~21 minutes/page for full multi-format (PDF + DOCX + PPTX) print-ready reconstruction."
         }
       },
       {
         "@type": "Question",
-        "name": "Can Adobe InDesign open Microsoft Publisher (.pub) files directly?",
+        "name": "Why does the Adobe Creative Cloud line include a third-party converter?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. Adobe InDesign ($22.99/mo or $263.88/yr per seat) cannot open .pub files natively without adding third-party conversion software such as Markzware OmniMarkz ($469/yr or $719 perpetual), pushing 1-year costs over $730+ for a single seat."
+          "text": "Adobe InDesign cannot natively open binary Microsoft Publisher (.pub) OLE2 files. Teams migrating to Adobe must pair InDesign ($22.99/mo or $263.88/yr per seat) with a converter like Markzware OmniMarkz ($469/yr) — totaling $733+/yr per seat before labor."
         }
       },
       {
         "@type": "Question",
-        "name": "What is included in the downloadable Executive Migration Brief (HTML)?",
+        "name": "Can I inspect our actual .pub files before buying a license?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "The standalone HTML report includes your exact archive inventory assumptions, total page volume, risk score, side-by-side budget comparison (Manual Rebuild vs. Adobe CC + Converter vs. VergeDocs Publisher Rescue), and a 3-phase migration schedule ready to email to leadership or attach to a procurement ticket."
+          "text": "Yes — open our free Browser-Native .pub Folder Auditor on the Publisher Rescue page to scan a real local folder of .pub files in browser RAM (zero uploads) and preview extracted text and page counts immediately."
         }
       }
     ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/tools/pub-eol-calculator/#webpage",
+    "url": "https://vergedocs.com/tools/pub-eol-calculator/",
+    "name": "Publisher migration cost calculator | VergeDocs",
+    "description": "Estimate the work of rebuilding a Publisher archive. Compare manual conversion with bulk migration and download a report.",
+    "image": "https://vergedocs.com/assets/demos/vergedocs-publisher-rescue-demo-poster.png",
+    "isPartOf": {
+      "@type": "WebSite",
+      "@id": "https://vergedocs.com/#website",
+      "name": "VergeDocs",
+      "url": "https://vergedocs.com/"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "@id": "https://vergedocs.com/#organization",
+      "name": "VergeDocs",
+      "url": "https://vergedocs.com/"
+    },
+    "mainEntity": {
+      "@id": "https://vergedocs.com/tools/pub-eol-calculator/#software"
+    }
   }
   </script>
 </head>
@@ -637,7 +679,7 @@ Net Savings:     $14,847 expected (range $13,222–$15,524)</code></pre>
             <li><a href="/airgap/">VergeDocs Airgap</a></li>
             <li><a href="/benchmarks/">Benchmarks</a></li>
             <li><a href="/blog/">Engineering Blog</a></li>
-            <li><a href="/pricing/#suite">VergeDocs Suite</a></li>
+            <li><a href="/pricing/#suite">VergeDocs Studio</a></li>
             <li><a href="/pricing/">All Pricing</a></li>
           </ul>
         </div>
@@ -663,7 +705,7 @@ Net Savings:     $14,847 expected (range $13,222–$15,524)</code></pre>
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; support@vergedocs.com</span>
       </div>
     </div>

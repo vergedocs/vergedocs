@@ -11,12 +11,28 @@
   <meta property="og:description" content="Validate 750-byte IRS Publication 1220 FIRE files, verify Box 1 control tie-outs to the exact cent, preserve leading-zero ZIPs/TINs, and convert offline to IRS IRIS CSV/XML.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/solutions/accounting-tax-1099/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs 1099 Converter showing FIRE totals and the IRIS CSV preflight check">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="CPA &amp; Payroll 1099 FIRE-to-IRIS Conversion &amp; Audit — VergeDocs">
+  <meta name="twitter:description" content="Validate 750-byte IRS Publication 1220 FIRE files, verify Box 1 control tie-outs to the exact cent, preserve leading-zero ZIPs/TINs, and convert offline to IRS IRIS CSV/XML.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs 1099 Converter showing FIRE totals and the IRIS CSV preflight check">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
+  "@id": "https://vergedocs.com/solutions/accounting-tax-1099/#article",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/solutions/accounting-tax-1099/"
+  },
+  "image": "https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png",
   "headline": "CPA & Payroll 1099 FIRE-to-IRIS Conversion & Audit — VergeDocs",
   "description": "Validate 750-byte IRS Publication 1220 FIRE files, verify Box 1 control tie-outs to the exact cent, preserve leading-zero ZIPs/TINs, and convert offline to IRS IRIS CSV/XML.",
   "datePublished": "2026-12-09",
@@ -24,13 +40,15 @@
   "url": "https://vergedocs.com/solutions/accounting-tax-1099/",
   "author": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   },
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   }
 }
   </script>
@@ -60,7 +78,7 @@
       "name": "Can we validate files before purchasing?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes — test synthetic data in `/playground/` (100% browser-local) or audit structure with MIT Open Core `vergedocs`."
+        "text": "Yes — test synthetic data in /playground/ (100% browser-local) or audit structure with MIT Open Core vergedocs."
       }
     }
   ]
@@ -149,7 +167,8 @@
           <form class="vd-inline-waitlist" data-inline-waitlist data-slot="1099-standard-stripe" data-product="VergeDocs 1099 IRIS Converter — Standard" data-price="$49 one-time" novalidate>
             <span class="vd-inline-waitlist-label"><strong>1099 Standard · $49 one-time</strong> — Get an email when licenses open.</span>
             <div class="vd-inline-waitlist-row">
-              <input type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" aria-label="Email address for launch notification" placeholder="you@company.com">
+              <label class="sr-only" for="launch-email">Work email address</label>
+              <input id="launch-email" type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" placeholder="you@company.com">
               <button type="submit" class="vd-btn vd-btn--primary vd-btn--sm" data-inline-waitlist-submit>Lock Launch Price</button>
             </div>
             <p class="vd-inline-waitlist-msg" data-inline-waitlist-msg role="status" aria-live="polite" hidden></p>
@@ -392,7 +411,7 @@ python -c &#x27;import csv; r=list(csv.DictReader(open(&quot;iris_export.csv&quo
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>
             <li><a href="/compare/">Parser Comparisons</a></li>
-            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
             <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
           </ul>
         </div>
@@ -410,7 +429,7 @@ python -c &#x27;import csv; r=list(csv.DictReader(open(&quot;iris_export.csv&quo
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; api.vergedocs.com</span>
       </div>
     </div>

@@ -11,7 +11,7 @@
  * - Routes 1-3 -> Single Site ($99), 4-15 -> Office ($149), 16-250 (single org) -> Multi-Site ($290),
  *   and 251+ devices OR multi-client MSP -> MSP Unlimited ($625).
  *
- * Copyright (c) 2026 VergeDocs. All rights reserved.
+ * © 2026 VergeDocs
  */
 (function () {
   "use strict";

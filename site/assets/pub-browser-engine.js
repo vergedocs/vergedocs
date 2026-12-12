@@ -10,7 +10,7 @@
  * 100% client-side browser RAM processing — zero uploads, zero external CDNs, zero telemetry.
  * WebCrypto Ed25519 unlock requires Chrome 137+, Edge 137+, Firefox 129+, or Safari 17+ (HTTPS).
  *
- * © 2026 VergeDocs — https://vergedocs.com/tools/publisher-rescue/
+ * © 2026 VergeDocs
  */
 (function () {
   "use strict";
@@ -2823,7 +2823,7 @@
           '</div>',
         '</div>',
         '<footer class="foot">',
-          '<span>&copy; 2026 VergeDocs &mdash; Publisher Rescue Offline Bulk Migration</span>',
+          '<span>© 2026 VergeDocs</span>',
           '<span>https://vergedocs.com/tools/publisher-rescue/</span>',
         '</footer>',
       '</div>',

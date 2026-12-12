@@ -3,10 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VergeDocs 1099 Converter — Offline IRS FIRE to IRIS Converter (Post-Nov 19, 2026 FIRE Retirement)</title>
-  <meta name="description" content="IRS FIRE closed Nov 19, 2026. Convert legacy Pub 1220 750-byte 1099 files to exact 54-column IRS Pub. 5717 IRIS CSV & 100-row ZIP batches 100% locally on macOS & Windows. Paid once ($49 / $149).">
+  <title>VergeDocs 1099 Converter for IRS FIRE to IRIS CSV</title>
+  <meta name="description" content="Convert 750-byte FIRE records into IRIS CSV batches locally. Reconcile totals and review recipient data in a browser or the Windows app.">
   <link rel="canonical" href="https://vergedocs.com/tools/1099-converter/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="VergeDocs 1099 Converter for IRS FIRE to IRIS CSV">
+  <meta property="og:description" content="Convert 750-byte FIRE records into IRIS CSV batches locally. Reconcile totals and review recipient data in a browser or the Windows app.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vergedocs.com/tools/1099-converter/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs 1099 Converter showing FIRE totals and the IRIS CSV preflight check">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="VergeDocs 1099 Converter for IRS FIRE to IRIS CSV">
+  <meta name="twitter:description" content="Convert 750-byte FIRE records into IRIS CSV batches locally. Reconcile totals and review recipient data in a browser or the Windows app.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs 1099 Converter showing FIRE totals and the IRIS CSV preflight check">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <script type="application/ld+json">
@@ -15,20 +29,19 @@
     "@type": "FAQPage",
     "mainEntity": [
       {
-        "@context": "https://schema.org",
         "@type": "Question",
-        "name": "Why did my IRS IRIS CSV get rejected with 'Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits'?",
+        "name": "Why did my IRS IRIS CSV get rejected for ZIP code or TIN errors after editing in Excel?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Opening or saving a CSV in Excel automatically strips leading zeros from Northeast ZIP codes (turning 02138 into 2138) and 9-digit TINs, triggering the IRS IRIS rejection 'Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits.' VergeDocs writes raw UTF-8, spec-locked IRIS CSVs and 100-row portal batches directly without Excel formatting corruption."
+          "text": "Excel automatically strips leading zeros from Northeast ZIP codes (turning 02138 into 2138) and 9-digit TINs upon opening or saving a CSV, triggering the exact IRS IRIS rejection \"Recipient ZIP/Postal Code must be exactly 5, 9 or 12 digits.\" VergeDocs writes raw, spec-validated UTF-8 CSVs directly — no Excel corruption and automatic 100-row portal batch splitting."
         }
       },
       {
         "@type": "Question",
-        "name": "Does VergeDocs upload my vendor SSNs, EINs, or payment amounts to any cloud server?",
+        "name": "Does VergeDocs upload vendor SSNs, EINs, or payment totals to any cloud server?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Never. VergeDocs 1099 Converter runs 100% locally in browser RAM (macOS, Windows, and locked-down firm laptops) or via the offline Windows .exe with Ed25519 offline cryptographic license verification. Zero bytes of tax data leave your workstation until you upload directly to irs.gov/iris."
+          "text": "Never. VergeDocs 1099 Converter runs 100% locally in browser RAM (macOS, Windows, and locked-down firm laptops) or via the offline Windows .exe with offline Ed25519 cryptographic license verification. Zero bytes of taxpayer data ever leave your network until you upload directly to irs.gov/iris."
         }
       },
       {
@@ -36,15 +49,15 @@
         "name": "Does VergeDocs 1099 Converter work on macOS or locked-down CPA firm laptops that block .exe downloads?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. Works on macOS, Windows, and locked-down firm laptops — paste your vd_1099_v1 license key right in the browser to unlock unlimited unmasked Pub. 5717 IRIS CSV and 100-row Portal ZIP batch export 100% offline via WebCrypto Ed25519, or download the offline Windows .exe."
+          "text": "Yes. Works on macOS, Windows & locked-down firm laptops — unlock full unmasked 100-row IRIS ZIP export directly in your browser OR download the offline Windows .exe. Just paste your vd_1099_v1 license key into the local browser converter above; native WebCrypto Ed25519 verifies it 100% offline with zero external requests and zero software installation required."
         }
       },
       {
         "@type": "Question",
-        "name": "Our legacy ERP only exports IRS Publication 1220 FIRE .txt files. Can we file TY 2026 without paying $669+/yr or $7.79/form?",
+        "name": "Our legacy ERP only exports Pub 1220 FIRE .txt files. Do I still need an IRS IRIS TCC?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. Even though IRS FIRE closed on November 19, 2026 and FIRE TCCs do not carry over, you can pair your free IRS IRIS Taxpayer Portal TCC with VergeDocs ($49 Standard or $149 Practice one-time) to convert legacy Pub 1220 files into validated, exact 54-column IRS Pub. 5717 IRIS CSV and 100-row ZIP batches with zero per-form fees."
+          "text": "Yes — FIRE TCCs did not carry over when IRS FIRE retired on November 19, 2026. Pair your free IRS IRIS Taxpayer Portal TCC with our one-time $49 or $149 converter to turn legacy Pub 1220 exports straight into validated 54-column IRIS CSV & 100-row ZIP batches (plus VergeDocs Exchange XML for local archiving) without paying $669+/yr or $2.99–$7.79 per form every January."
         }
       }
     ]
@@ -115,6 +128,32 @@
       "url": "https://vergedocs.com/"
     },
     "about": {
+      "@id": "https://vergedocs.com/tools/1099-converter/#software"
+    }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/tools/1099-converter/#webpage",
+    "url": "https://vergedocs.com/tools/1099-converter/",
+    "name": "VergeDocs 1099 Converter for IRS FIRE to IRIS CSV",
+    "description": "Convert 750-byte FIRE records into IRIS CSV batches locally. Reconcile totals and review recipient data in a browser or the Windows app.",
+    "image": "https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png",
+    "isPartOf": {
+      "@type": "WebSite",
+      "@id": "https://vergedocs.com/#website",
+      "name": "VergeDocs",
+      "url": "https://vergedocs.com/"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "@id": "https://vergedocs.com/#organization",
+      "name": "VergeDocs",
+      "url": "https://vergedocs.com/"
+    },
+    "mainEntity": {
       "@id": "https://vergedocs.com/tools/1099-converter/#software"
     }
   }
@@ -600,7 +639,7 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
             <li><a href="/airgap/">VergeDocs Airgap</a></li>
             <li><a href="/benchmarks/">Benchmarks</a></li>
             <li><a href="/blog/">Engineering Blog</a></li>
-            <li><a href="/pricing/#suite">VergeDocs Suite</a></li>
+            <li><a href="/pricing/#suite">VergeDocs Studio</a></li>
             <li><a href="/pricing/">All Pricing</a></li>
           </ul>
         </div>
@@ -623,7 +662,7 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; support@vergedocs.com</span>
       </div>
     </div>

@@ -3,10 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VergeDocs Scan Relay — Zero-Cloud-Hop M365 Graph Copier Relay (Up to 150 MB, $99 Once)</title>
-  <meta name="description" content="Fix Microsoft 365 535 5.7.139 SMTP Basic Auth blocks and 550 5.7.68 RejectDirectSend on Ricoh, Canon, Xerox, Brother, Konica Minolta, and HP copiers. HIPAA/Legal zero-cloud-hop LAN SMTP-to-Graph OAuth 2.0 relay up to 150 MB ($99–$625 once).">
+  <title>VergeDocs Scan Relay for Microsoft 365 copier email</title>
+  <meta name="description" content="Route copier mail through Microsoft Graph using a local SMTP relay. Diagnose 535 5.7.139 and 550 5.7.68, configure delivery and compare licenses.">
   <link rel="canonical" href="https://vergedocs.com/tools/scan-relay/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="VergeDocs Scan Relay for Microsoft 365 copier email">
+  <meta property="og:description" content="Route copier mail through Microsoft Graph using a local SMTP relay. Diagnose 535 5.7.139 and 550 5.7.68, configure delivery and compare licenses.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vergedocs.com/tools/scan-relay/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-scan-relay-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Scan Relay showing how copier email reaches Microsoft 365">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="VergeDocs Scan Relay for Microsoft 365 copier email">
+  <meta name="twitter:description" content="Route copier mail through Microsoft Graph using a local SMTP relay. Diagnose 535 5.7.139 and 550 5.7.68, configure delivery and compare licenses.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-scan-relay-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Scan Relay showing how copier email reaches Microsoft 365">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <style>
@@ -398,10 +412,10 @@
     "mainEntity": [
       {
         "@type": "Question",
-        "name": "Does Scan Relay require disabling Microsoft 365 Security Defaults, MFA, or RejectDirectSend?",
+        "name": "Does Scan Relay require disabling Microsoft 365 Security Defaults or re-enabling SMTP Basic Auth?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. Keep Security Defaults, Conditional Access, MFA, and Set-OrganizationConfig -RejectDirectSend $true fully enabled. Scan Relay accepts local LAN SMTP from your copiers on port 2525 and submits mail to Exchange Online strictly through Microsoft Graph OAuth 2.0 over HTTPS 443 using Exchange Online Application RBAC exclusively (Application Mail.Send and Application Mail.ReadWrite scoped strictly to your single scanner mailbox, with NO tenant-wide Graph admin consent in Entra ID) — zero port 25, zero third-party cloud hop, and works on dynamic ISP IPs."
+          "text": "No. Keep Security Defaults, Conditional Access, MFA, and RejectDirectSend fully enabled. Scan Relay receives local LAN SMTP from your copiers on port 2525 and submits mail to Exchange Online strictly through Microsoft Graph OAuth 2.0 over HTTPS port 443 using Exchange Online Application RBAC exclusively (Application Mail.Send + Application Mail.ReadWrite scoped strictly to your single dedicated scanner mailbox for >3 MB upload sessions up to 150 MB, with no tenant-wide Graph admin consent in Entra ID because Entra Graph permissions and Exchange RBAC are additive) — zero port 25, zero third-party cloud hop, and works on dynamic ISP IPs."
         }
       },
       {
@@ -409,15 +423,15 @@
         "name": "Why do Microsoft Direct Send and High Volume Email (HVE) fail for office scan-to-email?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Direct Send breaks with 550 5.7.68 TenantInboundAttribution once RejectDirectSend is enabled and cannot email external recipients. Microsoft Exchange Online HVE is internal-only in GA (external support pushed to 2027), requires Azure PAYG billing, and enforces a hard 10 MB MIME maximum (~7 MB raw PDF) that multi-page color scans immediately exceed. Scan Relay delivers to both internal and external recipients and supports up to 150 MB via Microsoft Graph upload sessions."
+          "text": "Direct Send is internal-only and breaks with 550 5.7.68 TenantInboundAttribution the moment you enable RejectDirectSend to stop internal spoofing. Microsoft HVE is internal-only in GA (external support pushed to 2027), requires Azure PAYG billing, and enforces a hard 10 MB MIME maximum (~7 MB raw PDF) that multi-page color scans immediately exceed. Scan Relay sends internal and external up to 150 MB via Microsoft Graph upload sessions (with Set-Mailbox -MaxSendSize 150MB)."
         }
       },
       {
         "@type": "Question",
-        "name": "Will Scan Relay work with our 8-year-old Ricoh, Canon, Xerox, Brother, or Konica Minolta MFP?",
+        "name": "Will this work with our 8-year-old Ricoh, Canon, Xerox, Brother, or Konica Minolta copier?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. If your copier supports plain local SMTP on your LAN, point its SMTP server IP to Scan Relay in under 5 minutes — zero firmware upgrades, zero $5,000–$15,000 copier replacement, and zero third-party cloud relays or BAAs touching HIPAA, legal, or CPA scans. Runs as a native Windows Service (no NSSM) or non-root Linux Docker container."
+          "text": "Yes. If your copier can send plain local SMTP on your LAN, point its SMTP server IP to Scan Relay in under 5 minutes — zero firmware upgrades, zero vendor service calls, zero NSSM workarounds (install via native Windows Service script or non-root Linux Docker container), and zero third-party cloud relays or BAAs touching HIPAA/legal PDFs."
         }
       }
     ]
@@ -502,6 +516,32 @@
       "url": "https://vergedocs.com/"
     },
     "about": {
+      "@id": "https://vergedocs.com/tools/scan-relay/#software"
+    }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/tools/scan-relay/#webpage",
+    "url": "https://vergedocs.com/tools/scan-relay/",
+    "name": "VergeDocs Scan Relay for Microsoft 365 copier email",
+    "description": "Route copier mail through Microsoft Graph using a local SMTP relay. Diagnose 535 5.7.139 and 550 5.7.68, configure delivery and compare licenses.",
+    "image": "https://vergedocs.com/assets/demos/vergedocs-scan-relay-demo-poster.png",
+    "isPartOf": {
+      "@type": "WebSite",
+      "@id": "https://vergedocs.com/#website",
+      "name": "VergeDocs",
+      "url": "https://vergedocs.com/"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "@id": "https://vergedocs.com/#organization",
+      "name": "VergeDocs",
+      "url": "https://vergedocs.com/"
+    },
+    "mainEntity": {
       "@id": "https://vergedocs.com/tools/scan-relay/#software"
     }
   }
@@ -1091,7 +1131,7 @@
             <li><a href="/airgap/">VergeDocs Airgap</a></li>
             <li><a href="/benchmarks/">Benchmarks</a></li>
             <li><a href="/blog/">Engineering Blog</a></li>
-            <li><a href="/pricing/#suite">VergeDocs Suite</a></li>
+            <li><a href="/pricing/#suite">VergeDocs Studio</a></li>
             <li><a href="/pricing/">All Pricing</a></li>
           </ul>
         </div>
@@ -1114,7 +1154,7 @@
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; support@vergedocs.com</span>
       </div>
     </div>

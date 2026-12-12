@@ -1,6 +1,6 @@
 /* VergeDocs — M365 535 5.7.139 & 550 5.7.68 Copier Remediation + PowerShell Generator
  * 100% Client-Side Generator · Zero Network Calls
- * © 2026 VergeDocs — https://vergedocs.com
+ * © 2026 VergeDocs
  */
 
 (function () {

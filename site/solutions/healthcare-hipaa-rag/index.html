@@ -11,12 +11,28 @@
   <meta property="og:description" content="Keep PHI strictly inside your VPC with zero-egress Airgap parsing for Access (.mdb/.accdb), Visio (.vsdx), Publisher (.pub), and local M365 Scan Relay for clinic MFPs.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/solutions/healthcare-hipaa-rag/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Healthcare &amp; Clinical RAG + Scan-to-Email Infrastructure — VergeDocs">
+  <meta name="twitter:description" content="Keep PHI strictly inside your VPC with zero-egress Airgap parsing for Access (.mdb/.accdb), Visio (.vsdx), Publisher (.pub), and local M365 Scan Relay for clinic MFPs.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
+  "@id": "https://vergedocs.com/solutions/healthcare-hipaa-rag/#article",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/solutions/healthcare-hipaa-rag/"
+  },
+  "image": "https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png",
   "headline": "Healthcare & Clinical RAG + Scan-to-Email Infrastructure — VergeDocs",
   "description": "Keep PHI strictly inside your VPC with zero-egress Airgap parsing for Access (.mdb/.accdb), Visio (.vsdx), Publisher (.pub), and local M365 Scan Relay for clinic MFPs.",
   "datePublished": "2026-12-09",
@@ -24,13 +40,15 @@
   "url": "https://vergedocs.com/solutions/healthcare-hipaa-rag/",
   "author": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   },
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   }
 }
   </script>
@@ -60,7 +78,7 @@
       "name": "Can we migrate legacy .mdb clinical logs into DuckDB or SQLite on Linux?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. VergeDocs Airgap extracts typed tables from `.mdb` and `.accdb` directly over HTTP JSON for immediate SQLite/DuckDB loading."
+        "text": "Yes. VergeDocs Airgap extracts typed tables from .mdb and .accdb directly over HTTP JSON for immediate SQLite/DuckDB loading."
       }
     }
   ]
@@ -143,7 +161,7 @@
           <h1 class="vd-h1">Keep clinical archives, Access DBs &amp; clinic scans inside your own perimeter.</h1>
           <p class="vd-lead">Hospitals, clinics, and health-tech vendors manage decades of legacy Access <code class="vd-inline-code">.mdb</code>/<code class="vd-inline-code">.accdb</code> registries, Visio facility/HL7 diagrams, <code class="vd-inline-code">.pub</code> patient handouts, and M365 <code class="vd-inline-code">535 5.7.139</code> scanner outages. VergeDocs runs entirely on your own infrastructure so patient and operational data never transits external SaaS relays.</p>
           <div class="vd-btn-row">
-            <a class="vd-btn vd-btn--primary" href="/pricing/#suite">Studio · $29 Solo / $79 Team</a>
+            <a class="vd-btn vd-btn--primary" href="/pricing/#suite">Studio · $29 Solo / $79 Team &rarr;</a>
             <a class="vd-btn vd-btn--outline-light" href="/tools/scan-relay/">Explore Scan Relay</a>
           </div>
         </div>
@@ -342,7 +360,7 @@ docker run -d --name vergedocs-hipaa-airgap -p 127.0.0.1:8080:8080 \
         <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
           <span class="vd-eyebrow">Deploy With Confidence</span>
           <h2 class="vd-h2">Open legacy files locally with VergeDocs Studio.</h2>
-          <p class="vd-lead">Review our Security &amp; Trust Center or compute TCO inside the interactive ROI Calculator.</p>
+          <p class="vd-lead">View and export individual files across 14 formats, or <a href="/pricing/#tools">compare migration tools</a> for 1099 files, copier scans and Publisher archives.</p>
           <div class="vd-btn-row" style="justify-content:center;">
             <a class="vd-btn vd-btn--primary" href="/pricing/#suite">Studio · $29 Solo / $79 Team</a>
             <a class="vd-btn vd-btn--outline-light" href="/tools/scan-relay/">Explore Scan Relay</a>
@@ -384,7 +402,7 @@ docker run -d --name vergedocs-hipaa-airgap -p 127.0.0.1:8080:8080 \
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>
             <li><a href="/compare/">Parser Comparisons</a></li>
-            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
             <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
           </ul>
         </div>
@@ -402,7 +420,7 @@ docker run -d --name vergedocs-hipaa-airgap -p 127.0.0.1:8080:8080 \
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; api.vergedocs.com</span>
       </div>
     </div>

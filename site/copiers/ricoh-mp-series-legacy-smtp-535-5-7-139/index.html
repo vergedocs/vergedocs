@@ -11,13 +11,28 @@
   <meta property="og:description" content="Isolate name resolution on a classic Aficio controller. Configure Ricoh MP C3003 for a local SMTP relay on TCP 25.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/copiers/ricoh-mp-series-legacy-smtp-535-5-7-139/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-scan-relay-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Scan Relay showing how copier email reaches Microsoft 365">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Ricoh MP C3003 scan to email for Microsoft 365 | VergeDocs">
+  <meta name="twitter:description" content="Isolate name resolution on a classic Aficio controller. Configure Ricoh MP C3003 for a local SMTP relay on TCP 25.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-scan-relay-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Scan Relay showing how copier email reaches Microsoft 365">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "about": {"@id": "https://vergedocs.com/tools/scan-relay/#software"},
+  "@id": "https://vergedocs.com/copiers/ricoh-mp-series-legacy-smtp-535-5-7-139/#article",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/copiers/ricoh-mp-series-legacy-smtp-535-5-7-139/"
+  },
+  "image": "https://vergedocs.com/assets/demos/vergedocs-scan-relay-demo-poster.png",
   "headline": "Ricoh MP C3003 scan to email for Microsoft 365 | VergeDocs",
   "description": "Isolate name resolution on a classic Aficio controller. Configure Ricoh MP C3003 for a local SMTP relay on TCP 25.",
   "datePublished": "2026-12-09",
@@ -25,14 +40,22 @@
   "url": "https://vergedocs.com/copiers/ricoh-mp-series-legacy-smtp-535-5-7-139/",
   "author": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   },
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
-  }
+    "url": "https://vergedocs.com/"
+  },
+  "about": {
+    "@id": "https://vergedocs.com/tools/scan-relay/#software"
+  },
+  "citation": [
+    "https://kb.gsd.ricoh.com/app/answers/detail/a_id/282268/kw/code%20sc571"
+  ]
 }
   </script>
   <script type="application/ld+json">
@@ -73,14 +96,15 @@
     "Windows",
     "Linux"
   ],
-  "description": "On-premises SMTP listener for scanners that delivers mail through Microsoft Graph using OAuth 2.0.",
+  "description": "Deliver scans to Microsoft 365 through an on-premises SMTP relay that submits messages directly to Microsoft Graph using OAuth 2.0.",
   "featureList": [
-    "Source IP allowlist",
-    "Fixed sender mailbox",
-    "Microsoft Graph delivery"
+    "Restrict access by copier IP address",
+    "Send from a designated mailbox",
+    "Transfer attachments up to 150 MB using Microsoft Graph upload sessions"
   ],
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
     "url": "https://vergedocs.com/"
   },
@@ -113,7 +137,10 @@
       "priceCurrency": "USD",
       "url": "https://vergedocs.com/tools/scan-relay/#scan-relay-pricing"
     }
-  ]
+  ],
+  "subjectOf": {
+    "@id": "https://vergedocs.com/tools/scan-relay/#demo-walkthrough"
+  }
 }
   </script>
   <script type="application/ld+json">
@@ -340,7 +367,7 @@
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>
             <li><a href="/compare/">Parser Comparisons</a></li>
-            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
             <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
           </ul>
         </div>
@@ -358,7 +385,7 @@
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; api.vergedocs.com</span>
       </div>
     </div>

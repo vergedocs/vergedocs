@@ -2,7 +2,7 @@
  * Finds <div class="vd-format-widget" data-format="..."></div> on format pages.
  * Reuses window.VergeDocsEngine when loaded alongside playground.js, or runs self-contained standalone
  * with zero external CDN dependencies and zero network requests.
- * © 2026 VergeDocs — https://vergedocs.com
+ * © 2026 VergeDocs
  */
 (function () {
   "use strict";

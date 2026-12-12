@@ -11,12 +11,28 @@
   <meta property="og:description" content="Eliminate fragile Windows WINPROJ.EXE COM automation and JVM bloat. Parse binary Microsoft Project (.mpp) schedules in Linux Docker containers via VergeDocs Airgap.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/guides/parse-ms-project-mpp-without-windows-com/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How to Parse Microsoft Project (.mpp) Files on Linux Without Windows COM — VergeDocs">
+  <meta name="twitter:description" content="Eliminate fragile Windows WINPROJ.EXE COM automation and JVM bloat. Parse binary Microsoft Project (.mpp) schedules in Linux Docker containers via VergeDocs Airgap.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
+  "@id": "https://vergedocs.com/guides/parse-ms-project-mpp-without-windows-com/#article",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/guides/parse-ms-project-mpp-without-windows-com/"
+  },
+  "image": "https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png",
   "headline": "How to Parse Microsoft Project (.mpp) Files on Linux Without Windows COM — VergeDocs",
   "description": "Eliminate fragile Windows WINPROJ.EXE COM automation and JVM bloat. Parse binary Microsoft Project (.mpp) schedules in Linux Docker containers via VergeDocs Airgap.",
   "datePublished": "2026-12-09",
@@ -24,13 +40,15 @@
   "url": "https://vergedocs.com/guides/parse-ms-project-mpp-without-windows-com/",
   "author": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   },
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   }
 }
   </script>
@@ -44,7 +62,7 @@
       "name": "Do I need Microsoft Project installed on the server running VergeDocs Airgap?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "No. VergeDocs Airgap parses `.mpp` OLE2 binary structures natively inside Linux without Microsoft Project or Windows."
+        "text": "No. VergeDocs Airgap parses .mpp OLE2 binary structures natively inside Linux without Microsoft Project or Windows."
       }
     },
     {
@@ -52,7 +70,7 @@
       "name": "Can I parse .mpp schedules from the VergeDocs Cloud API instead of hosting Docker?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. If your compliance policy allows ephemeral zero-retention TLS 1.3 cloud requests, `api.vergedocs.com` exposes the same extraction interface without hosting a container."
+        "text": "Yes. If your compliance policy allows ephemeral zero-retention TLS 1.3 cloud requests, api.vergedocs.com exposes the same extraction interface without hosting a container."
       }
     },
     {
@@ -60,7 +78,7 @@
       "name": "What if my organization receives both .mpp and Primavera .xer schedules from subcontractors?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Both `.mpp` and `.xer` normalize into the same structured JSON/Markdown schema through VergeDocs, making cross-contractor schedule analytics seamless."
+        "text": "Both .mpp and .xer normalize into the same structured JSON/Markdown schema through VergeDocs, making cross-contractor schedule analytics seamless."
       }
     }
   ]
@@ -142,7 +160,7 @@
         <h1 class="vd-h1">Parse Microsoft Project (<code>.mpp</code>) files on Linux without Windows COM.</h1>
         <p class="vd-lead">Automating <code class="vd-inline-code">win32com.client.Dispatch(&#x27;MSProject.Application&#x27;)</code> on a Windows VM breaks on modal dialog popups, license prompts, and single-threaded UI locks — and cannot run in Linux Kubernetes pods. Here is how to move <code class="vd-inline-code">.mpp</code> ingestion to a clean, zero-COM Linux container.</p>
         <div class="vd-btn-row">
-          <a class="vd-btn vd-btn--primary" href="/pricing/#suite">Studio · $29 Solo / $79 Team</a>
+          <a class="vd-btn vd-btn--primary" href="/pricing/#suite">Studio · $29 Solo / $79 Team &rarr;</a>
           <a class="vd-btn vd-btn--outline-light" href="/formats/ms-project-mpp/">MS Project (.mpp) Format Spec</a>
         </div>
       </div>
@@ -354,7 +372,7 @@ docker ps --filter name=vergedocs-airgap --format &quot;table {{.Names}}\t{{.Sta
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>
             <li><a href="/compare/">Parser Comparisons</a></li>
-            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
             <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
           </ul>
         </div>
@@ -372,7 +390,7 @@ docker ps --filter name=vergedocs-airgap --format &quot;table {{.Names}}\t{{.Sta
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; api.vergedocs.com</span>
       </div>
     </div>

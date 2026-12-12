@@ -17,7 +17,7 @@
  *   - env.RESEND_FROM         (Optional Var; defaults to "VergeDocs <notify@mail.vergedocs.com>")
  *   - env.WAITLIST_WEBHOOK_URL (Optional HTTPS webhook URL for instant lead alerts)
  *
- * © 2026 VergeDocs — https://vergedocs.com
+ * © 2026 VergeDocs
  */
 
 const MAX_BODY_BYTES = 8 * 1024; // 8 KiB
@@ -166,7 +166,7 @@ function htmlResponse(title, heading, message, status, slot = "") {
     <p>${escapeHtml(message)}</p>
     <p><a href="https://vergedocs.com${path}">Back to ${label}</a></p>
   </main>
-  <footer>&copy; 2026 VergeDocs</footer>
+  <footer>© 2026 VergeDocs</footer>
 </body>
 </html>`;
   return new Response(body, {
@@ -334,7 +334,7 @@ async function sendResendDoiEmail(env, { to, product, confirmUrl }) {
     "",
     "If you did not submit this request, you may ignore this message and no further emails will be sent.",
     "",
-    "© 2026 VergeDocs — https://vergedocs.com"
+    "© 2026 VergeDocs"
   ].join("\n");
 
   const html = [
@@ -344,7 +344,7 @@ async function sendResendDoiEmail(env, { to, product, confirmUrl }) {
     `<p><a href="${escapeHtml(confirmUrl)}">Confirm email address</a></p>`,
     `<p style="font-size:12px;color:#4b5563">Direct link: ${escapeHtml(confirmUrl)}</p>`,
     "<p style=\"font-size:12px;color:#4b5563\">If you did not submit this request, you may ignore this message and no further emails will be sent.</p>",
-    "<p style=\"font-size:12px;color:#6b7280\">&copy; 2026 VergeDocs &mdash; https://vergedocs.com</p>",
+    "<p style=\"font-size:12px;color:#6b7280\">© 2026 VergeDocs</p>",
     "</body></html>"
   ].join("");
 

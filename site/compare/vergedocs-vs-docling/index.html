@@ -11,12 +11,28 @@
   <meta property="og:description" content="Honest comparison of VergeDocs vs IBM Docling: where Docling excels on academic/scanned PDFs and where VergeDocs wins on .mpp, .xer, .vsdx, .pub, .mdb, and zero-GPU containers.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://vergedocs.com/compare/vergedocs-vs-docling/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="VergeDocs vs IBM Docling — PDF Deep Learning vs Legacy Enterprise Formats">
+  <meta name="twitter:description" content="Honest comparison of VergeDocs vs IBM Docling: where Docling excels on academic/scanned PDFs and where VergeDocs wins on .mpp, .xer, .vsdx, .pub, .mdb, and zero-GPU containers.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
+  "@id": "https://vergedocs.com/compare/vergedocs-vs-docling/#article",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/compare/vergedocs-vs-docling/"
+  },
+  "image": "https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png",
   "headline": "VergeDocs vs IBM Docling — PDF Deep Learning vs Legacy Enterprise Formats",
   "description": "Honest comparison of VergeDocs vs IBM Docling: where Docling excels on academic/scanned PDFs and where VergeDocs wins on .mpp, .xer, .vsdx, .pub, .mdb, and zero-GPU containers.",
   "datePublished": "2026-12-09",
@@ -24,13 +40,15 @@
   "url": "https://vergedocs.com/compare/vergedocs-vs-docling/",
   "author": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   },
   "publisher": {
     "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
     "name": "VergeDocs",
-    "url": "https://vergedocs.com"
+    "url": "https://vergedocs.com/"
   }
 }
   </script>
@@ -44,7 +62,7 @@
       "name": "Should we pick VergeDocs or Docling for a regulated VPC?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Use Docling for scanned or complex layout PDFs. Use VergeDocs Airgap for legacy binary and structured enterprise formats (`.mpp`, `.xer`, `.vsdx`, `.pub`, `.mdb`/`.accdb`, `.pst`, `.wpd`, `.xps`, `.ods`, IRS FIRE). Many regulated VPCs deploy both behind a single internal router."
+        "text": "Use Docling for scanned or complex layout PDFs. Use VergeDocs Airgap for legacy binary and structured enterprise formats (.mpp, .xer, .vsdx, .pub, .mdb/.accdb, .pst, .wpd, .xps, .ods, IRS FIRE). Many regulated VPCs deploy both behind a single internal router."
       }
     },
     {
@@ -52,7 +70,7 @@
       "name": "Does VergeDocs Airgap download any model weights on container startup?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Never. `vergedocs/airgap` contains zero ML weights and makes zero outbound network requests at startup or runtime."
+        "text": "Never. vergedocs/airgap contains zero ML weights and makes zero outbound network requests at startup or runtime."
       }
     },
     {
@@ -60,7 +78,7 @@
       "name": "How fast is VergeDocs on CPU-only Kubernetes pods?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "On our reproducible local CPU benchmark suite (Python 3.12, AMD64, 0 GPUs), VergeDocs measures `3.79 ms` median p50 and `7.23 ms` worst-case p95 with `22/22` structural invariants preserved."
+        "text": "On our reproducible local CPU benchmark suite (Python 3.12, AMD64, 0 GPUs), VergeDocs measures 3.79 ms median p50 and 7.23 ms worst-case p95 with 22/22 structural invariants preserved."
       }
     }
   ]
@@ -142,7 +160,7 @@
         <h1 class="vd-h1">VergeDocs vs IBM Docling: Complementary layers for enterprise RAG.</h1>
         <p class="vd-lead">IBM Docling is an outstanding open-source engine for deep-learning PDF layout analysis, reading order, tables, and academic formulas. VergeDocs solves the orthogonal problem: zero-GPU, zero-dependency deterministic extraction for legacy binary and fixed-width enterprise formats Docling does not parse.</p>
         <div class="vd-btn-row">
-          <a class="vd-btn vd-btn--primary" href="/pricing/#suite">Studio · $29 Solo / $79 Team</a>
+          <a class="vd-btn vd-btn--primary" href="/pricing/#suite">Studio · $29 Solo / $79 Team &rarr;</a>
           <a class="vd-btn vd-btn--outline-light" href="/guides/air-gapped-rag-document-ingestion-vpc/">Air-Gapped RAG VPC Guide</a>
         </div>
       </div>
@@ -365,7 +383,7 @@ docker run -d --name vergedocs-airgap \
             <li><a href="/solutions/">Industry Solutions</a></li>
             <li><a href="/guides/">Technical Guides</a></li>
             <li><a href="/compare/">Parser Comparisons</a></li>
-            <li><a href="/copiers/">Copier 535.5.7.139 Guides</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
             <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
           </ul>
         </div>
@@ -383,7 +401,7 @@ docker run -d --name vergedocs-airgap \
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; api.vergedocs.com</span>
       </div>
     </div>

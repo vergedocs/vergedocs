@@ -80,9 +80,9 @@ jobs:
           python -m pytest -v tests/test_wcag_cwv_audit.py
           python -m pytest -v tests/test_publisher_browser_hardening.py
           python -m pytest -v tests/test_scan_relay_and_pricing_contracts.py
-          python -m pytest -v tests/test_portal_controls.py
+          python -m pytest -v tests/test_portal_controls.py tests/test_seo.py tests/test_deadline_seo.py
 
-      - name: Run 60-fixture adversarial corpus & 138-page site/GTM integrity suite
+      - name: Run 60-fixture adversarial corpus & site/GTM integrity suite
         working-directory: benchmarks
         run: python -m pytest -v tests
 

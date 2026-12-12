@@ -5,7 +5,7 @@
  *   3. /tools/scan-relay/        — M365 535 5.7.139 Fleet Diagnostic & Entra Mail.Send Config Generator
  *
  * Strictly client-side RAM processing. Zero external requests.
- * © 2026 VergeDocs — https://vergedocs.com
+ * © 2026 VergeDocs
  */
 (function () {
   "use strict";

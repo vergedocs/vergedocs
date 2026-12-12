@@ -3,10 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>IRS 2026 IRIS Error Debugger &amp; Free CSV Pre-Flight Validator — VergeDocs</title>
-  <meta name="description" content="Free 100% client-side IRS IRIS 1099 CSV rejection debugger &amp; pre-flight validator. Search 16 real IRIS portal errors and scan local CSVs in browser RAM with zero SSN uploads.">
+  <title>IRS IRIS CSV validator and error debugger | VergeDocs</title>
+  <meta name="description" content="Check a local 1099 CSV for IRIS upload problems. Review headers, row limits and the original values of ZIP codes and taxpayer IDs before filing.">
   <link rel="canonical" href="https://vergedocs.com/tools/iris-error-debugger/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="IRS IRIS CSV validator and error debugger | VergeDocs">
+  <meta property="og:description" content="Check a local 1099 CSV for IRIS upload problems. Review headers, row limits and the original values of ZIP codes and taxpayer IDs before filing.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vergedocs.com/tools/iris-error-debugger/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs 1099 Converter showing FIRE totals and the IRIS CSV preflight check">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="IRS IRIS CSV validator and error debugger | VergeDocs">
+  <meta name="twitter:description" content="Check a local 1099 CSV for IRIS upload problems. Review headers, row limits and the original values of ZIP codes and taxpayer IDs before filing.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs 1099 Converter showing FIRE totals and the IRIS CSV preflight check">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/portals.css">
   <style>
@@ -234,9 +248,11 @@
     "description": "Free 100% client-side IRS IRIS Taxpayer Portal 1099 CSV validator and searchable database of 16 real IRIS rejection codes. Runs strictly in browser RAM with zero SSN or TIN uploads.",
     "publisher": {
       "@type": "Organization",
+      "@id": "https://vergedocs.com/#organization",
       "name": "VergeDocs",
-      "url": "https://vergedocs.com"
-    }
+      "url": "https://vergedocs.com/"
+    },
+    "@id": "https://vergedocs.com/tools/iris-error-debugger/#software"
   }
   </script>
   <script type="application/ld+json">
@@ -246,37 +262,63 @@
     "mainEntity": [
       {
         "@type": "Question",
-        "name": "Why does the IRS IRIS Taxpayer Portal say 'File uploaded must be in CSV format' on my .csv file?",
+        "name": "Why does IRIS say \"File uploaded must be in CSV format\" when my file ends in .csv?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Excel often saves files as compressed OOXML (.xlsx) ZIP containers or UTF-16 tab-delimited text even when renamed to .csv. The IRIS portal inspects the file header and rejects PK ZIP signatures or non-UTF-8 encodings immediately. Exporting raw UTF-8 CSV directly without re-saving in Excel fixes this."
+          "text": "Excel frequently writes a ZIP-compressed .xlsx workbook (starting with magic bytes PK\\x03\\x04) or UTF-16 tab-delimited text that gets renamed to .csv. The IRIS Taxpayer Portal inspects the underlying bytes and immediately rejects non-CSV containers. Our validator checks the raw binary signature in browser RAM so you catch it instantly."
         }
       },
       {
         "@type": "Question",
-        "name": "Does this IRIS CSV validator upload my vendor SSNs, EINs, or payment figures?",
+        "name": "Does this validator ever upload taxpayer SSNs, EINs, or Box 1 amounts?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Never. All CSV byte inspection, encoding checks, TIN/ZIP validation, and compliance report generation run 100% locally in browser RAM with zero outbound network requests."
+          "text": "No. Zero bytes leave your computer. All parsing, regex rule validation, encoding inspection, and Compliance Check Report downloads execute strictly inside local browser memory with zero network calls."
         }
       },
       {
         "@type": "Question",
-        "name": "How many 1099 rows can I upload in a single IRS IRIS Taxpayer Portal CSV file?",
+        "name": "What happens if my CSV has more than 100 payees for the IRIS Taxpayer Portal?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "The IRS IRIS Taxpayer Portal enforces a hard ceiling of 100 payee records per CSV upload. Files with 101 or more rows must be split into validated 100-row portal batches or submitted via A2A XML."
+          "text": "The IRS IRIS Taxpayer Portal CSV uploader rejects files exceeding 100 payee records per upload. You must either split the submission into separate spec-compliant 100-row CSV batches (each with its own exact header row) or file via A2A XML. VergeDocs 1099 Converter automatically generates pre-split 100-row portal ZIP batches offline."
         }
       },
       {
         "@type": "Question",
-        "name": "How do I fix Excel stripping leading zeros from Northeast ZIP codes and 9-digit TINs?",
+        "name": "Why do Northeast ZIP codes and 9-digit TINs fail right after I open my file in Excel?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Never open or re-save an IRS IRIS CSV in Excel, which silently turns 02138 into 2138 and 012345678 into 12345678. Use VergeDocs 1099 Converter to emit raw, spec-locked UTF-8 CSV and 100-row portal ZIP batches with leading zeros preserved as literal text."
+          "text": "Excel's default General cell type strips leading zeros on open and save, turning Massachusetts/New Jersey/Puerto Rico ZIPs like 02138 into 2138 and 9-digit TINs starting with 0 into 8 digits. Always validate or export IRIS CSVs outside Excel."
         }
       }
     ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": "https://vergedocs.com/tools/iris-error-debugger/#webpage",
+    "url": "https://vergedocs.com/tools/iris-error-debugger/",
+    "name": "IRS IRIS CSV validator and error debugger | VergeDocs",
+    "description": "Check a local 1099 CSV for IRIS upload problems. Review headers, row limits and the original values of ZIP codes and taxpayer IDs before filing.",
+    "image": "https://vergedocs.com/assets/demos/vergedocs-1099-demo-poster.png",
+    "isPartOf": {
+      "@type": "WebSite",
+      "@id": "https://vergedocs.com/#website",
+      "name": "VergeDocs",
+      "url": "https://vergedocs.com/"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "@id": "https://vergedocs.com/#organization",
+      "name": "VergeDocs",
+      "url": "https://vergedocs.com/"
+    },
+    "mainEntity": {
+      "@id": "https://vergedocs.com/tools/iris-error-debugger/#software"
+    }
   }
   </script>
 </head>
@@ -563,7 +605,7 @@ Result:   0 SSNs left browser · TINs masked in Compliance Report</code></pre>
             <li><a href="/airgap/">VergeDocs Airgap</a></li>
             <li><a href="/benchmarks/">Benchmarks</a></li>
             <li><a href="/blog/">Engineering Blog</a></li>
-            <li><a href="/pricing/#suite">VergeDocs Suite</a></li>
+            <li><a href="/pricing/#suite">VergeDocs Studio</a></li>
             <li><a href="/pricing/">All Pricing</a></li>
           </ul>
         </div>
@@ -589,7 +631,7 @@ Result:   0 SSNs left browser · TINs masked in Compliance Report</code></pre>
         </div>
       </div>
       <div class="vd-footer-bottom">
-        <span>&copy; 2026 VergeDocs. All rights reserved.</span>
+        <span>© 2026 VergeDocs</span>
         <span>vergedocs.com &middot; support@vergedocs.com</span>
       </div>
     </div>
