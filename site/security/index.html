@@ -59,7 +59,7 @@
             <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>VergeDocs Enterprise Trust Center</span>
             <h1 class="vd-h1">Verifiable zero-egress architecture — inspect every byte boundary.</h1>
             <p class="vd-lead">
-              Security claims are backed by reproducible Docker &amp; Kubernetes isolation controls, offline Ed25519 cryptography, a 25-component CycloneDX 1.5 SBOM, and honest compliance disclosures.
+              Security claims are backed by reproducible Docker &amp; Kubernetes isolation controls, offline Ed25519 cryptography, a <!-- sbom:hero -->27-component CycloneDX 1.5 SBOM<!-- /sbom:hero -->, and honest compliance disclosures.
             </p>
             <div class="vd-btn-row">
               <a class="vd-btn vd-btn--primary" href="#verify-egress">Run Egress Verification</a>
@@ -92,7 +92,7 @@
               <rect x="30" y="186" width="354" height="92" rx="8" fill="#103226" stroke="#2E5A44"/>
               <text x="46" y="210" fill="#34D399" font-family="ui-monospace, Consolas, monospace" font-size="10" font-weight="600">CRYPTOGRAPHIC &amp; AUDIT CONTROLS</text>
               <text x="46" y="230" fill="#F6F8F7" font-family="Inter, sans-serif" font-size="10.5">RFC 8032 Ed25519 Offline Key · Deterministic PII/TIN Redactor</text>
-              <text x="46" y="248" fill="#D4DCE0" font-family="ui-monospace, Consolas, monospace" font-size="8.5">VERGEDOCS_TELEMETRY=0 · DO_NOT_TRACK=1 · CDX 1.5 SBOM (25)</text>
+              <text x="46" y="248" fill="#D4DCE0" font-family="ui-monospace, Consolas, monospace" font-size="8.5">VERGEDOCS_TELEMETRY=0 · DO_NOT_TRACK=1 · <!-- sbom:diagram -->CDX 1.5 SBOM (27)<!-- /sbom:diagram --></text>
               <text x="46" y="264" fill="#8E9CA6" font-family="ui-monospace, Consolas, monospace" font-size="9">Audit log strictly: method, path, status, elapsed_ms, bytes</text>
 
               <rect x="418" y="88" width="108" height="134" rx="8" fill="#06140F" stroke="#8E9CA6" stroke-dasharray="4 4"/>
@@ -115,9 +115,11 @@
             <span class="vd-sec-kpi-sub">--network none &amp; egress: []</span>
           </div>
           <div class="vd-sec-kpi">
+            <!-- sbom:summary -->
             <span class="vd-sec-kpi-label">CycloneDX 1.5 SBOM</span>
-            <strong class="vd-sec-kpi-val">25 Components</strong>
-            <span class="vd-sec-kpi-sub">1 third-party PyPI pkg (cryptography)</span>
+            <strong class="vd-sec-kpi-val">27 Components</strong>
+            <span class="vd-sec-kpi-sub">7 core modules · 6 optional adapters</span>
+            <!-- /sbom:summary -->
           </div>
           <div class="vd-sec-kpi">
             <span class="vd-sec-kpi-label">Container Identity</span>
@@ -290,23 +292,28 @@ spec:
       </div>
     </section>
 
-    <!-- CycloneDX 1.5 SBOM Component Breakdown -->
+    <!-- Refresh SBOM fields with python3 scripts/build_security_sbom.py -->
     <section id="sbom-breakdown" class="vd-section vd-section--white">
       <div class="vd-container">
         <div class="vd-section-head">
           <span class="vd-eyebrow">Supply Chain Transparency</span>
-          <h2 class="vd-h2">CycloneDX 1.5 SBOM Component Breakdown (25 Components).</h2>
+          <!-- sbom:intro -->
+          <h2 class="vd-h2">CycloneDX 1.5 SBOM Component Breakdown (27 Components)</h2>
           <p class="vd-lead">
-            Exact component inventory from <code>enterprise/sbom/vergedocs-airgap-sbom.cdx.json</code> for <code>pkg:oci/vergedocs-airgap@1.0.0</code>. Minimal core image relies on Python 3.12 stdlib + a single third-party package (<code>cryptography@50.0.2</code>).
+            This inventory comes from <code>enterprise/sbom/vergedocs-airgap-sbom.cdx.json</code> for <code>pkg:oci/vergedocs-airgap@1.0.0</code>.
+            The requirement <code>cryptography&gt;=42.0.0</code> sets a minimum version. The installed version depends on the image build.
           </p>
+          <!-- /sbom:intro -->
         </div>
 
         <div class="vd-pill-row" style="margin-bottom:20px;" role="group" aria-label="Filter SBOM components">
-          <button type="button" class="vd-filter-btn is-active" data-sbom-filter="all">All Components (25)</button>
-          <button type="button" class="vd-filter-btn" data-sbom-filter="core">VergeDocs Core (5)</button>
-          <button type="button" class="vd-filter-btn" data-sbom-filter="stdlib">Python 3.12 &amp; Stdlib (13)</button>
+          <!-- sbom:filters -->
+          <button type="button" class="vd-filter-btn is-active" data-sbom-filter="all">All Components (27)</button>
+          <button type="button" class="vd-filter-btn" data-sbom-filter="core">VergeDocs Core (7)</button>
+          <button type="button" class="vd-filter-btn" data-sbom-filter="stdlib">Python &amp; Stdlib (13)</button>
           <button type="button" class="vd-filter-btn" data-sbom-filter="pypi">Third-Party PyPI (1)</button>
           <button type="button" class="vd-filter-btn" data-sbom-filter="adapter">Optional Adapters (6)</button>
+          <!-- /sbom:filters -->
         </div>
 
         <div class="vd-table-wrap">
@@ -321,31 +328,35 @@ spec:
               </tr>
             </thead>
             <tbody>
-              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/server.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td class="vd-hash-mono">127b4f242c570ec80453606246e6305a9ee6134cb585368e1af4ea17debd0f05</td></tr>
-              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/extractors.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td class="vd-hash-mono">2959acd9309f42522ac985e43c93725024a6454315dc27a08a41ff62fb3c6e80</td></tr>
-              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/license_manager.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td class="vd-hash-mono">1e3a641e65c09e5b9aaf622f990b3289bf4e156a6fdb72c87aa52f001a9f7f81</td></tr>
-              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/ole2_parser.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td>Pure-Python OLE2 Compound File Binary Format parser</td></tr>
-              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/keygen_cli.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td>Offline Ed25519 license keypair &amp; verification CLI</td></tr>
-              <tr data-sbom-cat="pypi"><td><code>cryptography</code></td><td>Third-Party PyPI</td><td>library</td><td>50.0.2</td><td>Only third-party Python package (RFC 8032 Ed25519 verification)</td></tr>
-              <tr data-sbom-cat="stdlib"><td><code>python</code></td><td>Python 3.12 Base</td><td>container</td><td>3.12-slim</td><td>Minimal Debian Bookworm Python 3.12 runtime image</td></tr>
-              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:http.server</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>Zero-bloat ThreadingHTTPServer</td></tr>
-              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:io</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>In-memory io.BytesIO zero-retention buffers</td></tr>
-              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:zipfile</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>OPC/ODF archive inspection with zip-bomb bounds</td></tr>
-              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:xml.etree.ElementTree</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>XML parsing without external DTD/network entity resolution</td></tr>
-              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:email</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>RFC 5322 &amp; MIME multipart parsing</td></tr>
-              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:csv</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>Delimited CSV/TSV parsing</td></tr>
-              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:json</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>Canonical JSON serialization</td></tr>
-              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:threading</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>Bounded worker semaphore &amp; async batch jobs</td></tr>
-              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:tempfile</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>Ephemeral /tmp sandbox wiped in try/finally</td></tr>
-              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:hashlib</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>SHA-256 attachment &amp; Bates custody hashing</td></tr>
-              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:hmac</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>Constant-time token comparison</td></tr>
-              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:struct</code></td><td>Python Stdlib</td><td>library</td><td>3.12</td><td>Binary header &amp; CFBF sector unpacking</td></tr>
-              <tr data-sbom-cat="adapter"><td><code>libreoffice-writer</code></td><td>Optional Adapter</td><td>application</td><td>deb-bookworm</td><td>Included only when built with <code>WITH_ADAPTERS=1</code></td></tr>
-              <tr data-sbom-cat="adapter"><td><code>libreoffice-draw</code></td><td>Optional Adapter</td><td>application</td><td>deb-bookworm</td><td>Included only when built with <code>WITH_ADAPTERS=1</code></td></tr>
-              <tr data-sbom-cat="adapter"><td><code>mdbtools</code></td><td>Optional Adapter</td><td>application</td><td>deb-bookworm</td><td>Included only when built with <code>WITH_ADAPTERS=1</code></td></tr>
-              <tr data-sbom-cat="adapter"><td><code>pst-utils</code></td><td>Optional Adapter</td><td>application</td><td>deb-bookworm</td><td>Included only when built with <code>WITH_ADAPTERS=1</code></td></tr>
-              <tr data-sbom-cat="adapter"><td><code>default-jre-headless</code></td><td>Optional Adapter</td><td>application</td><td>deb-bookworm</td><td>Included only when built with <code>WITH_ADAPTERS=1</code></td></tr>
-              <tr data-sbom-cat="adapter"><td><code>mpxj</code></td><td>Optional Adapter</td><td>application</td><td>optional-jar-hook</td><td>Optional MS Project JAR hook (zero JVM in core image)</td></tr>
+              <!-- sbom:rows -->
+              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/server.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td class="vd-hash-mono">205956165f8cdb45be5d28887f18c2fb6b17592eb2855ecc694f9d11a7696453</td></tr>
+              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/extractors.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td class="vd-hash-mono">003f84ee30b92f61d37a3f197e5f68d314af22c1cf18b3e2759e95fd70fad25b</td></tr>
+              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/redactor.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td class="vd-hash-mono">aa284cd9aa3b0b884ea1ff01a7db0b640b09fccf77d14de15a84a34a88b21288</td></tr>
+              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/chunker.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td class="vd-hash-mono">27e0690796b4ab0927f1ddf222301caf63674991819b5b23470f377fb4df1716</td></tr>
+              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/license_manager.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td class="vd-hash-mono">56bea98281e5a5c34dc0cd445fa5187f864d6a5c3aae71f2be8ee31910a67bf4</td></tr>
+              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/ole2_parser.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td class="vd-hash-mono">b186873e7da5807ca2b9eab3270f4e590f57c411335dd13c2196a568d099e937</td></tr>
+              <tr data-sbom-cat="core"><td><code>vergedocs-airgap/keygen_cli.py</code></td><td>VergeDocs Core</td><td>library</td><td>1.0.0</td><td class="vd-hash-mono">11b871386007f8159756377195122d143c009b289b76f52d08924fc1d21dc57c</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python</code></td><td>Python &amp; Stdlib</td><td>container</td><td>3.12-slim</td><td>Multi-stage hardened Debian Bookworm Python 3.12-slim runtime container base</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:http.server</code></td><td>Python &amp; Stdlib</td><td>library</td><td>3.12</td><td>HTTP/1.1 ThreadingHTTPServer request handling</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:io</code></td><td>Python &amp; Stdlib</td><td>library</td><td>3.12</td><td>In-memory BytesIO stream processing (zero disk persistence)</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:zipfile</code></td><td>Python &amp; Stdlib</td><td>library</td><td>3.12</td><td>In-memory OOXML/ODF/XPS ZIP archive parsing</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:xml.etree.ElementTree</code></td><td>Python &amp; Stdlib</td><td>library</td><td>3.12</td><td>Deterministic XML parsing for VSDX/OOXML/ODF/XPS</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:email</code></td><td>Python &amp; Stdlib</td><td>library</td><td>3.12</td><td>RFC 5322 EML and MBOX email container parsing</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:csv</code></td><td>Python &amp; Stdlib</td><td>library</td><td>3.12</td><td>RFC 4180 delimiter-separated tabular parsing</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:json</code></td><td>Python &amp; Stdlib</td><td>library</td><td>3.12</td><td>Canonical JSON serialization for API and Ed25519 claims</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:threading</code></td><td>Python &amp; Stdlib</td><td>library</td><td>3.12</td><td>Bounded concurrency semaphore and worker coordination</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:tempfile</code></td><td>Python &amp; Stdlib</td><td>library</td><td>3.12</td><td>Ephemeral TemporaryDirectory sandbox for optional adapters</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:hashlib</code></td><td>Python &amp; Stdlib</td><td>library</td><td>3.12</td><td>SHA-256 hashing for integrity and fallback cryptographic primitives</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:hmac</code></td><td>Python &amp; Stdlib</td><td>library</td><td>3.12</td><td>Constant-time HMAC verification primitives</td></tr>
+              <tr data-sbom-cat="stdlib"><td><code>python-stdlib:struct</code></td><td>Python &amp; Stdlib</td><td>library</td><td>3.12</td><td>Binary struct unpacking for OLE2/XER/fixed-width records</td></tr>
+              <tr data-sbom-cat="pypi"><td><code>cryptography</code></td><td>Third-Party PyPI</td><td>library</td><td>42.0.0</td><td>Offline RFC 8032 Ed25519 signature verification (cryptography&gt;=42.0.0)</td></tr>
+              <tr data-sbom-cat="adapter"><td><code>libreoffice-writer</code></td><td>Optional Adapters</td><td>application</td><td>deb-bookworm</td><td>Optional adapter (WITH_ADAPTERS=1) for .wpd WordPerfect conversion</td></tr>
+              <tr data-sbom-cat="adapter"><td><code>libreoffice-draw</code></td><td>Optional Adapters</td><td>application</td><td>deb-bookworm</td><td>Optional adapter (WITH_ADAPTERS=1) for .pub Microsoft Publisher conversion</td></tr>
+              <tr data-sbom-cat="adapter"><td><code>mdbtools</code></td><td>Optional Adapters</td><td>application</td><td>deb-bookworm</td><td>Optional adapter (WITH_ADAPTERS=1) for .mdb / .accdb Access extraction</td></tr>
+              <tr data-sbom-cat="adapter"><td><code>pst-utils</code></td><td>Optional Adapters</td><td>application</td><td>deb-bookworm</td><td>Optional adapter (WITH_ADAPTERS=1) for Outlook .pst mailbox extraction</td></tr>
+              <tr data-sbom-cat="adapter"><td><code>default-jre-headless</code></td><td>Optional Adapters</td><td>application</td><td>deb-bookworm</td><td>Optional headless JVM runtime (WITH_ADAPTERS=1) for MPXJ .mpp hook</td></tr>
+              <tr data-sbom-cat="adapter"><td><code>mpxj</code></td><td>Optional Adapters</td><td>application</td><td>optional-jar-hook</td><td>Optional customer-supplied /opt/mpxj/mpxj-cli.jar bridge for legacy .mpp</td></tr>
+              <!-- /sbom:rows -->
             </tbody>
           </table>
         </div>
@@ -414,20 +425,6 @@ spec:
   </footer>
 
   <script src="/assets/app.js" defer></script>
-  <script>
-    (function () {
-      var btns = document.querySelectorAll("[data-sbom-filter]");
-      var rows = document.querySelectorAll("[data-sbom-table] tbody tr");
-      btns.forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          var cat = btn.getAttribute("data-sbom-filter");
-          btns.forEach(function (b) { b.classList.toggle("is-active", b === btn); });
-          rows.forEach(function (tr) {
-            tr.style.display = (cat === "all" || tr.getAttribute("data-sbom-cat") === cat) ? "" : "none";
-          });
-        });
-      });
-    })();
-  </script>
+  <script src="/assets/sbom-filter.js" defer></script>
 </body>
 </html>
