@@ -111,6 +111,12 @@ def test_frozen_build_ignores_env_suite_public_key_override(
         gate.get_claims()
     assert exc_gate.value.code == "license_invalid_signature"
 
+    with pytest.raises(SuiteLicenseError):
+        verify_license(forged_token, public_key=pub_pem)
+    monkeypatch.setenv(license_gate.ENV_LICENSE_KEY, forged_token)
+    assert not SuiteLicenseGate(public_key=pub_pem, use_stored_license=False).get_claims().is_licensed
+
+
 
 @pytest.mark.parametrize(
     "case_name,kwargs",

@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -240,28 +241,25 @@ def _has_winrt_store_entries(normalized_paths: list[str], *, context_label: str)
             f"WinRT Store runtime missing from {context_label}: no files found under _internal/winrt/. "
             "Install winrt-runtime, winrt-Windows.Foundation, and winrt-Windows.Services.Store in the build Python."
         )
-    has_store = any(
-        "windows/services/store" in p or "windows_services_store" in p
-        for p in normalized_paths
-    )
-    if not has_store:
+    # PyWinRT 4 uses projection tables. Older versions ship native projections.
+    # Ignore Python wrappers and strip only a CPython Windows ABI suffix.
+    modules = {
+        match[1]
+        for path in normalized_paths
+        if (match := re.fullmatch(r"(_winrt(?:_[a-z_]+)?)(?:\.cp\d+t?-win(?:32|_amd64|_arm64))?\.pyd", path))
+    }
+    if ("_winrt_windows_services_store" not in modules
+            and "windows/services/store/_table.pywinrt" not in normalized_paths):
         raise RuntimeError(
             f"WinRT Store module 'winrt.windows.services.store' missing from {context_label}. "
             "Paying Microsoft Store customers would be locked out without StoreContext."
         )
-    has_foundation = any(
-        "windows/foundation" in p or "windows_foundation" in p
-        for p in normalized_paths
-    )
-    if not has_foundation:
+    if ("_winrt_windows_foundation" not in modules
+            and "windows/foundation/_table.pywinrt" not in normalized_paths):
         raise RuntimeError(
             f"WinRT Foundation module 'winrt.windows.foundation' missing from {context_label}."
         )
-    has_runtime = any(
-        "runtime" in p or "_winrt" in p
-        for p in normalized_paths
-    )
-    if not has_runtime:
+    if "_winrt" not in modules:
         raise RuntimeError(
             f"WinRT Runtime module 'winrt.runtime' missing from {context_label}."
         )
@@ -278,7 +276,7 @@ def verify_winrt_bundled_in_stage(stage_app_dir: Path, app: AppSpec) -> None:
     rel_paths = [
         p.relative_to(winrt_dir).as_posix().lower()
         for p in winrt_dir.rglob("*")
-        if p.is_file()
+        if p.is_file() and p.stat().st_size > 0
     ]
     _has_winrt_store_entries(rel_paths, context_label=f"staged {app.key} ({winrt_dir})")
 
@@ -289,11 +287,11 @@ def verify_winrt_bundled_in_msix(msix_path: Path) -> None:
         raise FileNotFoundError(f"MSIX package not found: {msix_path}")
     with zipfile.ZipFile(msix_path, "r") as zf:
         prefix = "app/_internal/winrt/"
-        winrt_members = [
-            name.replace("\\", "/").lower()[len(prefix) :]
-            for name in zf.namelist()
-            if name.replace("\\", "/").lower().startswith(prefix) and not name.endswith("/")
-        ]
+        winrt_members = []
+        for info in zf.infolist():
+            name = info.filename.replace("\\", "/").lower()
+            if name.startswith(prefix) and not name.endswith("/") and info.file_size > 0:
+                winrt_members.append(name[len(prefix):])
     _has_winrt_store_entries(winrt_members, context_label=f"MSIX archive {msix_path.name}")
 
 
@@ -317,6 +315,8 @@ def build_pyinstaller_command(
         "--clean",
         "--onedir",
         "--windowed",
+        "--runtime-hook",
+        str(MSIX_ROOT / "check_winrt.py"),
         "--name",
         exe_stem,
         "--distpath",
@@ -348,7 +348,7 @@ def build_pyinstaller_command(
         cmd.extend(["--collect-submodules", pkg])
 
     if "winrt" in app.collect_submodules:
-        cmd.extend(["--collect-binaries", "winrt"])
+        cmd.extend(["--collect-binaries", "winrt", "--collect-data", "winrt"])
 
     cmd.append(str(entry))
     return cmd
@@ -457,6 +457,8 @@ def build_onedir_bundle(
     should_verify_winrt = (os.name == "nt") if require_winrt is None else require_winrt
     if should_verify_winrt:
         verify_winrt_bundled_in_stage(stage_app_dir, app)
+        if os.name == "nt":
+            subprocess.run([str(stage_app_dir / app.exe_name), "--check-winrt"], check=True, timeout=60)
 
     return stage_app_dir / app.exe_name
 

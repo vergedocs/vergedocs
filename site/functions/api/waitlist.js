@@ -23,6 +23,14 @@
 const MAX_BODY_BYTES = 8 * 1024; // 8 KiB
 const DEFAULT_RESEND_FROM = "VergeDocs <notify@mail.vergedocs.com>";
 const RESEND_API_ENDPOINT = "https://api.resend.com/emails";
+const ALLOWED_ORIGINS = new Set([
+  "https://vergedocs.com",
+  "https://www.vergedocs.com"
+]);
+
+const PAGES_PREVIEW_ORIGIN_RE =
+  /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.vergedocs\.pages\.dev$/i;
+
 const STRICT_EMAIL_RE =
   /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 const CSV_FORMULA_PREFIX_RE = /^[\t\r\n ]*[=+\-@]|^[\t\r]/;
@@ -42,14 +50,8 @@ ON CONFLICT(email_norm) DO UPDATE SET
   page = CASE WHEN excluded.page != '' THEN excluded.page ELSE waitlist_leads.page END,
   notes = CASE WHEN excluded.notes != '' THEN excluded.notes ELSE waitlist_leads.notes END,
   country = COALESCE(excluded.country, waitlist_leads.country),
-  doi_token_hash = CASE
-    WHEN waitlist_leads.doi_status = 'confirmed' THEN waitlist_leads.doi_token_hash
-    ELSE excluded.doi_token_hash
-  END,
-  doi_status = CASE
-    WHEN waitlist_leads.doi_status = 'confirmed' THEN 'confirmed'
-    ELSE 'pending'
-  END
+  doi_token_hash = excluded.doi_token_hash
+WHERE waitlist_leads.doi_status = 'pending'
 RETURNING id, doi_status, created_at, confirmed_at
 `.trim();
 
@@ -434,6 +436,11 @@ export async function handleConfirmRequest(request, env) {
 export async function onRequestPost(context) {
   const { request, env } = context;
 
+  const origin = request.headers.get("Origin");
+  if (origin !== null && !ALLOWED_ORIGINS.has(origin) && !PAGES_PREVIEW_ORIGIN_RE.test(origin)) {
+    return jsonResponse({ ok: false, stored: false, error: "Origin not allowed." }, 403);
+  }
+
   const contentLengthHeader = request.headers.get("Content-Length");
   if (contentLengthHeader !== null) {
     const declared = Number(contentLengthHeader);
@@ -529,8 +536,26 @@ export async function onRequestPost(context) {
         )
         .first();
 
-      const persistedId = saved && typeof saved.id === "string" ? saved.id : id;
-      const doiStatus = saved && typeof saved.doi_status === "string" ? saved.doi_status : "pending";
+      // A confirmed record is immutable, including its original product and DOI link.
+      if (!saved) {
+        const prior = await db.prepare(
+          "SELECT id, product, slot FROM waitlist_leads WHERE email_norm = ? AND doi_status = 'confirmed'"
+        ).bind(email).first();
+        if (!prior) throw new Error("Missing waitlist record");
+        if ((body.product && prior.product !== product) || (slot && prior.slot !== slot)) {
+          return jsonResponse(
+            { ok: false, stored: false, error: "A different selection is already confirmed for this email." },
+            409
+          );
+        }
+        return jsonResponse(
+          { ok: true, stored: true, status: "confirmed", id: prior.id, deduplicated: true,
+            doi_status: "confirmed", doi_email_sent: false },
+          200
+        );
+      }
+      const persistedId = saved.id;
+      const doiStatus = saved.doi_status;
       const deduplicated = persistedId !== id;
 
       let doiEmailSent = false;

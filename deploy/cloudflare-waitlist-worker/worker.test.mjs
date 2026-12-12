@@ -470,7 +470,7 @@ test("D1 POST /api/waitlist prefers WAITLIST_DB over KV and performs idempotent 
         Origin: "https://vergedocs.com"
       },
       body: JSON.stringify({
-        email: "  Alex.CPA@FirmOne.Example  ",
+        email: "  Lead.CPA@FirmOne.Example  ",
         company: "Firm One LLP",
         slot: "1099-firm-stripe",
         product: "VergeDocs 1099 IRIS Converter — Practice",
@@ -499,7 +499,7 @@ test("D1 POST /api/waitlist prefers WAITLIST_DB over KV and performs idempotent 
         Origin: "https://vergedocs.com"
       },
       body: JSON.stringify({
-        email: "alex.cpa@firmone.example",
+        email: "lead.cpa@firmone.example",
         company: "",
         slot: "1099-firm-stripe",
         product: "VergeDocs 1099 IRIS Converter — Practice",
@@ -518,7 +518,7 @@ test("D1 POST /api/waitlist prefers WAITLIST_DB over KV and performs idempotent 
 
   const rows = db.sqlite.prepare("SELECT * FROM waitlist_leads").all();
   assert.equal(rows.length, 1, "Duplicate email must not create a second row");
-  assert.equal(rows[0].email_norm, "alex.cpa@firmone.example");
+  assert.equal(rows[0].email_norm, "lead.cpa@firmone.example");
   assert.equal(rows[0].company, "Firm One LLP", "Empty company on retry must preserve prior company");
   assert.equal(rows[0].notes, "Updated: need 10 seats");
   assert.equal(rows[0].doi_status, "pending");
@@ -951,5 +951,39 @@ test("Pages Function (/api/waitlist + /api/waitlist/confirm) supports D1 upsert,
     assert.equal(unauthRes.status, 401);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test("Pages rejects foreign origins before processing the body", async () => {
+  const { onRequestPost } = await import("../../site/functions/api/waitlist.js");
+  for (const origin of ["https://vergedocs.com.invalid", "null", "https://preview.pages.dev"]) {
+    const request = new Request("https://vergedocs.com/api/waitlist", {
+      method: "POST", headers: { Origin: origin }, body: "{}"
+    });
+    assert.equal((await onRequestPost({ request, env: {} })).status, 403);
+    assert.equal(request.bodyUsed, false);
+  }
+});
+
+test("Worker and Pages never transfer confirmation to another selection", async () => {
+  const { onRequestPost } = await import("../../site/functions/api/waitlist.js");
+  for (const post of [({ request, env }) => worker.fetch(request, env), onRequestPost]) {
+    const db = createMockD1();
+    const submit = (product, company) => post({
+      env: { WAITLIST_DB: db },
+      request: new Request("https://vergedocs.com/api/waitlist", {
+        method: "POST", headers: { Origin: "https://qa.vergedocs.pages.dev", "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "ops@firm.example", product, company })
+      })
+    });
+    assert.equal((await submit("Studio", "Original")).status, 201);
+    db.sqlite.exec("UPDATE waitlist_leads SET doi_status = 'confirmed'");
+    const read = () => db.sqlite.prepare("SELECT * FROM waitlist_leads").get();
+    const before = read();
+    assert.equal((await submit("Studio", "Changed")).status, 200);
+    const conflict = await submit("Scan Relay", "Changed");
+    assert.equal(conflict.status, 409);
+    assert.equal((await conflict.json()).stored, false);
+    assert.deepEqual(read(), before);
   }
 });

@@ -59,7 +59,7 @@ def _parse_formats(raw_formats: Sequence[str] | None) -> tuple[str, ...]:
 
 
 def _resolve_public_key_arg(raw_pk: str | None) -> tuple[bytes | str | None, Path | None]:
-    if not raw_pk:
+    if getattr(sys, "frozen", False) or not raw_pk:
         return None, None
     candidate = Path(raw_pk)
     if candidate.is_file():

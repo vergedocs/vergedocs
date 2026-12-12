@@ -51,14 +51,8 @@ ON CONFLICT(email_norm) DO UPDATE SET
   page = CASE WHEN excluded.page != '' THEN excluded.page ELSE waitlist_leads.page END,
   notes = CASE WHEN excluded.notes != '' THEN excluded.notes ELSE waitlist_leads.notes END,
   country = COALESCE(excluded.country, waitlist_leads.country),
-  doi_token_hash = CASE
-    WHEN waitlist_leads.doi_status = 'confirmed' THEN waitlist_leads.doi_token_hash
-    ELSE excluded.doi_token_hash
-  END,
-  doi_status = CASE
-    WHEN waitlist_leads.doi_status = 'confirmed' THEN 'confirmed'
-    ELSE 'pending'
-  END
+  doi_token_hash = excluded.doi_token_hash
+WHERE waitlist_leads.doi_status = 'pending'
 RETURNING id, doi_status, created_at, confirmed_at
 `.trim();
 
@@ -449,8 +443,26 @@ async function handlePostWaitlist(request, env) {
         )
         .first();
 
-      const persistedId = saved && typeof saved.id === "string" ? saved.id : id;
-      const doiStatus = saved && typeof saved.doi_status === "string" ? saved.doi_status : "pending";
+      // A confirmed record is immutable, including its original product and DOI link.
+      if (!saved) {
+        const prior = await db.prepare(
+          "SELECT id, product, slot FROM waitlist_leads WHERE email_norm = ? AND doi_status = 'confirmed'"
+        ).bind(email).first();
+        if (!prior) throw new Error("Missing waitlist record");
+        if ((body.product && prior.product !== product) || (slot && prior.slot !== slot)) {
+          return jsonResponse(
+            { ok: false, stored: false, error: "A different selection is already confirmed for this email." },
+            409, corsHeaders
+          );
+        }
+        return jsonResponse(
+          { ok: true, stored: true, status: "confirmed", id: prior.id, deduplicated: true,
+            doi_status: "confirmed", doi_email_sent: false },
+          200, corsHeaders
+        );
+      }
+      const persistedId = saved.id;
+      const doiStatus = saved.doi_status;
       const deduplicated = persistedId !== id;
 
       let doiEmailSent = false;

@@ -1225,3 +1225,50 @@ def test_stripe_payment_link_and_price_payload_hardening(tmp_path: Path, monkeyp
         assert r2.license_id == r1.license_id
     finally:
         db.close()
+
+
+def test_mailveil_checkout_renewal_and_retry(live_server: dict[str, Any]) -> None:
+    service = live_server["service"]
+    spec = get_sku("mailveil_team_25")
+    fields = build_payment_link_payload(spec, "price_team")["custom_fields"]
+    assert {f["key"] for f in fields if not f["optional"]} == {"tenantdomains", "assignedseats"}
+
+    def deliver(event_type, obj):
+        event = {"id": "evt_" + obj["id"], "type": event_type, "data": {"object": obj}}
+        raw = json.dumps(event).encode()
+        sig = build_stripe_signature_header(raw, live_server["config"].stripe_webhook_secret)
+        return service.handle_stripe_webhook(raw, sig)
+
+    common = {
+        "currency": "usd", "metadata": {"sku": spec.sku},
+        "customer_email": "billing@payer.example", "subscription": "sub_team",
+    }
+    checkout = {**common, "payment_status": "paid", "amount_total": spec.unit_amount_cents}
+    status, result = deliver("checkout.session.completed", {**checkout, "id": "cs_missing"})
+    assert status == 422 and result["quarantined"]
+    assert not live_server["mailer"].sent_messages
+
+    status, result = deliver("checkout.session.completed", {
+        **checkout, "id": "cs_team", "custom_fields": [
+            {"key": "tenantdomains", "text": {"value": "Tenant.Example"}},
+            {"key": "assignedseats", "text": {"value": "Ops@tenant.example, legal@tenant.example"}},
+        ],
+    })
+    assert status == 200, result
+    record = live_server["store"].get_by_event("stripe", "evt_cs_team")
+    retry = service._issued_from_record(spec, record)
+    for attr, claim in (("issued_at", "issuedAt"), ("expires_at", "expiresAt")):
+        expected = datetime.fromtimestamp(retry.payload[claim] / 1000, timezone.utc)
+        assert getattr(retry, attr) == expected.strftime("%Y-%m-%dT%H:%M:%SZ")
+    mail = render_license_email(spec, retry, to_email=record.buyer_email)
+    assert retry.expires_at in mail.text_body and "Perpetual" not in mail.html_body
+
+    status, renewal = deliver("invoice.paid", {
+        **common, "id": "in_team", "amount_paid": spec.unit_amount_cents,
+        "billing_reason": "subscription_cycle",
+    })
+    assert status == 200, renewal
+    for response in (result, renewal):
+        _, payload = verify_token(response["license_token"], live_server["issuer"].public_key_pem)
+        assert payload["tenantDomains"] == ["tenant.example"]
+        assert payload["assignedSeats"] == ["ops@tenant.example", "legal@tenant.example"]

@@ -785,15 +785,11 @@
           body: JSON.stringify(payload)
         })
           .then(function (res) {
-            var status = res.status;
-            if (!res.ok) throw new Error("HTTP " + status);
-            return res.json().then(function (data) {
-              return { status: status, data: data };
-            });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.json();
           })
-          .then(function (result) {
-            var data = result.data || {};
-            if (result.status === 201 || (data.ok === true && data.stored === true)) {
+          .then(function (data) {
+            if (data && data.ok === true && data.stored === true) {
               form.classList.add("is-submitted");
               if (emailInput) emailInput.disabled = true;
               if (submitBtn) {

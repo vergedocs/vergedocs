@@ -166,10 +166,10 @@ def test_mailveil_team_25_hashed_seat_roster_and_validation_guards() -> None:
     issuer = LicenseIssuer(priv_pem)
 
     ent_id = "MV-20261212-TEAM25"
-    scoped_hash = hash_mailveil_seat_mailbox("Alice@Firm.Example", ent_id)
-    direct_hash = hash_mailveil_seat_mailbox("Bob@Firm.Example")
-    assert scoped_hash == hashlib.sha256(f"{ent_id}:alice@firm.example".encode("utf-8")).hexdigest()
-    assert direct_hash == hashlib.sha256(b"bob@firm.example").hexdigest()
+    scoped_hash = hash_mailveil_seat_mailbox("Finance@Firm.Example", ent_id)
+    direct_hash = hash_mailveil_seat_mailbox("Legal@Firm.Example")
+    assert scoped_hash == hashlib.sha256(f"{ent_id}:finance@firm.example".encode("utf-8")).hexdigest()
+    assert direct_hash == hashlib.sha256(b"legal@firm.example").hexdigest()
 
     issued = issue_mailveil_token(
         issuer,
@@ -245,3 +245,11 @@ def test_generic_issuer_issue_supports_mailveil_skus() -> None:
     assert payload["tenantDomains"] == ["acme.example"]
     assert payload["assignedSeats"] == ["partner@acme.example"]
     assert payload["seatLimit"] == 25
+
+@pytest.mark.parametrize("sku", ["mailveil_team_25", "mailveil_business_150"])
+def test_capped_mailveil_requires_nonempty_roster(sku: str) -> None:
+    issuer = LicenseIssuer(generate_keypair()[0])
+    with pytest.raises(ValueError, match="non-empty seat roster"):
+        issuer.issue_mailveil_token(sku, sub="Tenant", tenant_domains=["firm.example"])
+    with pytest.raises(ValueError, match="non-empty seat roster"):
+        issuer.issue(sku, org="Tenant", email="billing@firm.example", extra_claims={"assignedSeats": []})
