@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>451 5.7.3 STARTTLS is required on a Microsoft 365 copier | VergeDocs</title>
+  <meta name="description" content="Read the last successful SMTP step, distinguish old TLS firmware from a certificate failure and check the device’s Microsoft 365 submission settings.">
+  <link rel="canonical" href="https://vergedocs.com/errors/m365-451-5-7-3-starttls-tls12-copier/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="451 5.7.3 STARTTLS is required on a Microsoft 365 copier | VergeDocs">
+  <meta property="og:description" content="Read the last successful SMTP step, distinguish old TLS firmware from a certificate failure and check the device’s Microsoft 365 submission settings.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://vergedocs.com/errors/m365-451-5-7-3-starttls-tls12-copier/">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/portals.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "451 5.7.3 STARTTLS is required on a Microsoft 365 copier",
+  "description": "Read the last successful SMTP step, distinguish old TLS firmware from a certificate failure and check the device’s Microsoft 365 submission settings.",
+  "datePublished": "2026-12-12",
+  "dateModified": "2026-12-12",
+  "url": "https://vergedocs.com/errors/m365-451-5-7-3-starttls-tls12-copier/",
+  "author": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://vergedocs.com/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Error guides",
+      "item": "https://vergedocs.com/errors/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Scan Relay",
+      "item": "https://vergedocs.com/errors/m365-451-5-7-3-starttls-tls12-copier/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+          <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+          <li><a href="/pricing/#suite">Studio</a></li>
+          <li><a href="/errors/">Free Tools</a></li>
+          <li><a href="/pricing/">Pricing</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/pricing/#suite">Studio</a></li>
+        <li><a href="/errors/">Free Tools</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
+      </ul>
+      <div class="vd-btn-row" style="margin-top:0;">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/errors/">Error guides</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">Scan Relay</span></nav>
+        <span class="vd-eyebrow">Microsoft 365 · December 2026</span>
+        <h1 class="vd-h1" style="max-width:26ch;overflow-wrap:anywhere">451 5.7.3 STARTTLS is required on a Microsoft 365 copier</h1>
+        <p class="vd-lead">Read the last successful SMTP step, distinguish old TLS firmware from a certificate failure and check the device’s Microsoft 365 submission settings.</p>
+        <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/#fleet-diagnostic">Open Scan Relay</a>
+          <a class="vd-btn vd-btn--outline-light" href="/tools/m365-smtp-fix-generator/#fix-generator">Generate a copier fix · Free</a>
+        </div>
+          <form class="vd-inline-waitlist" data-inline-waitlist data-slot="scan-relay-single-stripe" data-product="VergeDocs Scan Relay" data-price="$99 one-time" novalidate>
+            <span class="vd-inline-waitlist-label"><strong>Scan Relay · $99</strong> &nbsp; Join the launch waitlist.</span>
+            <div class="vd-inline-waitlist-row">
+              <label class="sr-only" for="launch-email">Work email address</label>
+              <input id="launch-email" type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" placeholder="you@company.com">
+              <button type="submit" class="vd-btn vd-btn--primary vd-btn--sm" data-inline-waitlist-submit>Lock Launch Price</button>
+            </div>
+            <p class="vd-inline-waitlist-msg" data-inline-waitlist-msg role="status" aria-live="polite" hidden></p>
+          </form>
+      </div>
+    </section>
+    <section class="vd-section">
+      <div class="vd-container vd-article-layout">
+        <article class="vd-article-body" style="overflow-wrap:anywhere">
+          <h2>Find where the copier stopped</h2>
+          <p>A panel showing “451 5.7.3 STARTTLS is required” points to the transport stage of the conversation. Another version reads “451 5.7.3 Must issue a STARTTLS command first”. Before changing the mailbox, compare the device job history with the mail administrator’s connection log. Record the time zone, model, firmware build and configured destination. Keep credentials and document contents out of the ticket.</p>
+          <p>For Microsoft 365 authenticated client submission, check smtp.office365.com, port 587 and explicit STARTTLS. The client first speaks SMTP and then asks to upgrade the connection. A device setting labeled SSL may instead start an encrypted connection immediately. Look for the vendor’s definition of the option. An implicit TLS profile on port 465 is a different configuration.</p>
+          <h2>Compare two illustrative traces</h2>
+          <p>When the job log contains only a numeric vendor error, capture a fresh timestamp from a single test and ask the mail administrator whether the connection reached the expected endpoint. Some copiers use a separate outgoing profile for the address book test and the scan workflow. Compare the active profile on each screen before concluding that an intermittent fault exists.</p>
+          <p>The first example shows a device trying to start a message before encryption. The second reaches the upgrade but cannot agree on a supported protocol. The last two lines are diagnostic summaries a device might record locally. A failed TLS negotiation may close the socket without producing any subsequent SMTP reply.</p>
+          <div class="vd-code-box"><pre tabindex="0"><code>S  250-STARTTLS
+C  MAIL FROM:&lt;scanner@example.invalid&gt;
+S  451 5.7.3 Must issue a STARTTLS command first</code></pre></div>
+          <div class="vd-code-box"><pre tabindex="0"><code>C  EHLO copier.example.invalid
+S  250-STARTTLS
+C  STARTTLS
+S  220 Ready to start TLS
+Device  Client offers TLS 1.0 or 1.1 only
+Device  Handshake failed before authentication</code></pre></div>
+          <p>If the client offers TLS 1.2 but the log reports no shared cipher, check the supported cipher suites for that exact firmware release with the manufacturer. A protocol version checkbox alone cannot establish compatibility. If a certificate validation error appears instead, verify the copier clock, configured host name and trusted root updates. Keep certificate verification enabled.</p>
+          <h2>Classify the firmware cutoff</h2>
+          <p>Use the release notes for the exact controller and region. Two printers sold under the same family name can have different network boards. Record the first supported release in the fleet inventory after the vendor confirms it. A manufacturing year alone cannot establish the cutoff.</p>
+          <div class="vd-table-wrap" tabindex="0" role="region" aria-label="Classify the firmware cutoff"><table class="vd-table" style="min-width:560px"><thead><tr><th scope="col">Documented SMTP capability</th><th scope="col">Decision for direct submission</th><th scope="col">Maintenance action</th></tr></thead>
+<tbody><tr><td>Only SSL or TLS 1.0 and 1.1</td><td>Below the TLS 1.2 minimum</td><td>Check for a supported upgrade or isolate behind an approved relay</td></tr>
+<tr><td>TLS 1.2 for web administration only</td><td>SMTP support still unknown</td><td>Verify the outgoing mail module separately</td></tr>
+<tr><td>SMTP STARTTLS with TLS 1.2 but old trust store</td><td>Review the certificate failure</td><td>Install approved trust and firmware updates</td></tr>
+<tr><td>Modern TLS with password-only SMTP</td><td>Encryption may succeed</td><td>Plan an OAuth-capable submission route</td></tr>
+<tr><td>Modern TLS and supported OAuth</td><td>Candidate for direct use</td><td>Validate mailbox policy and a test job</td></tr></tbody></table></div>
+          <h2>Retest in the right order</h2>
+          <p>Keep the device’s configuration export in the maintenance record. Note the old server name, port, encryption mode and active firmware revision without recording passwords. If a vendor update is necessary, check whether it resets address book entries or certificate settings. Pick a quiet maintenance window and agree on a fallback scan destination with the department.</p>
+          <p>After an approved configuration change, send a single blank page to an internal test mailbox. Confirm the upgrade succeeds, the device issues its second greeting and the submission advances to authentication. A subsequent 535 response is a separate identity or policy issue. Microsoft’s scheduled end-of-December 2026 default change for Basic Authentication can affect that stage even when the handshake succeeds.</p>
+          <p>When the controller cannot be updated, review the local relay option with IT. Restrict access to approved devices on the managed network, document how the LAN connection is protected and verify the cloud connection uses modern authentication. Test a printer restart and a host restart before restoring queued jobs. Review duplicates first because a temporary 451 can trigger automatic retries.</p>
+        </article>
+        <aside class="vd-article-aside">
+          <div class="vd-toc-card">
+            <h3>Reference material</h3>
+            <ul class="vd-toc-list"><li><a href="https://learn.microsoft.com/en-us/exchange/mail-flow-best-practices/how-to-set-up-a-multifunction-device-or-application-to-send-email-using-microsoft-365-or-office-365">Microsoft multifunction device setup</a></li>
+<li><a href="https://learn.microsoft.com/en-us/exchange/troubleshoot/email-delivery/send-receive-emails-socketerror">Microsoft STARTTLS error reference</a></li>
+<li><a href="https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835">Exchange Online SMTP AUTH timeline</a></li></ul>
+          </div>
+          <div class="vd-toc-card">
+            <h3>VergeDocs tools</h3>
+            <ul class="vd-toc-list">
+              <li><a href="/tools/scan-relay/">Scan Relay overview</a></li>
+              <li><a href="/tools/m365-smtp-fix-generator/">Generate a copier fix</a></li>
+            </ul>
+            <div class="vd-btn-row">
+              <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-checkout-slot="scan-relay-single-stripe" data-product-name="VergeDocs Scan Relay" data-product-price="$99 one-time">Get Scan Relay · $99</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <a class="vd-brand" href="/">VergeDocs</a>
+      <div class="vd-btn-row">
+        <a href="/pricing/">Pricing</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="mailto:support@vergedocs.com">Support</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

@@ -1,23 +1,28 @@
 # VergeDocs
 
-> Deterministic enterprise document infrastructure for legacy and binary formats (.mpp, .xer, .vsdx, .pub, .mdb/.accdb, .wpd, .pst/.msg, .ods, .xps, IRS FIRE Pub. 1220). Zero-retention Cloud API + MCP, 100% offline Airgap VPC Docker, and perpetual offline Windows desktop migration tools.
+> Local tools for 1099 IRIS filing preparation, Microsoft 365 copier email and Microsoft Publisher recovery.
 
-## Core Platform & Portals
-- [Home](https://vergedocs.com/): Overview of VergeDocs dark-format document parsing, Airgap VPC, and local migration tools.
-- [Live Browser Playground](https://vergedocs.com/playground/): Zero-upload client-side inspector for legacy binary enterprise files in browser RAM.
-- [VergeDocs Airgap VPC](https://vergedocs.com/airgap/): Self-hosted zero-egress Docker container (`vergedocs/airgap`) with offline Ed25519 licensing ($12,000-$25,000/yr).
-- [Benchmarks](https://vergedocs.com/benchmarks/): Verified 6-fixture structural and 60-fixture multi-format + adversarial security benchmark results.
-- [Pricing](https://vergedocs.com/pricing/): Cloud API + MCP, Airgap VPC, Migration Tools, Viewer Suite, and direct Free Windows Trial (.exe) downloads.
-- [Documentation](https://vergedocs.com/docs/): REST API, Python/Node SDKs, MCP server, and Airgap deployment reference.
-- [Security & Trust](https://vergedocs.com/security/): Zero-retention RAM-only architecture, offline Ed25519 keys, and adversarial zip/OLE2 hardening.
-- [ROI Calculator](https://vergedocs.com/roi/): TCO comparison vs. SaaS parsers, JVM/LibreOffice infrastructure, and hardware replacement.
+## Free troubleshooting tools
+- [Error guides](https://vergedocs.com/errors/): Find fixes by rejection message or error code.
+- [IRIS CSV debugger](https://vergedocs.com/tools/iris-error-debugger/): Check local CSV files before uploading.
+- [Microsoft 365 SMTP fix generator](https://vergedocs.com/tools/m365-smtp-fix-generator/): Review copier configuration and migration options.
+- [Publisher EOL calculator](https://vergedocs.com/tools/pub-eol-calculator/): Estimate archive migration work.
 
 ## Offline Desktop Migration Tools & Free Windows Trials (v1.0.0)
-- [VergeDocs 1099 Converter](https://vergedocs.com/tools/1099-converter/): Offline IRS FIRE Pub. 1220 (750-byte) to IRS IRIS CSV/XML converter for all 7 1099 forms ($49 Standard / $149 Practice). Free trial: 3 payees, 100% offline, zero telemetry.
+- [VergeDocs 1099 Converter](https://vergedocs.com/tools/1099-converter/): Local conversion of IRS FIRE Pub. 1220 (750-byte) records into IRIS portal CSV batches for seven supported 1099 forms ($49 Standard / $149 Practice). Free trial: 3 payees, 100% offline, zero telemetry.
 - [VergeDocs Publisher Rescue](https://vergedocs.com/tools/publisher-rescue/): Offline bulk `.pub` to PDF/DOCX/PPTX folder converter for Microsoft Publisher Oct 2026 EOL ($49-$299). Free trial: 3 PDFs, 100% offline, zero telemetry.
 - [VergeDocs Scan Relay](https://vergedocs.com/tools/scan-relay/): Local LAN SMTP-to-Microsoft Graph OAuth 2.0 relay fixing M365 `535 5.7.139` on legacy copiers ($99-$625). Free trial: 10 scans & 1 copier, 100% local, zero telemetry.
-- [VergeDocs Suite](https://vergedocs.com/pricing/#suite): Offline 19-format commercial viewer & batch exporter ($29 Solo / $79 Team). Free trial: 5 batch files, 100% offline, zero telemetry.
+- [VergeDocs Suite](https://vergedocs.com/pricing/#suite): Offline 14-format commercial viewer & batch exporter ($29 Solo / $79 Team). Free trial: 5 batch files, 100% offline, zero telemetry.
 - [GitHub Releases v1.0.0 & SHA-256 Checksums](https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0): Signed SHA-256 checksums and direct Windows 64-bit `.exe` downloads.
+
+## Core Platform & Portals
+- [Home](https://vergedocs.com/): Overview of VergeDocs legacy document parsing and local migration tools.
+- [Live Browser Playground](https://vergedocs.com/playground/): Zero-upload client-side inspector for legacy binary enterprise files in browser RAM.
+- [Benchmarks](https://vergedocs.com/benchmarks/): Verified 6-fixture structural and 60-fixture multi-format + adversarial security benchmark results.
+- [Pricing](https://vergedocs.com/pricing/): Cloud API + MCP, Migration Tools, Viewer Suite, and direct Free Windows Trial (.exe) downloads.
+- [Documentation](https://vergedocs.com/docs/): REST API, Python/Node SDKs and MCP server reference.
+- [Security & Trust](https://vergedocs.com/security/): Zero-retention RAM-only architecture, offline Ed25519 keys, and adversarial zip/OLE2 hardening.
+- [ROI Calculator](https://vergedocs.com/roi/): TCO comparison vs. SaaS parsers, JVM/LibreOffice infrastructure, and hardware replacement.
 
 ## Engineering & Compliance Blog
 - [Engineering & Compliance Blog Hub](https://vergedocs.com/blog/): Deep technical specifications, migration runbooks, and parser benchmarks.
@@ -27,10 +32,10 @@
 
 ## Technical Directories
 - [Format Directory](https://vergedocs.com/formats/): Deep-dives for 12 legacy enterprise binary and structured formats.
-- [1099 FIRE-to-IRIS Guides](https://vergedocs.com/1099/): 18 per-form box mappings and rejection triage guides.
+- [1099 FIRE-to-IRIS Guides](https://vergedocs.com/1099/): Per-form box mappings and rejection triage guides.
 - [Copier 535.5.7.139 Guides](https://vergedocs.com/copiers/): 30 brand and model M365 scan-to-email remediation guides.
 - [Industry Solutions](https://vergedocs.com/solutions/): Construction/AEC, legal eDiscovery, defense/ITAR, tax/CPA, and healthcare workflows.
-- [Technical Guides](https://vergedocs.com/guides/): 45 hands-on extraction and integration guides.
+- [Technical Guides](https://vergedocs.com/guides/): Hands-on extraction and integration guides.
 - [Parser Comparisons](https://vergedocs.com/compare/): VergeDocs vs. Unstructured, LlamaParse, Apache Tika, LibreOffice, and MPXJ.
 
 ## Contact
