@@ -3129,20 +3129,23 @@
     var ganttTasks = redactor.redactValue(baseResult.ganttTasks);
     var graph = redactor.redactValue(baseResult.graph);
     var mermaid = redactor.redactString(baseResult.mermaid);
-    var jsonOut = redactor.redactValue(baseResult.json);
+    // Off returns the original object. Attach derived fields only to this view.
+    var jsonOut = Object.assign({}, redactor.redactValue(baseResult.json));
+    var metadata = redactor.redactValue(baseResult.metadata);
+    var rawPreview = redactor.redactString(baseResult.rawPreview);
     var chunks = buildChunks(md, maxTokens, overlapTokens);
+    // Count replacements across all representations, including repeated values.
+    // Chunks reuse the masked Markdown and do not add hits for overlapping text.
     var audit = redactor.getAudit();
-    if (jsonOut && typeof jsonOut === "object") {
-      jsonOut.redaction = audit;
-      jsonOut.chunks = chunks;
-    }
+    jsonOut.redaction = audit;
+    jsonOut.chunks = chunks;
     return {
       format: baseResult.format,
       formatLabel: baseResult.formatLabel,
       filename: baseResult.filename,
       parseMs: baseResult.parseMs,
       byteLength: baseResult.byteLength,
-      metadata: redactor.redactValue(baseResult.metadata),
+      metadata: metadata,
       tables: tables,
       markdown: md,
       chunks: chunks,
@@ -3151,7 +3154,7 @@
       mermaid: mermaid,
       json: jsonOut,
       redaction: audit,
-      rawPreview: redactor.redactString(baseResult.rawPreview)
+      rawPreview: rawPreview
     };
   }
 
@@ -3225,6 +3228,7 @@
       var on = btn.getAttribute("data-out-tab") === tabId;
       btn.classList.toggle("is-active", on);
       btn.setAttribute("aria-selected", on ? "true" : "false");
+      btn.tabIndex = on ? 0 : -1;
     });
     outPanels.forEach(function (panel) {
       var on = panel.getAttribute("data-out-panel") === tabId;
@@ -3359,7 +3363,7 @@
     var nodes = page.nodes;
     var edges = page.edges;
     var cols = Math.min(3, Math.max(2, Math.ceil(Math.sqrt(nodes.length))));
-    var nodeW = 170;
+    var nodeW = 204;
     var nodeH = 54;
     var gapX = 56;
     var gapY = 58;
@@ -3395,27 +3399,32 @@
     var nodeSvg = nodes.map(function (nd) {
       var p = posMap[nd.id];
       var shortLbl = nd.label.length > 24 ? nd.label.slice(0, 22) + "…" : nd.label;
+      var description = shortLbl === nd.label ? "" : ' aria-description="' + escapeHtml(nd.label) + '"';
       return (
-        '<g class="vd-flow-node-group" data-flow-node="' + escapeHtml(nd.id) + '">' +
+        '<g class="vd-flow-node-group" data-flow-node="' + escapeHtml(nd.id) + '" role="button" tabindex="0" aria-pressed="false"' +
+          ' aria-label="' + escapeHtml(shortLbl + " " + nd.id) + '"' + description + '>' +
           '<rect class="vd-flow-node-rect" x="' + p.x + '" y="' + p.y + '" width="' + nodeW + '" height="' + nodeH + '" rx="8" fill="#103226" stroke="#8E9CA6" stroke-width="1.2"/>' +
-          '<text x="' + p.cx + '" y="' + (p.cy - 4) + '" text-anchor="middle" fill="#F6F8F7" font-family="Inter,sans-serif" font-size="11" font-weight="600">' + escapeHtml(shortLbl) + "</text>" +
-          '<text x="' + p.cx + '" y="' + (p.cy + 13) + '" text-anchor="middle" fill="#34D399" font-family="ui-monospace,monospace" font-size="9">' + escapeHtml(nd.id) + "</text>" +
+          '<text x="' + p.cx + '" y="' + (p.cy - 4) + '" text-anchor="middle" fill="#F6F8F7" font-family="Inter,sans-serif" font-size="13" font-weight="600">' + escapeHtml(shortLbl) + "</text> " +
+          '<text x="' + p.cx + '" y="' + (p.cy + 14) + '" text-anchor="middle" fill="#34D399" font-family="ui-monospace,monospace" font-size="12">' + escapeHtml(nd.id) + "</text>" +
         "</g>"
       );
     }).join("");
 
     flowSvgMount.innerHTML =
-      '<svg viewBox="0 0 ' + svgW + " " + svgH + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Interactive vector flowchart">' +
+      '<svg width="' + svgW + '" viewBox="0 0 ' + svgW + " " + svgH + '" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Flowchart nodes">' +
         '<defs><marker id="vd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#34D399"/></marker></defs>' +
         edgeSvg + nodeSvg +
       "</svg>";
 
     mermaidMount.textContent = res.mermaid;
+    if (flowInspector) flowInspector.textContent = "Select a node to inspect its incoming and outgoing connections.";
 
-    flowSvgMount.querySelectorAll("[data-flow-node]").forEach(function (g) {
-      g.addEventListener("click", function () {
-        flowSvgMount.querySelectorAll("[data-flow-node]").forEach(function (x) { x.classList.remove("is-selected"); });
-        g.classList.add("is-selected");
+    var nodeButtons = flowSvgMount.querySelectorAll("[data-flow-node]");
+    nodeButtons.forEach(function (g) {
+      function inspectNode() {
+        nodeButtons.forEach(function (node) {
+          node.setAttribute("aria-pressed", node === g ? "true" : "false");
+        });
         var nid = g.getAttribute("data-flow-node");
         var info = posMap[nid] && posMap[nid].node;
         if (!info || !flowInspector) return;
@@ -3424,6 +3433,19 @@
         flowInspector.innerHTML =
           "<strong>" + escapeHtml(info.label) + "</strong> (<code>" + escapeHtml(nid) + "</code>)<br>" +
           "Incoming: " + (inEdges.length ? escapeHtml(inEdges.join(", ")) : "None") + " · Outgoing: " + (outEdges.length ? escapeHtml(outEdges.join(", ")) : "None");
+      }
+      g.addEventListener("focus", function () {
+        // A partially visible SVG button can keep focus beyond the scroll edge.
+        if (g.matches(":focus-visible")) {
+          g.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        }
+      });
+      g.addEventListener("click", inspectNode);
+      g.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          if (!event.repeat) inspectNode();
+        }
       });
     });
   }
@@ -3547,9 +3569,23 @@
     });
   });
 
-  outTabs.forEach(function (btn) {
+  outTabs.forEach(function (btn, index) {
     btn.addEventListener("click", function () {
       setOutputTab(btn.getAttribute("data-out-tab"));
+    });
+    btn.addEventListener("keydown", function (event) {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      var next;
+      switch (event.key) {
+        case "ArrowRight": next = (index + 1) % outTabs.length; break;
+        case "ArrowLeft": next = (index + outTabs.length - 1) % outTabs.length; break;
+        case "Home": next = 0; break;
+        case "End": next = outTabs.length - 1; break;
+        default: return;
+      }
+      event.preventDefault();
+      setOutputTab(outTabs[next].getAttribute("data-out-tab"));
+      outTabs[next].focus();
     });
   });
 
@@ -3565,26 +3601,20 @@
     });
   });
 
-  if (maxTokensInput) {
-    maxTokensInput.addEventListener("input", function () {
-      state.maxTokens = parseInt(maxTokensInput.value, 10) || 512;
-      if (state.overlapTokens >= state.maxTokens) {
-        state.overlapTokens = Math.max(0, state.maxTokens - 16);
-        if (overlapInput) overlapInput.value = String(state.overlapTokens);
-      }
+  if (maxTokensInput && overlapInput) {
+    var overlapLimit = Number(overlapInput.max);
+    function updateChunkConfig() {
+      state.maxTokens = maxTokensInput.valueAsNumber;
+      // Let the native range clamp its value and expose the same limit to assistive technology.
+      overlapInput.max = String(Math.min(overlapLimit, state.maxTokens - 16));
+      state.overlapTokens = overlapInput.valueAsNumber;
       if (maxTokensVal) maxTokensVal.textContent = String(state.maxTokens);
       if (overlapVal) overlapVal.textContent = String(state.overlapTokens);
       renderAllViews();
-    });
-  }
-
-  if (overlapInput) {
-    overlapInput.addEventListener("input", function () {
-      var val = parseInt(overlapInput.value, 10) || 0;
-      state.overlapTokens = Math.min(val, Math.max(0, state.maxTokens - 16));
-      if (overlapVal) overlapVal.textContent = String(state.overlapTokens);
-      renderAllViews();
-    });
+    }
+    maxTokensInput.addEventListener("input", updateChunkConfig);
+    overlapInput.addEventListener("input", updateChunkConfig);
+    updateChunkConfig();
   }
 
   if (fileInput) {

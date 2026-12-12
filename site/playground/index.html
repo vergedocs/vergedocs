@@ -93,7 +93,7 @@
     }
     .vd-pg-tab {
       background: transparent; border: none; color: var(--vd-silver); font-size: 0.82rem; font-weight: 600;
-      padding: 7px 12px; border-radius: 4px; cursor: pointer; transition: all 0.15s ease;
+      padding: 7px 12px; border-radius: 4px; cursor: pointer;
     }
     .vd-pg-tab:hover { color: #FFFFFF; background: rgba(212, 220, 224, 0.08); }
     .vd-pg-tab.is-active, .vd-pg-tab.is-active:hover { background: var(--vd-emerald); color: var(--vd-pine); }
@@ -327,7 +327,7 @@
               <p class="vd-inline-waitlist-msg" data-inline-waitlist-msg role="status" aria-live="polite" hidden></p>
             </form>
           </div>
-          <div class="vd-pg-trust-pill" aria-label="Local browser privacy guarantee">
+          <div class="vd-pg-trust-pill">
             <span class="vd-eyebrow-dot"></span>
             <span>0 Bytes Uploaded · Local RAM Only</span>
           </div>
@@ -339,7 +339,7 @@
       <div class="vd-container">
         <div class="vd-pg-input-card">
           <div class="vd-pg-input-top">
-            <span class="vd-pg-label">12 built-in browser samples</span>
+            <h2 class="vd-pg-label">12 built-in browser samples</h2>
             <div class="vd-pg-samples" role="group" aria-label="Enterprise sample documents">
               <button type="button" class="vd-pg-sample-btn is-active" data-sample-id="xer" aria-pressed="true"><span class="vd-pg-sample-dot"></span><code>.xer</code><span>Primavera P6</span></button>
               <button type="button" class="vd-pg-sample-btn" data-sample-id="mpp" aria-pressed="false"><span class="vd-pg-sample-dot"></span><code>.mpp</code><span>MS Project</span></button>
@@ -389,24 +389,24 @@
                 <button type="button" class="vd-pg-redact-btn" data-redact-profile="tax_1099" aria-pressed="false">1099 TIN</button>
               </div>
             </div>
-            <span class="vd-pg-redact-count" data-redact-badge>Redactions: 0 (off)</span>
+            <span class="vd-pg-redact-count" data-redact-badge role="status" title="Counts each replacement across parsed views and the source preview, including repeated values. Chunk overlap adds no extra replacements.">Redactions: 0 (off)</span>
           </div>
 
           <!-- Output Tabs & Copy/Download Actions -->
           <div class="vd-pg-controls">
             <div class="vd-pg-tabs" role="tablist" aria-label="Parsed output representation">
-              <button type="button" class="vd-pg-tab is-active" role="tab" aria-selected="true" data-out-tab="markdown">Structured Markdown</button>
-              <button type="button" class="vd-pg-tab" role="tab" aria-selected="false" data-out-tab="chunks">RAG Chunks JSON</button>
-              <button type="button" class="vd-pg-tab" role="tab" aria-selected="false" data-out-tab="tables">Extracted Tables CSV</button>
-              <button type="button" class="vd-pg-tab" role="tab" aria-selected="false" data-out-tab="gantt">Schedule / Gantt</button>
-              <button type="button" class="vd-pg-tab" role="tab" aria-selected="false" data-out-tab="flowchart">Mermaid / SVG Flowchart</button>
+              <button type="button" class="vd-pg-tab is-active" role="tab" id="pg-tab-markdown" aria-controls="pg-panel-markdown" aria-selected="true" data-out-tab="markdown">Structured Markdown</button>
+              <button type="button" class="vd-pg-tab" role="tab" id="pg-tab-chunks" aria-controls="pg-panel-chunks" aria-selected="false" data-out-tab="chunks">RAG Chunks JSON</button>
+              <button type="button" class="vd-pg-tab" role="tab" id="pg-tab-tables" aria-controls="pg-panel-tables" aria-selected="false" data-out-tab="tables">Extracted Tables CSV</button>
+              <button type="button" class="vd-pg-tab" role="tab" id="pg-tab-gantt" aria-controls="pg-panel-gantt" aria-selected="false" data-out-tab="gantt">Schedule / Gantt</button>
+              <button type="button" class="vd-pg-tab" role="tab" id="pg-tab-flowchart" aria-controls="pg-panel-flowchart" aria-selected="false" data-out-tab="flowchart">Mermaid / SVG Flowchart</button>
             </div>
             <div class="vd-pg-actions">
               <button type="button" class="vd-btn vd-btn--outline-light vd-btn-xs" data-pg-copy>Copy</button>
-              <div class="vd-pg-export-group" aria-label="Download formatted exports">
-                <button type="button" class="vd-btn vd-btn--primary vd-btn-xs" data-pg-dl="md">.md</button>
-                <button type="button" class="vd-btn vd-btn--outline-light vd-btn-xs" data-pg-dl="json">.json</button>
-                <button type="button" class="vd-btn vd-btn--outline-light vd-btn-xs" data-pg-dl="csv">.csv</button>
+              <div class="vd-pg-export-group" role="group" aria-label="Download formatted exports">
+                <button type="button" class="vd-btn vd-btn--primary vd-btn-xs" data-pg-dl="md" aria-label="Download Markdown .md">.md</button>
+                <button type="button" class="vd-btn vd-btn--outline-light vd-btn-xs" data-pg-dl="json" aria-label="Download .json file">.json</button>
+                <button type="button" class="vd-btn vd-btn--outline-light vd-btn-xs" data-pg-dl="csv" aria-label="Download .csv file">.csv</button>
               </div>
             </div>
           </div>
@@ -414,12 +414,12 @@
           <div class="sr-only" aria-live="polite" data-pg-status></div>
 
           <!-- Tab 1: Structured Markdown -->
-          <div class="vd-pg-panel is-active" role="tabpanel" data-out-panel="markdown">
-            <pre class="vd-pg-code-surface"><code data-md-mount></code></pre>
+          <div class="vd-pg-panel is-active" role="tabpanel" id="pg-panel-markdown" aria-labelledby="pg-tab-markdown" data-out-panel="markdown">
+            <pre class="vd-pg-code-surface" tabindex="0" role="region" aria-label="Markdown output"><code data-md-mount></code></pre>
           </div>
 
           <!-- Tab 2: RAG Chunks JSON (Live Sliders) -->
-          <div class="vd-pg-panel" role="tabpanel" data-out-panel="chunks" hidden>
+          <div class="vd-pg-panel" role="tabpanel" id="pg-panel-chunks" aria-labelledby="pg-tab-chunks" data-out-panel="chunks" hidden>
             <div class="vd-pg-chunk-controls">
               <div class="vd-pg-slider-group">
                 <div class="vd-slider-field">
@@ -443,35 +443,35 @@
               </div>
             </div>
             <div class="vd-pg-chunks-split">
-              <div class="vd-pg-chunk-cards" data-chunks-cards></div>
-              <pre class="vd-pg-code-surface"><code data-chunks-json></code></pre>
+              <div class="vd-pg-chunk-cards" tabindex="0" role="region" aria-label="Chunk previews" data-chunks-cards></div>
+              <pre class="vd-pg-code-surface" tabindex="0" role="region" aria-label="Chunks JSON"><code data-chunks-json></code></pre>
             </div>
           </div>
 
           <!-- Tab 3: Extracted Tables CSV -->
-          <div class="vd-pg-panel" role="tabpanel" data-out-panel="tables" hidden>
+          <div class="vd-pg-panel" role="tabpanel" id="pg-panel-tables" aria-labelledby="pg-tab-tables" tabindex="0" data-out-panel="tables" hidden>
             <div class="vd-pg-tables-body" data-tables-mount></div>
           </div>
 
           <!-- Tab 4: Schedule / Gantt Timeline -->
-          <div class="vd-pg-panel" role="tabpanel" data-out-panel="gantt" hidden>
+          <div class="vd-pg-panel" role="tabpanel" id="pg-panel-gantt" aria-labelledby="pg-tab-gantt" tabindex="0" data-out-panel="gantt" hidden>
             <div class="vd-gantt-wrap" data-gantt-mount></div>
           </div>
 
           <!-- Tab 5: Mermaid / SVG Flowchart -->
-          <div class="vd-pg-panel" role="tabpanel" data-out-panel="flowchart" hidden>
+          <div class="vd-pg-panel" role="tabpanel" id="pg-panel-flowchart" aria-labelledby="pg-tab-flowchart" data-out-panel="flowchart" hidden>
             <div class="vd-flow-wrap">
               <div class="vd-flow-grid">
                 <div>
                   <div class="vd-flow-canvas-box" data-flow-svg></div>
-                  <div class="vd-flow-inspector" data-flow-inspector>Click any node in the interactive SVG flowchart to inspect incoming and outgoing edges.</div>
+                  <div class="vd-flow-inspector" role="status" aria-atomic="true" data-flow-inspector></div>
                 </div>
                 <div class="vd-code-box">
                   <div class="vd-code-head">
                     <span>Mermaid (flowchart TD)</span>
                     <button type="button" class="vd-copy-btn" data-copy-target="#pg-mermaid-code">Copy Mermaid</button>
                   </div>
-                  <pre id="pg-mermaid-code" style="max-height:460px;"><code data-mermaid-mount></code></pre>
+                  <pre id="pg-mermaid-code" tabindex="0" style="max-height:460px;"><code data-mermaid-mount></code></pre>
                 </div>
               </div>
             </div>
@@ -480,7 +480,7 @@
 
         <details class="vd-pg-details">
           <summary>Inspect Raw Input Source (parsed live in browser)</summary>
-          <pre><code data-raw-mount></code></pre>
+          <pre tabindex="0"><code data-raw-mount></code></pre>
         </details>
 
         <!-- Multi-File Offline Batch Workbench + Pure-JS PKZIP 2.0 Exporter -->
@@ -516,7 +516,7 @@
               No files queued yet. Click <strong>Load 7-File Mixed Sample Batch</strong> to test offline parsing &amp; PKZIP 2.0 export immediately, or drop local files above.
             </div>
 
-            <div class="vd-sb-table-wrap" data-sb-table-wrap hidden>
+            <div class="vd-sb-table-wrap" tabindex="0" data-sb-table-wrap hidden>
               <table class="vd-sb-table">
                 <thead>
                   <tr>
@@ -626,7 +626,7 @@
           </p>
         </div>
         <div class="vd-footer-col">
-          <h4>Platform</h4>
+          <h2>Platform</h2>
           <ul>
             <li><a href="/playground/">Live Playground</a></li>
             <li><a href="/airgap/">VergeDocs Airgap</a></li>
@@ -638,7 +638,7 @@
           </ul>
         </div>
         <div class="vd-footer-col">
-          <h4>Migration Tools</h4>
+          <h2>Migration Tools</h2>
           <ul>
             <li><a href="/tools/scan-relay/">Scan Relay</a></li>
             <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
@@ -646,7 +646,7 @@
           </ul>
         </div>
         <div class="vd-footer-col">
-          <h4>Company &amp; Legal</h4>
+          <h2>Company &amp; Legal</h2>
           <ul>
             <li><a href="/privacy/">Privacy Policy</a></li>
             <li><a href="/terms/">Terms of Service</a></li>

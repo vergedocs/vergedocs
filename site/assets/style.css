@@ -240,8 +240,17 @@ code, pre {
 
 pre[tabindex="0"]:focus-visible,
 .vd-table-wrap[tabindex="0"]:focus-visible {
-  outline: 2px solid var(--vd-emerald);
-  outline-offset: 2px;
+  outline: 2px solid var(--vd-steel);
+  outline-offset: -3px;
+}
+
+.vd-code-box pre[tabindex="0"]:focus-visible {
+  outline-color: var(--vd-emerald);
+}
+
+label.vd-btn:focus-within {
+  outline: 2px solid var(--vd-steel);
+  outline-offset: 3px;
 }
 
 .vd-eyebrow-dot {
@@ -957,6 +966,7 @@ h1, h2, h3, h4 {
   margin-bottom: 44px;
 }
 
+.vd-footer-col h2,
 .vd-footer-col h4 {
   color: var(--vd-mineral);
   font-size: 0.84rem;

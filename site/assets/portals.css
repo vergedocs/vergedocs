@@ -68,8 +68,22 @@
 }
 
 /* -------------------------------------------------------------------------
- * 2. Playground Extended Controls (12 Formats, 6 Tabs, Redaction, Chunks, Gantt, SVG)
+ * 2. Playground Extended Controls (12 Formats, 5 Tabs, Redaction, Chunks, Gantt, SVG)
  * ------------------------------------------------------------------------- */
+.vd-pg-workspace :is(button, summary, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--vd-steel);
+  outline-offset: 2px;
+}
+
+.vd-pg-workspace :is(.vd-pg-controls, .vd-pg-redact-bar, .vd-code-box) button:focus-visible,
+.vd-pg-workspace pre[tabindex="0"]:focus-visible {
+  outline-color: var(--vd-emerald);
+}
+
+.vd-pg-workspace :is(pre, summary, .vd-pg-panel, .vd-pg-chunk-cards):focus-visible {
+  outline-offset: -3px;
+}
+
 .vd-pg-sample-groups {
   display: flex;
   flex-direction: column;
@@ -89,7 +103,7 @@
   gap: 7px;
   padding: 7px 12px;
   border-radius: var(--vd-radius-sm);
-  border: 1px solid var(--vd-border);
+  border: 1px solid var(--vd-steel);
   background: var(--vd-mineral);
   color: var(--vd-pine);
   font-size: 0.82rem;
@@ -246,6 +260,7 @@
 
 .vd-range {
   width: 100%;
+  margin: 0;
   accent-color: var(--vd-steel);
   cursor: pointer;
 }
@@ -275,6 +290,8 @@
 }
 
 .vd-chunk-card {
+  flex: none;
+  overflow-wrap: anywhere;
   border: 1px solid var(--vd-border);
   border-radius: var(--vd-radius-sm);
   background: var(--vd-mineral);
@@ -430,23 +447,30 @@
 }
 
 .vd-flow-canvas-box svg {
-  width: 100%;
-  min-width: 480px;
+  /* Keep label text at the authored scale and pan inside the canvas. */
+  max-width: none;
+  min-width: 100%;
   height: auto;
 }
 
-.vd-flow-node-rect {
+.vd-flow-node-group {
   cursor: pointer;
-  transition: stroke 0.15s ease, fill 0.15s ease;
+  scroll-margin: 12px;
 }
 
-.vd-flow-node-rect:hover,
-.vd-flow-node-group.is-selected .vd-flow-node-rect {
+.vd-flow-node-group:hover .vd-flow-node-rect,
+.vd-flow-node-group[aria-pressed="true"] .vd-flow-node-rect {
   stroke: #34D399;
-  stroke-width: 2.2;
+  stroke-width: 3;
+}
+
+.vd-pg-workspace .vd-flow-node-group:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 4px;
 }
 
 .vd-flow-inspector {
+  overflow-wrap: anywhere;
   margin-top: 12px;
   padding: 12px 14px;
   background: var(--vd-mineral);
@@ -878,10 +902,13 @@
  * ------------------------------------------------------------------------- */
 @media (max-width: 980px) {
   .vd-roi-grid,
-  .vd-docs-shell,
+  .vd-docs-shell {
+    grid-template-columns: 1fr;
+  }
+
   .vd-flow-grid,
   .vd-pg-chunks-split {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .vd-pg-chunk-cards {
