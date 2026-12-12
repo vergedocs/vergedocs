@@ -50,6 +50,17 @@ EXISTING_SITEMAP_URLS: list[tuple[str, str, str]] = [
     ("/blog/irs-fire-to-iris-2026-750-byte-migration-guide/", "monthly", "0.85"),
     ("/blog/m365-smtp-535-5-7-139-copier-scan-relay-guide/", "monthly", "0.85"),
     ("/blog/deterministic-legacy-document-extraction-benchmarks/", "monthly", "0.85"),
+    ("/errors/", "weekly", "0.9"),
+    ("/errors/m365-535-5-7-139-smtp-auth-disabled/", "monthly", "0.85"),
+    ("/errors/m365-550-5-7-68-direct-send-rejected/", "monthly", "0.85"),
+    ("/errors/m365-535-5-7-3-basic-auth-retired/", "monthly", "0.85"),
+    ("/errors/m365-scan-attachment-over-3mb-403/", "monthly", "0.85"),
+    ("/errors/irs-iris-csv-column-mismatch/", "monthly", "0.85"),
+    ("/errors/irs-fire-750-byte-record-length/", "monthly", "0.85"),
+    ("/errors/irs-iris-100-return-batch-limit/", "monthly", "0.85"),
+    ("/errors/irs-iris-tin-name-control-mismatch/", "monthly", "0.85"),
+    ("/errors/microsoft-publisher-eol-oct-2026-migration/", "monthly", "0.85"),
+    ("/errors/open-pub-files-without-publisher/", "monthly", "0.85"),
     ("/privacy/", "yearly", "0.4"),
     ("/terms/", "yearly", "0.4"),
 ]
@@ -346,6 +357,28 @@ def render_related_section(related_links: list[tuple[str, str]]) -> str:
         </div>
       </div>
     </section>"""
+
+
+def render_inline_waitlist(
+    *,
+    input_id: str,
+    slot: str,
+    product: str,
+    price: str,
+    label_html: str,
+    indent: str = "          ",
+) -> str:
+    return (
+        f'{indent}<form class="vd-inline-waitlist" data-inline-waitlist data-slot="{esc(slot)}" data-product="{esc(product)}" data-price="{esc(price)}" novalidate>\n'
+        f'{indent}  <span class="vd-inline-waitlist-label">{label_html}</span>\n'
+        f'{indent}  <div class="vd-inline-waitlist-row">\n'
+        f'{indent}    <label class="sr-only" for="{esc(input_id)}">Work email address</label>\n'
+        f'{indent}    <input id="{esc(input_id)}" type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" placeholder="you@company.com">\n'
+        f'{indent}    <button type="submit" class="vd-btn vd-btn--primary vd-btn--sm" data-inline-waitlist-submit>Lock Launch Price</button>\n'
+        f'{indent}  </div>\n'
+        f'{indent}  <p class="vd-inline-waitlist-msg" data-inline-waitlist-msg role="status" aria-live="polite" hidden></p>\n'
+        f'{indent}</form>'
+    )
 
 
 def render_bottom_cta(
@@ -1247,6 +1280,14 @@ def build_copiers_hub_page() -> str:
           <a class="vd-btn vd-btn--primary" href="/tools/scan-relay/">Open Scan Relay Wizard ($99&ndash;$625) &rarr;</a>
           <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
         </div>
+{render_inline_waitlist(
+    input_id="wl-copiers-hub-email",
+    slot="scan-relay-single-stripe",
+    product="VergeDocs Scan Relay",
+    price="$99–$625 one-time",
+    label_html="<strong>Early Jan 2027 Launch Alert:</strong> Lock $99 Single Site / $149 Office / $625 MSP one-time pricing.",
+    indent="        ",
+)}
       </div>
     </section>
 
@@ -1323,6 +1364,14 @@ def build_copier_page(copier: dict) -> str:
             <a class="vd-btn vd-btn--primary" href="{esc(copier['primary_cta'][1])}">{esc(copier['primary_cta'][0])} &rarr;</a>
             <a class="vd-btn vd-btn--outline-light" href="{esc(copier['secondary_cta'][1])}">{esc(copier['secondary_cta'][0])}</a>
           </div>
+{render_inline_waitlist(
+    input_id=f"wl-copier-{copier['slug']}-email",
+    slot="scan-relay-single-stripe",
+    product=f"VergeDocs Scan Relay ({copier['brand']})",
+    price="$99–$625 one-time",
+    label_html="<strong>Early Jan 2027 Launch Alert:</strong> Lock $99 Single Site / $149 Office / $625 MSP one-time pricing.",
+    indent="          ",
+)}
         </div>
 
         <div class="vd-spec-grid" aria-label="Copier diagnostic summary">
@@ -1443,6 +1492,14 @@ def build_1099_hub_page() -> str:
           <a class="vd-btn vd-btn--primary" href="/tools/1099-converter/">Open Browser 1099 Converter ($49 / $149) &rarr;</a>
           <a class="vd-btn vd-btn--outline-light" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
         </div>
+{render_inline_waitlist(
+    input_id="wl-1099-hub-email",
+    slot="1099-standard-stripe",
+    product="VergeDocs 1099 IRIS Converter",
+    price="$49–$149 one-time",
+    label_html="<strong>Early Jan 2027 Launch Alert:</strong> Lock $49 Standard / $149 Practice (5 seats / firm) before filing week.",
+    indent="        ",
+)}
       </div>
     </section>
 
@@ -1498,6 +1555,14 @@ def build_1099_page(item: dict) -> str:
             <a class="vd-btn vd-btn--primary" href="{esc(item['primary_cta'][1])}">{esc(item['primary_cta'][0])} &rarr;</a>
             <a class="vd-btn vd-btn--outline-light" href="{esc(item['secondary_cta'][1])}">{esc(item['secondary_cta'][0])}</a>
           </div>
+{render_inline_waitlist(
+    input_id=f"wl-1099-{item['slug']}-email",
+    slot="1099-standard-stripe",
+    product=f"VergeDocs 1099 IRIS Converter ({item['form_code']})",
+    price="$49–$149 one-time",
+    label_html="<strong>Early Jan 2027 Launch Alert:</strong> Lock $49 Standard / $149 Practice (5 seats / firm) before filing week.",
+    indent="          ",
+)}
         </div>
 
         <div class="vd-spec-grid" aria-label="IRS 1099 field summary">

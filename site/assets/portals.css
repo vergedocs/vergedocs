@@ -1174,7 +1174,17 @@
 .vd-w1-table td {
   padding: 10px 14px;
   border-bottom: 1px solid var(--vd-border);
+}
+
+.vd-w1-table th {
   white-space: nowrap;
+}
+
+.vd-w1-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  vertical-align: top;
 }
 
 .vd-w1-table th {

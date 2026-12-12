@@ -315,7 +315,7 @@
     ) {
       return "Notify Me at Launch";
     }
-    return "Reserve Launch Access (Early Jan)";
+    return "Lock Launch Price";
   }
 
   function convertButtonToCheckoutLink(btn, liveUrl, labelText) {
@@ -324,7 +324,7 @@
     for (var i = 0; i < btn.attributes.length; i += 1) {
       var attr = btn.attributes[i];
       var name = attr.name.toLowerCase();
-      if (name === "type" || name === "disabled") continue;
+      if (name === "type" || name === "disabled" || name === "hidden") continue;
       link.setAttribute(attr.name, attr.value);
     }
     link.setAttribute("href", liveUrl);
@@ -339,9 +339,15 @@
   function syncCheckoutSlots(root) {
     var scope = root && typeof root.querySelectorAll === "function" ? root : document;
     var nodes = scope.querySelectorAll("[data-checkout-slot]");
+    var containers = [];
+
     nodes.forEach(function (el) {
       var slot = el.getAttribute("data-checkout-slot") || "";
       if (!slot) return;
+      var parent = el.parentElement;
+      if (parent && containers.indexOf(parent) === -1) {
+        containers.push(parent);
+      }
       var originalLabel = el.getAttribute("data-original-label");
       if (!originalLabel) {
         originalLabel = (el.textContent || "").replace(/\s+/g, " ").trim();
@@ -349,6 +355,7 @@
       }
       var liveUrl = getLiveCheckoutUrl(slot);
       if (liveUrl) {
+        el.hidden = false;
         if (el.tagName === "BUTTON") {
           convertButtonToCheckoutLink(el, liveUrl, originalLabel);
           return;
@@ -363,6 +370,7 @@
         return;
       }
 
+      el.hidden = false;
       el.setAttribute("data-checkout-mode", "waitlist");
       if (el.tagName === "A") {
         el.setAttribute("href", "#reserve-launch-access");
@@ -378,6 +386,42 @@
           "title",
           "Direct checkout opens early January 2027 — click to reserve launch access"
         );
+      }
+    });
+
+    /* Deduplicate sibling Stripe + Gumroad buttons when BOTH are unprovisioned */
+    containers.forEach(function (container) {
+      var slotEls = container.querySelectorAll("[data-checkout-slot]");
+      var stripeEl = null;
+      var gumroadEl = null;
+      slotEls.forEach(function (el) {
+        var s = (el.getAttribute("data-checkout-slot") || "").toLowerCase();
+        if (s.slice(-7) === "-stripe") stripeEl = el;
+        else if (s.slice(-8) === "-gumroad") gumroadEl = el;
+      });
+      var existingNote = container.querySelector("[data-waitlist-slot-note]");
+      if (stripeEl && gumroadEl) {
+        var stripeLive = getLiveCheckoutUrl(stripeEl.getAttribute("data-checkout-slot") || "");
+        var gumroadLive = getLiveCheckoutUrl(gumroadEl.getAttribute("data-checkout-slot") || "");
+        if (!stripeLive && !gumroadLive) {
+          gumroadEl.hidden = true;
+          if (!existingNote) {
+            var note = document.createElement("p");
+            note.className = "vd-waitlist-slot-note";
+            note.setAttribute("data-waitlist-slot-note", "");
+            note.textContent = "Stripe, Card & PayPal open early Jan";
+            container.appendChild(note);
+          } else {
+            existingNote.hidden = false;
+          }
+        } else {
+          gumroadEl.hidden = false;
+          if (existingNote) {
+            existingNote.hidden = true;
+          }
+        }
+      } else if (existingNote) {
+        existingNote.hidden = true;
       }
     });
   }
@@ -665,17 +709,136 @@
 
   window.VergeDocsOpenWaitlist = openWaitlistModal;
 
+  /* 6. Inline Waitlist Capture Forms (<form data-inline-waitlist>) */
+  function readInlineFormField(form, attrName, inputName, fallback) {
+    var val = form.getAttribute(attrName);
+    if (val) return val.trim();
+    var hidden = form.querySelector('input[name="' + inputName + '"]');
+    if (hidden && hidden.value) return hidden.value.trim();
+    return fallback || "";
+  }
+
+  function initInlineWaitlistForms(root) {
+    var scope = root && typeof root.querySelectorAll === "function" ? root : document;
+    scope.querySelectorAll("form[data-inline-waitlist]").forEach(function (form) {
+      if (form.getAttribute("data-inline-waitlist-bound") === "1") return;
+      form.setAttribute("data-inline-waitlist-bound", "1");
+
+      var emailInput = form.querySelector('input[type="email"]');
+      var submitBtn = form.querySelector('button[type="submit"], [data-inline-waitlist-submit]');
+      var msgEl = form.querySelector("[data-inline-waitlist-msg]");
+
+      function setMsg(kind, text) {
+        if (!msgEl) return;
+        msgEl.textContent = text;
+        msgEl.classList.remove("is-ok", "is-error");
+        if (kind) msgEl.classList.add(kind);
+        msgEl.setAttribute("role", kind === "is-error" ? "alert" : "status");
+        msgEl.hidden = !text;
+      }
+
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var email = emailInput ? emailInput.value.trim() : "";
+        setMsg("", "");
+
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+          setMsg("is-error", "Please enter a valid email address so we can send your launch link.");
+          if (emailInput) emailInput.focus();
+          return;
+        }
+
+        var slot = readInlineFormField(form, "data-slot", "slot", "vergedocs-early-access");
+        var product = readInlineFormField(form, "data-product", "product", slot);
+        var price = readInlineFormField(form, "data-price", "price", "");
+
+        var prevLabel = submitBtn ? submitBtn.textContent : "Lock Launch Price";
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Locking in...";
+        }
+
+        var payload = {
+          email: email,
+          company: "",
+          slot: slot,
+          product: product,
+          price: price,
+          page: window.location.pathname
+        };
+
+        if (typeof window.fetch !== "function") {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = prevLabel;
+          }
+          setMsg("is-error", "Could not submit right now — email billing@vergedocs.com to lock launch pricing.");
+          return;
+        }
+
+        window.fetch("/api/waitlist", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
+          body: JSON.stringify(payload)
+        })
+          .then(function (res) {
+            var status = res.status;
+            if (!res.ok) throw new Error("HTTP " + status);
+            return res.json().then(function (data) {
+              return { status: status, data: data };
+            });
+          })
+          .then(function (result) {
+            var data = result.data || {};
+            if (result.status === 201 || (data.ok === true && data.stored === true)) {
+              form.classList.add("is-submitted");
+              if (emailInput) emailInput.disabled = true;
+              if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = "Price Locked";
+              }
+              setMsg(
+                "is-ok",
+                "Locked in! We'll email " + email + " the hour checkout opens (early Jan 2027)."
+              );
+            } else {
+              if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = prevLabel;
+              }
+              setMsg("is-error", "Could not confirm your reservation right now — email billing@vergedocs.com directly.");
+            }
+          })
+          .catch(function () {
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = prevLabel;
+            }
+            setMsg("is-error", "Could not reach waitlist server — email billing@vergedocs.com to lock launch pricing.");
+          });
+      });
+    });
+  }
+
+  window.VergeDocsInitInlineWaitlist = initInlineWaitlistForms;
+
   /* Relabel empty pre-LLC checkout slots honestly at runtime & upgrade populated slots to real links */
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", function () {
       syncCheckoutSlots(document);
+      initInlineWaitlistForms(document);
     });
   } else {
     syncCheckoutSlots(document);
+    initInlineWaitlistForms(document);
   }
 
   /* Delegated click handler so both static and dynamically rendered post-tool CTAs open cleanly */
   document.addEventListener("click", function (e) {
+    if (e.target && e.target.closest && e.target.closest("[data-inline-waitlist]")) return;
     var el = e.target && e.target.closest ? e.target.closest("[data-checkout-slot], [data-waitlist-slot]") : null;
     if (!el) return;
     var slot = el.getAttribute("data-checkout-slot") || el.getAttribute("data-waitlist-slot");
