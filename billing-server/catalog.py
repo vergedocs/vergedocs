@@ -1,10 +1,11 @@
-"""VergeDocs Billing Catalog — Single Source of Truth for All 16 Commercial SKUs.
+"""VergeDocs & MailVeil Billing Catalog — Single Source of Truth for All 19 Commercial SKUs.
 
-Defines every commercial VergeDocs SKU across all 6 product lines, their pricing,
+Defines every commercial VergeDocs & MailVeil SKU across all 7 product lines, their pricing,
 entitlement limits, offline Ed25519 token schemas, Gumroad permalink mappings,
-download & activation details, and 1:1 checkout slot mappings for vergedocs.com.
+download & activation details, and 1:1 checkout slot mappings.
 
 Copyright (c) 2026 VergeDocs — https://vergedocs.com — billing@vergedocs.com
+Copyright (c) 2026 MailVeil — https://mailveil.app
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ ProductLine = Literal[
     "suite",
     "cloud_api",
     "airgap",
+    "mailveil",
 ]
 
 BRAND_NAME = "VergeDocs"
@@ -116,7 +118,7 @@ class SkuSpec:
 
 
 # ---------------------------------------------------------------------------
-# All 16 Commercial VergeDocs SKUs
+# All 19 Commercial VergeDocs & MailVeil SKUs
 # ---------------------------------------------------------------------------
 
 SKUS: tuple[SkuSpec, ...] = (
@@ -485,6 +487,73 @@ SKUS: tuple[SkuSpec, ...] = (
         ),
         stripe_lookup_key="vd_airgap_enterprise_annual_usd",
     ),
+    # --- 7. MailVeil for Microsoft 365 (3 SKUs) ---
+    SkuSpec(
+        sku="mailveil_team_25",
+        product_line="mailveil",
+        name="MailVeil for Microsoft 365 — Team Guard (Up to 25 Seats)",
+        description=(
+            "Monthly offline-verifiable Ed25519 tenant entitlement (MV1) for up to 25 M365 seats "
+            "with in-browser CSV/XLSX/DOCX/PPTX attachment deep-scanning and chunked Excel scanning up to 50,000 cells."
+        ),
+        price_usd=49,
+        billing_interval="month",
+        tier="team_25",
+        token_prefix="MV1",
+        license_product_id="mailveil",
+        stripe_slot="mailveil-team-25-stripe",
+        gumroad_slot=None,
+        gumroad_permalink=None,
+        max_seats=25,
+        default_days_valid=35,
+        download_url="https://mailveil.app/",
+        activation_cli="Paste MV1 token in MailVeil Outlook/Excel taskpane -> License Settings",
+        stripe_lookup_key="mv_team_25_monthly_usd",
+    ),
+    SkuSpec(
+        sku="mailveil_business_150",
+        product_line="mailveil",
+        name="MailVeil for Microsoft 365 — Firm Compliance (Up to 150 Seats)",
+        description=(
+            "Monthly offline-verifiable Ed25519 tenant entitlement (MV1) for up to 150 M365 seats "
+            "with attachment deep-scanning, signed managed internal domains, and redacted audit summary export."
+        ),
+        price_usd=149,
+        billing_interval="month",
+        tier="business_150",
+        token_prefix="MV1",
+        license_product_id="mailveil",
+        stripe_slot="mailveil-business-150-stripe",
+        gumroad_slot=None,
+        gumroad_permalink=None,
+        max_seats=150,
+        default_days_valid=35,
+        download_url="https://mailveil.app/",
+        activation_cli="Paste MV1 token in MailVeil Outlook/Excel taskpane -> License Settings",
+        stripe_lookup_key="mv_business_150_monthly_usd",
+    ),
+    SkuSpec(
+        sku="mailveil_enterprise",
+        product_line="mailveil",
+        name="MailVeil for Microsoft 365 — Enterprise DLP (Unlimited Seats)",
+        description=(
+            "Monthly offline-verifiable Ed25519 tenant entitlement (MV1) for unlimited M365 seats "
+            "with multi-domain tenant binding, attachment deep-scanning, and chunked Excel scanning up to 100,000 cells."
+        ),
+        price_usd=499,
+        billing_interval="month",
+        tier="enterprise_unlimited",
+        token_prefix="MV1",
+        license_product_id="mailveil",
+        stripe_slot="mailveil-enterprise-stripe",
+        gumroad_slot=None,
+        gumroad_permalink=None,
+        max_seats=None,
+        default_days_valid=35,
+        download_url="https://mailveil.app/",
+        activation_cli="Paste MV1 token in MailVeil Outlook/Excel taskpane -> License Settings",
+        stripe_lookup_key="mv_enterprise_monthly_usd",
+    ),
 )
 
 # Lead-capture / evaluation slots on vergedocs.com that intentionally stay empty
@@ -601,7 +670,7 @@ def all_checkout_slot_names() -> list[str]:
 
 
 def catalog_summary() -> list[dict[str, Any]]:
-    """Return JSON-serializable summary of all 16 SKUs."""
+    """Return JSON-serializable summary of all commercial SKUs."""
     return [
         {
             "sku": s.sku,
