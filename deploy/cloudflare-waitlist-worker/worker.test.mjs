@@ -965,7 +965,7 @@ test("Pages rejects foreign origins before processing the body", async () => {
   }
 });
 
-test("Worker and Pages never transfer confirmation to another selection", async () => {
+test("Worker and Pages merge confirmed products without changing the original lead or DOI token", async () => {
   const { onRequestPost } = await import("../../site/functions/api/waitlist.js");
   for (const post of [({ request, env }) => worker.fetch(request, env), onRequestPost]) {
     const db = createMockD1();
@@ -981,9 +981,59 @@ test("Worker and Pages never transfer confirmation to another selection", async 
     const read = () => db.sqlite.prepare("SELECT * FROM waitlist_leads").get();
     const before = read();
     assert.equal((await submit("Studio", "Changed")).status, 200);
-    const conflict = await submit("Scan Relay", "Changed");
-    assert.equal(conflict.status, 409);
-    assert.equal((await conflict.json()).stored, false);
     assert.deepEqual(read(), before);
+    for (let i = 0; i < 2; i++) {
+      const response = await submit("Scan Relay", "Changed");
+      assert.equal(response.status, 200);
+      const data = await response.json();
+      assert.equal(data.stored, true);
+      assert.equal(data.doi_status, "confirmed");
+      assert.equal(data.doi_email_sent, false);
+      assert.equal(data.id, before.id);
+      assert.deepEqual({ ...read() }, { ...before, slot: "Studio|Scan Relay", product: "Studio|Scan Relay" });
+    }
+  }
+});
+
+test("Worker and Pages preserve first-touch attribution and deduplicate pending and confirmed slots", async () => {
+  const { onRequestPost, onRequestGet } = await import("../../site/functions/api/waitlist.js");
+  const fetchWorker = ({ request, env }) => worker.fetch(request, env);
+  for (const [post, get] of [[fetchWorker, fetchWorker], [onRequestPost, onRequestGet]]) {
+    const db = createMockD1();
+    const env = { WAITLIST_DB: db, ADMIN_EXPORT_TOKEN: "test-export-token" };
+    const url = "https://vergedocs.com/api/waitlist";
+    const submit = async (slot, product, extra = {}) => {
+      const response = await post({ env, request: new Request(url, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "ops@firm.example", slot, product, ...extra })
+      }) });
+      assert.equal(response.headers.get("X-Robots-Tag"), "noindex");
+      const data = await response.json();
+      assert.equal(data.stored, true);
+      return data;
+    };
+    await submit("1099-standard-stripe", "1099", {
+      utm_source: "search", utm_medium: "cpc", utm_campaign: "wave\u00011",
+      ref_code: "PARTNER-123", referrer: "https://example.org/path?private=1"
+    });
+    const pending = await submit("scan-relay-single-stripe", "Scan Relay", { notes: "Five seats", utm_source: "later" });
+    assert.equal(pending.doi_status, "pending");
+    db.sqlite.exec("UPDATE waitlist_leads SET doi_status = 'confirmed'");
+    await submit("1099-standard-stripe", "1099 (different page)");
+    await submit("publisher-rescue-solo-stripe", "Publisher Rescue");
+    const rows = db.sqlite.prepare("SELECT * FROM waitlist_leads").all();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].slot, "1099-standard-stripe|scan-relay-single-stripe|publisher-rescue-solo-stripe");
+    assert.equal(rows[0].product, "1099|Scan Relay|Publisher Rescue");
+    const [notes, attribution] = rows[0].notes.split(" [attribution] ");
+    assert.equal(notes, "Five seats");
+    assert.deepEqual(JSON.parse(attribution), {
+      utm_source: "search", utm_medium: "cpc", utm_campaign: "wave1",
+      ref_code: "PARTNER-123", referrer: "https://example.org"
+    });
+    const csv = await get({ env, request: new Request(url + "?format=csv", {
+      headers: { Authorization: "Bearer " + env.ADMIN_EXPORT_TOKEN }
+    }) });
+    assert.match(await csv.text(), /PARTNER-123/);
   }
 });

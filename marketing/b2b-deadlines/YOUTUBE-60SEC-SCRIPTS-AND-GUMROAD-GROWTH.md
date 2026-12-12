@@ -45,7 +45,7 @@
 | **0:08–0:22** | Open `vergedocs.com/tools/1099-converter/` in browser; drag-and-drop a sample Pub 1220 file (or 1099 spreadsheet). | *"Drop your Pub 1220 FIRE file or 1099 spreadsheet into VergeDocs. Everything parses 100% locally inside your browser — zero contractor SSNs or EINs ever leave your computer."* |
 | **0:22–0:42** | Show live validation table: green checks on TIN format, Box 1 total tie-out, and automatic split into `IRIS-1099-NEC-part1.csv` (100 rows) + `part2.csv`. | *"It validates every TIN, ties out your Box 1 totals, preserves leading zeros in ZIP codes, and automatically chunks files over 100 records to match the IRS IRIS portal cap."* |
 | **0:42–0:53** | Click **Download IRIS CSV ZIP**, open one CSV in Notepad showing exact IRS headers with zero `$` or comma errors. | *"No `$3` to `$5` per-form filing markups. Upload the clean CSVs straight into the IRS IRIS portal."* |
-| **0:53–1:00** | End card: `vergedocs.com/tools/1099-converter/` · `Free preview · $49 1 payer · $149 unlimited firm`. | *"Preview your file free at vergedocs.com — `$49` flat for one payer or `$149` for unlimited CPA firm clients."* |
+| **0:53–1:00** | End card: `vergedocs.com/tools/1099-converter/` · `Free preview · $49 1 payer · $149 Practice (5 seats/firm)`. | *"Preview your file free at vergedocs.com — `$49` flat for one payer or `$149` for unlimited EINs with five seats per firm."* |
 
 **Description & Tags Template:**
 - **Pinned Comment:** `Free local preview: https://vergedocs.com/tools/1099-converter/ | Flat season license (Card or PayPal): https://vergedocs.gumroad.com/l/vergedocs-1099-standard`
