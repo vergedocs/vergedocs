@@ -20,6 +20,7 @@ import os
 import re
 import socketserver
 import threading
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -281,6 +282,103 @@ def test_iris_error_debugger_interactive_flows(browser, site_url, tmp_path):
     assert console_errors == []
     assert page_errors == []
     context.close()
+
+
+def test_wave1_structured_data(browser, site_url):
+    page = browser.new_page()
+    origin = "https://vergedocs.com"
+
+    def schemas(path):
+        page.goto(site_url + path, wait_until="domcontentloaded")
+        scripts = page.locator('head script[type="application/ld+json"]').all_text_contents()
+        nodes = [json.loads(script) for script in scripts]
+        assert all(node["@context"] == "https://schema.org" for node in nodes)
+        by_type = {node["@type"]: node for node in nodes}
+        assert len(by_type) == len(nodes), f"Duplicate schema on {path}"
+        return by_type
+
+    org = schemas("/")["Organization"]
+    assert org["name"] == "VergeDocs"
+    assert org["url"] == origin + "/"
+    assert org["@id"] == org["url"] + "#organization"
+    assert org["logo"].startswith(origin + "/assets/")
+    assert (SITE_DIR / org["logo"].removeprefix(origin + "/")).is_file()
+    for contact in org["contactPoint"]:
+        assert page.locator(f'a[href="mailto:{contact["email"]}"]').count()
+
+    for slug in ("1099-converter", "scan-relay", "publisher-rescue"):
+        nodes = schemas(f"/tools/{slug}/")
+        assert nodes["FAQPage"]["mainEntity"]
+        app = nodes["SoftwareApplication"]
+        video = nodes["VideoObject"]
+        canonical = page.locator('link[rel="canonical"]').get_attribute("href")
+        assert app["url"] == canonical
+        assert app["@id"] == canonical + "#software"
+        assert app["applicationCategory"] and app["operatingSystem"] and app["featureList"]
+        for node in (app, video):
+            assert node["publisher"]["@id"] == org["@id"]
+            assert node["name"] and node["description"]
+
+        pricing = page.locator('section[id$="-pricing"]')
+        cards = pricing.locator("article").filter(has=page.locator(".vd-price-num")).all()
+        assert len(cards) == len(app["offers"]) > 0
+        for offer, card in zip(app["offers"], cards):
+            assert offer["@type"] == "Offer" and offer["priceCurrency"] == "USD"
+            assert offer["url"] == canonical + "#" + pricing.get_attribute("id")
+            assert offer["name"] == card.locator("h3").text_content()
+            assert "$" + offer["price"] == card.locator(".vd-price-num").text_content()
+
+        assert app["subjectOf"]["@id"] == video["@id"] == canonical + "#demo-walkthrough"
+        assert video["about"]["@id"] == app["@id"]
+        assert datetime.fromisoformat(video["uploadDate"]).tzinfo is not None
+        assert re.fullmatch(r"PT[1-9]\d*(?:\.\d+)?S", video["duration"])
+        player = page.locator("#demo-walkthrough video")
+        assert video["thumbnailUrl"] == origin + player.get_attribute("poster")
+        assert video["contentUrl"] == origin + player.locator("source").get_attribute("src")
+        for key in ("thumbnailUrl", "contentUrl"):
+            assert (SITE_DIR / video[key].removeprefix(origin + "/")).is_file()
+    page.close()
+
+
+def test_all_copier_guides_preselect_brand(browser, site_url):
+    guides = sorted((SITE_DIR / "copiers").glob("*/index.html"))
+    assert len(guides) == 30
+    page = browser.new_page()
+    for guide in guides:
+        slug = guide.parent.name
+        brand = slug.split("-")[0]
+        page.goto(f"{site_url}/copiers/{slug}/", wait_until="domcontentloaded")
+        vendor = page.locator("h1").inner_text().split()[0]
+        links = page.locator('a[href^="/tools/m365-smtp-fix-generator/"]')
+        target = f"/tools/m365-smtp-fix-generator/?brand={brand}"
+        assert links.evaluate_all("els => els.map(a => a.getAttribute('href'))") == [target, target], slug
+        links.first.click()
+        page.wait_for_url(site_url + target, wait_until="domcontentloaded")
+        assert page.locator("[data-fix-brand]").input_value() == brand, slug
+        label = page.locator("[data-fix-brand] option:checked").text_content()
+        assert vendor in label, slug
+        for output in ("diag-title", "ps-out", "portal-title", "checklist-items"):
+            assert label in page.locator(f"[data-fix-{output}]").text_content(), slug
+    page.close()
+
+
+def test_brand_query_defaults_and_manual_override(browser, site_url):
+    page = browser.new_page()
+    url = site_url + "/tools/m365-smtp-fix-generator/"
+    select = page.locator("[data-fix-brand]")
+    for query in ("", "?brand=", "?brand=unknown", "?brand=constructor", "?brand=__proto__"):
+        page.goto(url + query, wait_until="domcontentloaded")
+        assert select.input_value() == "ricoh"
+    for alias, brand in (("pfu", "fujitsu"), ("savin", "lanier"), ("konica-minolta", "konica")):
+        page.goto(url + "?brand=" + alias, wait_until="domcontentloaded")
+        assert select.input_value() == brand
+    page.goto(url + "?ref=guide&brand=%20CaNoN%20#fix-generator", wait_until="domcontentloaded")
+    assert select.input_value() == "canon"
+    select.select_option("brother")
+    page.locator("[data-fix-error]").select_option("550")
+    assert select.input_value() == "brother"
+    assert "Brother" in page.locator("[data-fix-diag-title]").inner_text()
+    page.close()
 
 
 def test_m365_smtp_fix_generator_interactive_flows(browser, site_url):

@@ -83,6 +83,57 @@
       menuPath: "Network -> Email Server -> Basic (Authentication / Server Address)",
       notes: "Epson WorkForce Pro / Enterprise models include a built-in Connection Check button right inside Web Config. Point Server Address to your local Scan Relay LAN IP on port 2525 and run Connection Check.",
       maxSizeField: "Max Attachment Size -> 25 MB"
+    },
+    dell: {
+      name: "Dell (H825cdw)",
+      portal: "Dell Printer Configuration Web Tool",
+      menuPath: "Print Server Settings -> E-Mail Server",
+      port: 5025,
+      notes: "The H825cdw rejects port 2525. Set the gateway and relay listener to 5025 and reload the page to confirm the saved port.",
+      maxSizeField: "Check the message size limit and test a multi-page scan."
+    },
+    fujifilm: {
+      name: "FUJIFILM (Apeos)",
+      portal: "Internet Services",
+      menuPath: "Network -> Network Settings -> Protocols -> SMTP",
+      notes: "Enable Port (Send Email) on the Apeos controller and follow any restart prompt before testing.",
+      maxSizeField: "Check the Email service size limit against a sample color scan."
+    },
+    fujitsu: {
+      name: "PFU / Fujitsu (N7100E)",
+      portal: "N7100 Admin Tool",
+      menuPath: "Scanner Settings -> e-Mail -> SMTP Server",
+      notes: "Confirm the scanner submits mail directly. A PaperStream workflow may send from a separate workstation.",
+      maxSizeField: "Check the e-Mail settings and test the same scan profile users will run."
+    },
+    lanier: {
+      name: "Savin / Lanier / Gestetner (Ricoh OEM)",
+      portal: "Web Image Monitor",
+      menuPath: "Device Management -> Configuration -> E-mail",
+      notes: "Match the Web Image Monitor layout to the controller. Verify the sender address and reserved IP after restoring a configuration.",
+      maxSizeField: "Check Max. E-mail Size on the installed controller."
+    },
+    oki: {
+      name: "OKI (MC Series)",
+      portal: "OKI Web Page",
+      menuPath: "Admin Setup -> Network -> Mail Server",
+      notes: "Confirm the Device E-mail Address is set and check the outgoing SMTP settings on the MC panel.",
+      maxSizeField: "Check the outgoing mail size limit and send a test from Scan To E-mail."
+    },
+    panasonic: {
+      name: "Panasonic (KX-MB / DP-MB)",
+      portal: "Device web browser",
+      menuPath: "Device Configuration -> E-MAIL FEATURE",
+      port: 25,
+      notes: "Choose a scan destination that uses the email server. Use the LAN port 25 example only if the device supports it and local policy permits it.",
+      maxSizeField: "Check the model's email size limit and test a registered scan destination."
+    },
+    riso: {
+      name: "RISO (ComColor)",
+      portal: "RISO Console",
+      menuPath: "Admin Menu -> Mail Setting",
+      notes: "Run Communication Test in Mail Setting. If only larger jobs fail, compare their encoded size with Mail Capacity.",
+      maxSizeField: "Check Mail Capacity in Mail Setting before sending a multi-page scan."
     }
   };
 
@@ -208,7 +259,7 @@
       "",
       "# 5. Recommended Zero-Weakening Remediation (VergeDocs Scan Relay LAN -> Graph)",
       "#    Keep Security Defaults, MFA, and RejectDirectSend = $true ENABLED.",
-      "#    Point your " + brand.name + " SMTP server to LAN Relay IP on port 2525.",
+      "#    Point your " + brand.name + " SMTP server to LAN Relay IP on port " + (brand.port || 2525) + ".",
       "#    Optional: Scope Entra App Mail.Send strictly to $ScannerMailbox via RBAC:",
       "#    New-ManagementScope -Name 'VergeDocs-ScanRelay-Scope' -RecipientRestrictionFilter \"PrimarySmtpAddress -eq '" + sender + "'\"",
       "#    New-ManagementRoleAssignment -App '<Entra-App-Client-ID>' -Role 'Application Mail.Send' -CustomResourceScope 'VergeDocs-ScanRelay-Scope'",
@@ -240,8 +291,8 @@
       {
         id: "port",
         label: "Configure LAN SMTP Port & Encryption",
-        value: "SMTP Port: 2525  |  SSL/TLS / STARTTLS: OFF (LAN-only hop; Graph uses TLS 1.3 :443 upstream)",
-        note: "Eliminates port 25 ISP blocks and legacy TLS 1.0/1.1 firmware failures."
+        value: "SMTP Port: " + (brand.port || 2525) + "  |  Match the relay listener's encryption settings.",
+        note: "Only use unencrypted SMTP on an isolated LAN where policy permits it. Keep TLS enabled where required."
       },
       {
         id: "auth",
@@ -269,6 +320,14 @@
     if (!root) return;
 
     var brandSel = root.querySelector("[data-fix-brand]");
+    var requestedBrand = (new URLSearchParams(window.location.search).get("brand") || "").trim().toLowerCase();
+    if (requestedBrand === "pfu") requestedBrand = "fujitsu";
+    if (requestedBrand === "savin" || requestedBrand === "gestetner") requestedBrand = "lanier";
+    if (requestedBrand === "konica-minolta") requestedBrand = "konica";
+    if (Object.prototype.hasOwnProperty.call(COPIER_BRANDS, requestedBrand)) {
+      brandSel.value = requestedBrand;
+    }
+
     var errorSel = root.querySelector("[data-fix-error]");
     var domainInput = root.querySelector("[data-fix-domain]");
     var senderInput = root.querySelector("[data-fix-sender]");
