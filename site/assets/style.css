@@ -905,6 +905,7 @@ h1, h2, h3, h4 {
   border-left: 4px solid var(--vd-steel);
   border-radius: var(--vd-radius-sm);
   padding: 18px 20px;
+  overflow-wrap: anywhere;
   font-size: 0.92rem;
   color: var(--vd-ink);
 }

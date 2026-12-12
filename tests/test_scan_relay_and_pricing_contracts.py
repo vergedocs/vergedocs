@@ -291,16 +291,20 @@ def test_pricing_unified_entitlement_matrix_contract_e2e(browser, site_url):
     context.close()
 
 
-@pytest.mark.parametrize("path", ["/tools/scan-relay/", "/pricing/"])
+@pytest.mark.parametrize("path", [
+    "/tools/scan-relay/",
+    "/pricing/",
+    "/guides/mcp-setup-claude-desktop-legacy-files/",
+])
 @pytest.mark.parametrize(
-    "viewport",
+    "viewport,mobile",
     [
-        pytest.param({"width": 1280, "height": 800}, id="desktop"),
-        pytest.param({"width": 390, "height": 844}, id="mobile"),
+        pytest.param({"width": 1280, "height": 800}, False, id="desktop"),
+        pytest.param({"width": 390, "height": 844}, True, id="mobile"),
     ],
 )
-def test_zero_horizontal_overflow_and_hygiene_desktop_mobile(browser, site_url, path, viewport):
-    context = browser.new_context(viewport=viewport)
+def test_zero_horizontal_overflow_and_hygiene_desktop_mobile(browser, site_url, path, viewport, mobile):
+    context = browser.new_context(viewport=viewport, is_mobile=mobile, has_touch=mobile)
     page = context.new_page()
     console_errors: list[str] = []
     page_errors: list[str] = []
@@ -315,13 +319,12 @@ def test_zero_horizontal_overflow_and_hygiene_desktop_mobile(browser, site_url, 
     for forbidden in FORBIDDEN_PATTERNS:
         assert forbidden not in body_lower, f"Forbidden token found on {path}"
 
-    metrics = page.evaluate(
-        "() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth })"
-    )
-    assert metrics["scrollWidth"] <= metrics["innerWidth"], (
-        f"Horizontal overflow on {path} @ {viewport}: "
-        f"scrollWidth={metrics['scrollWidth']} > innerWidth={metrics['innerWidth']}"
-    )
+    client, root_scroll, body_scroll = page.evaluate("""() => {
+        const root = document.documentElement;
+        return [root.clientWidth, root.scrollWidth, document.body.scrollWidth];
+    }""")
+    assert client == viewport["width"]
+    assert max(root_scroll, body_scroll) == client
 
     assert console_errors == []
     assert page_errors == []
@@ -340,6 +343,7 @@ def test_scan_recommendation_tracks_checkout_mode_and_fleet(browser, site_url):
             page.locator(f'[data-w1-fleet="{fleet}"]').click()
             slot = f"scan-relay-{sku}-stripe"
             expect(cta).to_have_attribute("data-checkout-slot", slot)
+            expect(cta).to_have_attribute("href", "#scan-relay-pricing")
             cta.click()
             expect(page.locator("[data-modal-meta]")).to_contain_text(f"${price} one-time")
             page.locator(".vd-modal-close").click()

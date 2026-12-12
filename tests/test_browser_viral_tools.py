@@ -530,7 +530,9 @@ def test_pub_eol_calculator_interactive_flows(browser, site_url):
     assert non_blob_reqs == [], f"Unexpected network requests in Publisher EOL calculator: {non_blob_reqs}"
 
     # 4. Waitlist modal check (dynamically switched to Agency slot)
-    page.locator("[data-calc-waitlist-btn]").click()
+    waitlist = page.locator("[data-calc-waitlist-btn]")
+    expect(waitlist).to_have_attribute("href", "/tools/publisher-rescue/#publisher-pricing")
+    waitlist.click()
     page.locator("#vd-lead-email").fill("director@school-district.org")
     page.locator("#vd-lead-company").fill("Oakridge School District")
     page.locator("[data-modal-submit]").click()

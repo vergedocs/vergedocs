@@ -323,6 +323,17 @@
     return "Lock Launch Price";
   }
 
+  // A tool can switch recommendations between live and waitlist plans.
+  var waitlistControls = new WeakMap();
+
+  function setLiveCheckoutLink(link, liveUrl, originalButton) {
+    if (!waitlistControls.has(link)) {
+      waitlistControls.set(link, { button: originalButton, href: link.getAttribute("href") });
+    }
+    link.setAttribute("href", liveUrl);
+    link.setAttribute("rel", "noopener noreferrer");
+  }
+
   function convertButtonToCheckoutLink(btn, liveUrl, labelText) {
     if (!btn || !btn.parentNode) return btn;
     var link = document.createElement("a");
@@ -332,8 +343,7 @@
       if (name === "type" || name === "disabled" || name === "hidden") continue;
       link.setAttribute(attr.name, attr.value);
     }
-    link.setAttribute("href", liveUrl);
-    link.setAttribute("rel", "noopener noreferrer");
+    setLiveCheckoutLink(link, liveUrl, btn);
     link.setAttribute("data-checkout-mode", "live");
     link.removeAttribute("title");
     link.textContent = labelText;
@@ -421,18 +431,24 @@
         el.setAttribute("data-checkout-mode", "live");
         el.removeAttribute("title");
         if (el.tagName === "A") {
-          el.setAttribute("href", liveUrl);
-          el.setAttribute("rel", "noopener noreferrer");
+          setLiveCheckoutLink(el, liveUrl);
         }
         return;
       }
 
+      var original = waitlistControls.get(el);
+      if (original) {
+        waitlistControls.delete(el);
+        if (original.button) {
+          el.parentNode.replaceChild(original.button, el);
+          el = original.button;
+        } else {
+          el.setAttribute("href", original.href);
+          el.removeAttribute("rel");
+        }
+      }
       el.hidden = false;
       el.setAttribute("data-checkout-mode", "waitlist");
-      if (el.tagName === "A") {
-        el.setAttribute("href", "#reserve-launch-access");
-        el.removeAttribute("rel");
-      }
       if (
         !LEAD_CAPTURE_SLOTS[slot] &&
         PURCHASE_LABEL_RE.test(originalLabel) &&
@@ -956,13 +972,13 @@
     var liveUrl = getLiveCheckoutUrl(slot);
     if (liveUrl) {
       if (el.tagName === "A") {
-        el.setAttribute("href", liveUrl);
-        el.setAttribute("rel", "noopener noreferrer");
+        setLiveCheckoutLink(el, liveUrl);
         return;
       }
       window.location.href = liveUrl;
       return;
     }
+    if (el.tagName === "A" && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
     e.preventDefault();
     openWaitlistModal({
       slot: slot,
