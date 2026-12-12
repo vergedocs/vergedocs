@@ -806,6 +806,13 @@
 
   window.VergeDocsOpenWaitlist = openWaitlistModal;
 
+  // Export controls remain buttons because a license changes their action in place.
+  window.VergeDocsOpenCheckout = function (options) {
+    var url = getLiveCheckoutUrl(options.slot);
+    if (url) window.location.href = url;
+    else window.VergeDocsOpenWaitlist(options);
+  };
+
   /* 6. Inline Waitlist Capture Forms (<form data-inline-waitlist>) */
   function readInlineFormField(form, attrName, inputName, fallback) {
     var val = form.getAttribute(attrName);

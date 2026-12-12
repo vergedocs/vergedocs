@@ -3326,6 +3326,16 @@
       if (panelStreams) panelStreams.hidden = target !== "streams";
     }
 
+    function unlockExports() {
+      var count = getValidItems().length;
+      window.VergeDocsOpenCheckout({
+        slot: "publisher-rescue-solo-stripe",
+        product: "VergeDocs Publisher Rescue — Solo",
+        price: "$49 one-time",
+        contextNote: "Unlocking " + count + " valid .pub files for DOCX/PPTX/ZIP export"
+      });
+    }
+
     function updateFormatControls() {
       var licensed = isLicensed();
       if (!licensed && state.targetFormat !== "pdf") {
@@ -3335,9 +3345,7 @@
       formatBtns.forEach(function (btn) {
         var fmt = btn.getAttribute("data-pub-format");
         var locked = !licensed && fmt !== "pdf";
-        btn.disabled = locked;
-        btn.setAttribute("aria-disabled", locked ? "true" : "false");
-        btn.classList.toggle("is-locked", locked);
+        btn.classList.toggle("is-locked-cta", locked);
         var active = fmt === state.targetFormat;
         btn.classList.toggle("is-active", active);
         btn.setAttribute("aria-pressed", active ? "true" : "false");
@@ -4009,7 +4017,15 @@
           var trialZip = buildPkzip(trialEntries);
           triggerLocalDownload("vergedocs_pub_trial_pdfs.zip", trialZip, "application/zip");
           if (validItems.length > TRIAL_MAX_PDF_FILES) {
-            setExportNotice("warn", "Free Trial exported 3 of " + validItems.length + " valid .pub files as Text Recovery PDFs (3 PDFs per batch trial cap). Paste a vd_pub_v1 license key for unlimited bulk export + DOCX/PPTX.");
+            setExportNotice("warn", "Free Trial exported 3 of " + validItems.length + " valid .pub files as Text Recovery PDFs (3 PDFs per batch trial cap). ");
+            if (exportNotice) {
+              var unlock = document.createElement("button");
+              unlock.type = "button";
+              unlock.className = "vd-btn vd-btn--pine vd-btn--sm";
+              unlock.textContent = "Unlock All " + validItems.length + " Files ($49)";
+              unlock.addEventListener("click", unlockExports);
+              exportNotice.appendChild(unlock);
+            }
           } else {
             setExportNotice("ok", "Exported " + cappedItems.length + " .pub files as Browser Text Recovery PDFs locally in RAM.");
           }
@@ -4177,7 +4193,7 @@
       btn.addEventListener("click", function () {
         var fmt = btn.getAttribute("data-pub-format") || "pdf";
         if (!isLicensed() && fmt !== "pdf") {
-          setExportNotice("warn", "Text " + fmt.toUpperCase() + " export requires a valid vd_pub_v1 license key.");
+          unlockExports();
           return;
         }
         state.targetFormat = fmt;

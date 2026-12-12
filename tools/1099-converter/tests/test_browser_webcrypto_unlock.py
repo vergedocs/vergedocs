@@ -321,7 +321,7 @@ def test_production_pubkey_parity_and_untrusted_rejection():
             "() => (document.querySelector('[data-w1-license-msg]')?.textContent || '').includes('failed')"
         )
         assert page.locator("[data-w1-license-banner]").get_attribute("data-license-state") == "preview"
-        assert page.locator("[data-w1-download-zip]").is_disabled()
+        assert page.locator("[data-w1-download-zip].is-locked-cta").is_enabled()
         assert console_errors == []
         browser.close()
 
@@ -421,7 +421,11 @@ def test_browser_webcrypto_ed25519_unlock_and_zip_e2e(tmp_path: Path):
         assert "***-**-8842" in tbody_text
         assert "990014821" not in tbody_text
         assert "800128842" not in tbody_text
-        assert page.locator("[data-w1-download-zip]").is_disabled()
+        assert page.locator("[data-w1-download-zip].is-locked-cta").is_enabled()
+        page.locator("[data-w1-download-zip]").click()
+        meta = page.locator("[data-modal-meta]").inner_text()
+        assert "Standard" in meta and "$49" in meta and "12 payees" in meta
+        page.locator(".vd-modal-close").click()
 
         with page.expect_download() as dl_preview_info:
             page.locator("[data-w1-download-csv]").click()
@@ -453,7 +457,7 @@ def test_browser_webcrypto_ed25519_unlock_and_zip_e2e(tmp_path: Path):
             msg_text = page.locator("[data-w1-license-msg]").inner_text().lower()
             assert expected_substr in msg_text, f"{label}: expected {expected_substr!r} in {msg_text!r}"
             assert banner.get_attribute("data-license-state") == "preview", f"{label} should stay locked"
-            assert page.locator("[data-w1-download-zip]").is_disabled(), f"{label} must keep ZIP blocked"
+            assert page.locator("[data-w1-download-zip].is-locked-cta").is_enabled()
 
         # --- (b) Valid Ed25519 Token Unlocks License State, Gated on Audit Pass ---
         page.locator("[data-w1-license-input]").fill(valid_firm.token)
@@ -556,7 +560,26 @@ def test_browser_webcrypto_ed25519_unlock_and_zip_e2e(tmp_path: Path):
         )
         page.locator("[data-w1-license-clear]").click()
         assert banner.get_attribute("data-license-state") == "preview"
-        assert page.locator("[data-w1-download-zip]").is_disabled()
+        assert page.locator("[data-w1-download-zip].is-locked-cta").is_enabled()
+        page.locator("[data-w1-file]").set_input_files(str(fire_135_path))
+        page.get_by_text("135 Payees", exact=True).wait_for()
+        page.locator("[data-w1-download-zip]").click()
+        meta = page.locator("[data-modal-meta]").inner_text()
+        assert "Practice" in meta and "$149" in meta and "135 payees (3 × 100-row" in meta
+        page.locator(".vd-modal-close").click()
+
+        # Repeat one B record to exercise preview routing, independent of filing validation.
+        records = _build_multi_payer_135_fire().splitlines()
+        for count, plan in [(500, "Standard"), (501, "Practice")]:
+            rows = records[:2] + [records[2]] * count + [records[107], records[-1]]
+            page.locator("[data-w1-file]").set_input_files({
+                "name": f"single-{count}.txt", "mimeType": "text/plain",
+                "buffer": "\r\n".join(rows).encode("ascii"),
+            })
+            page.get_by_text(f"{count} Payees", exact=True).wait_for()
+            page.locator("[data-w1-download-zip]").click()
+            assert plan in page.locator("[data-modal-meta]").inner_text()
+            page.locator(".vd-modal-close").click()
         assert page.evaluate("() => localStorage.getItem('vergedocs_1099_license_v1')") is None
 
         assert console_errors == [], f"Console errors: {console_errors}"

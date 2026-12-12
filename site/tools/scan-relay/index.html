@@ -477,6 +477,7 @@
           <div class="vd-btn-row">
             <a class="vd-btn vd-btn--primary" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
             <a class="vd-btn vd-btn--outline-light" href="#scan-relay-pricing">Choose License ($99&ndash;$625)</a>
+            <a class="vd-btn vd-btn--outline-light" href="/tools/m365-smtp-fix-generator/">Generate an M365 SMTP Fix (Free)</a>
           </div>
           <p class="vd-trial-note">
             Free trial relays up to 10 scans &amp; 1 copier on your LAN &mdash; 100% offline local relay, zero telemetry. <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener">Verify SHA-256 on GitHub (v1.0.0)</a>
@@ -720,7 +721,7 @@
                 <span class="vd-w1-rec-tier-name" data-w1-rec-name>Single Site ($99 one-time)</span>
                 <span class="vd-w1-rec-tier-meta" data-w1-rec-meta>1 office site (up to 3 MFPs). Native Windows Service &amp; Docker.</span>
                 <div style="margin-top:8px;">
-                  <button type="button" class="vd-btn vd-btn--primary vd-btn--sm" data-w1-rec-btn>View Recommended License</button>
+                  <a class="vd-btn vd-btn--primary vd-btn--sm" href="#scan-relay-pricing" data-w1-rec-btn data-checkout-slot="scan-relay-single-stripe">Get Single Site ($99 one-time)</a>
                 </div>
               </div>
             </div>
@@ -863,6 +864,8 @@
             <div class="vd-trial-sha">
               SHA-256: <code>ec075110d7cc60921510d7fe48e4a5c3ae35d72ab68ee90938d356678d43a5d1</code> &middot; <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener">Verify on GitHub Releases</a>
             </div>
+            <p>Windows SmartScreen may flag this unsigned app. In PowerShell, run <code>Get-FileHash .\VergeDocs-ScanRelay-1.0.0-win64.exe -Algorithm SHA256</code> from the download folder and compare the full hash above before opening it.</p>
+            <p>On macOS or a locked-down PC, <a href="#fleet-diagnostic">configure your fleet in your browser</a> without an .exe. Running the relay requires a Windows or Docker host.</p>
           </div>
           <div class="vd-trial-bar-actions">
             <a class="vd-btn vd-btn--pine vd-btn--sm" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>

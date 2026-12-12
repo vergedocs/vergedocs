@@ -2958,6 +2958,7 @@
     var timingEl = root.querySelector("[data-w1-timing]");
 
     var licBanner = root.querySelector("[data-w1-license-banner]");
+    var planBtn = root.querySelector("[data-w1-plan]");
     var licBadgeText = root.querySelector("[data-w1-license-badge-text]");
     var licClearBtn = root.querySelector("[data-w1-license-clear]");
     var licDetails = root.querySelector("[data-w1-license-details]");
@@ -3002,9 +3003,9 @@
       currentParsed = null;
       operatorOverrides = { payerTinType: "", nameOrder: "", confirmed: false };
       if (downloadBtn) downloadBtn.disabled = true;
+      if (planBtn) planBtn.hidden = true;
       if (downloadZipBtn) {
         downloadZipBtn.disabled = true;
-        downloadZipBtn.setAttribute("aria-disabled", "true");
       }
       if (fileStatus && pendingName) {
         fileStatus.textContent = "Reading " + pendingName + " locally in browser RAM...";
@@ -3081,6 +3082,13 @@
           '</div>',
         '</div>'
       ].join("");
+    }
+
+    function recommendPractice(parsed) {
+      // One payer can have separate A records for different forms.
+      return parsed.payees.length > 500 || parsed.payerGroups.some(function (group) {
+        return group.payerTin !== parsed.payerGroups[0].payerTin;
+      });
     }
 
     function renderParsed(parsed) {
@@ -3400,14 +3408,18 @@
         }
       }
 
+      if (planBtn) {
+        planBtn.hidden = unlocked || !canExportPreview;
+        planBtn.textContent = recommendPractice(parsed) ? "Get Practice ($149)" : "Get Standard ($49)";
+      }
       if (downloadZipBtn) {
         var zipEnabled = unlocked && canExportFiling;
-        downloadZipBtn.disabled = !zipEnabled;
-        downloadZipBtn.setAttribute("aria-disabled", zipEnabled ? "false" : "true");
+        downloadZipBtn.disabled = unlocked ? !canExportFiling : !canExportPreview;
+        downloadZipBtn.classList.toggle("is-locked-cta", !unlocked);
         downloadZipBtn.classList.toggle("vd-btn--pine", zipEnabled);
         downloadZipBtn.classList.toggle("vd-btn--outline", !zipEnabled);
         if (!unlocked) {
-          downloadZipBtn.textContent = "100-Row Portal ZIP (License Key Required)";
+          downloadZipBtn.textContent = "Unlock 100-Row Portal ZIP";
         } else if (parsed.totalErrors > 0 || !parsed.tieOutPass || parsed.hasUnsupportedForms) {
           downloadZipBtn.textContent = "100-Row Portal ZIP (Fix Audit Errors First)";
         } else if (unresolvedHoldsExport.length > 0) {
@@ -3578,9 +3590,21 @@
       });
     }
 
+    function openZipCheckout() {
+      if (!currentParsed || currentParsed.requestId !== activeFileReqId) return;
+      var practice = recommendPractice(currentParsed);
+      window.VergeDocsOpenCheckout({
+        slot: practice ? "1099-firm-stripe" : "1099-standard-stripe",
+        product: "VergeDocs 1099 IRIS Converter — " + (practice ? "Practice (5 Seats)" : "Standard"),
+        price: practice ? "$149 one-time" : "$49 one-time",
+        contextNote: "Unlocking " + currentParsed.payees.length + " payees (" + currentParsed.batchCount + " × 100-row IRIS Portal ZIP batches)"
+      });
+    }
+
+    if (planBtn) planBtn.addEventListener("click", openZipCheckout);
     if (downloadZipBtn) {
       downloadZipBtn.addEventListener("click", function () {
-        if (!activeLicense || !activeLicense.valid) return;
+        if (!activeLicense || !activeLicense.valid) return openZipCheckout();
         if (!currentParsed || currentParsed.requestId !== activeFileReqId) return;
         if (currentParsed.isInvalidFile || !currentParsed.tieOutPass || currentParsed.totalErrors > 0 || currentParsed.hasUnsupportedForms) return;
         if (detectFieldAmbiguities(currentParsed, operatorOverrides).length > 0) return;

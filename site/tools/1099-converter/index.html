@@ -104,6 +104,7 @@
           <div class="vd-btn-row">
             <a class="vd-btn vd-btn--primary" href="#iris-validator">Open Local Browser Converter</a>
             <a class="vd-btn vd-btn--outline-light" href="#converter-pricing">Choose License ($49 / $149)</a>
+            <a class="vd-btn vd-btn--outline-light" href="/tools/iris-error-debugger/">Validate an Existing IRIS CSV (Free)</a>
           </div>
           <p class="vd-trial-note">
             Free preview converts 3 masked payees 100% locally in browser RAM (Mac &amp; Windows) &mdash; or <a href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">download the offline Windows .exe</a> (<a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener">SHA-256 v1.0.0</a>).
@@ -214,7 +215,7 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
                   <span class="vd-w1-lic-dot" aria-hidden="true"></span>
                   <span data-w1-license-badge-text>Free Browser Preview (3 masked payees) — Paste vd_1099_v1 license key to unlock unlimited unmasked IRIS CSV + 100-row Portal ZIP batches right in your browser (Mac &amp; Windows)</span>
                 </div>
-                <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-waitlist-slot="1099-standard-stripe" data-product-name="VergeDocs 1099 IRIS Converter — Standard" data-product-price="$49 one-time" data-context-note="Unlocking full unmasked 100-row IRIS ZIP export">Lock $49 Launch Price</button>
+                <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" data-w1-plan>Get Standard ($49)</button>
                 <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-w1-license-clear hidden>Remove Key</button>
               </div>
 
@@ -268,7 +269,7 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
               <span class="vd-w1-footer-meta" data-w1-timing>Validated locally in browser RAM &middot; 0 bytes uploaded</span>
               <div class="vd-w1-footer-actions">
                 <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-w1-download-csv>Download Preview CSV (3 Masked)</button>
-                <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" data-w1-download-zip disabled aria-disabled="true">100-Row Portal ZIP (License Key Required)</button>
+                <button type="button" class="vd-btn vd-btn--outline vd-btn--sm is-locked-cta" data-w1-download-zip>Unlock 100-Row Portal ZIP</button>
                 <a class="vd-btn vd-btn--pine vd-btn--sm" href="#converter-pricing" data-w1-unlock-cta>Unlock Full Export ($49–$149)</a>
               </div>
             </div>
@@ -410,6 +411,8 @@ Control Tie-Out: Sum(B-Record Box 1) == C-Record Control Total
             <div class="vd-trial-sha">
               Windows .exe SHA-256: <code>dfd4adc35bfb5f433f496596a8eb5b47283c6efe0eab6396f056873a7cb9aab9</code> &middot; <a href="https://github.com/vergedocs/vergedocs/releases/tag/v1.0.0" rel="noopener">Verify on GitHub Releases</a>
             </div>
+            <p>Windows SmartScreen may flag this unsigned app. In PowerShell, run <code>Get-FileHash .\VergeDocs-1099Converter-1.0.0-win64.exe -Algorithm SHA256</code> from the download folder and compare the full hash above before opening it.</p>
+            <p>On macOS or a locked-down PC, <a href="#iris-validator">preview a FIRE file in your browser</a> without an .exe.</p>
           </div>
           <div class="vd-trial-bar-actions">
             <a class="vd-btn vd-btn--pine vd-btn--sm" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-1099Converter-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
