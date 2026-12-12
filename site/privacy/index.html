@@ -101,7 +101,7 @@
     <section class="vd-section">
       <div class="vd-container vd-prose">
         <p>
-          <strong>VergeDocs</strong> (&ldquo;we,&rdquo; &ldquo;us,&rdquo; or &ldquo;our&rdquo;) provides document parsing APIs, self-hosted container software, and local desktop utilities at <code>vergedocs.com</code> and <code>api.vergedocs.com</code>. We design our products to minimize data collection and maintain clear, honest boundaries between cloud and offline execution.
+          <strong>VergeDocs</strong> (&ldquo;we,&rdquo; &ldquo;us,&rdquo; or &ldquo;our&rdquo;) provides document parsing APIs, self-hosted container software, local desktop utilities, and a browser extension at <code>vergedocs.com</code> and <code>api.vergedocs.com</code>. We design our products to minimize data collection and maintain clear, honest boundaries between cloud and offline execution.
         </p>
 
         <h2>1. Data Handling by Product Line</h2>
@@ -109,10 +109,31 @@
           <li><strong>VergeDocs Cloud API &amp; MCP (<code>api.vergedocs.com</code>):</strong> Files submitted to our Cloud API are encrypted in transit over TLS, parsed ephemerally in volatile memory, and immediately discarded once the structured response is returned. We do not archive submitted documents to persistent storage, inspect file contents manually, or use customer documents to train machine learning models. Operational metadata (timestamp, HTTP status, request size, API key identifier) is retained strictly for rate-limiting, billing, and abuse prevention.</li>
           <li><strong>VergeDocs Airgap (<code>vergedocs/airgap</code> Docker Container):</strong> Airgap runs 100% inside your private infrastructure. License validation uses an offline Ed25519 cryptographic signature checked locally against an embedded public key. VergeDocs Airgap makes zero outbound network calls and transmits zero telemetry, documents, or usage statistics back to VergeDocs.</li>
           <li><strong>Local Desktop &amp; On-Prem Tools (Scan Relay, Publisher Rescue, 1099 Converter, VergeDocs Studio):</strong> These tools execute directly on customer hardware. Documents, scans, publisher archives, and taxpayer SSN/TIN records processed by these utilities are never uploaded to VergeDocs servers.</li>
-          <li><strong>Browser Extension (<code>VergeDocs Local File Viewer &amp; PII Redactor</code>):</strong> Our Chrome and Microsoft Edge Manifest V3 browser extension executes 100% client-side inside local browser memory with zero browser permissions (<code>permissions: []</code>), zero website host permissions (<code>host_permissions: []</code>), zero remote script loading (strict <code>script-src 'self'</code> Content Security Policy), and zero telemetry or analytics. Files selected via drag-and-drop or the file picker are parsed locally via <code>FileReader</code> in RAM and are never transmitted to VergeDocs or any third-party server.</li>
         </ul>
 
-        <h2>2. Website &amp; Marketing Pages (<code>vergedocs.com</code>)</h2>
+        <h3 id="browser-extension">Browser Extension — VergeDocs Local File Viewer &amp; PII Redactor</h3>
+        <p><strong>Zero data collection.</strong> The extension collects no user data and requests no browser or host permissions. All scripts ship with the extension.</p>
+        <p>This policy covers the VergeDocs extension for Microsoft Edge and Chrome. Contact <a href="mailto:dev@vergedocs.com">dev@vergedocs.com</a> with privacy questions. Please omit private documents and identifiers from support messages.</p>
+
+        <h4>Files you choose</h4>
+        <p>VergeDocs reads only the file you select or drop, or a built-in sample. It uses the filename, size and contents in browser memory to extract text and tables, display results and prepare exports. Files may include personal identifiers, financial or health information, or private communications. The extension does not read websites or browsing history.</p>
+        <p>Masking starts off. You can choose a masking profile to replace matching patterns in the extracted output. This does not change the source. Review the result before sharing because extraction and masking can miss information. Local tips can open a table, apply Strict PII to email or reopen the file picker. The extension does not scan messages for advertising or select external links based on your data.</p>
+
+        <h4>Transfer and retention</h4>
+        <p>Document bytes are <strong>never</strong> written to <code>localStorage</code>, <code>sessionStorage</code> or IndexedDB by the extension. At startup the popup and Workbench remove the previous transfer key from local and session storage without reading it.</p>
+        <p>For files up to 2,500,000 bytes, the popup can pass a filename, bytes and masking profile to the Workbench once via an in-memory BroadcastChannel within the extension. If the popup closes too early, the transfer fails or the file is larger, choose it again in the Workbench. Files over 64 MiB are rejected before reading.</p>
+        <p>Close the popup and Workbench tabs to end the session. The browser may retain a local tab URL containing the transfer token, size and masking profile, but the extension leaves the filename and contents out of that URL. Browser history can be cleared in browser settings.</p>
+        <p>Copy writes to the system clipboard. Download saves a separate file through the browser. When masking is off, the download name may include the original filename. Clear the clipboard and delete unwanted downloads yourself. Device and browser settings control their retention and synchronization.</p>
+
+        <h4>Network and optional links</h4>
+        <p>The extension sends no document data, identifiers, browsing history, analytics or diagnostics to VergeDocs or third parties. Parsing and masking require no account or network. There is no publisher-side copy of your files to retrieve or erase.</p>
+        <p>The popup and Workbench include optional links to <a href="https://vergedocs.com/tools/1099-converter/">1099 Converter</a>, <a href="https://vergedocs.com/tools/publisher-rescue/">Publisher Rescue</a> and <a href="https://vergedocs.com/pricing/#suite">Desktop pricing</a>. Opening one visits a separate site. The URL uses fixed campaign tags identifying the extension, destination and link placement. These tags contain no filename, file type inferred from a document, size, matched value, masking result or user ID. Links suppress the referring page URL.</p>
+        <p>As with other visits, the site receives a network address and browser request headers. The <a href="#website">website privacy policy</a> covers website logs and support correspondence. Skip the links to stay offline.</p>
+
+        <h4>Limited Use</h4>
+        <p>VergeDocs uses information only to provide the file review and export features described here. VergeDocs does not sell this data, use it for advertising or credit decisions, or share it with third parties. VergeDocs adheres to the Chrome Web Store User Data Policy, including its Limited Use requirements, for information received through Google APIs.</p>
+
+        <h2 id="website">2. Website &amp; Marketing Pages (<code>vergedocs.com</code>)</h2>
         <p>
           Our static website does not embed third-party ad networks, cross-site behavioral pixels, or invasive tracking scripts. Standard web server access logs (IP address, requested URL, user agent, timestamp) may be retained temporarily for security, uptime monitoring, and DDoS mitigation.
         </p>
