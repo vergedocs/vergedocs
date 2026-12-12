@@ -24,6 +24,7 @@ from scripts.seo_data_compare import COMPARISONS
 from scripts.seo_data_copiers import COPIERS
 from scripts.seo_data_formats import FORMATS
 from scripts.seo_data_guides import GUIDES
+from scripts.seo_data_microtools import MICROTOOLS
 from scripts.seo_data_solutions import SOLUTIONS
 
 BASE_URL = "https://vergedocs.com"
@@ -275,10 +276,12 @@ def render_document(
     body_html: str,
     wave_one: bool = False,
     extra_scripts: list[str] | None = None,
+    extra_stylesheets: list[str] | None = None,
 ) -> str:
     canonical = f"{BASE_URL}{canonical_path}"
     ld_html = "\n".join(json_ld_script(b) for b in json_ld_blocks)
     scripts_html = "\n".join(["  <script src=\"/assets/app.js\" defer></script>"] + (extra_scripts or []))
+    sheets_html = "".join(f'\n  <link rel="stylesheet" href="{esc(href)}">' for href in (extra_stylesheets or []))
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -290,7 +293,7 @@ def render_document(
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 {social_tags(title, description, canonical_path, og_type)}
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/portals.css">
+  <link rel="stylesheet" href="/assets/portals.css">{sheets_html}
 {ld_html}
 </head>
 <body>
@@ -1782,6 +1785,311 @@ def build_1099_page(item: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
+# 6b. Free Browser-Local Micro-Tools Hub + 6 Micro-Tool Pages
+# ---------------------------------------------------------------------------
+
+
+def build_tools_hub_page() -> str:
+    canonical_path = "/tools/"
+    canonical = BASE_URL + canonical_path
+    title = "Free Browser-Local Redaction, Privacy & Migration Tools | VergeDocs"
+    description = (
+        "Run 100% browser-local redaction, HIPAA Safe Harbor scanning, PCI-DSS Luhn scrubbing, "
+        "log anonymization, FOIA risk triage, and IRS/M365 diagnostics with zero uploads."
+    )
+    crumbs: list[tuple[str, str | None]] = [("Home", "/"), ("Free Browser Tools", None)]
+
+    micro_cards = "\n".join(
+        f"""          <article class="vd-card">
+            <span class="vd-card-tag">{esc(t['badge'])}</span>
+            <h3 class="vd-h3">{esc(t['short_name'])}</h3>
+            <p>{esc(t['llms_summary'])}</p>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/tools/{esc(t['slug'])}/">Open {esc(t['short_name'])} &rarr;</a>
+            </div>
+          </article>"""
+        for t in MICROTOOLS
+    )
+
+    waitlist_html = render_inline_waitlist(
+        input_id="wl-tools-hub-email",
+        slot="suite-solo-stripe",
+        product="VergeDocs Studio Solo",
+        price="$29 Solo / $79 Team one-time",
+        label_html="<strong>VergeDocs Pre-LLC Early Access</strong> &mdash; Join the waitlist for offline desktop redaction &amp; multi-format parsing (no payment created).",
+        indent="        ",
+        submit_label="Request Early Access",
+    )
+
+    body_html = f"""    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container">
+{render_breadcrumbs(crumbs)}
+        <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>100% Browser-Local &middot; Zero Data Uploads &middot; Strict CSP</span>
+        <h1 class="vd-h1">Free browser-local redaction &amp; troubleshooting tools.</h1>
+        <p class="vd-lead">
+          Every utility below executes strictly inside your local browser memory with zero network uploads. Mask SSNs and EINs, check HIPAA 18 Safe Harbor identifiers, scrub Luhn-valid cards, anonymize support logs, triage FOIA risk, or sanitize JSON secrets offline.
+        </p>
+        <div class="vd-btn-row">
+          <a class="vd-btn vd-btn--primary" href="#redaction-tools">Browse 6 Redaction Tools</a>
+          <a class="vd-btn vd-btn--outline-light" href="/playground/">Open Multi-Format Playground</a>
+        </div>
+{waitlist_html}
+      </div>
+    </section>
+
+    <section id="redaction-tools" class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">6 Browser-Local Micro-Tools &middot; 0 Bytes Uploaded</span>
+          <h2 class="vd-h2">PII Redaction, Compliance &amp; Log Sanitization Tools.</h2>
+          <p class="vd-lead">Deterministic client-side tools built for accounting, healthcare, payments, legal, and engineering teams.</p>
+        </div>
+        <div class="vd-grid-3">
+{micro_cards}
+        </div>
+      </div>
+    </section>
+
+    <section id="troubleshooting-tools" class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">3 Diagnostic Validators &amp; Calculators</span>
+          <h2 class="vd-h2">IRS IRIS, Microsoft 365 &amp; Publisher Migration Utilities.</h2>
+        </div>
+        <div class="vd-grid-3">
+          <article class="vd-card">
+            <span class="vd-card-tag">IRS IRIS 1099</span>
+            <h3 class="vd-h3">IRIS CSV Error Debugger</h3>
+            <p>Validate local 1099 CSV headers, encoding, ZIP leading zeros, TIN formatting, and 100-row portal limits with masked reports.</p>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/tools/iris-error-debugger/">Open IRIS Error Debugger &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Microsoft 365 SMTP</span>
+            <h3 class="vd-h3">M365 SMTP Fix Generator</h3>
+            <p>Diagnose copier scan-to-email failures (535 5.7.139, 550 5.7.68) by brand and generate an actionable remediation checklist.</p>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/tools/m365-smtp-fix-generator/">Open M365 Fix Generator &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Publisher EOL</span>
+            <h3 class="vd-h3">Publisher Migration Calculator</h3>
+            <p>Estimate archive conversion effort and rebuild cost ahead of Microsoft Publisher&apos;s retirement.</p>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/tools/pub-eol-calculator/">Open Migration Calculator &rarr;</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="migration-products" class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">Desktop &amp; Local Infrastructure</span>
+          <h2 class="vd-h2">Full Local Migration &amp; Multi-Format Tools.</h2>
+        </div>
+        <div class="vd-grid-3">
+          <article class="vd-card">
+            <span class="vd-card-tag">Local 1099 Filing Prep</span>
+            <h3 class="vd-h3">1099 FIRE-to-IRIS Converter</h3>
+            <p>Convert 750-byte IRS FIRE exports into validated 100-row IRIS CSV/ZIP batches locally with zero SSN uploads.</p>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/tools/1099-converter/">Open 1099 Converter &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">LAN Graph Relay</span>
+            <h3 class="vd-h3">Microsoft 365 Scan Relay</h3>
+            <p>Bridge legacy office copiers to Microsoft 365 via Microsoft Graph on Windows or Linux without cloud SMTP fees.</p>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/tools/scan-relay/">Open Scan Relay &rarr;</a>
+            </div>
+          </article>
+          <article class="vd-card">
+            <span class="vd-card-tag">Offline .pub Recovery</span>
+            <h3 class="vd-h3">Publisher Rescue</h3>
+            <p>Inspect .pub text in browser RAM or batch-convert Publisher folders to PDF, DOCX, and PPTX locally on Windows.</p>
+            <div class="vd-card-links">
+              <a class="vd-link-arrow" href="/tools/publisher-rescue/">Open Publisher Rescue &rarr;</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>"""
+
+    software_ld = {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "@id": canonical + "#software",
+        "name": "VergeDocs Free Browser-Local Redaction & Compliance Tools",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web Browser (macOS, Windows, Linux)",
+        "url": canonical,
+        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+        "description": description,
+        "publisher": ORGANIZATION,
+    }
+    collection_ld = {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        "@id": canonical + "#webpage",
+        "url": canonical,
+        "name": title,
+        "description": description,
+        "isPartOf": WEBSITE,
+        "publisher": ORGANIZATION,
+        "mainEntity": {"@id": canonical + "#software"},
+    }
+
+    return render_document(
+        title=title,
+        description=description,
+        canonical_path=canonical_path,
+        og_type="website",
+        json_ld_blocks=[software_ld, collection_ld, breadcrumb_ld(crumbs, canonical_path)],
+        body_html=body_html,
+    )
+
+
+def build_microtool_page(tool: dict) -> str:
+    slug = tool["slug"]
+    canonical_path = f"/tools/{slug}/"
+    canonical = BASE_URL + canonical_path
+    image, _ = preview(canonical_path)
+    crumbs: list[tuple[str, str | None]] = [
+        ("Home", "/"),
+        ("Free Browser Tools", "/tools/"),
+        (tool["short_name"], None),
+    ]
+
+    wl = tool["waitlist"]
+    waitlist_html = render_inline_waitlist(
+        input_id=f"wl-{slug}-email",
+        slot=wl["slot"],
+        product=wl["product"],
+        price=wl["price"],
+        label_html=f"<strong>{esc(wl['label'])} &middot; {esc(wl['price'])}</strong> &mdash; {esc(wl['note'])}",
+        indent="          ",
+        submit_label=wl["button"],
+    )
+
+    other_links = "\n".join(
+        f'          <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/{esc(other["slug"])}/">{esc(other["short_name"])}</a>'
+        for other in MICROTOOLS
+        if other["slug"] != slug
+    )
+    cta_label, cta_href = tool["cta_primary"]
+
+    body_html = f"""    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container vd-hero-grid">
+        <div>
+{render_breadcrumbs(crumbs)}
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>{esc(tool['eyebrow'])}</span>
+          <h1 class="vd-h1">{esc(tool['h1'])}</h1>
+          <p class="vd-lead">{esc(tool['lead'])}</p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--primary" href="#tool-workspace">Use Tool Now</a>
+            <a class="vd-btn vd-btn--outline-light" href="/tools/">All Free Tools</a>
+          </div>
+{waitlist_html}
+          <div class="vd-hero-meta">
+            <span><strong>Network Egress:</strong> 0 Bytes Sent</span>
+            <span><strong>Engine:</strong> Pure Browser RAM</span>
+            <span><strong>Cost:</strong> Free &middot; No Signup</span>
+          </div>
+        </div>
+
+        <div class="vd-code-box">
+          <div class="vd-code-head">
+            <span>{esc(tool['preview_title'])}</span>
+          </div>
+          <pre tabindex="0"><code>{esc(tool['preview_code'])}</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="tool-workspace" class="vd-section">
+      <div class="vd-container">
+        <div class="vd-mt-shell">
+          <div class="vd-mt-head">
+            <div>
+              <span class="vd-mt-head-eyebrow">{esc(tool['workspace_eyebrow'])}</span>
+              <h2 class="vd-mt-head-title">{esc(tool['workspace_title'])}</h2>
+            </div>
+            <span class="vd-badge-emerald">0 Bytes Transmitted</span>
+          </div>
+          <div class="vd-mt-body">
+{tool['workspace_html']}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-cta-band" style="margin-top:0;">
+          <span class="vd-eyebrow" style="margin-bottom:10px;"><span class="vd-eyebrow-dot"></span>Pre-LLC Early Access &middot; Zero-Egress Document Tooling</span>
+          <h2>{esc(tool['cta_heading'])}</h2>
+          <p>{esc(tool['cta_body'])}</p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--primary" href="{esc(cta_href)}">{esc(cta_label)} &rarr;</a>
+            <button type="button" class="vd-btn vd-btn--outline-light" data-waitlist-slot="{esc(wl['slot'])}" data-product-name="{esc(wl['product'])}" data-product-price="{esc(wl['price'])}" data-context-note="From {esc(tool['short_name'])}">Request Early Access</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+{render_faqs_section(tool['faqs'], eyebrow=f"{tool['short_name']} FAQ")}
+
+    <aside class="vd-container vd-section--tight" aria-label="Other free browser-local tools">
+      <div class="vd-btn-row">
+        <strong>Other free tools</strong>
+        <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/">All Tools Hub</a>
+{other_links}
+      </div>
+    </aside>"""
+
+    software_ld = {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "@id": canonical + "#software",
+        "name": tool["app_name"],
+        "applicationCategory": tool["category"],
+        "operatingSystem": "Web Browser (macOS, Windows, Linux)",
+        "url": canonical,
+        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+        "description": tool["description"],
+        "publisher": ORGANIZATION,
+    }
+    webpage_ld = {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "@id": canonical + "#webpage",
+        "url": canonical,
+        "name": tool["title"],
+        "description": tool["description"],
+        "image": image,
+        "isPartOf": WEBSITE,
+        "publisher": ORGANIZATION,
+        "mainEntity": {"@id": canonical + "#software"},
+    }
+
+    return render_document(
+        title=tool["title"],
+        description=tool["description"],
+        canonical_path=canonical_path,
+        og_type="website",
+        json_ld_blocks=[software_ld, webpage_ld, breadcrumb_ld(crumbs, canonical_path), faq_ld(tool["faqs"])],
+        body_html=body_html,
+        extra_stylesheets=["/assets/tools/microtools.css"],
+        extra_scripts=[f'  <script src="/assets/tools/{slug}.js" defer></script>'],
+    )
+
+
+# ---------------------------------------------------------------------------
 # 7. Sitemap Builder (Deduplicated Unique Canonical URLs)
 # ---------------------------------------------------------------------------
 
@@ -1900,6 +2208,9 @@ def deadline_links(hub: str, page: str) -> str:
 
 def sitemap_entries() -> list[tuple[str, str, str]]:
     entries: list[tuple[str, str, str]] = list(EXISTING_SITEMAP_URLS)
+    entries.append(("/tools/", "weekly", "0.9"))
+    for tool in MICROTOOLS:
+        entries.append((f"/tools/{tool['slug']}/", "monthly", "0.85"))
     entries.append(("/formats/", "weekly", "0.9"))
     for fmt in FORMATS:
         entries.append((f"/formats/{fmt['slug']}/", "monthly", "0.8"))
@@ -1973,10 +2284,14 @@ def build_llms_txt() -> str:
          "Compare the 14-format viewer ($29 Solo or $79 Team), migration licenses, trial limits and Cloud API plans.")
 
     section("Free troubleshooting tools")
+    link("/tools/", "Free browser-local tools directory",
+         "Browse all zero-upload redaction, compliance, and migration troubleshooting utilities.")
     link("/tools/iris-error-debugger/", "IRIS CSV error debugger", "Check local CSVs for upload errors.")
     link("/tools/m365-smtp-fix-generator/", "Microsoft 365 SMTP fix generator",
          "Select a copier brand and error code for diagnostics and a checklist.")
     link("/tools/pub-eol-calculator/", "Publisher migration calculator", "Estimate archive conversion work.")
+    for tool in MICROTOOLS:
+        link(f"/tools/{tool['slug']}/", tool["short_name"], tool["llms_summary"])
 
     section("2026–2027 deadline guides and comparisons")
     for guide in DEADLINES:
@@ -2067,6 +2382,11 @@ def main() -> None:
     for guide in DEADLINES:
         generated.append(write_page(guide.path.lstrip("/") + "index.html", build_deadline_page(guide)))
 
+    # 6b. Tools hub + 6 browser-local redaction & sanitization micro-tools
+    generated.append(write_page("tools/index.html", build_tools_hub_page()))
+    for tool in MICROTOOLS:
+        generated.append(write_page(f"tools/{tool['slug']}/index.html", build_microtool_page(tool)))
+
     # 7. Publish discovery files after rendering the pages they describe.
     write_page("llms.txt", build_llms_txt())
     sitemap_xml, url_count = build_sitemap_xml()
@@ -2087,6 +2407,7 @@ def main() -> None:
     print(f"  - Copiers:     1 hub + {len(COPIERS)} brand/model pages ({1 + len(COPIERS)})")
     print(f"  - 1099:        1 hub + {len(GUIDES_1099)} 1099/IRIS pages ({1 + len(GUIDES_1099)})")
     print(f"  - Deadline guides: {len(DEADLINES)}")
+    print(f"  - Micro-tools: 1 hub + {len(MICROTOOLS)} browser-local tool pages ({1 + len(MICROTOOLS)})")
     print(f"Updated {sitemap_path} with {url_count} unique canonical URLs.")
 
 

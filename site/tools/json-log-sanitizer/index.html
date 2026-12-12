@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Free JSON &amp; API Log Secret Sanitizer (Browser-Local) | VergeDocs</title>
+  <meta name="description" content="Recursively sanitize JSON payloads and API logs locally in browser RAM: redact Bearer tokens, JWTs, API keys, passwords, emails, and SSNs with pretty-printed JSON export.">
+  <link rel="canonical" href="https://vergedocs.com/tools/json-log-sanitizer/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="Free JSON &amp; API Log Secret Sanitizer (Browser-Local) | VergeDocs">
+  <meta property="og:description" content="Recursively sanitize JSON payloads and API logs locally in browser RAM: redact Bearer tokens, JWTs, API keys, passwords, emails, and SSNs with pretty-printed JSON export.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vergedocs.com/tools/json-log-sanitizer/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Free JSON &amp; API Log Secret Sanitizer (Browser-Local) | VergeDocs">
+  <meta name="twitter:description" content="Recursively sanitize JSON payloads and API logs locally in browser RAM: redact Bearer tokens, JWTs, API keys, passwords, emails, and SSNs with pretty-printed JSON export.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/portals.css">
+  <link rel="stylesheet" href="/assets/tools/microtools.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "@id": "https://vergedocs.com/tools/json-log-sanitizer/#software",
+  "name": "VergeDocs JSON & API Log Secret Sanitizer",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Web Browser (macOS, Windows, Linux)",
+  "url": "https://vergedocs.com/tools/json-log-sanitizer/",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "description": "Recursively sanitize JSON payloads and API logs locally in browser RAM: redact Bearer tokens, JWTs, API keys, passwords, emails, and SSNs with pretty-printed JSON export.",
+  "publisher": {
+    "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com/"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "@id": "https://vergedocs.com/tools/json-log-sanitizer/#webpage",
+  "url": "https://vergedocs.com/tools/json-log-sanitizer/",
+  "name": "Free JSON & API Log Secret Sanitizer (Browser-Local) | VergeDocs",
+  "description": "Recursively sanitize JSON payloads and API logs locally in browser RAM: redact Bearer tokens, JWTs, API keys, passwords, emails, and SSNs with pretty-printed JSON export.",
+  "image": "https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png",
+  "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://vergedocs.com/#website",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com/"
+  },
+  "mainEntity": {
+    "@id": "https://vergedocs.com/tools/json-log-sanitizer/#software"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://vergedocs.com/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Free Browser Tools",
+      "item": "https://vergedocs.com/tools/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "JSON & API Log Sanitizer",
+      "item": "https://vergedocs.com/tools/json-log-sanitizer/"
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "What happens if my pasted log is not valid JSON?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "If JSON.parse() fails (for example on multi-line NDJSON, curl transcripts, or stack traces), the sanitizer automatically falls back to plain-text regex scrubbing so Bearer tokens, inline API keys, emails, and SSNs are still masked cleanly."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Which JSON keys and value patterns are redacted automatically?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The recursive walker masks Bearer ... headers, inline api_key/token/secret_key assignments, email addresses, SSNs, and string values stored under sensitive key names such as token, secret, key, auth, password, and credential."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is it safe to paste production tokens into this browser sanitizer?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The tool runs 100% client-side with zero network calls, so nothing is uploaded to VergeDocs. Even so, you should always rotate any real production credential that was accidentally exposed in a log file."
+      }
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+          <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+          <li><a href="/pricing/#suite">Studio</a></li>
+          <li><a href="/errors/">Free Tools</a></li>
+          <li><a href="/pricing/">Pricing</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/pricing/#suite">Studio</a></li>
+        <li><a href="/errors/">Free Tools</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
+      </ul>
+      <div class="vd-btn-row" style="margin-top:0;">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container vd-hero-grid">
+        <div>
+        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/tools/">Free Browser Tools</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">JSON &amp; API Log Sanitizer</span></nav>
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Free Browser-Local Tool · Recursive JSON &amp; Plain-Text · Zero Upload</span>
+          <h1 class="vd-h1">JSON &amp; API Log Secret Sanitizer.</h1>
+          <p class="vd-lead">Paste nested JSON webhook payloads, HTTP headers, or raw API logs to recursively mask Bearer tokens, API keys, password fields, email addresses, and SSNs inside browser memory. Preserves clean JSON formatting for bug reports and postmortems.</p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--primary" href="#tool-workspace">Use Tool Now</a>
+            <a class="vd-btn vd-btn--outline-light" href="/tools/">All Free Tools</a>
+          </div>
+          <form class="vd-inline-waitlist" data-inline-waitlist data-slot="airgap-eval-request" data-product="VergeDocs Airgap VPC Container" data-price="Pre-LLC Early Access" novalidate>
+            <span class="vd-inline-waitlist-label"><strong>VergeDocs Airgap &amp; Developer CLI &middot; Pre-LLC Early Access</strong> &mdash; Join the early access waitlist for zero-egress Airgap VPC parsing &amp; deterministic redaction pipelines — no payment created.</span>
+            <div class="vd-inline-waitlist-row">
+              <label class="sr-only" for="wl-json-log-sanitizer-email">Work email address</label>
+              <input id="wl-json-log-sanitizer-email" type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" placeholder="you@company.com">
+              <button type="submit" class="vd-btn vd-btn--primary vd-btn--sm" data-inline-waitlist-submit>Request Early Access</button>
+            </div>
+            <p class="vd-inline-waitlist-msg" data-inline-waitlist-msg role="status" aria-live="polite" hidden></p>
+          </form>
+          <div class="vd-hero-meta">
+            <span><strong>Network Egress:</strong> 0 Bytes Sent</span>
+            <span><strong>Engine:</strong> Pure Browser RAM</span>
+            <span><strong>Cost:</strong> Free &middot; No Signup</span>
+          </div>
+        </div>
+
+        <div class="vd-code-box">
+          <div class="vd-code-head">
+            <span>Recursive JSON Secret Masking Preview (0 Bytes Uploaded)</span>
+          </div>
+          <pre tabindex="0"><code>&quot;Authorization&quot;: &quot;Bearer ***REDACTED***&quot;
+&quot;X-Api-Key&quot;:     &quot;***REDACTED***&quot;
+&quot;email&quot;:         &quot;***EMAIL***&quot;
+&quot;ssn&quot;:           &quot;***SSN***&quot;</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="tool-workspace" class="vd-section">
+      <div class="vd-container">
+        <div class="vd-mt-shell">
+          <div class="vd-mt-head">
+            <div>
+              <span class="vd-mt-head-eyebrow">Browser RAM Recursive Secret Sanitizer · Ctrl+Enter</span>
+              <h2 class="vd-mt-head-title">Sanitize Nested JSON Payloads &amp; API Logs Locally</h2>
+            </div>
+            <span class="vd-badge-emerald">0 Bytes Transmitted</span>
+          </div>
+          <div class="vd-mt-body">
+            <div class="vd-mt-grid">
+              <div class="vd-mt-panel">
+                <div class="vd-mt-panel-head">
+                  <label class="vd-mt-panel-label" for="mt-json-input">Input · JSON or Raw Log</label>
+                  <span class="vd-mt-counter" id="mt-json-in-size">0 chars</span>
+                </div>
+                <textarea id="mt-json-input" class="vd-mt-textarea" spellcheck="false" placeholder='Paste JSON or API log here... e.g. {"email":"account-01@example.com","Authorization":"Bearer tok_12345678","ssn":"123-45-6789"}'></textarea>
+              </div>
+              <div class="vd-mt-panel">
+                <div class="vd-mt-panel-head">
+                  <label class="vd-mt-panel-label" for="mt-json-output">Output · Sanitized JSON</label>
+                  <span class="vd-mt-counter" id="mt-json-out-size">0 chars</span>
+                </div>
+                <textarea id="mt-json-output" class="vd-mt-textarea" spellcheck="false" readonly placeholder="Sanitized result will appear here..."></textarea>
+              </div>
+            </div>
+
+            <div class="vd-mt-actions">
+              <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" id="mt-json-sanitize">Sanitize JSON</button>
+              <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" id="mt-json-sample">Load Sample Data</button>
+              <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" id="mt-json-copy">Copy Result</button>
+              <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" id="mt-json-dl">Download .json</button>
+              <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" id="mt-json-clear">Clear</button>
+            </div>
+
+            <div class="vd-mt-status-bar">
+              <span>100% browser-local execution · Shortcut: Ctrl/Cmd + Enter · 0 bytes uploaded</span>
+              <span class="vd-mt-status-msg" id="mt-json-status" role="status" aria-live="polite">Ready · 0 bytes uploaded</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-cta-band" style="margin-top:0;">
+          <span class="vd-eyebrow" style="margin-bottom:10px;"><span class="vd-eyebrow-dot"></span>Pre-LLC Early Access &middot; Zero-Egress Document Tooling</span>
+          <h2>Need deterministic redaction inside CI, RAG, or VPC pipelines?</h2>
+          <p>VergeDocs parses legacy enterprise documents and applies structured redaction profiles inside an isolated container with zero outbound network access.</p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--primary" href="/docs/">Read Developer Documentation &rarr;</a>
+            <button type="button" class="vd-btn vd-btn--outline-light" data-waitlist-slot="airgap-eval-request" data-product-name="VergeDocs Airgap VPC Container" data-product-price="Pre-LLC Early Access" data-context-note="From JSON &amp; API Log Sanitizer">Request Early Access</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">JSON &amp; API Log Sanitizer FAQ</span>
+          <h2 class="vd-h2">Frequently asked engineering questions.</h2>
+        </div>
+        <div class="vd-faq-list">
+          <details class="vd-faq-item" open>
+            <summary>What happens if my pasted log is not valid JSON?</summary>
+            <div class="vd-faq-body"><p>If <code class="vd-inline-code">JSON.parse()</code> fails (for example on multi-line NDJSON, curl transcripts, or stack traces), the sanitizer automatically falls back to plain-text regex scrubbing so Bearer tokens, inline API keys, emails, and SSNs are still masked cleanly.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>Which JSON keys and value patterns are redacted automatically?</summary>
+            <div class="vd-faq-body"><p>The recursive walker masks <code class="vd-inline-code">Bearer ...</code> headers, inline <code class="vd-inline-code">api_key</code>/<code class="vd-inline-code">token</code>/<code class="vd-inline-code">secret_key</code> assignments, email addresses, SSNs, and string values stored under sensitive key names such as <code class="vd-inline-code">token</code>, <code class="vd-inline-code">secret</code>, <code class="vd-inline-code">key</code>, <code class="vd-inline-code">auth</code>, <code class="vd-inline-code">password</code>, and <code class="vd-inline-code">credential</code>.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>Is it safe to paste production tokens into this browser sanitizer?</summary>
+            <div class="vd-faq-body"><p>The tool runs 100% client-side with zero network calls, so nothing is uploaded to VergeDocs. Even so, you should always rotate any real production credential that was accidentally exposed in a log file.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <aside class="vd-container vd-section--tight" aria-label="Other free browser-local tools">
+      <div class="vd-btn-row">
+        <strong>Other free tools</strong>
+        <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/">All Tools Hub</a>
+          <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/ssn-ein-redactor/">SSN &amp; EIN Redactor</a>
+          <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/hipaa-18-checker/">HIPAA 18 Checker</a>
+          <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/credit-card-luhn-scrubber/">Credit Card Luhn Scrubber</a>
+          <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/email-phone-anonymizer/">Email &amp; Phone Anonymizer</a>
+          <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/foia-exemption-estimator/">FOIA Redaction Risk Checker</a>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <div class="vd-footer-grid">
+        <div>
+          <a class="vd-brand" href="/">
+            <img src="/assets/vergedocs-mark-dark.svg" alt="" width="24" height="24">
+            <span>VergeDocs</span>
+          </a>
+          <p class="vd-footer-note">
+            Precision document parsing, zero-egress Airgap VPC containers, and local migration tools for legacy enterprise file formats.
+          </p>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Platform &amp; Portals</h4>
+          <ul>
+            <li><a href="/playground/">Live Playground</a></li>
+            <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/security/">Security &amp; Trust</a></li>
+            <li><a href="/docs/">Documentation</a></li>
+            <li><a href="/roi/">ROI Calculator</a></li>
+            <li><a href="/benchmarks/">Benchmarks</a></li>
+            <li><a href="/pricing/">All Pricing</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Solutions &amp; Directories</h4>
+          <ul>
+            <li><a href="/blog/">Engineering Blog</a></li>
+            <li><a href="/formats/">Format Directory</a></li>
+            <li><a href="/solutions/">Industry Solutions</a></li>
+            <li><a href="/guides/">Technical Guides</a></li>
+            <li><a href="/compare/">Parser Comparisons</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
+            <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Migration Tools &amp; Legal</h4>
+          <ul>
+            <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+            <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+            <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="mailto:support@vergedocs.com">support@vergedocs.com</a></li>
+            <li><a href="mailto:billing@vergedocs.com">billing@vergedocs.com</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="vd-footer-bottom">
+        <span>© 2026 VergeDocs</span>
+        <span>vergedocs.com &middot; api.vergedocs.com</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+  <script src="/assets/tools/json-log-sanitizer.js" defer></script>
+</body>
+</html>

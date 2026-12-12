@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Free SSN, EIN &amp; ITIN Redactor (Browser-Local) | VergeDocs</title>
+  <meta name="description" content="Mask Social Security Numbers, Employer Identification Numbers, and ITINs in text or CSV files 100% locally in browser RAM with zero uploads and instant .txt/.csv export.">
+  <link rel="canonical" href="https://vergedocs.com/tools/ssn-ein-redactor/">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:title" content="Free SSN, EIN &amp; ITIN Redactor (Browser-Local) | VergeDocs">
+  <meta property="og:description" content="Mask Social Security Numbers, Employer Identification Numbers, and ITINs in text or CSV files 100% locally in browser RAM with zero uploads and instant .txt/.csv export.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vergedocs.com/tools/ssn-ein-redactor/">
+  <meta property="og:site_name" content="VergeDocs">
+  <meta property="og:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Free SSN, EIN &amp; ITIN Redactor (Browser-Local) | VergeDocs">
+  <meta name="twitter:description" content="Mask Social Security Numbers, Employer Identification Numbers, and ITINs in text or CSV files 100% locally in browser RAM with zero uploads and instant .txt/.csv export.">
+  <meta name="twitter:image" content="https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png">
+  <meta name="twitter:image:alt" content="VergeDocs Playground showing a Visio flowchart and extracted text">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/portals.css">
+  <link rel="stylesheet" href="/assets/tools/microtools.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "@id": "https://vergedocs.com/tools/ssn-ein-redactor/#software",
+  "name": "VergeDocs Browser-Local SSN, EIN & ITIN Redactor",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": "Web Browser (macOS, Windows, Linux)",
+  "url": "https://vergedocs.com/tools/ssn-ein-redactor/",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "description": "Mask Social Security Numbers, Employer Identification Numbers, and ITINs in text or CSV files 100% locally in browser RAM with zero uploads and instant .txt/.csv export.",
+  "publisher": {
+    "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com/"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "@id": "https://vergedocs.com/tools/ssn-ein-redactor/#webpage",
+  "url": "https://vergedocs.com/tools/ssn-ein-redactor/",
+  "name": "Free SSN, EIN & ITIN Redactor (Browser-Local) | VergeDocs",
+  "description": "Mask Social Security Numbers, Employer Identification Numbers, and ITINs in text or CSV files 100% locally in browser RAM with zero uploads and instant .txt/.csv export.",
+  "image": "https://vergedocs.com/assets/demos/vergedocs-playground-demo-poster.png",
+  "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://vergedocs.com/#website",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "@id": "https://vergedocs.com/#organization",
+    "name": "VergeDocs",
+    "url": "https://vergedocs.com/"
+  },
+  "mainEntity": {
+    "@id": "https://vergedocs.com/tools/ssn-ein-redactor/#software"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://vergedocs.com/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Free Browser Tools",
+      "item": "https://vergedocs.com/tools/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "SSN & EIN Redactor",
+      "item": "https://vergedocs.com/tools/ssn-ein-redactor/"
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Does the SSN & EIN Redactor upload any taxpayer identifiers to a server?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. Every regex pass, last-4 mask, audit count, and .txt or .csv download runs strictly inside your local browser memory. You can verify zero outbound file bytes in your browser DevTools Network tab."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How does it tell the difference between an SSN, an EIN, and an ITIN?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "ITINs (9-digit numbers beginning with 9 and valid IRS middle ranges) are matched first, followed by dashed XX-XXXXXXX Employer Identification Numbers, and then valid Social Security Numbers (excluding invalid 000, 666, and 900+ area prefixes)."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Why are the last four digits preserved in the masked output?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Preserving the trailing four digits (XXX-XX-6789 and XX-XXX6789) allows accounting, payroll, and legal teams to reconcile vendor or payee rows while removing the full sensitive identifier before sharing."
+      }
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="vd-header">
+    <div class="vd-container vd-nav">
+      <a class="vd-brand" href="/">
+        <img src="/assets/vergedocs-mark-dark.svg" alt="" width="26" height="26">
+        <span>VergeDocs</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="vd-nav-links">
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+          <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+          <li><a href="/pricing/#suite">Studio</a></li>
+          <li><a href="/errors/">Free Tools</a></li>
+          <li><a href="/pricing/">Pricing</a></li>
+        </ul>
+      </nav>
+      <div class="vd-nav-actions">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
+      </div>
+      <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="vd-mobile-menu" data-mobile-menu>
+      <ul>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+        <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/pricing/#suite">Studio</a></li>
+        <li><a href="/errors/">Free Tools</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
+      </ul>
+      <div class="vd-btn-row" style="margin-top:0;">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="vd-hero vd-hero--compact">
+      <div class="vd-container vd-hero-grid">
+        <div>
+        <nav class="vd-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><a href="/tools/">Free Browser Tools</a><span class="vd-breadcrumb-sep" aria-hidden="true">/</span><span aria-current="page">SSN &amp; EIN Redactor</span></nav>
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Free Browser-Local Tool · Zero Data Upload · Tax &amp; PII Masking</span>
+          <h1 class="vd-h1">SSN, EIN &amp; ITIN Redactor.</h1>
+          <p class="vd-lead">Paste plain text or CSV rows to detect and mask Social Security Numbers (XXX-XX-6789), Employer Identification Numbers (XX-XXX6789), and ITINs completely inside browser memory. Zero bytes ever leave your workstation.</p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--primary" href="#tool-workspace">Use Tool Now</a>
+            <a class="vd-btn vd-btn--outline-light" href="/tools/">All Free Tools</a>
+          </div>
+          <form class="vd-inline-waitlist" data-inline-waitlist data-slot="1099-standard-stripe" data-product="VergeDocs 1099 IRIS Converter — Standard" data-price="Pre-LLC Early Access" novalidate>
+            <span class="vd-inline-waitlist-label"><strong>VergeDocs 1099 Converter &amp; Studio &middot; Pre-LLC Early Access</strong> &mdash; Join the early access waitlist for full batch desktop redaction and offline 1099 conversion — no payment created.</span>
+            <div class="vd-inline-waitlist-row">
+              <label class="sr-only" for="wl-ssn-ein-redactor-email">Work email address</label>
+              <input id="wl-ssn-ein-redactor-email" type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" placeholder="you@company.com">
+              <button type="submit" class="vd-btn vd-btn--primary vd-btn--sm" data-inline-waitlist-submit>Request Early Access</button>
+            </div>
+            <p class="vd-inline-waitlist-msg" data-inline-waitlist-msg role="status" aria-live="polite" hidden></p>
+          </form>
+          <div class="vd-hero-meta">
+            <span><strong>Network Egress:</strong> 0 Bytes Sent</span>
+            <span><strong>Engine:</strong> Pure Browser RAM</span>
+            <span><strong>Cost:</strong> Free &middot; No Signup</span>
+          </div>
+        </div>
+
+        <div class="vd-code-box">
+          <div class="vd-code-head">
+            <span>Local Masking Preview (0 Bytes Uploaded)</span>
+          </div>
+          <pre tabindex="0"><code>Input:   Vendor A, SSN 123-45-6789, EIN 12-3456789, ITIN 912-70-1234
+Output:  Vendor A, SSN XXX-XX-6789, EIN XX-XXX6789, ITIN XXX-XX-1234
+Counts:  1 SSN · 1 EIN · 1 ITIN · 3 Total masked
+Egress:  0 bytes sent over network (100% browser RAM)</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="tool-workspace" class="vd-section">
+      <div class="vd-container">
+        <div class="vd-mt-shell">
+          <div class="vd-mt-head">
+            <div>
+              <span class="vd-mt-head-eyebrow">Browser RAM Tax-ID Masker · Zero Network Calls</span>
+              <h2 class="vd-mt-head-title">Mask SSNs, EINs &amp; ITINs Locally</h2>
+            </div>
+            <span class="vd-badge-emerald">0 Bytes Transmitted</span>
+          </div>
+          <div class="vd-mt-body">
+            <div class="vd-mt-grid">
+              <div class="vd-mt-panel">
+                <div class="vd-mt-panel-head">
+                  <label class="vd-mt-panel-label" for="mt-ssn-input">Input Text or CSV</label>
+                  <span class="vd-mt-counter">Live masking</span>
+                </div>
+                <textarea id="mt-ssn-input" class="vd-mt-textarea" spellcheck="false" placeholder="Paste text or CSV here…&#10;e.g. Account 01, SSN 123-45-6789, EIN 12-3456789"></textarea>
+                <div class="vd-mt-actions">
+                  <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" id="mt-ssn-redact">Redact Now</button>
+                  <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" id="mt-ssn-sample">Load Sample</button>
+                  <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" id="mt-ssn-clear">Clear</button>
+                </div>
+              </div>
+              <div class="vd-mt-panel">
+                <div class="vd-mt-panel-head">
+                  <label class="vd-mt-panel-label" for="mt-ssn-output">Redacted Output</label>
+                  <span class="vd-mt-counter">Last-4 preserved</span>
+                </div>
+                <textarea id="mt-ssn-output" class="vd-mt-textarea" spellcheck="false" readonly placeholder="Redacted result appears here…"></textarea>
+                <div class="vd-mt-actions">
+                  <button type="button" class="vd-btn vd-btn--pine vd-btn--sm" id="mt-ssn-copy">Copy Output</button>
+                  <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" id="mt-ssn-dl-txt">Download .txt</button>
+                  <button type="button" class="vd-btn vd-btn--outline vd-btn--sm" id="mt-ssn-dl-csv">Download .csv</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="vd-mt-stats" aria-label="Redaction counts">
+              <div class="vd-mt-stat"><strong id="mt-ssn-count">0</strong><span>SSN</span></div>
+              <div class="vd-mt-stat"><strong id="mt-ein-count">0</strong><span>EIN</span></div>
+              <div class="vd-mt-stat"><strong id="mt-itin-count">0</strong><span>ITIN</span></div>
+              <div class="vd-mt-stat"><strong id="mt-total-count">0</strong><span>Total Masked</span></div>
+            </div>
+
+            <div class="vd-mt-audit" id="mt-ssn-audit" role="status" aria-live="polite">Audit summary will appear here after redaction.</div>
+
+            <div class="vd-mt-status-bar">
+              <span>100% browser-local execution · 0 bytes uploaded</span>
+              <span class="vd-mt-status-msg" id="mt-ssn-status" role="status" aria-live="polite">Ready · 0 bytes uploaded</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section vd-section--white">
+      <div class="vd-container">
+        <div class="vd-cta-band" style="margin-top:0;">
+          <span class="vd-eyebrow" style="margin-bottom:10px;"><span class="vd-eyebrow-dot"></span>Pre-LLC Early Access &middot; Zero-Egress Document Tooling</span>
+          <h2>Need batch redaction across DOCX, XLSX, CSV &amp; 1099 files?</h2>
+          <p>VergeDocs Playground and VergeDocs Studio bring deterministic local PII, HIPAA, and tax redaction to multi-format enterprise files without uploading a single byte to third-party servers.</p>
+          <div class="vd-btn-row">
+            <a class="vd-btn vd-btn--primary" href="/playground/">Open Multi-Format Playground &rarr;</a>
+            <button type="button" class="vd-btn vd-btn--outline-light" data-waitlist-slot="1099-standard-stripe" data-product-name="VergeDocs 1099 IRIS Converter — Standard" data-product-price="Pre-LLC Early Access" data-context-note="From SSN &amp; EIN Redactor">Request Early Access</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vd-section">
+      <div class="vd-container">
+        <div class="vd-section-head">
+          <span class="vd-eyebrow">SSN &amp; EIN Redactor FAQ</span>
+          <h2 class="vd-h2">Frequently asked engineering questions.</h2>
+        </div>
+        <div class="vd-faq-list">
+          <details class="vd-faq-item" open>
+            <summary>Does the SSN &amp; EIN Redactor upload any taxpayer identifiers to a server?</summary>
+            <div class="vd-faq-body"><p>No. Every regex pass, last-4 mask, audit count, and <code class="vd-inline-code">.txt</code> or <code class="vd-inline-code">.csv</code> download runs strictly inside your local browser memory. You can verify zero outbound file bytes in your browser DevTools Network tab.</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>How does it tell the difference between an SSN, an EIN, and an ITIN?</summary>
+            <div class="vd-faq-body"><p>ITINs (9-digit numbers beginning with 9 and valid IRS middle ranges) are matched first, followed by dashed <code class="vd-inline-code">XX-XXXXXXX</code> Employer Identification Numbers, and then valid Social Security Numbers (excluding invalid <code class="vd-inline-code">000</code>, <code class="vd-inline-code">666</code>, and <code class="vd-inline-code">900+</code> area prefixes).</p></div>
+          </details>
+          <details class="vd-faq-item">
+            <summary>Why are the last four digits preserved in the masked output?</summary>
+            <div class="vd-faq-body"><p>Preserving the trailing four digits (<code class="vd-inline-code">XXX-XX-6789</code> and <code class="vd-inline-code">XX-XXX6789</code>) allows accounting, payroll, and legal teams to reconcile vendor or payee rows while removing the full sensitive identifier before sharing.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <aside class="vd-container vd-section--tight" aria-label="Other free browser-local tools">
+      <div class="vd-btn-row">
+        <strong>Other free tools</strong>
+        <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/">All Tools Hub</a>
+          <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/hipaa-18-checker/">HIPAA 18 Checker</a>
+          <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/credit-card-luhn-scrubber/">Credit Card Luhn Scrubber</a>
+          <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/email-phone-anonymizer/">Email &amp; Phone Anonymizer</a>
+          <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/foia-exemption-estimator/">FOIA Redaction Risk Checker</a>
+          <a class="vd-btn vd-btn--outline vd-btn--sm" href="/tools/json-log-sanitizer/">JSON &amp; API Log Sanitizer</a>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="vd-footer">
+    <div class="vd-container">
+      <div class="vd-footer-grid">
+        <div>
+          <a class="vd-brand" href="/">
+            <img src="/assets/vergedocs-mark-dark.svg" alt="" width="24" height="24">
+            <span>VergeDocs</span>
+          </a>
+          <p class="vd-footer-note">
+            Precision document parsing, zero-egress Airgap VPC containers, and local migration tools for legacy enterprise file formats.
+          </p>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Platform &amp; Portals</h4>
+          <ul>
+            <li><a href="/playground/">Live Playground</a></li>
+            <li><a href="/airgap/">VergeDocs Airgap</a></li>
+            <li><a href="/security/">Security &amp; Trust</a></li>
+            <li><a href="/docs/">Documentation</a></li>
+            <li><a href="/roi/">ROI Calculator</a></li>
+            <li><a href="/benchmarks/">Benchmarks</a></li>
+            <li><a href="/pricing/">All Pricing</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Solutions &amp; Directories</h4>
+          <ul>
+            <li><a href="/blog/">Engineering Blog</a></li>
+            <li><a href="/formats/">Format Directory</a></li>
+            <li><a href="/solutions/">Industry Solutions</a></li>
+            <li><a href="/guides/">Technical Guides</a></li>
+            <li><a href="/compare/">Parser Comparisons</a></li>
+            <li><a href="/copiers/">Copier scan-to-email guides</a></li>
+            <li><a href="/1099/">1099 FIRE-to-IRIS Guides</a></li>
+          </ul>
+        </div>
+        <div class="vd-footer-col">
+          <h4>Migration Tools &amp; Legal</h4>
+          <ul>
+            <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+            <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+            <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+            <li><a href="mailto:support@vergedocs.com">support@vergedocs.com</a></li>
+            <li><a href="mailto:billing@vergedocs.com">billing@vergedocs.com</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="vd-footer-bottom">
+        <span>© 2026 VergeDocs</span>
+        <span>vergedocs.com &middot; api.vergedocs.com</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+  <script src="/assets/tools/ssn-ein-redactor.js" defer></script>
+</body>
+</html>

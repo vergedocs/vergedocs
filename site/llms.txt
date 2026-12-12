@@ -12,9 +12,16 @@
 
 ## Free troubleshooting tools
 
+- [Free browser-local tools directory](https://vergedocs.com/tools/) — Browse all zero-upload redaction, compliance, and migration troubleshooting utilities.
 - [IRIS CSV error debugger](https://vergedocs.com/tools/iris-error-debugger/) — Check local CSVs for upload errors.
 - [Microsoft 365 SMTP fix generator](https://vergedocs.com/tools/m365-smtp-fix-generator/) — Select a copier brand and error code for diagnostics and a checklist.
 - [Publisher migration calculator](https://vergedocs.com/tools/pub-eol-calculator/) — Estimate archive conversion work.
+- [SSN & EIN Redactor](https://vergedocs.com/tools/ssn-ein-redactor/) — Mask SSNs, EINs, and ITINs in pasted text or CSV strictly in browser memory with audit counts and .txt/.csv download.
+- [HIPAA 18 Checker](https://vergedocs.com/tools/hipaa-18-checker/) — Scan pasted clinical notes or CSVs locally against all 18 HIPAA Safe Harbor identifier classes with highlighted source and redacted preview.
+- [Credit Card Luhn Scrubber](https://vergedocs.com/tools/credit-card-luhn-scrubber/) — Validate payment cards (Luhn) and IBANs (mod-97) locally in browser memory, masking valid account numbers while leaving non-valid digit strings intact.
+- [Email & Phone Anonymizer](https://vergedocs.com/tools/email-phone-anonymizer/) — Replace emails, phone numbers, and IP addresses in logs with deterministic indexed tokens and export a local reversible JSON mapping.
+- [FOIA Redaction Risk Checker](https://vergedocs.com/tools/foia-exemption-estimator/) — Score court discovery and FOIA release text locally for high-risk PII (SSNs, DOBs, minors, bank routing, MRNs) with a downloadable risk report.
+- [JSON & API Log Sanitizer](https://vergedocs.com/tools/json-log-sanitizer/) — Recursively sanitize JSON payloads and API logs locally in browser memory, masking Bearer tokens, API keys, passwords, emails, and SSNs.
 
 ## 2026–2027 deadline guides and comparisons
 
