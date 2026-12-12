@@ -586,9 +586,13 @@
       });
     });
 
+    var advancedDetails = root.querySelector("details.vd-w1-advanced");
     outTabs.forEach(function (tabBtn) {
       tabBtn.addEventListener("click", function () {
         state.tab = tabBtn.getAttribute("data-w1-scan-tab") || "powershell";
+        if (state.tab === "config" && advancedDetails) {
+          advancedDetails.open = true;
+        }
         outTabs.forEach(function (x) {
           var on = x === tabBtn;
           x.classList.toggle("is-active", on);

@@ -32,8 +32,8 @@
       converterAnnual: 469
     },
     idml: {
-      label: "InDesign (.idml) / Multi-Format Print Handoff",
-      shortLabel: "InDesign (.idml) / Multi-Format",
+      label: "Multi-Format Bundle (PDF + DOCX + PPTX)",
+      shortLabel: "Multi-Format (PDF/DOCX/PPTX)",
       minsPerPage: 21,
       multText: "1.4x rebuild effort",
       adobeSeatAnnual: 720,

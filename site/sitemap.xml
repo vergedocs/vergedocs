@@ -91,6 +91,61 @@
     <priority>0.85</priority>
   </url>
   <url>
+    <loc>https://vergedocs.com/errors/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://vergedocs.com/errors/m365-535-5-7-139-smtp-auth-disabled/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://vergedocs.com/errors/m365-550-5-7-68-direct-send-rejected/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://vergedocs.com/errors/m365-535-5-7-3-basic-auth-retired/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://vergedocs.com/errors/m365-scan-attachment-over-3mb-403/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://vergedocs.com/errors/irs-iris-csv-column-mismatch/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://vergedocs.com/errors/irs-fire-750-byte-record-length/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://vergedocs.com/errors/irs-iris-100-return-batch-limit/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://vergedocs.com/errors/irs-iris-tin-name-control-mismatch/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://vergedocs.com/errors/microsoft-publisher-eol-oct-2026-migration/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://vergedocs.com/errors/open-pub-files-without-publisher/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
     <loc>https://vergedocs.com/privacy/</loc>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>
@@ -724,60 +779,5 @@
     <loc>https://vergedocs.com/1099/iris-csv-leading-zero-zip-tin-excel-corruption/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://vergedocs.com/errors/</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://vergedocs.com/errors/m365-535-5-7-139-smtp-auth-disabled/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://vergedocs.com/errors/m365-550-5-7-68-direct-send-rejected/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://vergedocs.com/errors/m365-535-5-7-3-basic-auth-retired/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://vergedocs.com/errors/m365-scan-attachment-over-3mb-403/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://vergedocs.com/errors/irs-iris-csv-column-mismatch/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://vergedocs.com/errors/irs-fire-750-byte-record-length/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://vergedocs.com/errors/irs-iris-100-return-batch-limit/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://vergedocs.com/errors/irs-iris-tin-name-control-mismatch/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://vergedocs.com/errors/microsoft-publisher-eol-oct-2026-migration/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://vergedocs.com/errors/open-pub-files-without-publisher/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.85</priority>
   </url>
 </urlset>
