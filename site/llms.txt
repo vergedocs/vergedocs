@@ -147,6 +147,9 @@
 - [VergeDocs vs LibreOffice Headless (soffice) — Server-Side Parsing Comparison](https://vergedocs.com/compare/vergedocs-vs-libreoffice-headless/)
 - [VergeDocs vs MPXJ — Parsing MS Project (.mpp) & Primavera P6 (.xer) in Python](https://vergedocs.com/compare/vergedocs-vs-mpxj/)
 - [VergeDocs Scan Relay vs SMTP2GO — Fix M365 535 5.7.139 Without Cloud Fees](https://vergedocs.com/compare/vergedocs-vs-smtp2go-scan-relay/)
+- [VergeDocs vs Adobe Acrobat Redact — Zero-Upload Local & Airgap Redaction Comparison](https://vergedocs.com/compare/vergedocs-vs-adobe-acrobat-redact/)
+- [VergeDocs vs Manual Black-Box PDF Redaction — Stop Hidden Text-Layer Leaks](https://vergedocs.com/compare/vergedocs-vs-manual-black-box/)
+- [VergeDocs vs Cloud PII APIs (AWS Macie / Presidio) — Zero-Egress Redaction Comparison](https://vergedocs.com/compare/vergedocs-vs-cloud-pii-apis/)
 
 ## Industry solutions
 

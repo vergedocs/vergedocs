@@ -1,4 +1,4 @@
-"""Structured content definitions for the 8 VergeDocs Head-to-Head Comparison Pages."""
+"""Structured content definitions for the 11 VergeDocs Head-to-Head Comparison Pages."""
 
 from __future__ import annotations
 
@@ -472,6 +472,233 @@ print("Critical:", doc["metadata"]["critical_task_count"])
             ("Fix M365 535 5.7.139 on Legacy Copiers", "/guides/fix-microsoft-365-535-5-7-139-copier-scan/"),
             ("VergeDocs Scan Relay Product Page", "/tools/scan-relay/"),
             ("Compare All VergeDocs Pricing", "/pricing/"),
+        ],
+    },
+    {
+        "slug": "vergedocs-vs-adobe-acrobat-redact",
+        "competitor": "Adobe Acrobat Redact",
+        "category": "Desktop Visual PDF Redaction vs Deterministic Local & Airgap PII Redaction",
+        "title": "VergeDocs vs Adobe Acrobat Redact — Zero-Upload Local & Airgap Redaction Comparison",
+        "description": "Honest comparison of VergeDocs vs Adobe Acrobat Redact for legal, HIPAA, and compliance teams: visual PDF pixel burn-in vs deterministic local/Airgap PII redaction across legacy formats.",
+        "h1": "VergeDocs vs Adobe Acrobat Redact: Deterministic zero-upload redaction vs PDF-first desktop subscriptions.",
+        "lead": "Adobe Acrobat Pro's Redact tool is purpose-built for visually selecting and burning out text or image regions inside finished PDFs. VergeDocs solves the upstream and multi-format problem: zero-upload browser and Airgap VPC (`airgap-engine/redactor.py`) PII, HIPAA, and tax redaction across DOCX, XLSX, CSV, Outlook `.pst`/`.msg`, WordPerfect `.wpd`, Visio `.vsdx`, Primavera `.xer`, MS Project `.mpp`, and IRS FIRE 1099 — with structured zero-PII audit counts and predictable one-time or flat annual pricing.",
+        "competitor_shines": [
+            "Interactive page-by-page visual selection and permanent pixel burn-in on scanned or print-layout PDFs where a finished redacted PDF must match the original visual page.",
+            "Broad desktop PDF editing, Bates numbering, e-signature, and OCR capabilities already standardized inside many legal and corporate Windows/macOS fleets.",
+            "Built-in visual PDF sanitization inspector for removing hidden bookmarks, thumbnails, and PDF form fields inside Acrobat Pro.",
+        ],
+        "vergedocs_wins": [
+            "Zero-upload browser Playground and offline `vergedocs/airgap` Docker container (`airgap-engine/redactor.py`) with verifiable 0-byte outbound egress and no per-seat cloud account dependency.",
+            "Deterministic compliance profiles (`strict`, `hipaa`, `tax_1099`) automatically detect and replace SSNs, EINs, TINs, emails, phone numbers, Luhn-validated card numbers, DOBs, MRNs, and IP addresses with indexed placeholders (`[SSN_1]`, `[MRN_1]`, `[EMAIL_1]`) across Markdown, structured tables, and metadata.",
+            "Covers 14+ legacy enterprise formats Acrobat cannot natively redact without lossy PDF conversion (`.docx`, `.xlsx`, `.csv`, `.pst`/`.msg`, `.wpd`, `.rtf`, `.ods`, `.vsdx`, `.xer`, `.mpp`, `.xps`, IRS FIRE 1099), emitting a zero-PII `RedactionAudit` summary and `container_sha256` custody hash.",
+        ],
+        "table_rows": [
+            ("Primary Strength", "Deterministic local & Airgap extraction + PII/HIPAA/Tax redaction across structured & legacy formats", "Interactive visual PDF redaction, OCR, and page-level PDF editing"),
+            ("Processing Location", "100% browser-local Playground, offline Studio desktop, or zero-egress Airgap VPC Docker (Cloud API optional RAM-only)", "Desktop Acrobat Pro application; optional Adobe Document Cloud services"),
+            ("Supported File Types", "Native DOCX, XLSX, CSV, EML, RTF, ODF, XPS, XER, VSDX, FIRE 1099 (Open Core) + MPP, PUB, MDB, PST, MSG, WPD (Studio/Airgap)", "PDF-first; DOCX, CSV, email archives, and legacy binaries require prior conversion to PDF"),
+            ("Automated PII / PHI Detection", "Deterministic `strict`, `hipaa`, and `tax_1099` profiles (`SSN`, `EIN`, `TIN`, `EMAIL`, `PHONE`, Luhn `CC`, `DOB`, `MRN`, `IP`)", "Manual mark-for-redaction plus built-in pattern search inside PDFs"),
+            ("Scanned PDF Visual Burn-In", "Not a scanned-PDF OCR or pixel-painting editor (pair with visual PDF redactors)", "Strong native visual burn-in and OCR on scanned PDFs"),
+            ("Structured Audit Evidence", "Zero-PII `RedactionAudit` JSON (`profile`, `total_redactions`, `by_type`) + `container_sha256` custody hash", "Application-level PDF redaction metadata; no unified JSON audit across non-PDF formats"),
+            ("Zero-Upload Verification", "Inspect browser DevTools Network tab (Playground) or run Airgap Docker with `--network=none`", "Desktop local execution possible, though Acrobat account sign-in and cloud sync require careful IT policy lock-down"),
+            ("Published Pricing", "MIT Open Core $0 · Studio $29 Solo / $79 Team one-time · Cloud API $0–$199/mo · Airgap VPC $12k–$25k/yr", "Per-seat recurring Acrobat Pro subscription (public vendor estimates start near $19.99/mo/user; confirm current Adobe quotes)"),
+        ],
+        "architecture_note": "If your team needs visual pixel burn-in on scanned court exhibits in PDF form, keep Adobe Acrobat Pro in that lane. If you need zero-upload, repeatable PII/HIPAA/Tax redaction across spreadsheets, Word documents, email stores, schedules, and tax records — or automated RAG/compliance pipelines inside a private VPC — run VergeDocs.",
+        "code_snippet": """# Run VergeDocs Airgap locally with zero outbound network access (--network=none)
+docker run -d --name vergedocs-airgap \\
+  --network=none --read-only \\
+  -e VERGEDOCS_LICENSE_KEY="vd_airgap_v1.<payload>.<sig>" \\
+  vergedocs/airgap
+
+# Or call airgap-engine/redactor.py directly inside your local Python pipeline
+from redactor import redact_extraction_payload
+
+redacted_md, redacted_tables, redacted_meta, audit = redact_extraction_payload(
+    markdown=doc["markdown"],
+    tables=doc["tables"],
+    metadata=doc["metadata"],
+    profile="hipaa",  # off | strict | hipaa | tax_1099
+)
+# audit -> {"profile": "hipaa", "total_redactions": 14, "by_type": {"DOB": 3, "EMAIL": 4, "MRN": 4, "SSN": 3}}""",
+        "faqs": [
+            (
+                "Does VergeDocs replace Adobe Acrobat Pro for scanned image-based PDFs?",
+                "No, and we state that plainly. VergeDocs is a deterministic structural parser and in-memory text, table, and metadata redaction engine, not a scanned-PDF OCR or visual pixel burn-in editor. Use Acrobat Pro (or another true PDF redaction sanitizer) when you must paint over pixels on scanned PDF pages, and use VergeDocs to extract and deterministically redact structured documents, spreadsheets, mail stores, and legacy enterprise files.",
+            ),
+            (
+                "How can legal or HIPAA teams verify zero-upload behavior in VergeDocs?",
+                "In the browser Playground at `/playground/`, open your browser DevTools Network tab before dropping a file and applying the `strict`, `hipaa`, or `tax_1099` redaction profile — you will observe zero outbound file bytes. For server pipelines, `vergedocs/airgap` supports `--network=none` and `--read-only` with offline Ed25519 license verification.",
+            ),
+            (
+                "What audit evidence does VergeDocs produce after redaction?",
+                "Both the browser Playground redactor and `airgap-engine/redactor.py` produce a structured `RedactionAudit` object recording the compliance profile, total redaction count, and per-entity-type counts (`SSN`, `EIN`, `TIN`, `EMAIL`, `PHONE`, `CC`, `DOB`, `MRN`, `IP`) without storing any raw sensitive values, alongside `container_sha256` custody hashes in Airgap extraction responses.",
+            ),
+            (
+                "How does VergeDocs pricing compare to per-seat Acrobat subscriptions?",
+                "VergeDocs MIT Open Core CLI/SDK is free. VergeDocs Studio is a one-time perpetual desktop license ($29 Solo for 1 seat, $79 Team for 5 seats) with zero monthly subscription. Teams needing API or private-VPC automation can use the ephemeral RAM-only Cloud API ($0–$199/mo) or flat annual Airgap VPC Docker licensing ($12,000–$25,000/yr) with unlimited documents.",
+            ),
+        ],
+        "waitlist": {
+            "slot": "suite-solo-stripe",
+            "product": "VergeDocs Studio Solo",
+            "label": "VergeDocs Studio",
+            "price": "$29 Solo / $79 Team one-time",
+            "note": "Free Pre-LLC Early Access alert — no payment or subscription created.",
+            "button": "Request Early Access",
+        },
+        "primary_cta": ("Try Zero-Upload Playground", "/playground/"),
+        "secondary_cta": ("Studio · $29 Solo / $79 Team", "/pricing/#suite"),
+        "related_links": [
+            ("VergeDocs vs Manual Black-Box PDF Redaction", "/compare/vergedocs-vs-manual-black-box/"),
+            ("VergeDocs vs Cloud PII APIs", "/compare/vergedocs-vs-cloud-pii-apis/"),
+            ("Healthcare & HIPAA RAG Solution", "/solutions/healthcare-hipaa-rag/"),
+        ],
+    },
+    {
+        "slug": "vergedocs-vs-manual-black-box",
+        "competitor": "Manual Black-Box PDF Redaction",
+        "category": "Visual Cover-Up Risk vs Deterministic Data-Layer Redaction",
+        "title": "VergeDocs vs Manual Black-Box PDF Redaction — Stop Hidden Text-Layer Leaks",
+        "description": "Why drawing black rectangles over text fails FOIA, discovery, and compliance reviews, and how VergeDocs removes sensitive entities at the data layer with zero-upload local & Airgap processing.",
+        "h1": "VergeDocs vs Manual Black-Box PDF Redaction: Remove sensitive data instead of painting over it.",
+        "lead": "Drawing a black rectangle or black highlighter over sensitive text only changes pixels on screen while leaving the underlying characters intact in the file's text stream, metadata, and tables. VergeDocs removes sensitive PII, PHI, and tax identifiers directly from extracted text, structured tables, and metadata using deterministic rules (`airgap-engine/redactor.py` and the zero-upload browser Playground) — producing clean, verifiable output with zero cloud uploads.",
+        "competitor_shines": [
+            "Rough internal mockups or non-sensitive slide screenshots where security, FOIA compliance, and text extraction resistance are not required.",
+            "Zero additional software install when someone only needs to visually obscure a non-confidential screenshot exported strictly as a flattened raster image.",
+        ],
+        "vergedocs_wins": [
+            "Replaces sensitive entities (`SSN`, `EIN`, `TIN`, `EMAIL`, `PHONE`, Luhn-validated `CC`, `DOB`, `MRN`, `IP`) directly in the underlying data stream (`markdown`, structured `tables`, and `metadata`) with deterministic indexed placeholders (`[SSN_1]`, `[TIN_1]`, `[EMAIL_1]`) so raw values cannot be copy-pasted or recovered.",
+            "Handles unhyphenated 9-digit TIN/SSN/EIN columns in structured tables and IRS FIRE 1099 payloads (with TIN masking enabled by default), preventing silent leaks across spreadsheets, CSVs, and tax filings.",
+            "Runs 100% locally in the browser Playground (`/playground/`), offline Studio desktop (`$29 Solo / $79 Team` one-time), or zero-egress Airgap VPC Docker (`$12k–$25k/yr`) with structured zero-PII `RedactionAudit` counts and `container_sha256` custody hashes.",
+        ],
+        "table_rows": [
+            ("Removes Underlying Sensitive Text", "Yes — replaces entities directly in text, structured tables, and metadata (raw values stripped)", "No — characters remain selectable, searchable, and extractable behind the black shape"),
+            ("Resistant to Copy-Paste & `pdftotext`", "Yes — redacted output contains only deterministic placeholders (`[SSN_1]`, `[EMAIL_1]`)", "No — Select All + Copy or `pdftotext` reveals hidden text immediately"),
+            ("Structured Table & 9-Digit TIN Columns", "Yes — detects labeled TINs, masked patterns, and 9-digit SSN/EIN/TIN table columns consistently", "No — manual box drawing misses duplicate values across cells, headers, and metadata"),
+            ("Compliance Profiles", "Built-in deterministic `strict`, `hipaa`, and `tax_1099` profiles (`airgap-engine/redactor.py`)", "None — relies entirely on manual human visual inspection"),
+            ("Audit Log / Custody Proof", "Zero-PII `RedactionAudit` JSON (`profile`, `total_redactions`, `by_type`) + `container_sha256` hash", "None — no repeatable verification log or entity count summary"),
+            ("Legacy & Non-PDF File Coverage", "Native DOCX, XLSX, CSV, RTF, WPD, PST/MSG, EML, XPS, ODF, XER, MPP, VSDX, FIRE 1099", "Limited to manual markup on PDFs or print-to-PDF workarounds"),
+            ("Zero-Upload Local Processing", "Yes — 0 outbound bytes in Playground, offline Studio, or `--network=none` Airgap container", "Local if done offline, but often paired with risky free online PDF editors"),
+            ("Pricing", "MIT Open Core $0 · Studio $29/$79 one-time · Cloud API $0–$199/mo · Airgap VPC $12k–$25k/yr", "No direct license fee, but high labor cost and severe FOIA / privilege breach liability"),
+        ],
+        "architecture_note": "Never rely on black highlighters, shape overlays, or print-to-PDF workarounds for FOIA, PACER, or privilege review. Use VergeDocs to extract and deterministically strip PII/PHI/TINs from structured documents, tables, and legacy legal archives locally, and pair with a dedicated PDF pixel-burn redactor whenever you must distribute a visual scanned-page PDF.",
+        "code_snippet": """# Deterministic data-layer redaction via local VergeDocs Airgap container (zero cloud egress)
+curl -s -X POST http://127.0.0.1:8080/v1/extract \\
+  -F "file=@court_exhibit_archive.rtf" \\
+  -F "redact=strict"
+
+# Response includes sanitized markdown/tables/metadata + zero-PII audit summary:
+# {
+#   "redaction": {
+#     "profile": "strict",
+#     "total_redactions": 9,
+#     "by_type": {"DOB": 1, "EMAIL": 3, "PHONE": 2, "SSN": 3}
+#   },
+#   "metadata": {"container_sha256": "...", "custody_hash_algorithm": "sha256"}
+# }""",
+        "faqs": [
+            (
+                "Why does drawing a black rectangle over PDF text fail FOIA and court filings?",
+                "PDF files store visual vector shapes and character text streams in separate layers. Drawing a black box only adds a visual overlay while leaving the original text objects, annotations, and metadata intact so anyone can copy-paste, search, or extract the hidden characters with tools like `pdftotext`.",
+            ),
+            (
+                "Does VergeDocs send privileged documents to a cloud server during redaction?",
+                "No. The VergeDocs Playground (`/playground/`) executes the deterministic redaction engine entirely in your browser with zero outbound file bytes, VergeDocs Studio runs 100% offline on your workstation ($29 Solo / $79 Team one-time), and VergeDocs Airgap (`vergedocs/airgap`) runs inside your private VPC with `--network=none` support.",
+            ),
+            (
+                "How does VergeDocs preserve document readability after redacting PII?",
+                "Instead of corrupting table layouts or deleting sentences, `airgap-engine/redactor.py` assigns consistent indexed placeholders such as `[SSN_1]`, `[EMAIL_1]`, `[PHONE_1]`, and `[MRN_1]` across Markdown, structured tables, and metadata. Identical values map to the same placeholder index within a document while zero raw sensitive values appear in the output or audit counts.",
+            ),
+            (
+                "What if I need to visually burn out pixels on a scanned image PDF?",
+                "VergeDocs focuses on deterministic extraction and data-layer redaction of structured text, tables, metadata, and legacy formats (`.rtf`, `.wpd`, `.pst`, `.msg`, `.docx`, `.xlsx`, `.csv`, `.xps`, IRS FIRE 1099). For scanned image-based PDFs that must remain visual page images, pair VergeDocs with a dedicated PDF sanitizer that permanently rasterizes and burns out image regions — never manual black boxes.",
+            ),
+        ],
+        "waitlist": {
+            "slot": "suite-solo-stripe",
+            "product": "VergeDocs Studio Solo",
+            "label": "VergeDocs Studio",
+            "price": "$29 Solo / $79 Team one-time",
+            "note": "Free Pre-LLC Early Access alert — no payment or subscription created.",
+            "button": "Request Early Access",
+        },
+        "primary_cta": ("Test Redaction in Playground", "/playground/"),
+        "secondary_cta": ("Explore Airgap VPC ($12k–$25k/yr)", "/airgap/"),
+        "related_links": [
+            ("VergeDocs vs Adobe Acrobat Redact", "/compare/vergedocs-vs-adobe-acrobat-redact/"),
+            ("Legal & eDiscovery Solution", "/solutions/legal-ediscovery/"),
+            ("Parse Legacy RTF Court Filings", "/guides/parse-legacy-rtf-court-filings-python/"),
+        ],
+    },
+    {
+        "slug": "vergedocs-vs-cloud-pii-apis",
+        "competitor": "Cloud PII APIs (AWS Macie / Presidio)",
+        "category": "Metered Cloud Scanning vs Zero-Egress Deterministic Redaction",
+        "title": "VergeDocs vs Cloud PII APIs (AWS Macie / Presidio) — Zero-Egress Redaction Comparison",
+        "description": "Compare VergeDocs vs AWS Macie and hosted Microsoft Presidio for PII/HIPAA/Tax redaction: zero-egress Airgap VPC Docker, legacy enterprise format parsing, and flat predictable pricing.",
+        "h1": "VergeDocs vs Cloud PII APIs: Zero-egress local & Airgap redaction vs metered cloud scanning.",
+        "lead": "AWS Macie excels at continuous S3 bucket discovery across cloud data lakes, and Microsoft Presidio provides extensible ML/NER recognizers when you want to operate Python NLP services. VergeDocs is built for teams that need deterministic, zero-egress PII/HIPAA/Tax redaction (`airgap-engine/redactor.py`) paired directly with native legacy enterprise document extraction — in a browser Playground, offline desktop Studio, or single Airgap VPC container with flat predictable pricing.",
+        "competitor_shines": [
+            "AWS Macie: automated continuous scanning of large Amazon S3 estates with native IAM, Security Hub, and EventBridge integration inside AWS accounts.",
+            "Microsoft Presidio: open-source Python framework with spaCy/transformer NER models for probabilistic detection of free-form person names, street addresses, and custom NLP entities.",
+            "Cloud-native teams whose sensitive documents already reside inside AWS/Azure object storage and whose compliance policy permits cloud-hosted PII scanning.",
+        ],
+        "vergedocs_wins": [
+            "True zero-egress execution: run the deterministic redactor in the zero-upload browser Playground (`/playground/`), offline Studio (`$29/$79` one-time), or `vergedocs/airgap` Docker (`--network=none`, offline Ed25519 key, 0 outbound bytes, 0 Hugging Face / ML weight downloads).",
+            "Parse and redact in one deterministic RAM-only pass across 19 enterprise formats (`POST /v1/extract` with `redact=strict|hipaa|tax_1099`), covering `.pst`/`.msg`, `.mdb`/`.accdb`, `.xer`, `.mpp`, `.vsdx`, `.wpd`, `.pub`, `.xps`, `.ods`, `.docx`, `.xlsx`, `.csv`, and IRS FIRE 1099 before chunks ever reach an LLM or vector DB.",
+            "Predictable pricing with zero per-GB or per-finding surprises: MIT Open Core CLI/MCP `$0`, Studio `$29 Solo / $79 Team` one-time, ephemeral RAM-only Cloud API `$0–$199/mo` (`100` to `60,000` parses/mo), and flat annual Airgap VPC `$12,000–$25,000/yr` for unlimited documents.",
+        ],
+        "table_rows": [
+            ("Data Egress & Residency", "Zero egress in Playground, Studio, or Airgap VPC (`--network=none`); optional Cloud API is ephemeral RAM-only", "AWS Macie scans inside AWS regions; hosted Presidio requires operating cloud/cluster infrastructure"),
+            ("Legacy Document Parsing Built In", "Yes — native deterministic extraction for 19 enterprise formats before redaction (`.pst`, `.mdb`, `.xer`, `.mpp`, `.vsdx`, `.wpd`, `.xps`, FIRE 1099)", "Text/S3 object focused — requires separate parsers for binary schedules, Visio, Outlook PST, Access, or FIRE 1099"),
+            ("Detection Engine", "100% deterministic regex + Luhn + structured TIN-column rules (`strict`, `hipaa`, `tax_1099`) — zero ML weights or GPU required", "AWS managed identifiers + ML (Macie); regex + spaCy/transformer NER models (Presidio)"),
+            ("Free-Form Person Name NER", "Focused on high-precision structured identifiers (`SSN`, `EIN`, `TIN`, `EMAIL`, `PHONE`, `CC`, `DOB`, `MRN`, `IP`)", "Strong probabilistic NER for unstructured person/location names (Presidio / cloud NLP)"),
+            ("Output Contract & Audit", "Indexed placeholders (`[SSN_1]`, `[MRN_1]`) across Markdown, tables & metadata + zero-PII `RedactionAudit` JSON + Prometheus counter", "Cloud Security Hub findings (Macie) or custom Python anonymizer output (Presidio)"),
+            ("Air-Gapped / Offline Deployment", "Single `--read-only` Docker container + offline Ed25519 token + 27-component CycloneDX 1.5 SBOM", "Macie requires AWS cloud connectivity; self-hosted Presidio requires bundling NLP model weights offline"),
+            ("Pricing Predictability", "Open Core $0 · Studio $29/$79 one-time · Cloud API $0–$199/mo · Airgap VPC $12k–$25k/yr flat", "Per-GB scanned + per-bucket metering (AWS Macie; confirm current AWS pricing) or self-hosted compute + engineering maintenance (Presidio)"),
+        ],
+        "architecture_note": "If you are auditing petabytes of existing S3 buckets inside AWS, AWS Macie is built for that job. If you need to parse legacy enterprise files and deterministically strip SSNs, TINs, MRNs, emails, phone numbers, and Luhn-valid cards inside a zero-egress VPC before RAG ingestion — without GPU/ML weight sprawl or per-GB cloud bills — deploy VergeDocs Airgap.",
+        "code_snippet": """# Single-pass parse + deterministic PII redaction + RAG chunking in VergeDocs Airgap
+curl -s -X POST http://127.0.0.1:8080/v1/extract \\
+  -F "file=@patient_intake_export.ods" \\
+  -F "redact=hipaa" \\
+  -F "chunk_max_tokens=512"
+
+# Prometheus telemetry exposes zero-PII redaction counters at GET /metrics:
+# vergedocs_airgap_redactions_total{type="DOB"} 12
+# vergedocs_airgap_redactions_total{type="MRN"} 12
+# vergedocs_airgap_redactions_total{type="SSN"} 9""",
+        "faqs": [
+            (
+                "How does VergeDocs redaction differ from Microsoft Presidio?",
+                "Microsoft Presidio uses NLP and spaCy/transformer NER models to detect unstructured entities like free-form person names, which requires bundling ML weights and tuning false positives. VergeDocs (`airgap-engine/redactor.py`) uses 100% deterministic, zero-ML-weight rules for structured identifiers (`SSN`, `EIN`, `TIN`, `EMAIL`, `PHONE`, Luhn-validated `CC`, `DOB`, `MRN`, `IP`) plus structured 9-digit TIN table columns, running directly inline with native parsing for 19 enterprise file formats.",
+            ),
+            (
+                "Can VergeDocs Airgap run in a completely disconnected VPC or GovCloud enclave?",
+                "Yes. `vergedocs/airgap` validates an offline Ed25519 signed license token locally using an embedded public key, contains zero ML weight downloads, ships a 27-component CycloneDX 1.5 SBOM (`/security/`), and runs under `--network=none` and `--read-only` with zero outbound network traffic.",
+            ),
+            (
+                "What if we want a hosted API without running our own Docker container?",
+                "VergeDocs Cloud API (`api.vergedocs.com`) offers Developer Free ($0/mo for 100 parses), Starter ($29/mo for 2,500 parses), Pro ($49/mo for 10,000 parses), and Team ($199/mo for 60,000 parses) with ephemeral RAM-only zero-retention processing. For strict data-residency or zero-egress mandates, choose VergeDocs Airgap ($12,000–$25,000/yr) or local Studio ($29/$79 one-time).",
+            ),
+            (
+                "Can I test the exact VergeDocs redaction profiles before requesting an Airgap evaluation?",
+                "Yes. Open `/playground/` in your browser, drop a sample document or click a built-in fixture, and toggle the `strict`, `hipaa`, or `tax_1099` redaction profile. The browser Playground runs the same deterministic placeholder and audit logic client-side with zero file uploads.",
+            ),
+        ],
+        "waitlist": {
+            "slot": "airgap-eval-request",
+            "product": "VergeDocs Airgap VPC Evaluation",
+            "label": "VergeDocs Airgap VPC",
+            "price": "$12k–$25k/yr (Cloud API $0–$199/mo)",
+            "note": "Request Pre-LLC Early Access or offline Ed25519 evaluation — free, no subscription created.",
+            "button": "Request Early Access",
+        },
+        "primary_cta": ("Explore Airgap VPC Docker", "/airgap/"),
+        "secondary_cta": ("Try Browser Redaction Playground", "/playground/"),
+        "related_links": [
+            ("VergeDocs Trust Center & SBOM", "/security/"),
+            ("Air-Gapped RAG VPC Architecture", "/guides/air-gapped-rag-document-ingestion-vpc/"),
+            ("VergeDocs vs Adobe Acrobat Redact", "/compare/vergedocs-vs-adobe-acrobat-redact/"),
         ],
     },
 ]

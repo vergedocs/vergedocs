@@ -266,6 +266,21 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://vergedocs.com/compare/vergedocs-vs-adobe-acrobat-redact/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://vergedocs.com/compare/vergedocs-vs-manual-black-box/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://vergedocs.com/compare/vergedocs-vs-cloud-pii-apis/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://vergedocs.com/guides/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>

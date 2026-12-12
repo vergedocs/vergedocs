@@ -414,6 +414,7 @@ def render_inline_waitlist(
     price: str,
     label_html: str,
     indent: str = "          ",
+    submit_label: str = "Lock Launch Price",
 ) -> str:
     return (
         f'{indent}<form class="vd-inline-waitlist" data-inline-waitlist data-slot="{esc(slot)}" data-product="{esc(product)}" data-price="{esc(price)}" novalidate>\n'
@@ -421,7 +422,7 @@ def render_inline_waitlist(
         f'{indent}  <div class="vd-inline-waitlist-row">\n'
         f'{indent}    <label class="sr-only" for="{esc(input_id)}">Work email address</label>\n'
         f'{indent}    <input id="{esc(input_id)}" type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" placeholder="you@company.com">\n'
-        f'{indent}    <button type="submit" class="vd-btn vd-btn--primary vd-btn--sm" data-inline-waitlist-submit>Lock Launch Price</button>\n'
+        f'{indent}    <button type="submit" class="vd-btn vd-btn--primary vd-btn--sm" data-inline-waitlist-submit>{esc(submit_label)}</button>\n'
         f'{indent}  </div>\n'
         f'{indent}  <p class="vd-inline-waitlist-msg" data-inline-waitlist-msg role="status" aria-live="polite" hidden></p>\n'
         f'{indent}</form>'
@@ -429,8 +430,25 @@ def render_inline_waitlist(
 
 
 def render_tool_waitlist(entry: dict, indent: str) -> str:
-    if not entry.get("waitlist"):
+    waitlist = entry.get("waitlist")
+    if not waitlist:
         return ""
+    if isinstance(waitlist, dict):
+        slot = waitlist["slot"]
+        product = waitlist["product"]
+        label = waitlist["label"]
+        price = waitlist["price"]
+        note = waitlist.get("note", "Free Pre-LLC Early Access alert — no payment or subscription created.")
+        submit_label = waitlist.get("button", "Request Early Access")
+        return "\n" + render_inline_waitlist(
+            input_id="launch-email",
+            slot=slot,
+            product=product,
+            price=price,
+            label_html=f"<strong>{esc(label)} · {esc(price)}</strong> — {esc(note)}",
+            indent=indent,
+            submit_label=submit_label,
+        )
     tools = {
         "/tools/1099-converter/": ("1099-standard-stripe", "1099 IRIS Converter — Standard", "1099 Standard", "$49"),
         "/tools/publisher-rescue/": ("publisher-rescue-solo-stripe", "Publisher Rescue — Solo", "Publisher Rescue Solo", "$49"),
