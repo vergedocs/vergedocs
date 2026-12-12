@@ -404,7 +404,8 @@ def test_desktop_and_mobile_qa_and_page_preservation(site_url: str, viewport: di
         # Verify all existing Scan Relay page features remain intact
         assert page.locator("#fleet-diagnostic [data-w1-scan]").count() == 1
         assert page.locator("#demo-walkthrough video").count() == 1
-        assert page.locator("[data-checkout-slot]").count() == 8
+        assert page.locator("#scan-relay-pricing [data-checkout-slot]").count() == 8
+        assert page.locator("#fleet-diagnostic [data-w1-rec-btn][data-checkout-slot]").count() == 1
         assert (
             page.locator(
                 "a[href='https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe']"
