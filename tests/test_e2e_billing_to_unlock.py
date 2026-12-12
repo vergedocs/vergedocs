@@ -333,6 +333,13 @@ def _verify_token_with_target_python_gate(
         assert payload["tier"] == spec.tier
         assert payload["org"] == expected_org
         assert payload["monthly_requests"] == spec.monthly_requests
+    elif spec.product_line == "mailveil":
+        prefix, payload = billing_issuer.verify_token(token, pub_b64, expected_prefix="MV1")
+        assert prefix == "MV1"
+        assert payload["iss"] == billing_issuer.MAILVEIL_ISSUER
+        assert payload["tier"] == spec.tier
+        assert payload["kid"] == billing_issuer.MAILVEIL_DEFAULT_KEY_ID
+        assert payload["v"] == 1
     else:
         pytest.fail(f"Unhandled product_line: {spec.product_line}")
 
