@@ -50,6 +50,11 @@
       var open = mobileMenu.classList.toggle("is-open");
       menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
     });
+    mobileMenu.addEventListener("click", function (event) {
+      if (!event.target.closest("a")) return;
+      mobileMenu.classList.remove("is-open");
+      menuBtn.setAttribute("aria-expanded", "false");
+    });
   }
 
   /* 2. Homepage Interactive Format Preview (.mpp, .xer, .vsdx, .pub -> JSON / Markdown) */
@@ -406,12 +411,13 @@
       }
       var liveUrl = getLiveCheckoutUrl(slot);
       if (liveUrl) {
+        var liveLabel = el.getAttribute("data-live-label") || originalLabel;
         el.hidden = false;
         if (el.tagName === "BUTTON") {
-          convertButtonToCheckoutLink(el, liveUrl, originalLabel);
+          convertButtonToCheckoutLink(el, liveUrl, liveLabel);
           return;
         }
-        el.textContent = originalLabel;
+        el.textContent = liveLabel;
         el.setAttribute("data-checkout-mode", "live");
         el.removeAttribute("title");
         if (el.tagName === "A") {
@@ -819,6 +825,8 @@
       var submitBtn = form.querySelector('button[type="submit"], [data-inline-waitlist-submit]');
       var msgEl = form.querySelector("[data-inline-waitlist-msg]");
 
+      var plan = form.querySelector("[data-waitlist-plan]");
+
       function setMsg(kind, text) {
         if (!msgEl) return;
         msgEl.textContent = text;
@@ -842,6 +850,13 @@
         var slot = readInlineFormField(form, "data-slot", "slot", "vergedocs-early-access");
         var product = readInlineFormField(form, "data-product", "product", slot);
         var price = readInlineFormField(form, "data-price", "price", "");
+
+        if (plan) {
+          var selected = plan.options[plan.selectedIndex];
+          slot = selected.value;
+          product = selected.dataset.product;
+          price = selected.dataset.price;
+        }
 
         var prevLabel = submitBtn ? submitBtn.textContent : "Lock Launch Price";
         if (submitBtn) {
@@ -867,6 +882,7 @@
           return;
         }
 
+        if (plan) plan.disabled = true;
         window.fetch("/api/waitlist", {
           method: "POST",
           headers: {
@@ -903,6 +919,9 @@
               submitBtn.textContent = prevLabel;
             }
             setMsg("is-error", "Could not reach waitlist server — email billing@vergedocs.com to lock launch pricing.");
+          })
+          .finally(function () {
+            if (plan && !form.classList.contains("is-submitted")) plan.disabled = false;
           });
       });
     });

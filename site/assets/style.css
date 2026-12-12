@@ -188,8 +188,12 @@ code, pre {
   padding: 16px 24px 24px;
 }
 
-.vd-mobile-menu.is-open {
-  display: block;
+@media (max-width: 980px) {
+  .vd-mobile-menu.is-open {
+    display: block;
+    max-height: calc(100dvh - 69px);
+    overflow-y: auto;
+  }
 }
 
 .vd-mobile-menu ul {
@@ -201,15 +205,15 @@ code, pre {
   gap: 12px;
 }
 
-.vd-mobile-menu a {
+.vd-mobile-menu li a {
   display: block;
   color: var(--vd-silver);
   font-weight: 500;
   padding: 6px 0;
 }
 
-.vd-mobile-menu a:hover,
-.vd-mobile-menu a[aria-current="page"] {
+.vd-mobile-menu li a:hover,
+.vd-mobile-menu li a[aria-current="page"] {
   color: var(--vd-emerald);
 }
 
@@ -401,6 +405,14 @@ h1, h2, h3, h4 {
 
 .vd-hero--compact {
   padding: 64px 0 72px;
+}
+
+.vd-hero.vd-hero--launch {
+  padding: clamp(24px, 3vw, 48px) 0;
+}
+
+.vd-hero--launch .vd-h1 {
+  font-size: clamp(1.85rem, 3.5vw, 2.85rem);
 }
 
 .vd-hero-grid {
@@ -1925,6 +1937,18 @@ h1, h2, h3, h4 {
   color: var(--vd-pine);
   font-size: 0.9rem;
   line-height: 1.35;
+}
+
+[data-waitlist-plan] {
+  margin-bottom: 8px;
+}
+
+#tools [data-checkout-slot] {
+  margin-top: 16px;
+}
+
+#tools .vd-btn {
+  white-space: normal;
 }
 
 .vd-inline-waitlist-input::placeholder {

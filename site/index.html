@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VergeDocs — Legacy &amp; Binary Enterprise Document Infrastructure</title>
-  <meta name="description" content="Parse Microsoft Project (.mpp), Primavera P6 (.xer), Visio (.vsdx), Publisher (.pub), Access, Outlook, and IRS FIRE files into structured JSON and Markdown. Zero-retention Cloud API, 100% offline Airgap VPC Docker, and local migration tools.">
+  <title>VergeDocs — 1099 IRIS Converter, M365 Scan Relay, Publisher Rescue &amp; Studio</title>
+  <meta name="description" content="Convert FIRE files to IRIS CSV, restore Microsoft 365 scan-to-email, recover Publisher archives and view legacy files locally with VergeDocs Studio. Licenses from $29.">
   <link rel="canonical" href="https://vergedocs.com/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-  <meta property="og:title" content="VergeDocs — Legacy &amp; Binary Enterprise Document Infrastructure">
-  <meta property="og:description" content="Structured JSON and Markdown extraction for proprietary enterprise formats via Cloud API, zero-egress Airgap VPC Docker, and offline desktop tools.">
+  <meta property="og:title" content="VergeDocs — 1099 IRIS Converter, M365 Scan Relay, Publisher Rescue &amp; Studio">
+  <meta property="og:description" content="Convert FIRE files to IRIS CSV, restore Microsoft 365 scan-to-email, recover Publisher archives and view legacy files locally with VergeDocs Studio. Licenses from $29.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://vergedocs.com/">
   <link rel="stylesheet" href="/assets/style.css">
@@ -23,13 +23,12 @@
       </a>
       <nav aria-label="Primary">
         <ul class="vd-nav-links">
-          <li><a href="/playground/">Playground</a></li>
-          <li><a href="/formats/">Formats</a></li>
-          <li><a href="/solutions/">Solutions</a></li>
-          <li><a href="/docs/">Docs</a></li>
-          <li><a href="/security/">Security</a></li>
-          <li><a href="/benchmarks/">Benchmarks</a></li>
-          <li><a href="/blog/">Blog</a></li>
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+          <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+          <li><a href="/pricing/#suite">Studio</a></li>
+          <li><a href="/errors/">Free Tools</a></li>
+          <li><a href="/pricing/">Pricing</a></li>
         </ul>
       </nav>
       <div class="vd-nav-actions">
@@ -43,18 +42,12 @@
     </div>
     <div class="vd-mobile-menu" data-mobile-menu>
       <ul>
-        <li><a href="/" aria-current="page">Home</a></li>
-        <li><a href="/playground/">Playground</a></li>
-        <li><a href="/formats/">Formats</a></li>
-        <li><a href="/solutions/">Solutions</a></li>
-        <li><a href="/docs/">Docs</a></li>
-        <li><a href="/security/">Security</a></li>
-        <li><a href="/roi/">ROI</a></li>
-        <li><a href="/benchmarks/">Benchmarks</a></li>
-        <li><a href="/blog/">Blog</a></li>
         <li><a href="/tools/1099-converter/">1099 Converter</a></li>
         <li><a href="/tools/scan-relay/">Scan Relay</a></li>
         <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+        <li><a href="/pricing/#suite">Studio</a></li>
+        <li><a href="/errors/">Free Tools</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
       </ul>
       <div class="vd-btn-row" style="margin-top:0;">
         <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
@@ -64,22 +57,32 @@
 
   <main>
     <!-- Hero -->
-    <section class="vd-hero">
+    <section class="vd-hero vd-hero--launch">
       <div class="vd-container vd-hero-grid">
         <div>
-          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>Enterprise Dark-Format Infrastructure</span>
-          <h1 class="vd-h1">Turn legacy enterprise files into clean, structured data.</h1>
+          <span class="vd-eyebrow"><span class="vd-eyebrow-dot"></span>2026–2027 · Local migration tools</span>
+          <h1 class="vd-h1">1099 conversion, scan-to-email and Publisher recovery.</h1>
           <p class="vd-lead">
-            Native binary extraction for Microsoft Project (<code>.mpp</code>), Primavera P6 (<code>.xer</code>), Visio (<code>.vsdx</code>), Publisher (<code>.pub</code>), Access, Outlook, and IRS FIRE files — built for AI pipelines, regulated VPCs, and local desktop migrations.
+            Convert FIRE files with 1099 IRIS Converter, reconnect copiers with M365 Scan Relay or migrate .pub archives with Publisher Rescue. Open 14 legacy formats in VergeDocs Studio.
           </p>
+          <form class="vd-inline-waitlist" data-inline-waitlist data-slot="vergedocs-wave1-pricing" data-product="VergeDocs Wave 1 Launch Pricing" data-price="$29–$625 one-time" novalidate>
+            <label class="vd-inline-waitlist-label" for="launch-plan">Get a launch alert for a one-time license.</label>
+            <select class="vd-inline-waitlist-input" id="launch-plan" data-waitlist-plan>
+              <option value="vergedocs-wave1-pricing" data-product="VergeDocs Wave 1 Launch Pricing" data-price="$29–$625 one-time">All tools · $29–$625</option>
+              <option value="1099-standard-stripe" data-product="VergeDocs 1099 IRIS Converter — Standard" data-price="$49 one-time">1099 Standard · $49</option>
+              <option value="scan-relay-single-stripe" data-product="VergeDocs Scan Relay — Single Site (Up to 3 MFPs)" data-price="$99 one-time">Scan Relay Single Site · $99</option>
+              <option value="publisher-rescue-solo-stripe" data-product="VergeDocs Publisher Rescue — Solo" data-price="$49 one-time">Publisher Rescue Solo · $49</option>
+              <option value="suite-solo-stripe" data-product="VergeDocs Studio Solo" data-price="$29 one-time">Studio Solo · $29</option>
+            </select>
+            <div class="vd-inline-waitlist-row">
+              <input type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" aria-label="Email address for launch notification" placeholder="you@company.com">
+              <button type="submit" class="vd-btn vd-btn--primary vd-btn--sm" data-inline-waitlist-submit>Lock Launch Price</button>
+            </div>
+            <p class="vd-inline-waitlist-msg" data-inline-waitlist-msg role="status" aria-live="polite" hidden></p>
+          </form>
           <div class="vd-btn-row">
-            <a class="vd-btn vd-btn--primary" href="/pricing/">Free Tools &amp; Pricing &rarr;</a>
-            <a class="vd-btn vd-btn--outline-light" href="/playground/">Try Live Playground</a>
-          </div>
-          <div class="vd-hero-meta">
-            <span><strong>Urgent Fixes:</strong> <a href="/tools/1099-converter/" style="color:var(--vd-emerald);text-decoration:underline;">1099 IRIS Converter</a> &middot; <a href="/tools/scan-relay/" style="color:var(--vd-emerald);text-decoration:underline;">M365 Scan Relay</a> &middot; <a href="/tools/publisher-rescue/" style="color:var(--vd-emerald);text-decoration:underline;">Publisher Rescue</a></span>
-            <span><strong>Docker:</strong> <code>vergedocs/airgap</code></span>
-            <span><strong>Zero JVM / ODBC</strong></span>
+            <a class="vd-btn vd-btn--primary" href="#wave1-rescue">Explore tools &rarr;</a>
+            <a class="vd-btn vd-btn--outline-light" href="/pricing/">Compare licenses</a>
           </div>
         </div>
 
@@ -161,7 +164,7 @@
           <span class="vd-eyebrow">Four Focused Pillars</span>
           <h2 class="vd-h2">One parsing engine, delivered the way your compliance posture requires.</h2>
           <p class="vd-lead">
-            Choose ephemeral cloud endpoints for rapid engineering workflows, self-hosted Docker inside your private network for regulated workloads, or standalone local desktop binaries for immediate IT and accounting migrations.
+            Choose a browser tool for a quick check, a desktop app for batch work or the API for automated processing.
           </p>
         </div>
 
@@ -178,13 +181,11 @@
           </article>
 
           <article class="vd-card">
-            <span class="vd-card-tag">Zero Egress VPC</span>
-            <h3 class="vd-h3">VergeDocs Airgap</h3>
-            <p>
-              Self-hosted Docker container (<code>vergedocs/airgap</code>) with offline Ed25519 license verification. Zero outbound network calls, zero telemetry, built for defense, legal, and healthcare VPCs.
-            </p>
+            <span class="vd-card-tag">Mac &amp; Windows</span>
+            <h3 class="vd-h3">Local browser tools</h3>
+            <p>Preview a legacy file or check a FIRE export in your browser. Your files stay on your device, with no software to install.</p>
             <div class="vd-card-links">
-              <a class="vd-link-arrow" href="/airgap/">Explore Airgap VPC &rarr;</a>
+              <a class="vd-link-arrow" href="/playground/">Try the Playground &rarr;</a>
             </div>
           </article>
 
@@ -201,12 +202,12 @@
 
           <article class="vd-card">
             <span class="vd-card-tag">All Formats</span>
-            <h3 class="vd-h3">VergeDocs Suite</h3>
+            <h3 class="vd-h3">VergeDocs Studio</h3>
             <p>
               Unified offline viewer and exporter for engineering, legal, and operations teams who need to inspect <code>.mpp</code>, <code>.xer</code>, <code>.vsdx</code>, <code>.pub</code>, <code>.mdb</code>, <code>.xps</code>, and <code>.pst</code> locally.
             </p>
             <div class="vd-card-links">
-              <a class="vd-link-arrow" href="/pricing/#suite">View Suite pass &rarr;</a>
+              <a class="vd-link-arrow" href="/pricing/#suite">View Studio licenses &rarr;</a>
             </div>
           </article>
         </div>
@@ -220,7 +221,7 @@
           <span class="vd-eyebrow">Honest Data-Handling Architecture</span>
           <h2 class="vd-h2">Clear boundaries between cloud processing and true offline execution.</h2>
           <p class="vd-lead">
-            We never blur cloud APIs with airgapped software. Every VergeDocs deployment model states exactly where your bytes travel.
+            See which tools process files on your device and which send data to the API.
           </p>
         </div>
 
@@ -234,19 +235,15 @@
           </div>
 
           <div class="vd-arch-item">
-            <span class="vd-arch-badge">02 · AIRGAP VPC DOCKER</span>
-            <h3>100% Offline, Zero-Egress Container</h3>
-            <p>
-              <code>vergedocs/airgap</code> runs entirely inside your private VPC or disconnected enclave. Licenses verify locally via embedded Ed25519 public keys with zero outbound license phone-home or telemetry.
-            </p>
+            <span class="vd-arch-badge">02 · LOCAL BROWSER</span>
+            <h3>Zero uploads on Mac and Windows</h3>
+            <p>The Playground reads files in browser memory. Preview the output before choosing a desktop workflow.</p>
           </div>
 
           <div class="vd-arch-item">
-            <span class="vd-arch-badge">03 · LOCAL DESKTOP TOOLS</span>
-            <h3>Hardware-Local Execution</h3>
-            <p>
-              Scan Relay, Publisher Rescue, 1099 Converter, and VergeDocs Suite run directly on your Windows or Linux hardware. Sensitive SSNs, tax rolls, print archives, and internal scans never leave your LAN.
-            </p>
+            <span class="vd-arch-badge">03 · WINDOWS &amp; DOCKER</span>
+            <h3>Offline desktop tools and local Scan Relay</h3>
+            <p>Convert tax files and Publisher archives offline on Windows. Scan Relay runs on Windows or in Docker and delivers scans through Microsoft 365.</p>
           </div>
         </div>
       </div>
@@ -278,94 +275,46 @@
                 <td><span class="vd-pill-mono">.mpp / .mpt</span></td>
                 <td>Microsoft Project Schedules</td>
                 <td>WBS hierarchy, tasks, durations, total float, critical path, predecessors</td>
-                <td>Cloud API · Airgap · Suite</td>
+                <td>Cloud API · Studio</td>
               </tr>
               <tr>
                 <td><span class="vd-pill-mono">.xer</span></td>
                 <td>Oracle Primavera P6</td>
                 <td>PROJECT, WBS, TASK, TASKPRED, and RSRC tables with critical path flags</td>
-                <td>Cloud API · Airgap · Suite</td>
+                <td>Cloud API · Studio</td>
               </tr>
               <tr>
                 <td><span class="vd-pill-mono">.vsdx / .vsd</span></td>
                 <td>Microsoft Visio Diagrams</td>
                 <td>Multi-page topology, labeled shape nodes, and directed connector graphs</td>
-                <td>Cloud API · Airgap · Suite</td>
+                <td>Cloud API · Studio</td>
               </tr>
               <tr>
                 <td><span class="vd-pill-mono">.pub</span></td>
                 <td>Microsoft Publisher Archives</td>
                 <td>Story text, page layout frames, embedded imagery, PDF/DOCX/PPTX export</td>
-                <td>Publisher Rescue · Airgap · API</td>
+                <td>Publisher Rescue · API</td>
               </tr>
               <tr>
                 <td><span class="vd-pill-mono">.mdb / .accdb</span></td>
                 <td>Microsoft Access Databases</td>
                 <td>Table schemas, typed columns, and row records with zero ODBC/JVM</td>
-                <td>Cloud API · Airgap · Suite</td>
+                <td>Cloud API · Studio</td>
               </tr>
               <tr>
                 <td><span class="vd-pill-mono">.pst / .msg / .eml</span></td>
                 <td>Outlook &amp; eDiscovery Mail</td>
                 <td>RFC 5322 headers, multi-turn threads, folders, and MIME attachments</td>
-                <td>Cloud API · Airgap · Suite</td>
+                <td>Cloud API · Studio</td>
               </tr>
               <tr>
                 <td><span class="vd-pill-mono">IRS FIRE 1220</span></td>
                 <td>750-Byte Fixed-Width 1099</td>
                 <td>T/A/B/C/F records, leading-zero preservation, Box 1 control tie-out to IRIS</td>
-                <td>1099 Converter · Airgap</td>
+                <td>1099 Converter</td>
               </tr>
             </tbody>
           </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- Migration Tools Spotlight -->
-    <section class="vd-section">
-      <div class="vd-container">
-        <div class="vd-section-head">
-          <span class="vd-eyebrow">Immediate Enterprise Fixes</span>
-          <h2 class="vd-h2">Standalone offline tools for 2026 compliance &amp; EOL deadlines.</h2>
-          <p class="vd-lead">
-            Perpetual, one-time licenses with no recurring cloud SaaS lock-in.
-          </p>
-        </div>
-
-        <div class="vd-grid-3">
-          <article class="vd-card">
-            <span class="vd-card-tag">From $99 · One-Time</span>
-            <h3 class="vd-h3">VergeDocs Scan Relay</h3>
-            <p>
-              Fix Microsoft 365 SMTP Basic Auth retirement (<code>535 5.7.139</code>) on legacy copiers and MFPs with a lightweight local LAN-to-OAuth2 relay.
-            </p>
-            <div class="vd-btn-stack">
-              <a class="vd-btn vd-btn--pine" href="/tools/scan-relay/">View Scan Relay</a>
-            </div>
-          </article>
-
-          <article class="vd-card">
-            <span class="vd-card-tag">From $49 · One-Time</span>
-            <h3 class="vd-h3">VergeDocs Publisher Rescue</h3>
-            <p>
-              Bulk-convert entire folders of <code>.pub</code> files offline ahead of the October 2026 Microsoft Publisher End-of-Life into PDF, DOCX, and PPTX.
-            </p>
-            <div class="vd-btn-stack">
-              <a class="vd-btn vd-btn--pine" href="/tools/publisher-rescue/">View Publisher Rescue</a>
-            </div>
-          </article>
-
-          <article class="vd-card">
-            <span class="vd-card-tag">From $49 · One-Time</span>
-            <h3 class="vd-h3">VergeDocs 1099 Converter</h3>
-            <p>
-              Convert legacy IRS FIRE Pub 1220 750-byte files to modern IRS IRIS CSV/XML locally on your desktop — zero SSN uploads to external servers.
-            </p>
-            <div class="vd-btn-stack">
-              <a class="vd-btn vd-btn--pine" href="/tools/1099-converter/">View 1099 Converter</a>
-            </div>
-          </article>
         </div>
       </div>
     </section>

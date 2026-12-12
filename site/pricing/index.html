@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pricing — VergeDocs Cloud API, Airgap VPC, Migration Tools &amp; Suite</title>
-  <meta name="description" content="Transparent pricing for VergeDocs Cloud API + MCP, VergeDocs Airgap self-hosted VPC Docker ($12,000–$25,000/yr), local migration tools, and VergeDocs Viewer Suite.">
+  <title>VergeDocs Pricing — Migration Tools, Studio &amp; Cloud API</title>
+  <meta name="description" content="Compare one-time VergeDocs licenses from $29–$625 for 1099 IRIS Converter, Scan Relay, Publisher Rescue and Studio, plus monthly Cloud API plans.">
   <link rel="canonical" href="https://vergedocs.com/pricing/">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/style.css">
@@ -18,17 +18,16 @@
       </a>
       <nav aria-label="Primary">
         <ul class="vd-nav-links">
-          <li><a href="/pricing/" aria-current="page">Pricing</a></li>
           <li><a href="/tools/1099-converter/">1099 Converter</a></li>
           <li><a href="/tools/scan-relay/">Scan Relay</a></li>
           <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
-          <li><a href="/benchmarks/">Benchmarks</a></li>
-          <li><a href="/blog/">Blog</a></li>
+          <li><a href="/pricing/#suite">Studio</a></li>
+          <li><a href="/errors/">Free Tools</a></li>
+          <li><a href="/pricing/" aria-current="page">Pricing</a></li>
         </ul>
       </nav>
       <div class="vd-nav-actions">
-        <a class="vd-btn vd-btn--outline-light vd-btn--sm" href="/playground/">Live Playground</a>
-        <a class="vd-btn vd-btn--primary vd-btn--sm" href="#tools">Jump to Licenses</a>
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
       </div>
       <button type="button" class="vd-menu-toggle" data-menu-toggle aria-expanded="false" aria-label="Toggle navigation menu">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -38,15 +37,16 @@
     </div>
     <div class="vd-mobile-menu" data-mobile-menu>
       <ul>
-        <li><a href="/">Home</a></li>
-        <li><a href="/pricing/" aria-current="page">Pricing</a></li>
         <li><a href="/tools/1099-converter/">1099 Converter</a></li>
         <li><a href="/tools/scan-relay/">Scan Relay</a></li>
         <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
-        <li><a href="/benchmarks/">Benchmarks</a></li>
-        <li><a href="/blog/">Blog</a></li>
-        <li><a href="/airgap/">Airgap VPC</a></li>
+        <li><a href="/pricing/#suite">Studio</a></li>
+        <li><a href="/errors/">Free Tools</a></li>
+        <li><a href="/pricing/" aria-current="page">Pricing</a></li>
       </ul>
+      <div class="vd-btn-row" style="margin-top:0;">
+        <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
+      </div>
     </div>
   </header>
 
@@ -55,9 +55,9 @@
       <div class="vd-container">
         <div class="vd-section-head vd-section-head--center" style="margin-bottom:0;">
           <span class="vd-eyebrow" style="margin-bottom:8px;"><span class="vd-eyebrow-dot"></span>Transparent Pricing &middot; VergeDocs</span>
-          <h1 class="vd-h1" style="font-size:clamp(1.75rem,3vw,2.4rem);">One-time offline licenses &amp; zero-egress enterprise plans.</h1>
+          <h1 class="vd-h1" style="font-size:clamp(1.75rem,3vw,2.4rem);">One-time tool licenses and monthly API plans.</h1>
           <p class="vd-lead" style="margin-top:8px;font-size:0.98rem;">
-            Perpetual desktop &amp; browser tools ($29&ndash;$625 once), ephemeral Cloud API, and 100% offline Airgap VPC Docker.
+            Choose a desktop or browser license ($29&ndash;$625 once) or compare Cloud API plans.
           </p>
           <form class="vd-inline-waitlist" data-inline-waitlist data-slot="vergedocs-wave1-pricing" data-product="VergeDocs Wave 1 Launch Pricing" data-price="$29–$625 one-time" novalidate>
             <span class="vd-inline-waitlist-label"><strong>Early Jan 2027 Launch Alert:</strong> Stripe, Card &amp; PayPal open soon &mdash; lock founding one-time pricing now.</span>
@@ -78,9 +78,8 @@
         <div class="vd-segment-wrap" style="margin-bottom:20px;">
           <div class="vd-segments" role="tablist" aria-label="Product categories">
             <button type="button" class="vd-segment-btn is-active" role="tab" aria-selected="true" data-tab-target="tools">Migration Tools</button>
-            <button type="button" class="vd-segment-btn" role="tab" aria-selected="false" data-tab-target="suite">Viewer Suite</button>
+            <button type="button" class="vd-segment-btn" role="tab" aria-selected="false" data-tab-target="suite">Studio</button>
             <button type="button" class="vd-segment-btn" role="tab" aria-selected="false" data-tab-target="cloud">Cloud API &amp; MCP</button>
-            <button type="button" class="vd-segment-btn" role="tab" aria-selected="false" data-tab-target="airgap">Airgap VPC</button>
           </div>
         </div>
 
@@ -99,14 +98,15 @@
                 <span class="vd-price-unit">– $149 one-time</span>
               </div>
               <p>IRS FIRE closed Nov 19, 2026. Convert Pub 1220 750-byte files to validated IRS IRIS CSV/ZIP locally in your browser or Windows desktop app.</p>
+              <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="1099-standard-stripe" data-product-name="VergeDocs 1099 IRIS Converter — Standard" data-product-price="$49 one-time" data-live-label="Buy Now · $49 Standard">Lock $49 Standard</button>
               <ul class="vd-list">
                 <li><strong>Free:</strong> 3 masked preview rows + full diagnostic preflight</li>
                 <li><strong>Standard ($49, 1 seat):</strong> Unmasked browser &amp; desktop single-file portal CSV + 100-row portal ZIP splitting</li>
                 <li><strong>Practice ($149, 5 seats / firm):</strong> Adds recursive CLI multi-folder batch automation, multi-payer/multi-client workflows &amp; multi-seat firm use</li>
               </ul>
               <div class="vd-btn-stack">
-                <a class="vd-btn vd-btn--pine" href="#iris-1099-tiers">Compare Standard vs. Practice</a>
-                <a class="vd-btn vd-btn--outline" href="/tools/1099-converter/">Open 1099 Converter</a>
+                <a class="vd-btn vd-btn--outline" href="#iris-1099-tiers">See All Tiers</a>
+                <a class="vd-btn vd-btn--outline" href="/tools/1099-converter/">Open Browser Tool</a>
               </div>
             </article>
 
@@ -118,13 +118,15 @@
                 <span class="vd-price-unit">– $625 one-time</span>
               </div>
               <p>Zero-cloud-hop LAN SMTP-to-Microsoft Graph OAuth 2.0 relay fixing <code>535 5.7.139</code> and <code>550 5.7.68 RejectDirectSend</code> on legacy copiers using pure Exchange Online Application RBAC (up to <strong>150 MB</strong> internal &amp; external scans).</p>
+              <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="scan-relay-single-stripe" data-product-name="VergeDocs Scan Relay — Single Site (Up to 3 MFPs)" data-product-price="$99 one-time" data-live-label="Buy Now · $99 Single Site">Lock $99 Single Site</button>
               <ul class="vd-list">
                 <li>Single Site ($99, 3 MFPs) · Office ($149, 15 MFPs)</li>
                 <li>Multi-Site ($290, 250 MFPs) · MSP Unlimited ($625, 251+)</li>
                 <li>Free trial: 10 test scans &amp; 1 copier per run &middot; native Windows Service &amp; Docker</li>
               </ul>
               <div class="vd-btn-stack">
-                <a class="vd-btn vd-btn--pine" href="/tools/scan-relay/">Choose Scan Relay Tier</a>
+                <a class="vd-btn vd-btn--outline" href="/tools/scan-relay/#scan-relay-pricing">See All Tiers</a>
+                <a class="vd-btn vd-btn--outline" href="/tools/scan-relay/">Open Browser Wizard</a>
                 <a class="vd-btn vd-btn--outline" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-ScanRelay-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
               </div>
             </article>
@@ -137,13 +139,15 @@
                 <span class="vd-price-unit">– $299 one-time</span>
               </div>
               <p>Dedicated batch <code>.pub</code> folder inventory, EOL migration audit, multi-file recovery, and desktop fixed-layout PDF/DOCX/PPTX export (fixed-layout visual PDF/DOCX conversion uses the Windows desktop app + LibreOffice).</p>
+              <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="publisher-rescue-solo-stripe" data-product-name="VergeDocs Publisher Rescue — Solo" data-product-price="$49 one-time" data-live-label="Buy Now · $49 Solo">Lock $49 Solo</button>
               <ul class="vd-list">
                 <li>Solo ($49, 1 seat) · Team ($149, 5 seats) · Agency ($299, unlimited)</li>
                 <li>Free browser trial: <strong>3 browser text-recovery PDFs per batch</strong> + unlimited EOL folder inventory (desktop trial: 3 PDFs per run)</li>
                 <li>Need single-file viewing across 14 formats instead? See <strong>VergeDocs Studio ($29)</strong></li>
               </ul>
               <div class="vd-btn-stack">
-                <a class="vd-btn vd-btn--pine" href="/tools/publisher-rescue/">Choose Publisher Rescue Tier</a>
+                <a class="vd-btn vd-btn--outline" href="/tools/publisher-rescue/#publisher-pricing">See All Tiers</a>
+                <a class="vd-btn vd-btn--outline" href="/tools/publisher-rescue/">Open Browser Tool</a>
                 <a class="vd-btn vd-btn--outline" href="https://github.com/vergedocs/vergedocs/releases/download/v1.0.0/VergeDocs-PublisherRescue-1.0.0-win64.exe">Download Free Windows Trial (.exe)</a>
               </div>
             </article>
@@ -213,7 +217,7 @@
         <!-- Panel 3: Cloud API & MCP -->
         <div id="cloud" class="vd-tab-panel" role="tabpanel" data-tab-panel="cloud" hidden>
           <div class="vd-callout" style="margin-bottom:28px;">
-            <strong>Ephemeral Zero-Retention Architecture:</strong> Requests to <code>api.vergedocs.com</code> are parsed strictly in RAM and discarded immediately upon response. Need zero-egress execution inside your own network? Switch to the <strong>Airgap VPC</strong> tab.
+            <strong>Ephemeral Zero-Retention Architecture:</strong> Requests to <code>api.vergedocs.com</code> are parsed strictly in RAM and discarded immediately upon response.
           </div>
 
           <div class="vd-grid-4">
@@ -290,55 +294,6 @@
               </ul>
               <div class="vd-btn-stack">
                 <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="cloud-team-stripe" data-product-name="VergeDocs Cloud API Team" data-product-price="$199 / month">Subscribe with Card</button>
-              </div>
-            </article>
-          </div>
-        </div>
-
-        <!-- Panel 4: Airgap VPC -->
-        <div id="airgap" class="vd-tab-panel" role="tabpanel" data-tab-panel="airgap" hidden>
-          <div class="vd-callout" style="margin-bottom:28px;">
-            <strong>100% Offline, Zero Egress:</strong> Deploy <code>docker run -p 8080:8080 vergedocs/airgap</code> inside your private VPC or disconnected enclave. Licenses verify locally via Ed25519 public key with zero outbound phone-home.
-          </div>
-
-          <div class="vd-grid-2" style="max-width:920px;margin:0 auto;">
-            <article class="vd-card">
-              <span class="vd-card-tag">Standard VPC</span>
-              <h2 class="vd-h3">Airgap Standard</h2>
-              <div class="vd-price">
-                <span class="vd-price-num">$12,000</span>
-                <span class="vd-price-unit">/ year</span>
-              </div>
-              <p>Single-cluster self-hosted Docker deployment with unlimited document volume.</p>
-              <ul class="vd-list">
-                <li>Up to 8 vCPU cores across Prod &amp; Staging</li>
-                <li>Offline Ed25519 license key (zero telemetry)</li>
-                <li>All native VergeDocs binary &amp; legacy parsers</li>
-                <li>Annual PO / ACH / Wire invoice via VergeDocs</li>
-              </ul>
-              <div class="vd-btn-stack">
-                <button type="button" class="vd-btn vd-btn--pine" data-checkout-slot="airgap-standard-invoice" data-product-name="VergeDocs Airgap Standard" data-product-price="$12,000 / year">Start Standard License / PO</button>
-                <a class="vd-btn vd-btn--outline" href="/airgap/">View VPC Architecture</a>
-              </div>
-            </article>
-
-            <article class="vd-card vd-card--dark">
-              <span class="vd-card-tag">Enterprise Unlimited</span>
-              <h2 class="vd-h3">Airgap Enterprise Unlimited</h2>
-              <div class="vd-price">
-                <span class="vd-price-num">$25,000</span>
-                <span class="vd-price-unit">/ year</span>
-              </div>
-              <p>Unlimited cores and replicas for multi-region VPCs and classified or regulated enclaves.</p>
-              <ul class="vd-list">
-                <li>Unlimited CPU cores &amp; unlimited cluster nodes</li>
-                <li>Signed OCI tarball export for airgapped registries</li>
-                <li>Priority parser fixes, security review &amp; custom SLA</li>
-                <li>Direct procurement &amp; W-9 vendor onboarding</li>
-              </ul>
-              <div class="vd-btn-stack">
-                <button type="button" class="vd-btn vd-btn--primary" data-checkout-slot="airgap-enterprise-invoice" data-product-name="VergeDocs Airgap Enterprise Unlimited" data-product-price="$25,000 / year">Start Enterprise License / PO</button>
-                <a class="vd-btn vd-btn--outline-light" href="/airgap/">View VPC Architecture</a>
               </div>
             </article>
           </div>
@@ -603,13 +558,13 @@
           <div>
             <h3 class="vd-h3">Purchase Orders &amp; ACH</h3>
             <p style="color:var(--vd-ink-muted);font-size:0.93rem;margin-top:8px;">
-              Airgap VPC annual licenses and multi-seat tool bundles can be paid via corporate card, ACH transfer, or Net-30 Purchase Order.
+              Multi-seat tool bundles can be paid via corporate card, ACH transfer, or Net-30 Purchase Order.
             </p>
           </div>
           <div>
             <h3 class="vd-h3">Data Retention Guarantee</h3>
             <p style="color:var(--vd-ink-muted);font-size:0.93rem;margin-top:8px;">
-              Our Cloud API operates ephemerally in memory with zero document storage. Our Airgap Docker container and local desktop tools never transmit your documents off your hardware.
+              Our Cloud API operates ephemerally in memory with zero document storage. Studio processes files locally on your device.
             </p>
           </div>
         </div>

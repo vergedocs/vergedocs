@@ -72,13 +72,12 @@
       </a>
       <nav aria-label="Primary">
         <ul class="vd-nav-links">
-          <li><a href="/playground/">Playground</a></li>
-          <li><a href="/formats/">Formats</a></li>
-          <li><a href="/solutions/">Solutions</a></li>
-          <li><a href="/docs/">Docs</a></li>
-          <li><a href="/security/">Security</a></li>
-          <li><a href="/benchmarks/">Benchmarks</a></li>
-          <li><a href="/blog/">Blog</a></li>
+          <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+          <li><a href="/tools/scan-relay/">Scan Relay</a></li>
+          <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
+          <li><a href="/pricing/#suite">Studio</a></li>
+          <li><a href="/errors/">Free Tools</a></li>
+          <li><a href="/pricing/">Pricing</a></li>
         </ul>
       </nav>
       <div class="vd-nav-actions">
@@ -92,18 +91,12 @@
     </div>
     <div class="vd-mobile-menu" data-mobile-menu>
       <ul>
-        <li><a href="/">Home</a></li>
-        <li><a href="/playground/">Playground</a></li>
-        <li><a href="/formats/">Formats</a></li>
-        <li><a href="/solutions/">Solutions</a></li>
-        <li><a href="/docs/">Docs</a></li>
-        <li><a href="/security/">Security</a></li>
-        <li><a href="/roi/">ROI</a></li>
-        <li><a href="/benchmarks/">Benchmarks</a></li>
-        <li><a href="/blog/">Engineering Blog</a></li>
+        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
         <li><a href="/tools/scan-relay/">Scan Relay</a></li>
         <li><a href="/tools/publisher-rescue/">Publisher Rescue</a></li>
-        <li><a href="/tools/1099-converter/">1099 Converter</a></li>
+        <li><a href="/pricing/#suite">Studio</a></li>
+        <li><a href="/errors/">Free Tools</a></li>
+        <li><a href="/pricing/">Pricing</a></li>
       </ul>
       <div class="vd-btn-row" style="margin-top:0;">
         <a class="vd-btn vd-btn--primary vd-btn--sm" href="/pricing/">Free Tools &amp; Pricing</a>
@@ -152,6 +145,15 @@
             <li><strong>Excel leading-zero truncation:</strong> Opening IRIS CSV output in Excel silently strips leading zeros from Northeast ZIP codes (<code class="vd-inline-code">02108</code>, <code class="vd-inline-code">07030</code>) and 9-digit TINs beginning with <code class="vd-inline-code">0</code>.</li>
             <li><strong>Violating IRIS Portal batch boundaries:</strong> The IRIS Taxpayer Portal CSV uploader enforces a hard ceiling of <strong>100 return rows per CSV upload</strong> and requires every file to belong to a single <code class="vd-inline-code">(tax_year, payer_tin, form_type)</code> group.</li>
           </ul>
+
+          <form class="vd-inline-waitlist" data-inline-waitlist data-slot="1099-standard-stripe" data-product="VergeDocs 1099 IRIS Converter — Standard" data-price="$49 one-time" novalidate>
+            <span class="vd-inline-waitlist-label"><strong>1099 Standard · $49 one-time</strong> — Get an email when licenses open.</span>
+            <div class="vd-inline-waitlist-row">
+              <input type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" aria-label="Email address for launch notification" placeholder="you@company.com">
+              <button type="submit" class="vd-btn vd-btn--primary vd-btn--sm" data-inline-waitlist-submit>Lock Launch Price</button>
+            </div>
+            <p class="vd-inline-waitlist-msg" data-inline-waitlist-msg role="status" aria-live="polite" hidden></p>
+          </form>
 
           <h2 id="b-record-map">2. Exact Publication 1220 Payee &ldquo;B&rdquo; Record Byte Map (1-Based)</h2>
           <p>
@@ -402,6 +404,14 @@ for (tax_year, payer_tin, form_type), rows in sorted(groups.items()):
               <a class="vd-btn vd-btn--outline-light" href="/tools/1099-converter/">Explore 1099 Converter &amp; Live Validator</a>
             </div>
           </div>
+          <form class="vd-inline-waitlist" data-inline-waitlist data-slot="1099-standard-stripe" data-product="VergeDocs 1099 IRIS Converter — Standard" data-price="$49 one-time" novalidate>
+            <span class="vd-inline-waitlist-label"><strong>1099 Standard · $49 one-time</strong> — Get an email when licenses open.</span>
+            <div class="vd-inline-waitlist-row">
+              <input type="email" name="email" class="vd-inline-waitlist-input" required autocomplete="email" aria-label="Email address for launch notification" placeholder="you@company.com">
+              <button type="submit" class="vd-btn vd-btn--primary vd-btn--sm" data-inline-waitlist-submit>Lock Launch Price</button>
+            </div>
+            <p class="vd-inline-waitlist-msg" data-inline-waitlist-msg role="status" aria-live="polite" hidden></p>
+          </form>
         </article>
 
         <aside class="vd-article-aside">
