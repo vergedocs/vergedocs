@@ -34,6 +34,7 @@ if str(TOOL_DIR) not in sys.path:
 
 import app_gui  # noqa: E402
 import cli  # noqa: E402
+import license_gate  # noqa: E402
 from fire_parser import (  # noqa: E402
     B_AMOUNT_CODES,
     C_CONTROL_CODES,
@@ -414,6 +415,20 @@ def test_free_preview_caps_at_3_payees_and_masks_tins():
 # 4. Offline Ed25519 License Verification & Full Unlock
 # ---------------------------------------------------------------------------
 
+def test_firm_seat_limit_on_issue_and_verification(monkeypatch):
+    priv_pem, pub_pem = generate_keypair()
+    with pytest.raises(ValueError, match="at most 5 seats"):
+        issue_license(priv_pem, org="Summit CPA Group", tier="firm", seats=6)
+
+    # Simulate a valid signature from an older issuer that permitted ten seats.
+    with monkeypatch.context() as legacy:
+        legacy.setattr(license_gate, "FIRM_MAX_SEATS", 10)
+        token = issue_license(priv_pem, org="Summit CPA Group", tier="firm", seats=10)
+    with pytest.raises(LicenseError, match="at most 5 seats") as exc:
+        verify_license(token, public_key_input=pub_pem)
+    assert exc.value.code == "license_malformed"
+
+
 def test_ed25519_license_full_unlock_and_security():
     priv_pem, pub_pem = generate_keypair()
     pub_b64 = export_public_key_b64url(pub_pem)
@@ -445,10 +460,10 @@ def test_ed25519_license_full_unlock_and_security():
     assert rows[1]["Recipient ZIP/Postal Code"] == "07030"
 
     # Practice/Firm license enables batch
-    firm_token = issue_license(priv_pem, org="Summit CPA Group", tier="firm", seats=10)
+    firm_token = issue_license(priv_pem, org="Summit CPA Group", tier="firm", seats=5)
     firm_status = verify_license(firm_token, public_key_input=pub_pem)
     assert firm_status.tier == "firm"
-    assert firm_status.seats == 10
+    assert firm_status.seats == 5
     assert firm_status.batch_enabled is True
 
     # Tampered signature rejected

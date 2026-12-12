@@ -125,6 +125,16 @@ def test_frozen_build_ignores_env_public_key_and_key_file_overrides(
         gate_env_file.get_claims()
     assert exc2.value.code == "license_invalid_signature"
 
+    for override in ({"public_key": pub_pem}, {"public_key_file": attacker_pub_file}):
+        with pytest.raises(LicenseError):
+            LicenseGate(license_token=forged_token, **override).get_claims()
+    with pytest.raises(LicenseError):
+        license_gate.verify_license(forged_token, pub_pem)
+    monkeypatch.setenv("VERGEDOCS_PUB_LICENSE_KEY", forged_token)
+    monkeypatch.setenv("VERGEDOCS_PUB_LICENSE_FILE", str(tmp_path / "missing"))
+    assert LicenseGate(use_stored_license=False).get_claims().mode == "trial"
+
+
 
 @pytest.mark.parametrize(
     "case_name,kwargs",

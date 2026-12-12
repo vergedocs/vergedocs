@@ -64,15 +64,17 @@ def test_msix_missing_winrt_shows_diagnostic_banner_instead_of_silent_lockout(
         thread.join(timeout=3)
 
 
-def test_msix_verified_store_context_hides_diagnostic_banner_and_unlocks(
+@pytest.mark.parametrize("state", ["active", "inactive", "trial", "failed"])
+def test_msix_store_context_requires_verified_entitlement(
+    state: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """When WinRT StoreContext verifies an active non-trial license, banner stays hidden and Store tier unlocks."""
     monkeypatch.delenv(license_gate.ENV_MSIX_STORE, raising=False)
 
     class _FakeLicense:
-        is_active = True
-        is_trial = False
+        is_active = state != "inactive"
+        is_trial = state == "trial"
         expiration_date = None
 
     class _FakeStoreContext:
@@ -81,6 +83,8 @@ def test_msix_verified_store_context_hides_diagnostic_banner_and_unlocks(
             return _FakeStoreContext()
 
         async def get_app_license_async(self):
+            if state == "failed":
+                raise RuntimeError("Store offline")
             return _FakeLicense()
 
     fake_store_mod = types.ModuleType("winrt.windows.services.store")
@@ -105,6 +109,13 @@ def test_msix_verified_store_context_hides_diagnostic_banner_and_unlocks(
         base = f"http://{host}:{port}"
         try:
             html_body = _get_html(f"{base}/")
+            if state != "active":
+                assert "Verification Unavailable" in html_body.split("<script")[0]
+                assert "Unlimited" not in html_body.split("<script")[0]
+                boot = _get_json(f"{base}/api/bootstrap", csrf_token=server.csrf_token)
+                assert not boot["license"]["licensed"]
+                assert boot["store_runtime_error"]
+                return
             assert 'id="storeDiagnosticBanner" class="banner banner-error hidden"' in html_body
             assert "Microsoft Store Edition &middot; Unlimited" in html_body
 

@@ -72,16 +72,14 @@ def test_verify_winrt_bundled_in_stage_passes_and_fails_cleanly(tmp_path: Path) 
         build_msix.verify_winrt_bundled_in_stage(stage_app, app)
 
     # Runtime + foundation present, but missing windows/services/store -> fails
-    (winrt_root / "runtime").mkdir(parents=True)
-    (winrt_root / "runtime" / "__init__.py").write_text("", encoding="utf-8")
-    (winrt_root / "windows" / "foundation").mkdir(parents=True)
-    (winrt_root / "windows" / "foundation" / "__init__.py").write_text("", encoding="utf-8")
+    (winrt_root / "_winrt.pyd").write_bytes(b"MZ")
+    (winrt_root / "_winrt_windows_foundation.pyd").write_bytes(b"MZ")
+    (winrt_root / "_winrt_windows_services_store.pyd").touch()
     with pytest.raises(RuntimeError, match=r"winrt\.windows\.services\.store"):
         build_msix.verify_winrt_bundled_in_stage(stage_app, app)
 
     # All required modules present -> passes
-    (winrt_root / "windows" / "services" / "store").mkdir(parents=True)
-    (winrt_root / "windows" / "services" / "store" / "__init__.py").write_text("", encoding="utf-8")
+    (winrt_root / "_winrt_windows_services_store.pyd").write_bytes(b"MZ")
     build_msix.verify_winrt_bundled_in_stage(stage_app, app)
 
 
@@ -95,7 +93,7 @@ def test_verify_winrt_bundled_in_msix_passes_and_fails_cleanly(tmp_path: Path) -
 
     bad_no_store = tmp_path / "missing_store.msix"
     with zipfile.ZipFile(bad_no_store, "w") as zf:
-        zf.writestr("app/_internal/winrt/runtime/__init__.py", "")
+        zf.writestr("app/_internal/winrt/_winrt_windows_foundation.cp312-win_amd64.pyd", b"MZ")
         zf.writestr("app/_internal/winrt/windows/foundation/__init__.py", "")
     with pytest.raises(RuntimeError, match=r"winrt\.windows\.services\.store"):
         build_msix.verify_winrt_bundled_in_msix(bad_no_store)
@@ -103,7 +101,7 @@ def test_verify_winrt_bundled_in_msix_passes_and_fails_cleanly(tmp_path: Path) -
     good_msix = tmp_path / "valid_winrt.msix"
     with zipfile.ZipFile(good_msix, "w") as zf:
         zf.writestr("app/_internal/winrt/_winrt.pyd", b"MZ")
-        zf.writestr("app/_internal/winrt/runtime/__init__.py", "")
+        zf.writestr("app/_internal/winrt/_winrt_windows_foundation.cp312-win_amd64.pyd", b"MZ")
         zf.writestr("app/_internal/winrt/windows/foundation/__init__.py", "")
         zf.writestr("app/_internal/winrt/windows/services/store/__init__.py", "")
         zf.writestr("app/_internal/winrt/_winrt_windows_services_store.pyd", b"MZ")
@@ -117,23 +115,17 @@ def test_build_onedir_bundle_enforces_winrt_verification_when_required(tmp_path:
 
     def _fake_pyinstaller(include_winrt: bool):
         def _runner(cmd, **kwargs):
+            if cmd[-1] == "--check-winrt":
+                return subprocess.CompletedProcess(cmd, 0)
             dist_idx = cmd.index("--distpath") + 1
             dist_dir = Path(cmd[dist_idx]) / exe_stem
             dist_dir.mkdir(parents=True, exist_ok=True)
             (dist_dir / app.exe_name).write_bytes(b"MZ")
             if include_winrt:
-                (dist_dir / "_internal" / "winrt" / "runtime").mkdir(parents=True, exist_ok=True)
-                (dist_dir / "_internal" / "winrt" / "runtime" / "__init__.py").write_text("", encoding="utf-8")
-                (dist_dir / "_internal" / "winrt" / "windows" / "foundation").mkdir(parents=True, exist_ok=True)
-                (dist_dir / "_internal" / "winrt" / "windows" / "foundation" / "__init__.py").write_text(
-                    "", encoding="utf-8"
-                )
-                (dist_dir / "_internal" / "winrt" / "windows" / "services" / "store").mkdir(
-                    parents=True, exist_ok=True
-                )
-                (dist_dir / "_internal" / "winrt" / "windows" / "services" / "store" / "__init__.py").write_text(
-                    "", encoding="utf-8"
-                )
+                root = dist_dir / "_internal" / "winrt"
+                root.mkdir(parents=True)
+                for mod in ("_winrt", "_winrt_windows_foundation", "_winrt_windows_services_store"):
+                    (root / f"{mod}.pyd").write_bytes(b"MZ")
             return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
         return _runner
@@ -183,6 +175,11 @@ def test_windows_msix_ci_workflow_is_valid_and_checks_winrt() -> None:
     assert any(job.get("runs-on") == "windows-latest" for job in jobs.values())
     for required_token in (
         "pyinstaller",
+        "pyyaml",
+        "tools/1099-converter/tests",
+        "tools/publisher-rescue/tests",
+        "suite/tests",
+        "msix/tests",
         "cryptography",
         "winrt-runtime",
         "winrt-Windows.Foundation",
@@ -192,3 +189,27 @@ def test_windows_msix_ci_workflow_is_valid_and_checks_winrt() -> None:
         "winrt.windows.services.store",
     ):
         assert required_token in raw, f"Missing {required_token!r} in build-windows-msix.yml"
+
+
+def test_projection_binaries_cannot_substitute_for_runtime(tmp_path: Path) -> None:
+    archive = tmp_path / "incomplete.msix"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("app/_internal/winrt/_winrt.pyd", b"")
+        zf.writestr("app/_internal/winrt/_winrt_windows_foundation.pyd", b"MZ")
+        zf.writestr("app/_internal/winrt/_winrt_windows_services_store.pyd", b"MZ")
+    with pytest.raises(RuntimeError, match="Runtime module"):
+        build_msix.verify_winrt_bundled_in_msix(archive)
+
+
+def test_winrt_projection_tables_require_nonempty_files(tmp_path: Path) -> None:
+    root = tmp_path / "_internal" / "winrt"
+    foundation = root / "windows/foundation/_table.pywinrt"
+    store = root / "windows/services/store/_table.pywinrt"
+    for table in (foundation, store):
+        table.parent.mkdir(parents=True)
+        table.write_bytes(b"projection")
+    (root / "_winrt.cp312-win_amd64.pyd").write_bytes(b"MZ")
+    build_msix.verify_winrt_bundled_in_stage(tmp_path, build_msix.APPS[0])
+    foundation.write_bytes(b"")
+    with pytest.raises(RuntimeError, match="Foundation module"):
+        build_msix.verify_winrt_bundled_in_stage(tmp_path, build_msix.APPS[0])

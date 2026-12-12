@@ -43,22 +43,29 @@ INSERT INTO waitlist_leads (
   doi_token_hash, doi_status, created_at, confirmed_at
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL)
 ON CONFLICT(email_norm) DO UPDATE SET
-  email = excluded.email,
-  company = CASE WHEN excluded.company != '' THEN excluded.company ELSE waitlist_leads.company END,
-  slot = CASE WHEN excluded.slot != '' THEN excluded.slot ELSE waitlist_leads.slot END,
-  product = CASE WHEN excluded.product != '' THEN excluded.product ELSE waitlist_leads.product END,
-  price = CASE WHEN excluded.price != '' THEN excluded.price ELSE waitlist_leads.price END,
-  page = CASE WHEN excluded.page != '' THEN excluded.page ELSE waitlist_leads.page END,
-  notes = CASE WHEN excluded.notes != '' THEN excluded.notes ELSE waitlist_leads.notes END,
-  country = COALESCE(excluded.country, waitlist_leads.country),
-  doi_token_hash = CASE
-    WHEN waitlist_leads.doi_status = 'confirmed' THEN waitlist_leads.doi_token_hash
-    ELSE excluded.doi_token_hash
-  END,
-  doi_status = CASE
-    WHEN waitlist_leads.doi_status = 'confirmed' THEN 'confirmed'
-    ELSE 'pending'
-  END
+  -- Merge in the same write so concurrent registrations cannot lose a selection.
+  slot = CASE
+    WHEN excluded.slot = '' OR instr('|' || slot || '|', '|' || excluded.slot || '|') THEN slot
+    WHEN slot = '' THEN excluded.slot
+    ELSE slot || '|' || excluded.slot END,
+  product = CASE
+    WHEN excluded.product = '' OR instr('|' || product || '|', '|' || excluded.product || '|') THEN product
+    WHEN excluded.slot != '' AND instr('|' || slot || '|', '|' || excluded.slot || '|') THEN product
+    WHEN product = '' THEN excluded.product
+    ELSE product || '|' || excluded.product END,
+  company = CASE WHEN doi_status = 'pending' AND excluded.company != '' THEN excluded.company ELSE company END,
+  price = CASE WHEN doi_status = 'pending' AND excluded.price != '' THEN excluded.price ELSE price END,
+  page = CASE WHEN doi_status = 'pending' AND excluded.page != '' THEN excluded.page ELSE page END,
+  notes = CASE
+    WHEN doi_status = 'confirmed' OR excluded.notes = '' THEN notes
+    WHEN instr(excluded.notes, ' [attribution] ') = 1 AND notes != '' THEN
+      CASE WHEN instr(notes, ' [attribution] ') THEN notes ELSE notes || excluded.notes END
+    WHEN instr(notes, ' [attribution] ') THEN
+      substr(excluded.notes, 1, instr(excluded.notes || ' [attribution] ', ' [attribution] ') - 1)
+      || substr(notes, instr(notes, ' [attribution] '))
+    ELSE excluded.notes END,
+  country = CASE WHEN doi_status = 'pending' THEN COALESCE(excluded.country, country) ELSE country END,
+  doi_token_hash = CASE WHEN doi_status = 'pending' THEN excluded.doi_token_hash ELSE doi_token_hash END
 RETURNING id, doi_status, created_at, confirmed_at
 `.trim();
 
@@ -66,7 +73,7 @@ const D1_SELECT_SUPPRESSED_SQL =
   "SELECT email_norm, reason FROM suppressed WHERE email_norm = ? LIMIT 1";
 
 const D1_SELECT_BY_DOI_TOKEN_HASH_SQL = `
-SELECT l.id, l.email_norm, l.product, l.doi_status, l.confirmed_at, s.email_norm AS suppressed_email
+SELECT l.id, l.email_norm, l.slot, l.product, l.doi_status, l.confirmed_at, s.email_norm AS suppressed_email
 FROM waitlist_leads l
 LEFT JOIN suppressed s ON s.email_norm = l.email_norm
 WHERE l.doi_token_hash = ?
@@ -247,13 +254,48 @@ function jsonResponse(payload, status, extraHeaders = {}) {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex",
       "X-Content-Type-Options": "nosniff",
       ...extraHeaders
     }
   });
 }
 
-function htmlResponse(title, heading, message, status) {
+// Keep the existing D1 schema and CSV columns. Never store referrer queries or fragments.
+function leadNotes(body) {
+  const notes = stripControlChars(body.notes, 1000);
+  const attribution = {};
+  for (const key of ["utm_source", "utm_medium", "utm_campaign"]) {
+    const value = stripControlChars(body[key], 120);
+    if (value) attribution[key] = value;
+  }
+  const ref = stripControlChars(body.ref_code || body.ref, 80);
+  if (/^[a-z0-9_-]+$/i.test(ref)) attribution.ref_code = ref;
+  if (body.referrer) {
+    try {
+      const url = new URL(stripControlChars(body.referrer, 512));
+      if (/^https?:$/.test(url.protocol)) attribution.referrer = url.origin;
+    } catch { /* Ignore malformed referrers. */ }
+  }
+  return Object.keys(attribution).length ? notes + " [attribution] " + JSON.stringify(attribution) : notes;
+}
+
+function htmlResponse(title, heading, message, status, slot = "") {
+  let path = "/";
+  let label = "VergeDocs";
+  if (slot.includes("|") || slot.startsWith("suite-") || slot === "vergedocs-wave1-pricing") {
+    path = "/pricing/";
+    label = "Wave 1 pricing";
+  } else if (slot.startsWith("1099-")) {
+    path = "/tools/1099-converter/";
+    label = "1099 Converter";
+  } else if (slot.startsWith("scan-relay-")) {
+    path = "/tools/scan-relay/";
+    label = "Scan Relay";
+  } else if (slot.startsWith("publisher-rescue-")) {
+    path = "/tools/publisher-rescue/";
+    label = "Publisher Rescue";
+  }
   const body = `<!doctype html>
 <html lang="en">
 <head>
@@ -273,7 +315,7 @@ function htmlResponse(title, heading, message, status) {
   <main>
     <h1>${escapeHtml(heading)}</h1>
     <p>${escapeHtml(message)}</p>
-    <p><a href="https://vergedocs.com/">Return to VergeDocs</a></p>
+    <p><a href="https://vergedocs.com${path}">Back to ${label}</a></p>
   </main>
   <footer>&copy; 2026 VergeDocs</footer>
 </body>
@@ -283,6 +325,7 @@ function htmlResponse(title, heading, message, status) {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"
     }
@@ -407,11 +450,11 @@ async function handlePostWaitlist(request, env) {
   }
 
   const company = stripControlChars(body.company, 200);
-  const slot = stripControlChars(body.slot, 120);
-  const product = stripControlChars(body.product, 200) || slot || "vergedocs-waitlist";
+  const slot = stripControlChars(body.slot, 120).replace(/\|/g, " ").trim();
+  const product = stripControlChars(body.product, 200).replace(/\|/g, " ").trim() || slot;
   const price = stripControlChars(body.price, 80);
   const page = stripControlChars(body.page, 200);
-  const notes = stripControlChars(body.notes, 1000);
+  const notes = leadNotes(body);
   const country = request.cf && typeof request.cf.country === "string" ? request.cf.country : null;
 
   const db = getD1Binding(env);
@@ -438,7 +481,7 @@ async function handlePostWaitlist(request, env) {
           email,
           email,
           company,
-          slot,
+          slot || product,
           product,
           price,
           page,
@@ -449,8 +492,8 @@ async function handlePostWaitlist(request, env) {
         )
         .first();
 
-      const persistedId = saved && typeof saved.id === "string" ? saved.id : id;
-      const doiStatus = saved && typeof saved.doi_status === "string" ? saved.doi_status : "pending";
+      const persistedId = saved.id;
+      const doiStatus = saved.doi_status;
       const deduplicated = persistedId !== id;
 
       let doiEmailSent = false;
@@ -464,7 +507,7 @@ async function handlePostWaitlist(request, env) {
         {
           ok: true,
           stored: true,
-          status: deduplicated ? "updated" : "recorded",
+          status: doiStatus === "confirmed" ? "confirmed" : deduplicated ? "updated" : "recorded",
           id: persistedId,
           deduplicated,
           doi_status: doiStatus,
@@ -609,14 +652,14 @@ async function handleConfirmWaitlist(request, env, url) {
       );
     }
 
-    const productLabel = row.product ? ` for ${row.product}` : "";
+    const productLabel = row.product ? ` for ${row.product.split("|").join(", ")}` : "";
     return htmlResponse(
       "Waitlist Confirmed — VergeDocs",
       alreadyConfirmed ? "Email already confirmed" : "Email confirmed",
       alreadyConfirmed
         ? `Your waitlist request${productLabel} was already confirmed.`
         : `Your email address has been confirmed${productLabel}.`,
-      200
+      200, row.slot
     );
   } catch {
     if (wantsJson) {

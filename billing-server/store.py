@@ -181,6 +181,7 @@ CREATE TABLE IF NOT EXISTS fulfillments (
     payment_intent_id     TEXT NOT NULL DEFAULT '',
     session_id            TEXT NOT NULL DEFAULT '',
     charge_id             TEXT NOT NULL DEFAULT '',
+    subscription_id       TEXT NOT NULL DEFAULT '',
     email_provider        TEXT NOT NULL DEFAULT '',
     email_message_id      TEXT NOT NULL DEFAULT '',
     created_at            TEXT NOT NULL,
@@ -285,6 +286,7 @@ _FULFILLMENT_MIGRATIONS: tuple[tuple[str, str], ...] = (
     ("entitlement_note", "ALTER TABLE fulfillments ADD COLUMN entitlement_note TEXT NOT NULL DEFAULT ''"),
     ("payment_intent_id", "ALTER TABLE fulfillments ADD COLUMN payment_intent_id TEXT NOT NULL DEFAULT ''"),
     ("session_id", "ALTER TABLE fulfillments ADD COLUMN session_id TEXT NOT NULL DEFAULT ''"),
+    ("subscription_id", "ALTER TABLE fulfillments ADD COLUMN subscription_id TEXT NOT NULL DEFAULT ''"),
     ("charge_id", "ALTER TABLE fulfillments ADD COLUMN charge_id TEXT NOT NULL DEFAULT ''"),
     ("amount_total_cents", "ALTER TABLE fulfillments ADD COLUMN amount_total_cents INTEGER NOT NULL DEFAULT 0"),
     ("refunded_amount_cents", "ALTER TABLE fulfillments ADD COLUMN refunded_amount_cents INTEGER NOT NULL DEFAULT 0"),
@@ -296,6 +298,9 @@ CREATE INDEX IF NOT EXISTS idx_fulfillments_pi
 
 CREATE INDEX IF NOT EXISTS idx_fulfillments_session
     ON fulfillments(provider, session_id);
+
+CREATE INDEX IF NOT EXISTS idx_fulfillments_subscription
+    ON fulfillments(provider, subscription_id);
 
 CREATE INDEX IF NOT EXISTS idx_fulfillments_charge
     ON fulfillments(provider, charge_id);
@@ -582,6 +587,19 @@ class FulfillmentStore:
                     return self._row_to_record(row)
             return None
 
+    def latest_mailveil_token(self, provider: str, subscription_id: str) -> str | None:
+        """Retrieve the previous signed roster for this subscription's renewal."""
+        if not subscription_id:
+            return None
+        with self._lock:
+            row = self._conn.execute(
+                """SELECT license_token, entitlement_status FROM fulfillments
+                   WHERE provider = ? AND subscription_id = ? AND product_line = 'mailveil'
+                   ORDER BY rowid DESC LIMIT 1""",
+                (provider, subscription_id),
+            ).fetchone()
+            return row["license_token"] if row and row["entitlement_status"] == "active" else None
+
     def save_or_get_existing(
         self,
         *,
@@ -600,6 +618,7 @@ class FulfillmentStore:
         payment_intent_id: str = "",
         session_id: str = "",
         charge_id: str = "",
+        subscription_id: str = "",
     ) -> tuple[FulfillmentRecord, bool]:
         """Atomically persist a fulfillment or return the existing record.
 
@@ -651,9 +670,9 @@ class FulfillmentStore:
                         refunded_amount_cents, currency,
                         license_id, license_token, email_sent, delivery_status,
                         entitlement_status, entitlement_note,
-                        payment_intent_id, session_id, charge_id,
+                        payment_intent_id, session_id, charge_id, subscription_id,
                         email_provider, email_message_id, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, 'pending', 'active', '', ?, ?, ?, '', '', ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, 'pending', 'active', '', ?, ?, ?, ?, '', '', ?, ?)
                     """,
                     (
                         provider,
@@ -672,6 +691,7 @@ class FulfillmentStore:
                         payment_intent_id,
                         session_id,
                         charge_id,
+                        subscription_id,
                         now,
                         now,
                     ),

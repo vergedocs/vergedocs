@@ -470,7 +470,7 @@ test("D1 POST /api/waitlist prefers WAITLIST_DB over KV and performs idempotent 
         Origin: "https://vergedocs.com"
       },
       body: JSON.stringify({
-        email: "  Alex.CPA@FirmOne.Example  ",
+        email: "  Lead.CPA@FirmOne.Example  ",
         company: "Firm One LLP",
         slot: "1099-firm-stripe",
         product: "VergeDocs 1099 IRIS Converter — Practice",
@@ -499,7 +499,7 @@ test("D1 POST /api/waitlist prefers WAITLIST_DB over KV and performs idempotent 
         Origin: "https://vergedocs.com"
       },
       body: JSON.stringify({
-        email: "alex.cpa@firmone.example",
+        email: "lead.cpa@firmone.example",
         company: "",
         slot: "1099-firm-stripe",
         product: "VergeDocs 1099 IRIS Converter — Practice",
@@ -518,7 +518,7 @@ test("D1 POST /api/waitlist prefers WAITLIST_DB over KV and performs idempotent 
 
   const rows = db.sqlite.prepare("SELECT * FROM waitlist_leads").all();
   assert.equal(rows.length, 1, "Duplicate email must not create a second row");
-  assert.equal(rows[0].email_norm, "alex.cpa@firmone.example");
+  assert.equal(rows[0].email_norm, "lead.cpa@firmone.example");
   assert.equal(rows[0].company, "Firm One LLP", "Empty company on retry must preserve prior company");
   assert.equal(rows[0].notes, "Updated: need 10 seats");
   assert.equal(rows[0].doi_status, "pending");
@@ -951,5 +951,89 @@ test("Pages Function (/api/waitlist + /api/waitlist/confirm) supports D1 upsert,
     assert.equal(unauthRes.status, 401);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test("Pages rejects foreign origins before processing the body", async () => {
+  const { onRequestPost } = await import("../../site/functions/api/waitlist.js");
+  for (const origin of ["https://vergedocs.com.invalid", "null", "https://preview.pages.dev"]) {
+    const request = new Request("https://vergedocs.com/api/waitlist", {
+      method: "POST", headers: { Origin: origin }, body: "{}"
+    });
+    assert.equal((await onRequestPost({ request, env: {} })).status, 403);
+    assert.equal(request.bodyUsed, false);
+  }
+});
+
+test("Worker and Pages merge confirmed products without changing the original lead or DOI token", async () => {
+  const { onRequestPost } = await import("../../site/functions/api/waitlist.js");
+  for (const post of [({ request, env }) => worker.fetch(request, env), onRequestPost]) {
+    const db = createMockD1();
+    const submit = (product, company) => post({
+      env: { WAITLIST_DB: db },
+      request: new Request("https://vergedocs.com/api/waitlist", {
+        method: "POST", headers: { Origin: "https://qa.vergedocs.pages.dev", "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "ops@firm.example", product, company })
+      })
+    });
+    assert.equal((await submit("Studio", "Original")).status, 201);
+    db.sqlite.exec("UPDATE waitlist_leads SET doi_status = 'confirmed'");
+    const read = () => db.sqlite.prepare("SELECT * FROM waitlist_leads").get();
+    const before = read();
+    assert.equal((await submit("Studio", "Changed")).status, 200);
+    assert.deepEqual(read(), before);
+    for (let i = 0; i < 2; i++) {
+      const response = await submit("Scan Relay", "Changed");
+      assert.equal(response.status, 200);
+      const data = await response.json();
+      assert.equal(data.stored, true);
+      assert.equal(data.doi_status, "confirmed");
+      assert.equal(data.doi_email_sent, false);
+      assert.equal(data.id, before.id);
+      assert.deepEqual({ ...read() }, { ...before, slot: "Studio|Scan Relay", product: "Studio|Scan Relay" });
+    }
+  }
+});
+
+test("Worker and Pages preserve first-touch attribution and deduplicate pending and confirmed slots", async () => {
+  const { onRequestPost, onRequestGet } = await import("../../site/functions/api/waitlist.js");
+  const fetchWorker = ({ request, env }) => worker.fetch(request, env);
+  for (const [post, get] of [[fetchWorker, fetchWorker], [onRequestPost, onRequestGet]]) {
+    const db = createMockD1();
+    const env = { WAITLIST_DB: db, ADMIN_EXPORT_TOKEN: "test-export-token" };
+    const url = "https://vergedocs.com/api/waitlist";
+    const submit = async (slot, product, extra = {}) => {
+      const response = await post({ env, request: new Request(url, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "ops@firm.example", slot, product, ...extra })
+      }) });
+      assert.equal(response.headers.get("X-Robots-Tag"), "noindex");
+      const data = await response.json();
+      assert.equal(data.stored, true);
+      return data;
+    };
+    await submit("1099-standard-stripe", "1099", {
+      utm_source: "search", utm_medium: "cpc", utm_campaign: "wave\u00011",
+      ref_code: "PARTNER-123", referrer: "https://example.org/path?private=1"
+    });
+    const pending = await submit("scan-relay-single-stripe", "Scan Relay", { notes: "Five seats", utm_source: "later" });
+    assert.equal(pending.doi_status, "pending");
+    db.sqlite.exec("UPDATE waitlist_leads SET doi_status = 'confirmed'");
+    await submit("1099-standard-stripe", "1099 (different page)");
+    await submit("publisher-rescue-solo-stripe", "Publisher Rescue");
+    const rows = db.sqlite.prepare("SELECT * FROM waitlist_leads").all();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].slot, "1099-standard-stripe|scan-relay-single-stripe|publisher-rescue-solo-stripe");
+    assert.equal(rows[0].product, "1099|Scan Relay|Publisher Rescue");
+    const [notes, attribution] = rows[0].notes.split(" [attribution] ");
+    assert.equal(notes, "Five seats");
+    assert.deepEqual(JSON.parse(attribution), {
+      utm_source: "search", utm_medium: "cpc", utm_campaign: "wave1",
+      ref_code: "PARTNER-123", referrer: "https://example.org"
+    });
+    const csv = await get({ env, request: new Request(url + "?format=csv", {
+      headers: { Authorization: "Bearer " + env.ADMIN_EXPORT_TOKEN }
+    }) });
+    assert.match(await csv.text(), /PARTNER-123/);
   }
 });

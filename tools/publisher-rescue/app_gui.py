@@ -567,7 +567,7 @@ class PublisherRescueApp:
             claims = self.gate.get_claims()
 
         self.license_banner_label.configure(text=build_license_banner_text(claims))
-        if claims.algorithm == "msix-store":
+        if claims.algorithm in {"msix-store", "windows-store-context"}:
             self.badge_label.configure(text="MICROSOFT STORE · FULL", fg=THEME["accent"])
         elif claims.is_licensed:
             self.badge_label.configure(text=f"LICENSED · {claims.tier_label.upper()}", fg=THEME["accent"])

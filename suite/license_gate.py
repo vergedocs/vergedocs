@@ -343,13 +343,10 @@ def export_public_key_b64url(public_key_pem: bytes) -> str:
 
 def _load_public_key(public_key: bytes | str | None) -> Ed25519PublicKey:
     source: bytes | str
-    if public_key is None:
-        if getattr(sys, "frozen", False):
-            # Compiled production binaries ALWAYS fail closed to the pinned VergeDocs Ed25519 key.
-            source = DEFAULT_PUBLIC_KEY_B64
-        else:
-            env_key = os.environ.get(ENV_PUBLIC_KEY, "").strip()
-            source = env_key or DEFAULT_PUBLIC_KEY_B64
+    if getattr(sys, "frozen", False):
+        source = DEFAULT_PUBLIC_KEY_B64
+    elif public_key is None:
+        source = os.environ.get(ENV_PUBLIC_KEY, "").strip() or DEFAULT_PUBLIC_KEY_B64
     else:
         source = public_key
 
@@ -567,7 +564,7 @@ class SuiteLicenseGate:
         if store_claims is not None:
             return store_claims
 
-        env_tok = os.environ.get(ENV_LICENSE_KEY, "").strip()
+        env_tok = "" if getattr(sys, "frozen", False) else os.environ.get(ENV_LICENSE_KEY, "").strip()
         if env_tok:
             token = self._resolve_token_input(env_tok)
         if token is None and self._use_stored and self._store_path.is_file():

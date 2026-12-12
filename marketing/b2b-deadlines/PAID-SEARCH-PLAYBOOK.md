@@ -37,7 +37,7 @@ Assumptions: Stripe fee `2.9% + $0.30` (net ~96.5% on `$99`), Gumroad fee `~10%`
 | **Scan Relay — 10-Office MSP** | `$290` | `$266.80` | `$266.80` | `$88.93` | `$2.25` | `0.84%` (1 in 119 clicks) | `2.53%` (1 in 40 clicks) |
 | **Scan Relay — 25-Office MSP** | `$625` | `$575.00` | `$575.00` | `$191.67` | `$2.25` | `0.39%` (1 in 256 clicks) | `1.17%` (1 in 85 clicks) |
 | **FIRE-to-IRIS — 1 Payer** | `$49` | `$45.08` | `$45.08` | `$15.03` | `$1.60` | `3.55%` (1 in 28 clicks) | `10.65%` (1 in 9 clicks) |
-| **FIRE-to-IRIS — Firm (Unlimited)** | `$149` | `$137.08` | `$137.08` | `$45.69` | `$1.60` | `1.17%` (1 in 86 clicks) | `3.50%` (1 in 29 clicks) |
+| **FIRE-to-IRIS — Firm (5 seats/firm)** | `$149` | `$137.08` | `$137.08` | `$45.69` | `$1.60` | `1.17%` (1 in 86 clicks) | `3.50%` (1 in 29 clicks) |
 | **Publisher Rescue — Personal** | `$49` | `$45.08` | `$45.08` | `$15.03` | `$1.25` | `2.77%` (1 in 36 clicks) | `8.32%` (1 in 12 clicks) |
 | **Publisher Rescue — Org** | `$149` | `$137.08` | `$137.08` | `$45.69` | `$1.25` | `0.91%` (1 in 110 clicks) | `2.74%` (1 in 37 clicks) |
 | **Publisher Rescue — 5-Tech IT** | `$299` | `$275.08` | `$275.08` | `$91.69` | `$1.25` | `0.45%` (1 in 220 clicks) | `1.36%` (1 in 73 clicks) |

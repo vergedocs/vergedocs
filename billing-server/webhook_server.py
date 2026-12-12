@@ -31,6 +31,7 @@ import urllib.error
 import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
@@ -406,6 +407,43 @@ class _ExtractedOrder:
     payment_intent_id: str = ""
     session_id: str = ""
     charge_id: str = ""
+    subscription_id: str = ""
+    provisioning: dict[str, Any] = field(default_factory=dict)
+
+
+def _provisioning_fields(obj: dict[str, Any]) -> dict[str, Any]:
+    """Read product-specific fields without forwarding arbitrary provider metadata to the token."""
+    fields = obj.get("custom_fields")
+    if isinstance(fields, list):
+        return {
+            item["key"]: item["text"].get("value")
+            for item in fields
+            if isinstance(item, dict) and item.get("key") and isinstance(item.get("text"), dict)
+        }
+    if isinstance(fields, dict):
+        return fields
+    return {
+        k[len("custom_fields["):-1]: value for k, value in obj.items()
+        if k.startswith("custom_fields[") and k.endswith("]")
+    }
+
+
+def _mailveil_claims(fields: dict[str, Any]) -> dict[str, list[str]]:
+    keys = ("tenantDomains", "allowedInternalDomains", "assignedSeats", "allowedMailboxes", "assignedSeatHashes")
+    normalized = {str(k).lower().replace("_", "").replace(" ", ""): v for k, v in fields.items()}
+    claims = {}
+    for key in keys:
+        value = normalized.get(key.lower())
+        if value is None:
+            continue
+        if isinstance(value, str):
+            value = json.loads(value) if value.strip().startswith("[") else re.split(r"[,;\n]", value)
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            raise ValueError("Invalid MailVeil provisioning list")
+        claims[key] = [item.strip() for item in value if item.strip()]
+    if not claims.get("tenantDomains"):
+        raise ValueError("Missing tenant domains")
+    return claims
 
 
 class BillingService:
@@ -773,6 +811,8 @@ class BillingService:
             payment_intent_id=extracted.payment_intent_id,
             session_id=extracted.session_id,
             charge_id=extracted.charge_id,
+            subscription_id=extracted.subscription_id,
+            provisioning=extracted.provisioning,
         )
 
     def _record_pending_stripe_session(
@@ -1755,6 +1795,8 @@ class BillingService:
         amount_cents, currency = reconciled
 
         return _ExtractedOrder(
+            subscription_id=str(obj.get("subscription") or ""),
+            provisioning={**meta, **_provisioning_fields(obj)},
             spec=spec,
             buyer_email=buyer_email,
             buyer_org=buyer_org,
@@ -1937,6 +1979,8 @@ class BillingService:
         amount_cents, currency = reconciled
 
         return _ExtractedOrder(
+            subscription_id=str(obj.get("subscription") or parent_sub_details.get("subscription") or ""),
+            provisioning={**sub_meta, **parent_sub_meta, **meta},
             spec=spec,
             buyer_email=buyer_email,
             buyer_org=buyer_org,
@@ -2186,6 +2230,8 @@ class BillingService:
             event_type="gumroad.ping",
             sale_id=sale_id,
             spec=spec,
+            subscription_id=str(params.get("subscription_id") or ""),
+            provisioning={**params, **_provisioning_fields(params)},
             buyer_email=buyer_email,
             buyer_org=buyer_org,
             amount_cents=amount_cents,
@@ -2262,6 +2308,14 @@ class BillingService:
             _, payload = verify_token(record.license_token, self.issuer.public_key_pem)
         except LicenseIssuanceError:
             payload = {}
+        issued_at = str(payload.get("issued_at") or record.created_at)
+        expires_at = payload.get("expires_at")
+        if spec.product_line == "mailveil":
+            def utc_from_ms(value: int) -> str:
+                return datetime.fromtimestamp(value / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+            issued_at = utc_from_ms(payload["issuedAt"]) if "issuedAt" in payload else record.created_at
+            expires_at = utc_from_ms(payload["expiresAt"]) if "expiresAt" in payload else "Expiration unavailable"
         return IssuedLicense(
             token=record.license_token,
             license_id=record.license_id,
@@ -2271,8 +2325,8 @@ class BillingService:
             tier=spec.tier,
             holder=record.buyer_org or record.buyer_email,
             email=record.buyer_email,
-            issued_at=str(payload.get("issued_at") or record.created_at),
-            expires_at=payload.get("expires_at"),
+            issued_at=issued_at,
+            expires_at=expires_at,
             payload=payload,
             public_key_b64url=self.issuer.public_key_b64url,
         )
@@ -2424,6 +2478,8 @@ class BillingService:
         payment_intent_id: str = "",
         session_id: str = "",
         charge_id: str = "",
+        subscription_id: str = "",
+        provisioning: dict[str, Any] | None = None,
     ) -> tuple[int, dict[str, Any]]:
         with self._acquire_sale_lock(provider, sale_id, event_id):
             # Fast-path idempotency check before signing a new key
@@ -2463,12 +2519,29 @@ class BillingService:
                     existing, already_fulfilled=True
                 )
 
-            issued = self.issuer.issue(
-                spec,
-                org=buyer_org,
-                email=buyer_email,
-                extra_claims={"order_ref": sale_id or event_id, "provider": provider},
-            )
+            extra: dict[str, Any] = {"order_ref": sale_id or event_id, "provider": provider}
+            try:
+                if spec.product_line == "mailveil":
+                    fields = provisioning or {}
+                    previous = self.store.latest_mailveil_token(provider, subscription_id)
+                    if previous:
+                        _, prior = verify_token(previous, self.issuer.public_key_pem, expected_prefix="MV1")
+                        fields = {**prior, **fields}
+                    extra.update(_mailveil_claims(fields))
+                issued = self.issuer.issue(spec, org=buyer_org, email=buyer_email, extra_claims=extra)
+            except (ValueError, LicenseIssuanceError):
+                if spec.product_line != "mailveil":
+                    raise
+                return self._quarantine_order(
+                    provider=provider, event_id=event_id, event_type=event_type,
+                    err=_ReconciliationError(
+                        reason="invalid_mailveil_provisioning",
+                        detail="Review the purchased tenant domains and assigned mailbox roster.",
+                        sku=spec.sku, buyer_email=buyer_email, sale_id=sale_id,
+                        actual_amount_cents=amount_cents, expected_amount_cents=spec.unit_amount_cents,
+                        currency=currency,
+                    ),
+                )
 
             record, created = self.store.save_or_get_existing(
                 provider=provider,
@@ -2486,6 +2559,7 @@ class BillingService:
                 payment_intent_id=payment_intent_id,
                 session_id=session_id,
                 charge_id=charge_id,
+                subscription_id=subscription_id,
             )
 
             if not created:

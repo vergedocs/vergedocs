@@ -479,7 +479,7 @@ def verify_license(
     if len(signature) != 64:
         raise LicenseError("license_invalid_signature", "Invalid Ed25519 signature length.")
 
-    pub_key = load_public_key(public_key_input)
+    pub_key = load_public_key(DEFAULT_PUBLIC_KEY_B64 if getattr(sys, "frozen", False) else public_key_input)
     try:
         pub_key.verify(signature, signing_input)
     except InvalidSignature as exc:
@@ -652,16 +652,17 @@ class LicenseGate:
                 raise LicenseError("license_file_missing", f"License file not found: {path}")
             return path.read_text(encoding="utf-8").strip()
 
-        env_token = os.environ.get("VERGEDOCS_PUB_LICENSE_KEY")
-        if env_token and env_token.strip():
-            return env_token.strip()
+        if not getattr(sys, "frozen", False):
+            env_token = os.environ.get("VERGEDOCS_PUB_LICENSE_KEY")
+            if env_token and env_token.strip():
+                return env_token.strip()
 
-        env_file = os.environ.get("VERGEDOCS_PUB_LICENSE_FILE")
-        if env_file and env_file.strip():
-            path = Path(env_file.strip())
-            if not path.is_file():
-                raise LicenseError("license_file_missing", f"License file not found: {path}")
-            return path.read_text(encoding="utf-8").strip()
+            env_file = os.environ.get("VERGEDOCS_PUB_LICENSE_FILE")
+            if env_file and env_file.strip():
+                path = Path(env_file.strip())
+                if not path.is_file():
+                    raise LicenseError("license_file_missing", f"License file not found: {path}")
+                return path.read_text(encoding="utf-8").strip()
 
         if use_stored_license and self._store_path.is_file():
             stored = self._store_path.read_text(encoding="utf-8").strip()
@@ -675,6 +676,9 @@ class LicenseGate:
         public_key: bytes | str | None,
         public_key_file: str | Path | None,
     ) -> bytes | str:
+        if getattr(sys, "frozen", False):
+            # Compiled production binaries ALWAYS fail closed to the pinned VergeDocs Ed25519 key.
+            return DEFAULT_PUBLIC_KEY_B64
         if public_key is not None:
             return public_key
         if public_key_file is not None:
@@ -682,9 +686,6 @@ class LicenseGate:
             if not path.is_file():
                 raise LicenseError("public_key_missing", f"Public key file not found: {path}")
             return path.read_bytes()
-        if getattr(sys, "frozen", False):
-            # Compiled production binaries ALWAYS fail closed to the pinned VergeDocs Ed25519 key.
-            return DEFAULT_PUBLIC_KEY_B64
         env_pk = os.environ.get("VERGEDOCS_PUB_PUBLIC_KEY")
         if env_pk and env_pk.strip():
             return env_pk.strip()

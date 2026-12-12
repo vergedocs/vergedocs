@@ -209,6 +209,15 @@ def build_payment_link_payload(spec: SkuSpec, price_id: str) -> dict[str, Any]:
             }
         ],
     }
+    if spec.product_line == "mailveil":
+        fields = [("tenantdomains", "Tenant domains (comma-separated)")]
+        if spec.max_seats is not None:
+            fields.append(("assignedseats", "Assigned mailbox emails (comma-separated)"))
+        for key, label in fields:
+            payload["custom_fields"].append({
+                "key": key, "label": {"type": "custom", "custom": label},
+                "type": "text", "optional": False,
+            })
     # Recurring subscriptions carry SKU metadata forward to renewal invoices;
     # one-time links intentionally do NOT enable invoice_creation (prevents double-issuing).
     if spec.is_recurring:

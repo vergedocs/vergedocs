@@ -336,8 +336,59 @@
     return link;
   }
 
+  var waveOnePlans = {
+    "1099-standard": "1099 Standard",
+    "1099-firm": "1099 Practice",
+    "scan-relay-single": "Scan Relay Single Site",
+    "scan-relay-multi": "Scan Relay Office",
+    "scan-relay-msp5": "Scan Relay Multi-Site",
+    "scan-relay-msp-unlimited": "Scan Relay MSP Unlimited",
+    "publisher-rescue-solo": "Publisher Rescue Solo",
+    "publisher-rescue-team": "Publisher Rescue Team",
+    "publisher-rescue-org": "Publisher Rescue Agency",
+    "suite-solo": "Studio Solo",
+    "suite-team": "Studio Team"
+  };
+
+  function upgradeInlineWaitlist(form) {
+    var slot = readInlineFormField(form, "data-slot", "slot", "");
+    var pricing = slot === "vergedocs-wave1-pricing";
+    var plans = pricing && !getLiveCheckoutUrl(slot)
+      ? Object.keys(waveOnePlans) : [slot.replace(/-(stripe|gumroad)$/, "")];
+    var banner = document.createElement("div");
+    banner.className = form.className;
+    banner.setAttribute("data-checkout-mode", "live");
+    var label = document.createElement("strong");
+    label.className = "vd-inline-waitlist-label";
+    label.textContent = "Instant Offline License Delivery · 30-day money-back guarantee";
+    banner.appendChild(label);
+
+    plans.forEach(function (plan) {
+      var stripe = getLiveCheckoutUrl(plan + "-stripe") || getLiveCheckoutUrl(plan);
+      var gumroad = getLiveCheckoutUrl(plan + "-gumroad");
+      if (!stripe && !gumroad) return;
+      var row = document.createElement("div");
+      row.className = "vd-inline-waitlist-row";
+      function addLink(url, text) {
+        var link = document.createElement("a");
+        link.className = "vd-btn vd-btn--primary vd-btn--sm";
+        link.style.whiteSpace = "normal";
+        link.href = url;
+        link.textContent = text;
+        row.appendChild(link);
+      }
+      var name = waveOnePlans[plan] || form.getAttribute("data-product") || plan;
+      var buy = "Buy Now — " + name;
+      if (stripe) addLink(stripe, buy);
+      if (gumroad && gumroad !== stripe) addLink(gumroad, (stripe ? "" : buy + " · ") + "Gumroad / PayPal");
+      banner.appendChild(row);
+    });
+    if (banner.childElementCount > 1) form.replaceWith(banner);
+  }
+
   function syncCheckoutSlots(root) {
     var scope = root && typeof root.querySelectorAll === "function" ? root : document;
+    scope.querySelectorAll("form[data-inline-waitlist]").forEach(upgradeInlineWaitlist);
     var nodes = scope.querySelectorAll("[data-checkout-slot]");
     var containers = [];
 
@@ -428,6 +479,49 @@
 
   window.VergeDocsSyncCheckoutSlots = syncCheckoutSlots;
 
+  // Preserve the first landing across pages, even when the signup page has no query.
+  var attribution = (function () {
+    var query = new URL(window.location.href, "https://vergedocs.com").searchParams;
+    var values = {};
+    var stored;
+    try { stored = JSON.parse(window.sessionStorage.getItem("vd_attrib")); } catch (_err) {}
+    ["utm_source", "utm_medium", "utm_campaign", "ref"].forEach(function (key) {
+      var field = key === "ref" ? "ref_code" : key;
+      var value = stored ? stored[field] : query.get(key);
+      if (typeof value === "string" && value.trim()) {
+        values[field] = value.trim().slice(0, key === "ref" ? 80 : 120);
+      }
+    });
+    try {
+      var referrer = new URL(stored ? stored.referrer : document.referrer);
+      if (/^https?:$/.test(referrer.protocol)) values.referrer = referrer.origin;
+    } catch (_err) {}
+    if (!stored) {
+      try { window.sessionStorage.setItem("vd_attrib", JSON.stringify(values)); } catch (_err) {}
+    }
+    return values;
+  })();
+
+  function signupResult(data, email, product) {
+    if (data.doi_status === "confirmed") {
+      return { label: "Email confirmed", message: "You're confirmed. We'll email " + email + " when checkout opens." };
+    }
+    var sent = data.doi_sent === true || data.doi_email_sent === true;
+    if (data.doi_status === "pending" || sent) {
+      var failed = !sent && (data.doi_email_sent === false || data.doi_sent === false);
+      return {
+        label: "Confirmation required",
+        message: "Almost done — check your inbox at " + email +
+          " and click the confirmation link from notify@mail.vergedocs.com to receive your launch link." +
+          (failed ? " We couldn't send a new email. If you don't have a link, contact billing@vergedocs.com." : "")
+      };
+    }
+    return {
+      label: "Priority Launch Rate Locked",
+      message: "We'll email " + email + " when checkout opens for " + product + "."
+    };
+  }
+
   function buildMailtoHref(state, email, company) {
     var subject = encodeURIComponent(
       "VergeDocs Request: " + state.product + (state.price ? " (" + state.price + ")" : "")
@@ -492,8 +586,8 @@
       '    </div>',
       '    <p class="vd-modal-sublink">No spam &mdash; 1 email when checkout opens. Need a W-9 or PO today? <a data-modal-mailto href="mailto:billing@vergedocs.com">Email billing@vergedocs.com</a></p>',
       '  </form>',
-      '  <div class="vd-modal-result" data-modal-result hidden>',
-      '    <span class="vd-modal-badge" data-result-badge>Priority Launch Rate Locked</span>',
+      '  <div class="vd-modal-result" data-modal-result role="status" hidden>',
+      '    <span class="vd-modal-badge" data-result-badge></span>',
       '    <p data-result-msg></p>',
       '    <div class="vd-btn-row" style="margin-top:0;">',
       '      <a class="vd-btn vd-btn--pine" data-result-mailto href="mailto:billing@vergedocs.com">Email billing@vergedocs.com</a>',
@@ -536,7 +630,7 @@
       }
     });
 
-    function showResult(mode, email, company, slotState) {
+    function showResult(mode, email, company, slotState, data) {
       var st = slotState || currentSlotState;
       form.hidden = true;
       resultEl.hidden = false;
@@ -544,13 +638,10 @@
       resultMailto.setAttribute("href", href);
       var doneBtn = resultEl.querySelector("[data-modal-close]");
       var orgSuffix = company ? " · " + company : "";
-      var priceSuffix = st.price ? " (" + st.price + ")" : "";
       if (mode === "recorded") {
-        resultBadge.textContent = "Priority Launch Rate Locked";
-        resultMsg.textContent =
-          "You're on the Day-1 priority list — we'll email " + email + orgSuffix +
-          " the hour direct checkout opens for " + st.product + priceSuffix +
-          " with your instant offline license delivery link.";
+        var result = signupResult(data, email, st.product);
+        resultBadge.textContent = result.label;
+        resultMsg.textContent = result.message;
         resultMailto.hidden = true;
         resultCopy.hidden = true;
         if (doneBtn) doneBtn.className = "vd-btn vd-btn--pine";
@@ -615,7 +706,7 @@
           "Content-Type": "application/json",
           "Accept": "application/json"
         },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(Object.assign(payload, attribution))
       })
         .then(function (res) {
           if (!res.ok) throw new Error("HTTP " + res.status);
@@ -626,7 +717,7 @@
           submitBtn.disabled = false;
           submitBtn.textContent = prevLabel;
           if (data && data.ok === true && data.stored === true) {
-            showResult("recorded", email, company, submittedState);
+            showResult("recorded", email, company, submittedState, data);
           } else {
             showResult("fallback", email, company, submittedState);
           }
@@ -782,28 +873,22 @@
             "Content-Type": "application/json",
             "Accept": "application/json"
           },
-          body: JSON.stringify(payload)
+          body: JSON.stringify(Object.assign(payload, attribution))
         })
           .then(function (res) {
-            var status = res.status;
-            if (!res.ok) throw new Error("HTTP " + status);
-            return res.json().then(function (data) {
-              return { status: status, data: data };
-            });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.json();
           })
-          .then(function (result) {
-            var data = result.data || {};
-            if (result.status === 201 || (data.ok === true && data.stored === true)) {
+          .then(function (data) {
+            if (data && data.ok === true && data.stored === true) {
+              var result = signupResult(data, email, product);
               form.classList.add("is-submitted");
               if (emailInput) emailInput.disabled = true;
               if (submitBtn) {
                 submitBtn.disabled = true;
-                submitBtn.textContent = "Price Locked";
+                submitBtn.textContent = result.label;
               }
-              setMsg(
-                "is-ok",
-                "Locked in! We'll email " + email + " the hour checkout opens (early Jan 2027)."
-              );
+              setMsg("is-ok", result.message);
             } else {
               if (submitBtn) {
                 submitBtn.disabled = false;

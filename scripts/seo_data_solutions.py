@@ -341,7 +341,7 @@ docker load -i vergedocs-airgap-oci.tar""",
             "Supported Forms": "1099-NEC, MISC, INT, DIV, R, K, B, S, C, Q",
             "SSN / TIN Privacy": "100% Workstation-Local (0 Bytes Uploaded)",
             "Math Verification": "Exact Integer-Cent B-to-C Control Tie-Out",
-            "Pricing": "$49 Standard · $149 Firm Unlimited (One-Time)",
+            "Pricing": "$49 Standard · $149 Practice (5 seats / firm) (One-Time)",
         },
         "pain_points": [
             (
@@ -387,7 +387,7 @@ python -c 'import csv; r=list(csv.DictReader(open("iris_export.csv"))); print(su
         "faqs": [
             (
                 "Why does VergeDocs 1099 Converter cost $49 one-time instead of per-form?",
-                "Accounting teams shouldn't pay per-recipient SaaS tolls just to translate a file their own ERP already generated. Pay once ($49 Standard or $149 Firm Unlimited) and convert unlimited filings locally.",
+                "Accounting teams shouldn't pay per-recipient SaaS tolls just to translate a file their own ERP already generated. Pay once ($49 Standard or $149 Practice (5 seats / firm)) and convert unlimited filings locally.",
             ),
             (
                 "Does it handle Combined Federal/State Filing (CF/SF) K-Records?",

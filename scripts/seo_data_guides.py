@@ -244,7 +244,7 @@ print("Truncated ZIPs found:", len(bad_zips))
             ),
             (
                 "Does VergeDocs 1099 Converter work on air-gapped accounting workstations?",
-                "Yes. It runs 100% offline on Windows with a perpetual one-time license ($49 Standard / $149 Firm Unlimited) and zero cloud phone-home.",
+                "Yes. It runs 100% offline on Windows with a perpetual one-time license ($49 Standard / $149 Practice (5 seats / firm)) and zero cloud phone-home.",
             ),
         ],
         "primary_cta": ("Open Browser 1099 Converter ($49 / $149)", "/tools/1099-converter/"),

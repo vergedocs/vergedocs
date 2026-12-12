@@ -318,6 +318,44 @@ def _dedupe_seat_hashes(hashes: Sequence[str] | None) -> list[str]:
     return out
 
 
+_MAILVEIL_ROSTER_KEYS = ("assignedSeats", "allowedMailboxes", "assignedSeatHashes")
+
+
+def _mailveil_roster(
+    tenant_domains: Sequence[str],
+    resolved_seat_limit: int | None,
+    assigned_seats: Sequence[str] | None,
+    allowed_mailboxes: Sequence[str] | None,
+    assigned_seat_hashes: Sequence[str] | None,
+) -> dict[str, list[str]]:
+    norm_assigned_seats = _dedupe_normalized_emails(assigned_seats, field_name="assigned_seats")
+    norm_allowed_mailboxes = _dedupe_normalized_emails(allowed_mailboxes, field_name="allowed_mailboxes")
+    norm_seat_hashes = _dedupe_seat_hashes(assigned_seat_hashes)
+
+    mailboxes = set(norm_assigned_seats) | set(norm_allowed_mailboxes)
+    for mailbox in mailboxes:
+        domain = mailbox.rsplit("@", 1)[1]
+        if domain not in tenant_domains:
+            raise ValueError(f"Mailbox domain {domain!r} does not match any purchased tenant domain.")
+
+    total_assigned = len(mailboxes) + len(norm_seat_hashes)
+    if resolved_seat_limit is not None and not total_assigned:
+        raise ValueError("A capped MailVeil entitlement requires a non-empty seat roster.")
+    if resolved_seat_limit is not None and total_assigned > resolved_seat_limit:
+        raise ValueError(
+            f"Assigned seat roster ({total_assigned}) exceeds seat_limit ({resolved_seat_limit})."
+        )
+
+    payload: dict[str, list[str]] = {}
+    if norm_assigned_seats:
+        payload["assignedSeats"] = norm_assigned_seats
+    if norm_allowed_mailboxes:
+        payload["allowedMailboxes"] = norm_allowed_mailboxes
+    if norm_seat_hashes:
+        payload["assignedSeatHashes"] = norm_seat_hashes
+    return payload
+
+
 def build_claims_for_sku(
     spec: SkuSpec,
     *,
@@ -502,14 +540,22 @@ def build_claims_for_sku(
             "org": holder,
             "email": clean_email,
         }
-        if spec.max_seats is not None and norm_email and "assignedSeats" not in extra and "assignedSeatHashes" not in extra:
-            payload["assignedSeats"] = [norm_email]
+        assigned = extra.get("assignedSeats")
+        # Preserve the single-mailbox shorthand only for direct issuance without tenant claims.
+        if (spec.max_seats is not None and norm_email and "tenantDomains" not in extra
+                and not any(k in extra for k in _MAILVEIL_ROSTER_KEYS)):
+            assigned = [norm_email]
+        payload.update(_mailveil_roster(
+            tenant_domains, spec.max_seats, assigned, extra.get("allowedMailboxes"), extra.get("assignedSeatHashes")
+        ))
 
     else:  # pragma: no cover - guarded by ProductLine literal
         raise LicenseIssuanceError(f"Unsupported product_line: {spec.product_line!r}")
 
     if extra_claims:
         for k, v in extra_claims.items():
+            if spec.product_line == "mailveil" and k in _MAILVEIL_ROSTER_KEYS:
+                continue
             if k not in payload:
                 payload[k] = v
 
@@ -704,17 +750,6 @@ def issue_mailveil_token(
     elif tier_max is not None:
         raise ValueError(f"Tier {spec.tier!r} requires a non-null seat_limit (<= {tier_max}).")
 
-    norm_assigned_seats = _dedupe_normalized_emails(assigned_seats, field_name="assigned_seats")
-    norm_allowed_mailboxes = _dedupe_normalized_emails(allowed_mailboxes, field_name="allowed_mailboxes")
-    norm_seat_hashes = _dedupe_seat_hashes(assigned_seat_hashes)
-
-    merged_explicit_count = len(set(norm_assigned_seats) | set(norm_allowed_mailboxes))
-    total_assigned = merged_explicit_count + len(norm_seat_hashes)
-    if resolved_seat_limit is not None and total_assigned > resolved_seat_limit:
-        raise ValueError(
-            f"Assigned seat roster ({total_assigned}) exceeds seat_limit ({resolved_seat_limit})."
-        )
-
     if expires_at is not None and days_valid is not None:
         raise ValueError("Specify either expires_at or days_valid, not both.")
 
@@ -756,12 +791,9 @@ def issue_mailveil_token(
         "issuedAt": issued_ms,
         "expiresAt": expires_ms,
     }
-    if norm_assigned_seats:
-        payload["assignedSeats"] = norm_assigned_seats
-    if norm_allowed_mailboxes:
-        payload["allowedMailboxes"] = norm_allowed_mailboxes
-    if norm_seat_hashes:
-        payload["assignedSeatHashes"] = norm_seat_hashes
+    payload.update(_mailveil_roster(
+        norm_tenant_domains, resolved_seat_limit, assigned_seats, allowed_mailboxes, assigned_seat_hashes
+    ))
     if refresh_ms is not None:
         payload["refreshAfter"] = refresh_ms
 

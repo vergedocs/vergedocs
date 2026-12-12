@@ -39,7 +39,8 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller cryptography pillow pytest winrt-runtime winrt-Windows.Foundation winrt-Windows.Services.Store
+          pip install pyinstaller cryptography pillow pytest pyyaml playwright winrt-runtime winrt-Windows.Foundation winrt-Windows.Services.Store
+          python -m playwright install chromium
 
       - name: Verify WinRT StoreContext imports in build Python
         shell: pwsh
@@ -56,7 +57,7 @@ jobs:
         shell: pwsh
         run: |
           python -c "
-          import sys, zipfile
+          import sys
           from pathlib import Path
           sys.path.insert(0, str(Path('msix').resolve()))
           import build_msix
@@ -69,22 +70,14 @@ jobs:
               # Primary verifier from build_msix.py
               build_msix.verify_winrt_bundled_in_msix(msix_path)
 
-              # Explicit archive member check for app/_internal/winrt/ and winrt.windows.services.store
-              with zipfile.ZipFile(msix_path, 'r') as zf:
-                  members = [n.replace('\\\\', '/').lower() for n in zf.namelist()]
-                  winrt_files = [m for m in members if m.startswith('app/_internal/winrt/') and not m.endswith('/')]
-                  if not winrt_files:
-                      raise SystemExit(f'FATAL: app/_internal/winrt/ missing from {msix_path.name}')
-                  store_files = [
-                      m for m in winrt_files
-                      if 'windows/services/store' in m or 'windows_services_store' in m
-                  ]
-                  if not store_files:
-                      raise SystemExit(f'FATAL: winrt.windows.services.store missing from {msix_path.name}')
-                  print(f'[VERIFIED] {msix_path.name}: {len(winrt_files)} winrt file(s), {len(store_files)} store file(s)')
+              print(f'[VERIFIED] {msix_path.name}')
           "
 
-      - name: Run MSIX verification test suite
-        shell: pwsh
-        run: |
-          python -m pytest -v msix/tests
+      - name: Run msix tests
+        run: python -m pytest -v msix/tests
+      - name: Run tools/1099-converter tests
+        run: python -m pytest -v tools/1099-converter/tests
+      - name: Run tools/publisher-rescue tests
+        run: python -m pytest -v tools/publisher-rescue/tests
+      - name: Run suite tests
+        run: python -m pytest -v suite/tests

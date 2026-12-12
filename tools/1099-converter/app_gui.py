@@ -634,7 +634,7 @@ UI_HTML = r"""<!DOCTYPE html>
       }
 
       function applyLicenseUi(status, storeRuntimeError) {
-        if (status && status.msix_store) {
+        if (status && status.licensed && status.msix_store) {
           isMsixStore = true;
           if (msixStorePill) {
             msixStorePill.classList.remove("hidden");
@@ -652,7 +652,8 @@ UI_HTML = r"""<!DOCTYPE html>
           previewBanner.classList.add("hidden");
           return;
         }
-        if (isMsixStore && storeRuntimeError) {
+        if (isMsixStore) {
+          storeRuntimeError = storeRuntimeError || "No active, non-trial Store license was verified.";
           if (msixStorePill) {
             msixStorePill.classList.remove("hidden");
             msixStorePill.innerHTML = '<span class="pill-dot"></span>Microsoft Store &middot; Verification Unavailable';
@@ -874,15 +875,15 @@ UI_HTML = r"""<!DOCTYPE html>
           `<div class="metric"><div class="metric-label">${esc(amtCols.withholding_label)}</div><div class="metric-val">${fmtUSD(amtCols.withholding_total_cents || 0)}</div><div class="metric-sub">Exporting ${exp.payees_exported} of ${exp.payees_in_file} payees</div></div>`
         ].join("");
 
-        if (exp.mode === "preview" && !isMsixStore) {
+        if (exp.mode === "preview") {
           previewBanner.classList.remove("hidden");
           previewBanner.innerHTML =
             "<strong>Free Preview Mode:</strong> Full-file reconciliation verified all " +
             esc(exp.payees_in_file) +
             " payee(s) locally. CSV export is capped at the first <strong>" +
             esc(exp.payees_exported) +
-            " payees</strong> with <strong>masked TINs</strong>. Click the License button above to unlock unlimited unmasked IRIS CSV export." +
-            "__WEB_PRICING_SUFFIX__";
+            " payees</strong> with <strong>masked TINs</strong>." +
+            (isMsixStore ? "" : " Click the License button above to unlock unlimited unmasked IRIS CSV export.__WEB_PRICING_SUFFIX__");
         } else {
           previewBanner.classList.add("hidden");
         }
@@ -1119,15 +1120,17 @@ UI_HTML = r"""<!DOCTYPE html>
             method: "GET",
             headers: apiHeaders(false)
           });
-          if (!resp.ok) return;
+          if (!resp.ok) throw new Error("License status unavailable");
           const boot = await resp.json();
-          if (boot.license) applyLicenseUi(boot.license, boot.store_runtime_error || null);
+          if (!lastResponse) applyLicenseUi(boot.license, boot.store_runtime_error || null);
           if (boot.initial_file && boot.initial_file.content) {
             currentFileName = boot.initial_file.filename || "fire_input.txt";
             currentFileText = boot.initial_file.content;
             await runConvert();
           }
-        } catch (err) { /* offline bootstrap optional */ }
+        } catch (err) {
+          if (isMsixStore && !lastResponse) applyLicenseUi(null, "License status unavailable.");
+        }
       })();
     })();
   </script>
@@ -1328,16 +1331,24 @@ _LICENSE_DRAWER_HTML = (
 )
 
 
+def _store_diagnostic(status: LicenseStatus) -> str | None:
+    if status.licensed and status.msix_store:
+        return None
+    return get_windows_store_runtime_error() or "No active, non-trial Store license was verified."
+
+
 def _render_ui_html(
     *,
     msix_store: bool,
     csrf_token: str = "",
     script_nonce: str = "",
     store_runtime_error: str | None = None,
+    store_verified: bool = False,
 ) -> str:
     """Render UI HTML, stripping external web-purchase/license chrome server-side in Microsoft Store mode (Policy 10.8)."""
     if msix_store:
-        if store_runtime_error:
+        if not store_verified or store_runtime_error:
+            store_runtime_error = store_runtime_error or "No active, non-trial Store license was verified."
             msix_pill_html = (
                 '<span id="msixStorePill" class="pill">'
                 '<span class="pill-dot"></span>Microsoft Store &middot; Verification Unavailable</span>'
@@ -1584,19 +1595,21 @@ def create_server(
             if req_path in ("/", "/index.html"):
                 msix = is_msix_packaged()
                 store_runtime_error: str | None = None
+                store_verified = False
                 if msix:
                     try:
                         current_status = _effective_license_status()
                     except LicenseError:
                         current_status = resolve_license_status(force_preview=True)
-                    if not current_status.licensed:
-                        store_runtime_error = get_windows_store_runtime_error()
+                    store_runtime_error = _store_diagnostic(current_status)
+                    store_verified = current_status.licensed and current_status.msix_store
                 script_nonce = secrets.token_urlsafe(16)
                 body = _render_ui_html(
                     msix_store=msix,
                     csrf_token=session_csrf_token,
                     script_nonce=script_nonce,
                     store_runtime_error=store_runtime_error,
+                    store_verified=store_verified,
                 ).encode("utf-8")
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -1648,11 +1661,7 @@ def create_server(
                         }
                     except OSError:
                         initial_payload = None
-                store_runtime_error = (
-                    get_windows_store_runtime_error()
-                    if (is_msix_packaged() and not status.licensed)
-                    else None
-                )
+                store_runtime_error = _store_diagnostic(status) if is_msix_packaged() else None
                 self._send_json(
                     HTTPStatus.OK,
                     {
