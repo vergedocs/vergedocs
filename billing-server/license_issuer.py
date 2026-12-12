@@ -322,6 +322,7 @@ _MAILVEIL_ROSTER_KEYS = ("assignedSeats", "allowedMailboxes", "assignedSeatHashe
 
 
 def _mailveil_roster(
+    tenant_domains: Sequence[str],
     resolved_seat_limit: int | None,
     assigned_seats: Sequence[str] | None,
     allowed_mailboxes: Sequence[str] | None,
@@ -331,8 +332,13 @@ def _mailveil_roster(
     norm_allowed_mailboxes = _dedupe_normalized_emails(allowed_mailboxes, field_name="allowed_mailboxes")
     norm_seat_hashes = _dedupe_seat_hashes(assigned_seat_hashes)
 
-    merged_explicit_count = len(set(norm_assigned_seats) | set(norm_allowed_mailboxes))
-    total_assigned = merged_explicit_count + len(norm_seat_hashes)
+    mailboxes = set(norm_assigned_seats) | set(norm_allowed_mailboxes)
+    for mailbox in mailboxes:
+        domain = mailbox.rsplit("@", 1)[1]
+        if domain not in tenant_domains:
+            raise ValueError(f"Mailbox domain {domain!r} does not match any purchased tenant domain.")
+
+    total_assigned = len(mailboxes) + len(norm_seat_hashes)
     if resolved_seat_limit is not None and not total_assigned:
         raise ValueError("A capped MailVeil entitlement requires a non-empty seat roster.")
     if resolved_seat_limit is not None and total_assigned > resolved_seat_limit:
@@ -540,7 +546,7 @@ def build_claims_for_sku(
                 and not any(k in extra for k in _MAILVEIL_ROSTER_KEYS)):
             assigned = [norm_email]
         payload.update(_mailveil_roster(
-            spec.max_seats, assigned, extra.get("allowedMailboxes"), extra.get("assignedSeatHashes")
+            tenant_domains, spec.max_seats, assigned, extra.get("allowedMailboxes"), extra.get("assignedSeatHashes")
         ))
 
     else:  # pragma: no cover - guarded by ProductLine literal
@@ -785,7 +791,9 @@ def issue_mailveil_token(
         "issuedAt": issued_ms,
         "expiresAt": expires_ms,
     }
-    payload.update(_mailveil_roster(resolved_seat_limit, assigned_seats, allowed_mailboxes, assigned_seat_hashes))
+    payload.update(_mailveil_roster(
+        norm_tenant_domains, resolved_seat_limit, assigned_seats, allowed_mailboxes, assigned_seat_hashes
+    ))
     if refresh_ms is not None:
         payload["refreshAfter"] = refresh_ms
 

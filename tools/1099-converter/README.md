@@ -33,7 +33,7 @@ VergeDocs 1099 Converter translates fixed-width 750-byte IRS Publication 1220 FI
 |---|---|---|
 | **Free Preview** | $0 | Full-file Box 1 / Box 4 tie-out validation + IRIS CSV export capped at the **first 3 payees with masked TINs**. |
 | **Standard** | **$49 one-time** | 1 workstation, **unlimited payees**, unmasked 9-digit TINs in IRIS CSV, JSON reconciliation report. |
-| **Practice / Firm** | **$149 one-time** | Up to 10 workstations across one firm, unlimited payees, **multi-file batch folder conversion**, per-payer tie-out reports. |
+| **Practice / Firm** | **$149 one-time** | Up to 5 seats per firm, unlimited payees, **multi-file batch folder conversion**, per-payer tie-out reports. |
 
 Offline keys follow the Ed25519-signed format `vd_1099_v1.<payload>.<sig>` and are verified locally using the embedded VergeDocs Ed25519 public key.
 

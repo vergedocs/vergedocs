@@ -253,3 +253,43 @@ def test_capped_mailveil_requires_nonempty_roster(sku: str) -> None:
         issuer.issue_mailveil_token(sku, sub="Tenant", tenant_domains=["firm.example"])
     with pytest.raises(ValueError, match="non-empty seat roster"):
         issuer.issue(sku, org="Tenant", email="billing@firm.example", extra_claims={"assignedSeats": []})
+
+
+@pytest.mark.parametrize("sku", ["mailveil_team_25", "mailveil_business_150"])
+@pytest.mark.parametrize("field", ["assignedSeats", "allowedMailboxes"])
+def test_mailveil_rejects_outside_tenant_mailboxes(sku: str, field: str) -> None:
+    issuer = LicenseIssuer(generate_keypair()[0])
+    roster = ["ops@firm.example", "legal@other.example"]
+    with pytest.raises(ValueError, match="purchased tenant domain"):
+        issuer.issue(
+            sku, org="Tenant", email="billing@other.example",
+            extra_claims={"tenantDomains": ["firm.example"], field: roster},
+        )
+    with pytest.raises(ValueError, match="purchased tenant domain"):
+        issuer.issue_mailveil_token(
+            sku, sub="Tenant", tenant_domains=["firm.example"],
+            allowed_internal_domains=["other.example"],
+            assigned_seats=roster if field == "assignedSeats" else None,
+            allowed_mailboxes=roster if field == "allowedMailboxes" else None,
+        )
+
+
+def test_mailveil_accepts_normalized_tenant_mailboxes() -> None:
+    priv_pem, pub_pem = generate_keypair()
+    issuer = LicenseIssuer(priv_pem)
+    domains = ["@Firm.Example.", "second.example"]
+    assigned = ["Ops@FIRM.EXAMPLE"]
+    allowed = ["Legal@Second.Example"]
+    for issued in (
+        issuer.issue(
+            "mailveil_team_25", org="Tenant", email="billing@other.example",
+            extra_claims={"tenantDomains": domains, "assignedSeats": assigned, "allowedMailboxes": allowed},
+        ),
+        issuer.issue_mailveil_token(
+            "mailveil_business_150", sub="Tenant", tenant_domains=domains,
+            assigned_seats=assigned, allowed_mailboxes=allowed,
+        ),
+    ):
+        _, payload = verify_token(issued.token, pub_pem, expected_prefix="MV1")
+        assert payload["assignedSeats"] == ["ops@firm.example"]
+        assert payload["allowedMailboxes"] == ["legal@second.example"]

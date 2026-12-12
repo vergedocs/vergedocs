@@ -49,6 +49,7 @@ TOKEN_PREFIX = "vd_1099_v1"
 PRODUCT_ID = "1099-converter"
 FREE_PREVIEW_PAYEE_LIMIT = 3
 CLOCK_SKEW_TOLERANCE_SECONDS = 300
+FIRM_MAX_SEATS = 5
 VALID_TIERS = frozenset({"standard", "firm", "store"})
 
 # Embedded VergeDocs 1099 Converter offline Ed25519 public key (raw 32 bytes, base64url).
@@ -396,6 +397,14 @@ def export_public_key_b64url(public_key_input: bytes | str) -> str:
     return _b64url_encode(raw)
 
 
+def _validate_seats(tier: str, seats: object) -> int:
+    if not isinstance(seats, int) or isinstance(seats, bool) or seats <= 0:
+        raise ValueError("seats must be a positive integer")
+    if tier == "firm" and seats > FIRM_MAX_SEATS:
+        raise ValueError(f"Practice/Firm licenses allow at most {FIRM_MAX_SEATS} seats")
+    return seats
+
+
 def issue_license(
     private_key_input: bytes | str,
     *,
@@ -414,9 +423,9 @@ def issue_license(
     if norm_tier not in VALID_TIERS:
         raise ValueError(f"tier must be one of {sorted(VALID_TIERS)}")
 
-    resolved_seats = seats if seats is not None else (5 if norm_tier == "firm" else 1)
-    if resolved_seats <= 0:
-        raise ValueError("seats must be a positive integer")
+    if seats is None:
+        seats = FIRM_MAX_SEATS if norm_tier == "firm" else 1
+    resolved_seats = _validate_seats(norm_tier, seats)
 
     now = (issued_at or datetime.now(timezone.utc)).astimezone(timezone.utc)
     exp_str: str | None = None
@@ -429,7 +438,7 @@ def issue_license(
         "product": PRODUCT_ID,
         "org": org.strip(),
         "tier": norm_tier,
-        "seats": int(resolved_seats),
+        "seats": resolved_seats,
         "issued_at": _format_utc(now),
         "expires_at": exp_str,
     }
@@ -561,9 +570,10 @@ def verify_license(
                 f"Store receipt package_family_name {pkg_family!r} does not match expected {required_family!r}.",
             )
 
-    seats_raw = payload.get("seats", 5 if tier == "firm" else 1)
-    if not isinstance(seats_raw, int) or isinstance(seats_raw, bool) or seats_raw <= 0:
-        raise LicenseError("license_malformed", "License 'seats' must be a positive integer.")
+    try:
+        seats_raw = _validate_seats(tier, payload.get("seats", FIRM_MAX_SEATS if tier == "firm" else 1))
+    except ValueError as exc:
+        raise LicenseError("license_malformed", str(exc)) from exc
 
     issued_dt = _parse_iso8601_utc(payload.get("issued_at"), "issued_at")
     check_now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
