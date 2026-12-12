@@ -340,7 +340,11 @@ def test_fuzz_extract_fire_airgap_zero_crashes(data: bytes) -> None:
 )
 def test_fuzz_license_roundtrip_unicode_all_skus(sku: str, org: str, email: str) -> None:
     """Every SKU must cleanly sign and round-trip verify arbitrary Unicode orgs & emails."""
-    issued = _ISSUER.issue(sku, org=org, email=email)
+    # MailVeil requires a tenant roster independent of the arbitrary billing email.
+    claims = None
+    if billing_catalog.get_sku(sku).product_line == "mailveil":
+        claims = {"tenantDomains": ["tenant.example"], "assignedSeats": ["ops@tenant.example"]}
+    issued = _ISSUER.issue(sku, org=org, email=email, extra_claims=claims)
     prefix, payload = license_issuer.verify_token(
         issued.token, _PUB_B64, expected_prefix=issued.token_prefix
     )

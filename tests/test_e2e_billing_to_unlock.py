@@ -450,6 +450,11 @@ def test_e2e_stripe_checkout_all_16_skus_to_python_and_browser_unlock(live_billi
                 }
             },
         }
+        if spec.product_line == "mailveil":
+            event["data"]["object"]["custom_fields"].extend([
+                {"key": "tenantdomains", "type": "text", "text": {"value": "northstar-e2e.test"}},
+                {"key": "assignedseats", "type": "text", "text": {"value": email}},
+            ])
         raw = json.dumps(event).encode("utf-8")
         sig = billing_webhook.build_stripe_signature_header(raw, secret)
         before_count = len(mailer.sent_messages)
