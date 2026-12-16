@@ -19,6 +19,8 @@
 
 [![vergedocs MCP server](https://glama.ai/mcp/servers/@vergedocs/vergedocs/badges/score.svg)](https://glama.ai/mcp/servers/@vergedocs/vergedocs)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-vergedocs-vergedocs-5af2d3c0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-vergedocs-vergedocs-5af2d3c0)
+
 [Quick-Install Matrix](#quick-install-matrix) · [Open-Source Examples](#open-source-companion-tools--starters-examples) · [Desktop & Browser Tools](#desktop-apps-airgap-vpc--live-browser-tools) · [Benchmarks](#measured-benchmarks) · [Coverage Matrix](#supported-formats--coverage-matrix) · [Changelog v0.2.0](CHANGELOG-v0.2.0.md) · [vergedocs.com](https://vergedocs.com)
 
 </div>
